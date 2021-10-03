@@ -14,18 +14,14 @@ from django.utils.http import urlencode
 from django.views import View
 from home.src.config import AppConfig
 from home.src.download import ChannelSubscription, PendingList
-from home.src.helper import (
-    get_dl_message,
-    get_message,
-    process_url_list,
-    set_message,
-)
+from home.src.helper import RedisArchivist, RedisQueue, process_url_list
 from home.src.index import WatchState
 from home.src.searching import Pagination, SearchForm, SearchHandler
 from home.tasks import (
     download_pending,
     download_single,
     extrac_dl,
+    kill_dl,
     run_backup,
     run_manual_import,
     run_restore_backup,
@@ -43,7 +39,7 @@ class HomeView(View):
 
     def get(self, request):
         """return home search results"""
-        colors, sort_order, hide_watched = self.read_config()
+        colors, view_style, sort_order, hide_watched = self.read_config()
         # handle search
         search_get = request.GET.get("search", False)
         if search_get:
@@ -70,6 +66,7 @@ class HomeView(View):
             "sortorder": sort_order,
             "hide_watched": hide_watched,
             "colors": colors,
+            "view_style": view_style,
         }
         return render(request, "home/home.html", context)
 
@@ -112,9 +109,12 @@ class HomeView(View):
         """read needed values from redis"""
         config_handler = AppConfig().config
         colors = config_handler["application"]["colors"]
-        sort_order = get_message("sort_order")
-        hide_watched = get_message("hide_watched")
-        return colors, sort_order, hide_watched
+        view_style = config_handler["default_view"]["home"]
+        sort_order = RedisArchivist().get_message("sort_order")
+        if not sort_order:
+            sort_order = "published"
+        hide_watched = RedisArchivist().get_message("hide_watched")
+        return colors, view_style, sort_order, hide_watched
 
     @staticmethod
     def post(request):
@@ -148,44 +148,54 @@ class DownloadView(View):
         """handle get requests"""
         config = AppConfig().config
         colors = config["application"]["colors"]
+        view_style = config["default_view"]["downloads"]
+        ignored = RedisArchivist().get_message("show_ignored_only")
+        show_ignored_only = ignored["status"]
 
         page_get = int(request.GET.get("page", 0))
         pagination_handler = Pagination(page_get)
 
         url = config["application"]["es_url"] + "/ta_download/_search"
-        data = self.build_data(pagination_handler)
+        data = self.build_data(pagination_handler, show_ignored_only)
         search = SearchHandler(url, data, cache=False)
 
         videos_hits = search.get_data()
         max_hits = search.max_hits
 
         if videos_hits:
-            all_pending = [i["source"] for i in videos_hits]
+            all_video_hits = [i["source"] for i in videos_hits]
             pagination_handler.validate(max_hits)
             pagination = pagination_handler.pagination
         else:
-            all_pending = False
+            all_video_hits = False
             pagination = False
 
         context = {
-            "pending": all_pending,
+            "all_video_hits": all_video_hits,
             "max_hits": max_hits,
             "pagination": pagination,
             "title": "Downloads",
             "colors": colors,
+            "show_ignored_only": show_ignored_only,
+            "view_style": view_style,
         }
         return render(request, "home/downloads.html", context)
 
     @staticmethod
-    def build_data(pagination_handler):
+    def build_data(pagination_handler, show_ignored_only):
         """build data dict for search"""
         page_size = pagination_handler.pagination["page_size"]
         page_from = pagination_handler.pagination["page_from"]
+        if show_ignored_only:
+            filter_view = "ignore"
+        else:
+            filter_view = "pending"
+
         data = {
             "size": page_size,
             "from": page_from,
-            "query": {"term": {"status": {"value": "pending"}}},
-            "sort": [{"timestamp": {"order": "desc"}}],
+            "query": {"term": {"status": {"value": filter_view}}},
+            "sort": [{"timestamp": {"order": "asc"}}],
         }
         return data
 
@@ -195,18 +205,18 @@ class DownloadView(View):
         download_post = dict(request.POST)
         if "vid-url" in download_post.keys():
             url_str = download_post["vid-url"]
-            print("adding to queue")
-            youtube_ids = process_url_list(url_str)
-            if not youtube_ids:
+            try:
+                youtube_ids = process_url_list(url_str)
+            except ValueError:
                 # failed to process
-                print(url_str)
+                print(f"failed to parse: {url_str}")
                 mess_dict = {
                     "status": "downloading",
                     "level": "error",
                     "title": "Failed to extract links.",
-                    "message": "",
+                    "message": "Not a video, channel or playlist ID or URL",
                 }
-                set_message("progress:download", mess_dict)
+                RedisArchivist().set_message("progress:download", mess_dict)
                 return redirect("downloads")
 
             print(youtube_ids)
@@ -223,9 +233,9 @@ class ChannelIdView(View):
 
     def get(self, request, channel_id_detail):
         """get method"""
-        es_url, colors = self.read_config()
+        es_url, colors, view_style = self.read_config()
         context = self.get_channel_videos(request, channel_id_detail, es_url)
-        context.update({"colors": colors})
+        context.update({"colors": colors, "view_style": view_style})
         return render(request, "home/channel_id.html", context)
 
     @staticmethod
@@ -234,7 +244,8 @@ class ChannelIdView(View):
         config = AppConfig().config
         es_url = config["application"]["es_url"]
         colors = config["application"]["colors"]
-        return es_url, colors
+        view_style = config["default_view"]["home"]
+        return es_url, colors, view_style
 
     def get_channel_videos(self, request, channel_id_detail, es_url):
         """get channel from video index"""
@@ -307,7 +318,7 @@ class ChannelView(View):
 
     def get(self, request):
         """handle http get requests"""
-        es_url, colors = self.read_config()
+        es_url, colors, view_style = self.read_config()
         page_get = int(request.GET.get("page", 0))
         pagination_handler = Pagination(page_get)
         page_size = pagination_handler.pagination["page_size"]
@@ -320,7 +331,7 @@ class ChannelView(View):
             "query": {"match_all": {}},
             "sort": [{"channel_name.keyword": {"order": "asc"}}],
         }
-        show_subed_only = get_message("show_subed_only")
+        show_subed_only = RedisArchivist().get_message("show_subed_only")
         if show_subed_only:
             data["query"] = {"term": {"channel_subscribed": {"value": True}}}
         search = SearchHandler(url, data)
@@ -334,6 +345,7 @@ class ChannelView(View):
             "show_subed_only": show_subed_only,
             "title": "Channels",
             "colors": colors,
+            "view_style": view_style,
         }
         return render(request, "home/channel.html", context)
 
@@ -343,7 +355,8 @@ class ChannelView(View):
         config = AppConfig().config
         es_url = config["application"]["es_url"]
         colors = config["application"]["colors"]
-        return es_url, colors
+        view_style = config["default_view"]["channel"]
+        return es_url, colors, view_style
 
     def post(self, request):
         """handle http post requests"""
@@ -440,7 +453,7 @@ def progress(request):
     """endpoint for download progress ajax calls"""
     config = AppConfig().config
     cache_dir = config["application"]["cache_dir"]
-    json_data = get_dl_message(cache_dir)
+    json_data = RedisArchivist().get_dl_message(cache_dir)
     return JsonResponse(json_data)
 
 
@@ -476,14 +489,19 @@ class PostData:
         """map dict key and return function to execute"""
         exec_map = {
             "watched": self.watched,
+            "change_view": self.change_view,
             "rescan_pending": self.rescan_pending,
             "ignore": self.ignore,
             "dl_pending": self.dl_pending,
+            "queue": self.queue_handler,
             "unsubscribe": self.unsubscribe,
             "sort_order": self.sort_order,
             "hide_watched": self.hide_watched,
             "show_subed_only": self.show_subed_only,
             "dlnow": self.dlnow,
+            "show_ignored_only": self.show_ignored_only,
+            "forgetIgnore": self.forget_ignore,
+            "addSingle": self.add_single,
             "manual-import": self.manual_import,
             "db-backup": self.db_backup,
             "db-restore": self.db_restore,
@@ -497,6 +515,14 @@ class PostData:
         WatchState(self.exec_val).mark_as_watched()
         return {"success": True}
 
+    def change_view(self):
+        """process view changes in home, channel, and downloads"""
+        origin, new_view = self.exec_val.split(":")
+        print(f"change view on page {origin} to {new_view}")
+        update_dict = {f"default_view.{origin}": [new_view]}
+        AppConfig().update_config(update_dict)
+        return {"success": True}
+
     @staticmethod
     def rescan_pending():
         """look for new items in subscribed channels"""
@@ -506,17 +532,35 @@ class PostData:
 
     def ignore(self):
         """ignore from download queue"""
-        print("ignore video")
+        id_to_ignore = self.exec_val
+        print("ignore video " + id_to_ignore)
         handler = PendingList()
-        ignore_list = self.exec_val
-        handler.ignore_from_pending([ignore_list])
+        handler.ignore_from_pending([id_to_ignore])
+        # also clear from redis queue
+        RedisQueue("dl_queue").clear_item(id_to_ignore)
         return {"success": True}
 
     @staticmethod
     def dl_pending():
         """start the download queue"""
         print("download pending")
-        download_pending.delay()
+        running = download_pending.delay()
+        task_id = running.id
+        print("set task id: " + task_id)
+        RedisArchivist().set_message("dl_queue_id", task_id, expire=False)
+        return {"success": True}
+
+    def queue_handler(self):
+        """queue controls from frontend"""
+        to_execute = self.exec_val
+        if to_execute == "stop":
+            print("stopping download queue")
+            RedisQueue("dl_queue").clear()
+        elif to_execute == "kill":
+            task_id = RedisArchivist().get_message("dl_queue_id")
+            print("brutally killing " + task_id)
+            kill_dl(task_id)
+
         return {"success": True}
 
     def unsubscribe(self):
@@ -531,28 +575,60 @@ class PostData:
     def sort_order(self):
         """change the sort between published to downloaded"""
         sort_order = self.exec_val
-        set_message("sort_order", sort_order, expire=False)
+        RedisArchivist().set_message("sort_order", sort_order, expire=False)
         return {"success": True}
 
     def hide_watched(self):
         """toggle if to show watched vids or not"""
         hide_watched = bool(int(self.exec_val))
         print(f"hide watched: {hide_watched}")
-        set_message("hide_watched", hide_watched, expire=False)
+        RedisArchivist().set_message(
+            "hide_watched", hide_watched, expire=False
+        )
         return {"success": True}
 
     def show_subed_only(self):
         """show or hide subscribed channels only on channels page"""
         show_subed_only = bool(int(self.exec_val))
         print(f"show subed only: {show_subed_only}")
-        set_message("show_subed_only", show_subed_only, expire=False)
+        RedisArchivist().set_message(
+            "show_subed_only", show_subed_only, expire=False
+        )
         return {"success": True}
 
     def dlnow(self):
         """start downloading single vid now"""
         youtube_id = self.exec_val
         print("downloading: " + youtube_id)
-        download_single.delay(youtube_id=youtube_id)
+        running = download_single.delay(youtube_id=youtube_id)
+        task_id = running.id
+        print("set task id: " + task_id)
+        RedisArchivist().set_message("dl_queue_id", task_id, expire=False)
+        return {"success": True}
+
+    def show_ignored_only(self):
+        """switch view on /downloads/ to show ignored only"""
+        show_value = self.exec_val
+        print(f"Filter download view ignored only: {show_value}")
+        RedisArchivist().set_message(
+            "show_ignored_only", {"status": show_value}, expire=False
+        )
+        return {"success": True}
+
+    def forget_ignore(self):
+        """delete from ta_download index"""
+        youtube_id = self.exec_val
+        print("forgetting from download index: " + youtube_id)
+        PendingList().delete_from_pending(youtube_id)
+        return {"success": True}
+
+    def add_single(self):
+        """add single youtube_id to download queue"""
+        youtube_id = self.exec_val
+        print("add vid to dl queue: " + youtube_id)
+        PendingList().delete_from_pending(youtube_id)
+        youtube_ids = process_url_list([youtube_id])
+        extrac_dl.delay(youtube_ids)
         return {"success": True}
 
     @staticmethod

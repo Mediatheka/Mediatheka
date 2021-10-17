@@ -16,6 +16,7 @@ import yt_dlp as youtube_dl
 from bs4 import BeautifulSoup
 from home.src.config import AppConfig
 from home.src.helper import DurationConverter, clean_string, process_url_list
+from home.src.thumbnails import ThumbManager
 
 
 class YoutubeChannel:
@@ -24,6 +25,7 @@ class YoutubeChannel:
     CONFIG = AppConfig().config
     ES_URL = CONFIG["application"]["es_url"]
     CACHE_DIR = CONFIG["application"]["cache_dir"]
+    VIDEOS = CONFIG["application"]["videos"]
 
     def __init__(self, channel_id):
         self.channel_id = channel_id
@@ -152,6 +154,15 @@ class YoutubeChannel:
 
         return meta_channel_dict
 
+    def get_channel_art(self):
+        """download channel art for new channels"""
+        channel_id = self.channel_id
+        channel_thumb = self.channel_dict["channel_thumb_url"]
+        channel_banner = self.channel_dict["channel_banner_url"]
+        ThumbManager().download_chan(
+            [(channel_id, channel_thumb, channel_banner)]
+        )
+
     def upload_to_es(self):
         """upload channel data to elastic search"""
         url = f"{self.ES_URL}/ta_channel/_doc/{self.channel_id}"
@@ -159,16 +170,6 @@ class YoutubeChannel:
         print(f"added {self.channel_id} to es")
         if not response.ok:
             print(response.text)
-
-    def clear_cache(self):
-        """delete banner and thumb from cache if available"""
-        channel_cache = os.path.join(self.CACHE_DIR, "channels")
-        thumb = os.path.join(channel_cache, self.channel_id + "_thumb.jpg")
-        banner = os.path.join(channel_cache, self.channel_id + "_banner.jpg")
-        if os.path.exists(thumb):
-            os.remove(thumb)
-        if os.path.exists(banner):
-            os.remove(banner)
 
     def sync_to_videos(self):
         """sync new channel_dict to all videos of channel"""
@@ -193,17 +194,45 @@ class YoutubeChannel:
         if not request.ok:
             print(request.text)
 
-    def get_total_hits(self):
-        """get total channels indexed"""
+    def get_folder_path(self):
+        """get folder where media files get stored"""
+        channel_name = self.channel_dict["channel_name"]
+        folder_name = clean_string(channel_name)
+        folder_path = os.path.join(self.VIDEOS, folder_name)
+        return folder_path
+
+    def delete_es_videos(self):
+        """delete all channel documents from elasticsearch"""
         headers = {"Content-type": "application/json"}
-        data = {"query": {"match_all": {}}}
+        data = {
+            "query": {
+                "term": {"channel.channel_id": {"value": self.channel_id}}
+            }
+        }
         payload = json.dumps(data)
-        url = f"{self.ES_URL}/ta_channel/_search?filter_path=hits.total"
-        request = requests.post(url, data=payload, headers=headers)
-        if not request.ok:
-            print(request.text)
-        total_hits = json.loads(request.text)["hits"]["total"]["value"]
-        return total_hits
+        url = self.ES_URL + "/ta_video/_delete_by_query"
+        response = requests.post(url, data=payload, headers=headers)
+        if not response.ok:
+            print(response.text)
+
+    def delete_channel(self):
+        """delete channel and all videos"""
+        print(f"deleting {self.channel_id} and all matching media files")
+        folder_path = self.get_folder_path()
+        print("delete all media files")
+        all_videos = os.listdir(folder_path)
+        for video in all_videos:
+            video_path = os.path.join(folder_path, video)
+            os.remove(video_path)
+        os.rmdir(folder_path)
+        ThumbManager().delete_chan_thumb(self.channel_id)
+
+        print("delete indexed videos")
+        self.delete_es_videos()
+        url = self.ES_URL + "/ta_channel/_doc/" + self.channel_id
+        response = requests.delete(url)
+        if not response.ok:
+            print(response.text)
 
 
 class YoutubeVideo:
@@ -217,11 +246,12 @@ class YoutubeVideo:
     def __init__(self, youtube_id):
         self.youtube_id = youtube_id
         self.channel_id = None
-        self.vid_dict = self.get_wrapper()
+        self.vid_dict = None
 
-    def get_wrapper(self):
+    def get_vid_dict(self):
         """wrapper to loop around youtube_dl to retry on failure"""
         print(f"get video data for {self.youtube_id}")
+        vid_dict = False
         for i in range(3):
             try:
                 vid_dict = self.get_youtubedl_vid_data()
@@ -232,7 +262,7 @@ class YoutubeVideo:
             else:
                 break
 
-        return vid_dict
+        self.vid_dict = vid_dict
 
     def get_youtubedl_vid_data(self):
         """parse youtubedl extract info"""
@@ -343,13 +373,6 @@ class YoutubeVideo:
         if not response.ok:
             print(response.text)
 
-    def delete_cache(self):
-        """delete thumbnail from cache if exist"""
-        video_cache = os.path.join(self.CACHE_DIR, "videos")
-        thumb = os.path.join(video_cache, self.youtube_id + ".jpg")
-        if os.path.exists(thumb):
-            os.remove(thumb)
-
     def deactivate(self):
         """deactivate document on extractor error"""
         youtube_id = self.youtube_id
@@ -361,6 +384,22 @@ class YoutubeVideo:
         print(f"deactivated {youtube_id}")
         if not response.ok:
             print(response.text)
+
+    def delete_media_file(self):
+        """delete video file, meta data, thumbnails"""
+        # delete media file
+        es_vid_dict = self.get_es_data()
+        media_url = es_vid_dict["_source"]["media_url"]
+        print(f"delete {media_url} from file system")
+        to_delete = os.path.join(self.VIDEOS, media_url)
+        os.remove(to_delete)
+        # delete from index
+        url = f"{self.ES_URL}/ta_video/_doc/{self.youtube_id}"
+        response = requests.delete(url)
+        if not response.ok:
+            print(response.text)
+        # delete thumbs from cache
+        ThumbManager().delete_vid_thumb(self.youtube_id)
 
 
 class WatchState:
@@ -384,6 +423,16 @@ class WatchState:
 
         print(f"marked {self.youtube_id} as watched")
 
+    def mark_as_unwatched(self):
+        """revert watched state to false"""
+        url_type = self.dedect_type()
+        if url_type == "video":
+            self.mark_vid_watched(revert=True)
+        elif url_type == "channel":
+            self.mark_channel_watched(revert=True)
+
+        print(f"revert {self.youtube_id} as unwatched")
+
     def dedect_type(self):
         """find youtube id type"""
         url_process = process_url_list([self.youtube_id])
@@ -391,18 +440,21 @@ class WatchState:
 
         return url_type
 
-    def mark_vid_watched(self):
+    def mark_vid_watched(self, revert=False):
         """change watched status of single video"""
         url = self.ES_URL + "/ta_video/_update/" + self.youtube_id
         data = {
             "doc": {"player": {"watched": True, "watched_date": self.stamp}}
         }
+        if revert:
+            data["doc"]["player"]["watched"] = False
+
         payload = json.dumps(data)
         request = requests.post(url, data=payload, headers=self.HEADERS)
         if not request.ok:
             print(request.text)
 
-    def mark_channel_watched(self):
+    def mark_channel_watched(self, revert=False):
         """change watched status of every video in channel"""
         es_url = self.ES_URL
         headers = self.HEADERS
@@ -415,6 +467,9 @@ class WatchState:
                 {"set": {"field": "player.watched_date", "value": self.stamp}},
             ],
         }
+        if revert:
+            data["processors"][0]["set"]["value"] = False
+
         payload = json.dumps(data)
         url = f"{es_url}/_ingest/pipeline/{youtube_id}"
         request = requests.put(url, data=payload, headers=headers)
@@ -438,6 +493,7 @@ class WatchState:
 def index_new_video(youtube_id, missing_vid=False):
     """combine video and channel classes for new video index"""
     vid_handler = YoutubeVideo(youtube_id)
+    vid_handler.get_vid_dict()
     if not vid_handler.vid_dict:
         raise ValueError("failed to get metadata for " + youtube_id)
 
@@ -452,6 +508,7 @@ def index_new_video(youtube_id, missing_vid=False):
     if channel_handler.source == "scraped":
         channel_handler.channel_dict["channel_subscribed"] = False
         channel_handler.upload_to_es()
+        channel_handler.get_channel_art()
     # upload video to es
     vid_handler.upload_to_es()
     # return vid_dict for further processing

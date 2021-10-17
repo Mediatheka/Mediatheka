@@ -1,12 +1,12 @@
 @font-face {
 font-family: 'Sen-Bold';
-    src:  url('../font/Sen-Bold.ttf.woff');
+    src:  url('../font/Sen-Bold.woff');
     font-family: 'Sen-Bold';
 }
 
 @font-face {
 font-family: 'Sen-Regular';
-    src:  url('../font/Sen-Regular.ttf.woff');
+    src:  url('../font/Sen-Regular.woff');
     font-family: 'Sen-Regular';
 }
 
@@ -203,6 +203,19 @@ button:hover {
     right: 15px;
     font-family: Sen-Regular, sans-serif;
     color: var(--main-font);
+}
+
+/* delete button */
+.delete-confirm {
+    display: none;
+}
+
+.danger-button {
+    background-color: var(--highlight-error);
+}
+
+.danger-button:hover {
+    background-color: var(--highlight-error-light);
 }
 
 /* navigation */
@@ -440,12 +453,9 @@ button:hover {
 }
 
 .unseen-icon,
+.seen-icon,
 .close-button {
     cursor: pointer;
-    filter: var(--img-filter);
-}
-
-.seen-icon {
     filter: var(--img-filter);
 }
 
@@ -518,7 +528,8 @@ button:hover {
     margin-left: 5px;
 }
 
-.thumb-icon img {
+.thumb-icon img,
+.rating-stars img {
     width: 20px;
     margin: 0;
     filter: var(--img-filter);
@@ -661,6 +672,10 @@ button:hover {
     background-color: var(--highlight-error);
 }
 
+.download-progress.error h3 {
+    color: #fff;
+}
+
 /* settings */
 .settings-group {
     background-color: var(--highlight-bg);
@@ -678,6 +693,7 @@ button:hover {
 
 .danger-zone {
     background-color: var(--highlight-error);
+    color: #fff;
     padding: 3px;
 }
 

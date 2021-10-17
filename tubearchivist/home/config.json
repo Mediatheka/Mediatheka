@@ -18,9 +18,11 @@
         "limit_speed": false,
         "sleep_interval": 3,
         "format": false,
-        "add_metadata": false
+        "add_metadata": false,
+        "add_thumbnail": false
     },
     "application": {
+        "app_root": "/app",
         "cache_dir": "/cache",
         "videos": "/youtube",
         "file_template": "%(id)s_%(title)s.mp4",

@@ -15,13 +15,14 @@ from django.views import View
 from home.src.config import AppConfig
 from home.src.download import ChannelSubscription, PendingList
 from home.src.helper import RedisArchivist, RedisQueue, process_url_list
-from home.src.index import WatchState
+from home.src.index import WatchState, YoutubeChannel, YoutubeVideo
 from home.src.searching import Pagination, SearchForm, SearchHandler
 from home.tasks import (
     download_pending,
     download_single,
     extrac_dl,
     kill_dl,
+    rescan_filesystem,
     run_backup,
     run_manual_import,
     run_restore_backup,
@@ -157,7 +158,7 @@ class DownloadView(View):
 
         url = config["application"]["es_url"] + "/ta_download/_search"
         data = self.build_data(pagination_handler, show_ignored_only)
-        search = SearchHandler(url, data, cache=False)
+        search = SearchHandler(url, data)
 
         videos_hits = search.get_data()
         max_hits = search.max_hits
@@ -407,6 +408,12 @@ class VideoView(View):
         look_up = SearchHandler(url, data)
         video_hit = look_up.get_data()
         video_data = video_hit[0]["source"]
+        try:
+            rating = video_data["stats"]["average_rating"]
+            video_data["stats"]["average_rating"] = self.star_creator(rating)
+        except KeyError:
+            video_data["stats"]["average_rating"] = False
+
         video_title = video_data["title"]
         context = {"video": video_data, "title": video_title, "colors": colors}
         return render(request, "home/video.html", context)
@@ -418,6 +425,20 @@ class VideoView(View):
         es_url = config["application"]["es_url"]
         colors = config["application"]["colors"]
         return es_url, colors
+
+    @staticmethod
+    def star_creator(rating):
+        """convert rating float to stars"""
+        stars = []
+        for _ in range(1, 6):
+            if rating >= 0.75:
+                stars.append("full")
+            elif 0.25 < rating < 0.75:
+                stars.append("half")
+            else:
+                stars.append("empty")
+            rating = rating - 1
+        return stars
 
 
 class SettingsView(View):
@@ -489,6 +510,7 @@ class PostData:
         """map dict key and return function to execute"""
         exec_map = {
             "watched": self.watched,
+            "un_watched": self.un_watched,
             "change_view": self.change_view,
             "rescan_pending": self.rescan_pending,
             "ignore": self.ignore,
@@ -505,7 +527,10 @@ class PostData:
             "manual-import": self.manual_import,
             "db-backup": self.db_backup,
             "db-restore": self.db_restore,
+            "fs-rescan": self.fs_rescan,
             "channel-search": self.channel_search,
+            "delete-video": self.delete_video,
+            "delete-channel": self.delete_channel,
         }
 
         return exec_map[self.to_exec]
@@ -513,6 +538,11 @@ class PostData:
     def watched(self):
         """mark as watched"""
         WatchState(self.exec_val).mark_as_watched()
+        return {"success": True}
+
+    def un_watched(self):
+        """mark as unwatched"""
+        WatchState(self.exec_val).mark_as_unwatched()
         return {"success": True}
 
     def change_view(self):
@@ -558,7 +588,10 @@ class PostData:
             RedisQueue("dl_queue").clear()
         elif to_execute == "kill":
             task_id = RedisArchivist().get_message("dl_queue_id")
-            print("brutally killing " + task_id)
+            if not isinstance(task_id, str):
+                task_id = False
+            else:
+                print("brutally killing " + task_id)
             kill_dl(task_id)
 
         return {"success": True}
@@ -652,9 +685,28 @@ class PostData:
         run_restore_backup.delay()
         return {"success": True}
 
+    @staticmethod
+    def fs_rescan():
+        """start file system rescan task"""
+        print("start filesystem scan")
+        rescan_filesystem.delay()
+        return {"success": True}
+
     def channel_search(self):
         """search for channel name as_you_type"""
         search_query = self.exec_val
         print("searching for: " + search_query)
         search_results = SearchForm().search_channels(search_query)
         return search_results
+
+    def delete_video(self):
+        """delete media file, metadata and thumb"""
+        youtube_id = self.exec_val
+        YoutubeVideo(youtube_id).delete_media_file()
+        return {"success": True}
+
+    def delete_channel(self):
+        """delete channel and all matching videos"""
+        channel_id = self.exec_val
+        YoutubeChannel(channel_id).delete_channel()
+        return {"success": True}

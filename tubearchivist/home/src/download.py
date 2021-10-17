@@ -70,6 +70,7 @@ class PendingList:
         all_downloaded = self.get_all_downloaded()
         # loop
         bulk_list = []
+        all_videos_added = []
         for video in missing_videos:
             if isinstance(video, str):
                 youtube_id = video
@@ -87,10 +88,12 @@ class PendingList:
                 video["channel_indexed"] = True
             else:
                 video["channel_indexed"] = False
+            thumb_url = video["vid_thumb_url"]
             video["status"] = "pending"
             action = {"create": {"_id": youtube_id, "_index": "ta_download"}}
             bulk_list.append(json.dumps(action))
             bulk_list.append(json.dumps(video))
+            all_videos_added.append((youtube_id, thumb_url))
             # notify
             mess_dict = {
                 "status": "pending",
@@ -108,6 +111,8 @@ class PendingList:
         if not request.ok:
             print(request)
 
+        return all_videos_added
+
     @staticmethod
     def get_youtube_details(youtube_id):
         """get details from youtubedl for single pending video"""
@@ -121,9 +126,14 @@ class PendingList:
         except youtube_dl.utils.DownloadError:
             print("failed to extract info for: " + youtube_id)
             return False
+        # stop if video is streaming live now
+        if vid["is_live"]:
+            return False
         # parse response
         seconds = vid["duration"]
         duration_str = DurationConverter.get_str(seconds)
+        if duration_str == "NA":
+            print(f"skip extracting duration for: {youtube_id}")
         upload_date = vid["upload_date"]
         upload_dt = datetime.strptime(upload_date, "%Y%m%d")
         published = upload_dt.strftime("%Y-%m-%d")
@@ -165,12 +175,11 @@ class PendingList:
             all_hits = json_data["hits"]["hits"]
             if all_hits:
                 for hit in all_hits:
-                    youtube_id = hit["_source"]["youtube_id"]
                     status = hit["_source"]["status"]
                     if status == "pending":
                         all_pending.append(hit["_source"])
                     elif status == "ignore":
-                        all_ignore.append(youtube_id)
+                        all_ignore.append(hit["_source"])
                     search_after = hit["sort"]
                 # update search_after with last hit data
                 data["search_after"] = search_after
@@ -342,9 +351,9 @@ class ChannelSubscription:
         all_channels = self.get_channels()
         pending_handler = PendingList()
         all_pending, all_ignore = pending_handler.get_all_pending()
-        all_pending_ids = [i["youtube_id"] for i in all_pending]
+        all_ids = [i["youtube_id"] for i in all_ignore + all_pending]
         all_downloaded = pending_handler.get_all_downloaded()
-        to_ignore = all_pending_ids + all_ignore + all_downloaded
+        to_ignore = all_ids + all_downloaded
         missing_videos = []
         counter = 1
         for channel in all_channels:
@@ -390,6 +399,8 @@ class ChannelSubscription:
             print(request.text)
         # sync to videos
         channel_handler.sync_to_videos()
+        if channel_handler.source == "scraped":
+            channel_handler.get_channel_art()
 
 
 def playlist_extractor(playlist_id):
@@ -444,6 +455,18 @@ class VideoDownloader:
         """add pending videos to download queue"""
         all_pending, _ = PendingList().get_all_pending()
         to_add = [i["youtube_id"] for i in all_pending]
+        if not to_add:
+            # there is nothing pending
+            print("download queue is empty")
+            mess_dict = {
+                "status": "downloading",
+                "level": "error",
+                "title": "Download queue is empty",
+                "message": "",
+            }
+            RedisArchivist().set_message("progress:download", mess_dict)
+            return
+
         queue = RedisQueue("dl_queue")
         queue.add_list(to_add)
 
@@ -470,8 +493,8 @@ class VideoDownloader:
         }
         RedisArchivist().set_message("progress:download", mess_dict)
 
-    def dl_single_vid(self, youtube_id):
-        """download single video"""
+    def build_obs(self):
+        """build obs dictionary for yt-dlp"""
         obs = {
             "default_search": "ytsearch",
             "merge_output_format": "mp4",
@@ -482,9 +505,11 @@ class VideoDownloader:
                 + self.config["application"]["file_template"]
             ),
             "progress_hooks": [self.progress_hook],
+            "noprogress": True,
             "quiet": True,
             "continuedl": True,
             "retries": 3,
+            "writethumbnail": False,
         }
         if self.config["downloads"]["format"]:
             obs["format"] = self.config["downloads"]["format"]
@@ -505,15 +530,29 @@ class VideoDownloader:
                 }
             )
 
+        if self.config["downloads"]["add_thumbnail"]:
+            postprocessors.append(
+                {
+                    "key": "EmbedThumbnail",
+                    "already_have_thumbnail": True,
+                }
+            )
+            obs["writethumbnail"] = True
+
         obs["postprocessors"] = postprocessors
 
+        return obs
+
+    def dl_single_vid(self, youtube_id):
+        """download single video"""
+        dl_cache = self.config["application"]["cache_dir"] + "/download/"
+        obs = self.build_obs()
+
         # check if already in cache to continue from there
-        cache_dir = self.config["application"]["cache_dir"]
-        cached = os.listdir(cache_dir + "/download/")
-        all_cached = ignore_filelist(cached)
+        all_cached = ignore_filelist(os.listdir(dl_cache))
         for file_name in all_cached:
             if youtube_id in file_name:
-                obs["outtmpl"] = cache_dir + "/download/" + file_name
+                obs["outtmpl"] = os.path.join(dl_cache, file_name)
         with youtube_dl.YoutubeDL(obs) as ydl:
             try:
                 ydl.download([youtube_id])
@@ -522,33 +561,36 @@ class VideoDownloader:
                 sleep(10)
                 ydl.download([youtube_id])
 
+        if obs["writethumbnail"]:
+            # webp files don't get cleaned up automatically
+            all_cached = ignore_filelist(os.listdir(dl_cache))
+            to_clean = [i for i in all_cached if not i.endswith(".mp4")]
+            for file_name in to_clean:
+                file_path = os.path.join(dl_cache, file_name)
+                os.remove(file_path)
+
     def move_to_archive(self, vid_dict):
         """move downloaded video from cache to archive"""
         videos = self.config["application"]["videos"]
-        channel_name = vid_dict["channel"]["channel_name"]
-        channel_name_clean = clean_string(channel_name)
-        media_url = vid_dict["media_url"]
-        youtube_id = vid_dict["youtube_id"]
-        # make archive folder
-        videos = self.config["application"]["videos"]
-        new_folder = os.path.join(videos, channel_name_clean)
-        os.makedirs(new_folder, exist_ok=True)
+        host_uid = self.config["application"]["HOST_UID"]
+        host_gid = self.config["application"]["HOST_GID"]
+        channel_name = clean_string(vid_dict["channel"]["channel_name"])
+        # make archive folder with correct permissions
+        new_folder = os.path.join(videos, channel_name)
+        if not os.path.exists(new_folder):
+            os.makedirs(new_folder)
+            os.chown(new_folder, host_uid, host_gid)
         # find real filename
         cache_dir = self.config["application"]["cache_dir"]
-        cached = os.listdir(cache_dir + "/download/")
-        all_cached = ignore_filelist(cached)
+        all_cached = ignore_filelist(os.listdir(cache_dir + "/download/"))
         for file_str in all_cached:
-            if youtube_id in file_str:
+            if vid_dict["youtube_id"] in file_str:
                 old_file = file_str
         old_file_path = os.path.join(cache_dir, "download", old_file)
-        new_file_path = os.path.join(videos, media_url)
-        # move and fix permission
+        new_file_path = os.path.join(videos, vid_dict["media_url"])
+        # move media file and fix permission
         shutil.move(old_file_path, new_file_path)
-        os.chown(
-            new_file_path,
-            self.config["application"]["HOST_UID"],
-            self.config["application"]["HOST_GID"],
-        )
+        os.chown(new_file_path, host_uid, host_gid)
 
     def delete_from_pending(self, youtube_id):
         """delete downloaded video from pending index if its there"""

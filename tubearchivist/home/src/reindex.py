@@ -24,6 +24,7 @@ from home.src.helper import (
     ignore_filelist,
 )
 from home.src.index import YoutubeChannel, YoutubeVideo, index_new_video
+from home.src.thumbnails import ThumbManager
 
 
 class Reindex:
@@ -144,6 +145,7 @@ class Reindex:
     def reindex_single_video(youtube_id):
         """refresh data for single video"""
         vid_handler = YoutubeVideo(youtube_id)
+        vid_handler.get_vid_dict()
         if not vid_handler.vid_dict:
             # stop if deactivated
             vid_handler.deactivate()
@@ -161,7 +163,10 @@ class Reindex:
         vid_handler.vid_dict["channel"] = channel_dict
         # update
         vid_handler.upload_to_es()
-        vid_handler.delete_cache()
+        thumb_handler = ThumbManager()
+        thumb_handler.delete_vid_thumb(youtube_id)
+        to_download = (youtube_id, vid_handler.vid_dict["vid_thumb_url"])
+        thumb_handler.download_vid([to_download], notify=False)
 
     @staticmethod
     def reindex_single_channel(channel_id):
@@ -172,9 +177,15 @@ class Reindex:
             scrape=True
         )
         channel_handler.channel_dict["channel_subscribed"] = subscribed
+        # update
         channel_handler.upload_to_es()
         channel_handler.sync_to_videos()
-        channel_handler.clear_cache()
+        thumb_handler = ThumbManager()
+        thumb_handler.delete_chan_thumb(channel_id)
+        channel_thumb = channel_handler.channel_dict["channel_thumb_url"]
+        channel_banner = channel_handler.channel_dict["channel_banner_url"]
+        to_download = (channel_id, channel_thumb, channel_banner)
+        thumb_handler.download_chan([to_download])
 
     def reindex(self):
         """reindex what's needed"""
@@ -297,6 +308,7 @@ class FilesystemScanner:
         """rename media files as identified by find_bad_media_url"""
         for bad_filename in self.to_rename:
             channel, filename, expected_filename = bad_filename
+            print(f"renaming [{filename}] to [{expected_filename}]")
             old_path = os.path.join(self.VIDEOS, channel, filename)
             new_path = os.path.join(self.VIDEOS, channel, expected_filename)
             os.rename(old_path, new_path)
@@ -306,6 +318,7 @@ class FilesystemScanner:
         bulk_list = []
         for video_mismatch in self.mismatch:
             youtube_id, media_url = video_mismatch
+            print(f"{youtube_id}: fixing media url {media_url}")
             action = {"update": {"_id": youtube_id, "_index": "ta_video"}}
             source = {"doc": {"media_url": media_url}}
             bulk_list.append(json.dumps(action))
@@ -323,7 +336,8 @@ class FilesystemScanner:
     def delete_from_index(self):
         """find indexed but deleted mediafile"""
         for indexed in self.to_delete:
-            youtube_id, _ = indexed
+            youtube_id = indexed[0]
+            print(f"deleting {youtube_id} from index")
             url = self.ES_URL + "/ta_video/_doc/" + youtube_id
             request = requests.delete(url)
             if not request.ok:
@@ -399,6 +413,8 @@ class ManualImport:
     def process_import(self):
         """go through identified media files"""
 
+        all_videos_added = []
+
         for media_file in self.identified:
             json_file = media_file["json_file"]
             video_file = media_file["video_file"]
@@ -411,6 +427,9 @@ class ManualImport:
             # identify and archive
             vid_dict = index_new_video(youtube_id)
             VideoDownloader([youtube_id]).move_to_archive(vid_dict)
+            youtube_id = vid_dict["youtube_id"]
+            thumb_url = vid_dict["vid_thumb_url"]
+            all_videos_added.append((youtube_id, thumb_url))
 
             # cleanup
             if os.path.exists(video_path):
@@ -418,6 +437,8 @@ class ManualImport:
             if json_file:
                 json_path = os.path.join(self.CACHE_DIR, "import", json_file)
                 os.remove(json_path)
+
+        return all_videos_added
 
     def move_to_cache(self, video_path, youtube_id):
         """move identified video file to cache, convert to mp4"""
@@ -456,12 +477,16 @@ def scan_filesystem():
     filesystem_handler = FilesystemScanner()
     filesystem_handler.list_comarison()
     if filesystem_handler.to_rename:
+        print("renaming files")
         filesystem_handler.rename_files()
     if filesystem_handler.mismatch:
+        print("fixing media urls in index")
         filesystem_handler.send_mismatch_bulk()
     if filesystem_handler.to_delete:
+        print("delete metadata from index")
         filesystem_handler.delete_from_index()
     if filesystem_handler.to_index:
+        print("index new videos")
         for missing_vid in filesystem_handler.to_index:
             youtube_id = missing_vid[2]
             index_new_video(youtube_id, missing_vid=missing_vid)

@@ -29,7 +29,12 @@ class PendingList:
 
     CONFIG = AppConfig().config
     ES_URL = CONFIG["application"]["es_url"]
+    ES_AUTH = CONFIG["application"]["es_auth"]
     VIDEOS = CONFIG["application"]["videos"]
+
+    def __init__(self):
+        self.all_channel_ids = False
+        self.all_downloaded = False
 
     @staticmethod
     def parse_url_list(youtube_ids):
@@ -50,12 +55,14 @@ class PendingList:
             if url_type == "video":
                 missing_videos.append(url)
             elif url_type == "channel":
-                youtube_ids = ChannelSubscription().get_last_youtube_videos(
+                video_results = ChannelSubscription().get_last_youtube_videos(
                     url, limit=False
                 )
+                youtube_ids = [i[0] for i in video_results]
                 missing_videos = missing_videos + youtube_ids
             elif url_type == "playlist":
-                youtube_ids = playlist_extractor(url)
+                video_results = playlist_extractor(url)
+                youtube_ids = [i[0] for i in video_results]
                 missing_videos = missing_videos + youtube_ids
 
         return missing_videos
@@ -65,29 +72,41 @@ class PendingList:
         # check if channel is indexed
         channel_handler = ChannelSubscription()
         all_indexed = channel_handler.get_channels(subscribed_only=False)
-        all_channel_ids = [i["channel_id"] for i in all_indexed]
+        self.all_channel_ids = [i["channel_id"] for i in all_indexed]
         # check if already there
-        all_downloaded = self.get_all_downloaded()
-        # loop
+        self.all_downloaded = self.get_all_downloaded()
+
+        bulk_list, all_videos_added = self.build_bulk(missing_videos)
+        # add last newline
+        bulk_list.append("\n")
+        query_str = "\n".join(bulk_list)
+        headers = {"Content-type": "application/x-ndjson"}
+        url = self.ES_URL + "/_bulk"
+        request = requests.post(
+            url, data=query_str, headers=headers, auth=self.ES_AUTH
+        )
+        if not request.ok:
+            print(request)
+
+        return all_videos_added
+
+    def build_bulk(self, missing_videos):
+        """build the bulk lists"""
         bulk_list = []
         all_videos_added = []
-        for video in missing_videos:
-            if isinstance(video, str):
-                youtube_id = video
-            elif isinstance(video, tuple):
-                youtube_id = video[0]
-            if youtube_id in all_downloaded:
-                # skip already downloaded
+        counter = 1
+        for youtube_id in missing_videos:
+            # check if already downloaded
+            if youtube_id in self.all_downloaded:
                 continue
+
             video = self.get_youtube_details(youtube_id)
             # skip on download error
             if not video:
                 continue
 
-            if video["channel_id"] in all_channel_ids:
-                video["channel_indexed"] = True
-            else:
-                video["channel_indexed"] = False
+            channel_indexed = video["channel_id"] in self.all_channel_ids
+            video["channel_indexed"] = channel_indexed
             thumb_url = video["vid_thumb_url"]
             video["status"] = "pending"
             action = {"create": {"_id": youtube_id, "_index": "ta_download"}}
@@ -95,23 +114,19 @@ class PendingList:
             bulk_list.append(json.dumps(video))
             all_videos_added.append((youtube_id, thumb_url))
             # notify
+            progress = f"{counter}/{len(missing_videos)}"
             mess_dict = {
                 "status": "pending",
                 "level": "info",
-                "title": "Adding to download queue.",
-                "message": "Processing IDs...",
+                "title": "Adding new videos to download queue.",
+                "message": "Progress: " + progress,
             }
             RedisArchivist().set_message("progress:download", mess_dict)
-        # add last newline
-        bulk_list.append("\n")
-        query_str = "\n".join(bulk_list)
-        headers = {"Content-type": "application/x-ndjson"}
-        url = self.ES_URL + "/_bulk"
-        request = requests.post(url, data=query_str, headers=headers)
-        if not request.ok:
-            print(request)
+            if counter % 25 == 0:
+                print("adding to queue progress: " + progress)
+            counter = counter + 1
 
-        return all_videos_added
+        return bulk_list, all_videos_added
 
     @staticmethod
     def get_youtube_details(youtube_id):
@@ -155,7 +170,7 @@ class PendingList:
         headers = {"Content-type": "application/json"}
         # get PIT ID
         url = self.ES_URL + "/ta_download/_pit?keep_alive=1m"
-        response = requests.post(url)
+        response = requests.post(url, auth=self.ES_AUTH)
         json_data = json.loads(response.text)
         pit_id = json_data["id"]
         # query
@@ -170,7 +185,9 @@ class PendingList:
         all_pending = []
         all_ignore = []
         while True:
-            response = requests.get(url, data=query_str, headers=headers)
+            response = requests.get(
+                url, data=query_str, headers=headers, auth=self.ES_AUTH
+            )
             json_data = json.loads(response.text)
             all_hits = json_data["hits"]["hits"]
             if all_hits:
@@ -188,7 +205,12 @@ class PendingList:
                 break
         # clean up PIT
         query_str = json.dumps({"id": pit_id})
-        requests.delete(self.ES_URL + "/_pit", data=query_str, headers=headers)
+        requests.delete(
+            self.ES_URL + "/_pit",
+            data=query_str,
+            headers=headers,
+            auth=self.ES_AUTH,
+        )
         return all_pending, all_ignore
 
     def get_all_indexed(self):
@@ -196,7 +218,7 @@ class PendingList:
         headers = {"Content-type": "application/json"}
         # get PIT ID
         url = self.ES_URL + "/ta_video/_pit?keep_alive=1m"
-        response = requests.post(url)
+        response = requests.post(url, auth=self.ES_AUTH)
         json_data = json.loads(response.text)
         pit_id = json_data["id"]
         # query
@@ -210,7 +232,9 @@ class PendingList:
         url = self.ES_URL + "/_search"
         all_indexed = []
         while True:
-            response = requests.get(url, data=query_str, headers=headers)
+            response = requests.get(
+                url, data=query_str, headers=headers, auth=self.ES_AUTH
+            )
             json_data = json.loads(response.text)
             all_hits = json_data["hits"]["hits"]
             if all_hits:
@@ -224,7 +248,12 @@ class PendingList:
                 break
         # clean up PIT
         query_str = json.dumps({"id": pit_id})
-        requests.delete(self.ES_URL + "/_pit", data=query_str, headers=headers)
+        requests.delete(
+            self.ES_URL + "/_pit",
+            data=query_str,
+            headers=headers,
+            auth=self.ES_AUTH,
+        )
         return all_indexed
 
     def get_all_downloaded(self):
@@ -244,7 +273,7 @@ class PendingList:
     def delete_from_pending(self, youtube_id):
         """delete the youtube_id from ta_download"""
         url = f"{self.ES_URL}/ta_download/_doc/{youtube_id}"
-        response = requests.delete(url)
+        response = requests.delete(url, auth=self.ES_AUTH)
         if not response.ok:
             print(response.text)
 
@@ -266,7 +295,9 @@ class PendingList:
 
         headers = {"Content-type": "application/x-ndjson"}
         url = self.ES_URL + "/_bulk"
-        request = requests.post(url, data=query_str, headers=headers)
+        request = requests.post(
+            url, data=query_str, headers=headers, auth=self.ES_AUTH
+        )
         mess_dict = {
             "status": "ignore",
             "level": "info",
@@ -284,6 +315,7 @@ class ChannelSubscription:
     def __init__(self):
         config = AppConfig().config
         self.es_url = config["application"]["es_url"]
+        self.es_auth = config["application"]["es_auth"]
         self.channel_size = config["subscriptions"]["channel_size"]
 
     def get_channels(self, subscribed_only=True):
@@ -291,7 +323,7 @@ class ChannelSubscription:
         headers = {"Content-type": "application/json"}
         # get PIT ID
         url = self.es_url + "/ta_channel/_pit?keep_alive=1m"
-        response = requests.post(url)
+        response = requests.post(url, auth=self.es_auth)
         json_data = json.loads(response.text)
         pit_id = json_data["id"]
         # query
@@ -313,7 +345,9 @@ class ChannelSubscription:
         url = self.es_url + "/_search"
         all_channels = []
         while True:
-            response = requests.get(url, data=query_str, headers=headers)
+            response = requests.get(
+                url, data=query_str, headers=headers, auth=self.es_auth
+            )
             json_data = json.loads(response.text)
             all_hits = json_data["hits"]["hits"]
             if all_hits:
@@ -328,7 +362,12 @@ class ChannelSubscription:
                 break
         # clean up PIT
         query_str = json.dumps({"id": pit_id})
-        requests.delete(self.es_url + "/_pit", data=query_str, headers=headers)
+        requests.delete(
+            self.es_url + "/_pit",
+            data=query_str,
+            headers=headers,
+            auth=self.es_auth,
+        )
         return all_channels
 
     def get_last_youtube_videos(self, channel_id, limit=True):
@@ -364,7 +403,7 @@ class ChannelSubscription:
                 {
                     "status": "rescan",
                     "level": "info",
-                    "title": "Rescanning: Looking for new videos.",
+                    "title": "Scanning channels: Looking for new videos.",
                     "message": f"Progress: {counter}/{len(all_channels)}",
                 },
             )
@@ -394,7 +433,9 @@ class ChannelSubscription:
             url = self.es_url + "/ta_channel/_update/" + channel_id
             payload = json.dumps({"doc": channel_dict})
         # update channel
-        request = requests.post(url, data=payload, headers=headers)
+        request = requests.post(
+            url, data=payload, headers=headers, auth=self.es_auth
+        )
         if not request.ok:
             print(request.text)
         # sync to videos
@@ -515,6 +556,11 @@ class VideoDownloader:
             obs["format"] = self.config["downloads"]["format"]
         if self.config["downloads"]["limit_speed"]:
             obs["ratelimit"] = self.config["downloads"]["limit_speed"] * 1024
+
+        throttle = self.config["downloads"]["throttledratelimit"]
+        if throttle:
+            obs["throttledratelimit"] = throttle * 1024
+
         external = False
         if external:
             obs["external_downloader"] = "aria2c"
@@ -579,7 +625,8 @@ class VideoDownloader:
         new_folder = os.path.join(videos, channel_name)
         if not os.path.exists(new_folder):
             os.makedirs(new_folder)
-            os.chown(new_folder, host_uid, host_gid)
+            if host_uid and host_gid:
+                os.chown(new_folder, host_uid, host_gid)
         # find real filename
         cache_dir = self.config["application"]["cache_dir"]
         all_cached = ignore_filelist(os.listdir(cache_dir + "/download/"))
@@ -590,12 +637,14 @@ class VideoDownloader:
         new_file_path = os.path.join(videos, vid_dict["media_url"])
         # move media file and fix permission
         shutil.move(old_file_path, new_file_path)
-        os.chown(new_file_path, host_uid, host_gid)
+        if host_uid and host_gid:
+            os.chown(new_file_path, host_uid, host_gid)
 
     def delete_from_pending(self, youtube_id):
         """delete downloaded video from pending index if its there"""
         es_url = self.config["application"]["es_url"]
+        es_auth = self.config["application"]["es_auth"]
         url = f"{es_url}/ta_download/_doc/{youtube_id}"
-        response = requests.delete(url)
+        response = requests.delete(url, auth=es_auth)
         if not response.ok and not response.status_code == 404:
             print(response.text)

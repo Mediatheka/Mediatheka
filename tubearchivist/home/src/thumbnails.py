@@ -11,6 +11,7 @@ import home.src.download as download
 import requests
 from home.src.config import AppConfig
 from home.src.helper import RedisArchivist, ignore_filelist
+from mutagen.mp4 import MP4, MP4Cover
 from PIL import Image
 
 
@@ -18,6 +19,7 @@ class ThumbManager:
     """handle thumbnails related functions"""
 
     CONFIG = AppConfig().config
+    MEDIA_DIR = CONFIG["application"]["videos"]
     CACHE_DIR = CONFIG["application"]["cache_dir"]
     VIDEO_DIR = os.path.join(CACHE_DIR, "videos")
     CHANNEL_DIR = os.path.join(CACHE_DIR, "channels")
@@ -117,7 +119,11 @@ class ThumbManager:
             ),
         }
         if img_url:
-            response = requests.get(img_url, stream=True)
+            try:
+                response = requests.get(img_url, stream=True)
+            except ConnectionError:
+                sleep(5)
+                response = requests.get(img_url, stream=True)
             if not response.ok and not response.status_code == 404:
                 print("retry thumbnail download for " + img_url)
                 sleep(5)
@@ -136,16 +142,13 @@ class ThumbManager:
 
     def download_vid(self, missing_thumbs, notify=True):
         """download all missing thumbnails from list"""
-        total = len(missing_thumbs)
-        print(f"downloading {total} thumbnails")
-        # videos
-        # counter as update path from v0.0.5, remove in future version
-        counter = 0
+        print(f"downloading {len(missing_thumbs)} thumbnails")
+        counter = 1
         for youtube_id, thumb_url in missing_thumbs:
-            folder_name = youtube_id[0].lower()
-            folder_path = os.path.join(self.VIDEO_DIR, folder_name)
-            thumb_path_part = self.vid_thumb_path(youtube_id)
-            thumb_path = os.path.join(self.CACHE_DIR, thumb_path_part)
+            folder_path = os.path.join(self.VIDEO_DIR, youtube_id[0].lower())
+            thumb_path = os.path.join(
+                self.CACHE_DIR, self.vid_thumb_path(youtube_id)
+            )
 
             os.makedirs(folder_path, exist_ok=True)
             img_raw = self.get_raw_img(thumb_url, "video")
@@ -158,17 +161,18 @@ class ThumbManager:
 
             img_raw.convert("RGB").save(thumb_path)
 
+            progress = f"{counter}/{len(missing_thumbs)}"
             if notify:
                 mess_dict = {
                     "status": "pending",
                     "level": "info",
-                    "title": "Adding to download queue.",
-                    "message": "Downloading Thumbnails...",
+                    "title": "Downloading Thumbnails",
+                    "message": "Progress: " + progress,
                 }
                 RedisArchivist().set_message("progress:download", mess_dict)
 
-            if counter % 50 == 0 and counter != 0:
-                print(f"thumbnail progress: {counter}/{total}")
+            if counter % 25 == 0:
+                print("thumbnail progress: " + progress)
             counter = counter + 1
 
     def download_chan(self, missing_channels):
@@ -231,6 +235,47 @@ class ThumbManager:
                 # cleanup
                 youtube_id = thumb.rstrip(".jpg")
                 self.delete_vid_thumb(youtube_id)
+
+    def get_thumb_list(self):
+        """get list of mediafiles and matching thumbnails"""
+        all_indexed = download.PendingList().get_all_indexed()
+        video_list = []
+        for video in all_indexed:
+            youtube_id = video["_source"]["youtube_id"]
+            media_url = os.path.join(
+                self.MEDIA_DIR, video["_source"]["media_url"]
+            )
+            thumb_path = os.path.join(
+                self.CACHE_DIR, self.vid_thumb_path(youtube_id)
+            )
+            video_list.append(
+                {
+                    "media_url": media_url,
+                    "thumb_path": thumb_path,
+                }
+            )
+
+        return video_list
+
+    @staticmethod
+    def write_all_thumbs(video_list):
+        """rewrite the thumbnail into media file"""
+
+        counter = 1
+        for video in video_list:
+            # loop through all videos
+            media_url = video["media_url"]
+            thumb_path = video["thumb_path"]
+
+            mutagen_vid = MP4(media_url)
+            with open(thumb_path, "rb") as f:
+                mutagen_vid["covr"] = [
+                    MP4Cover(f.read(), imageformat=MP4Cover.FORMAT_JPEG)
+                ]
+            mutagen_vid.save()
+            if counter % 50 == 0:
+                print(f"thumbnail write progress {counter}/{len(video_list)}")
+            counter = counter + 1
 
 
 def validate_thumbnails():

@@ -8,13 +8,25 @@ import json
 import urllib.parse
 from time import sleep
 
+from django import forms
+from django.contrib.auth import login
+from django.contrib.auth.forms import AuthenticationForm
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.utils.http import urlencode
 from django.views import View
+from home.forms import (
+    AddToQueueForm,
+    ApplicationSettingsForm,
+    ChannelSearchForm,
+    CustomAuthForm,
+    SubscribeToChannelForm,
+    UserSettingsForm,
+    VideoSearchForm,
+)
 from home.src.config import AppConfig
 from home.src.download import ChannelSubscription, PendingList
-from home.src.helper import RedisArchivist, RedisQueue, process_url_list
+from home.src.helper import RedisArchivist, RedisQueue, UrlListParser
 from home.src.index import WatchState, YoutubeChannel, YoutubeVideo
 from home.src.searching import Pagination, SearchForm, SearchHandler
 from home.tasks import (
@@ -22,10 +34,12 @@ from home.tasks import (
     download_single,
     extrac_dl,
     kill_dl,
+    re_sync_thumbs,
     rescan_filesystem,
     run_backup,
     run_manual_import,
     run_restore_backup,
+    subscribe_to,
     update_subscribed,
 )
 
@@ -40,7 +54,8 @@ class HomeView(View):
 
     def get(self, request):
         """return home search results"""
-        colors, view_style, sort_order, hide_watched = self.read_config()
+        user_id = request.user.id
+        view_config = self.read_config(user_id)
         # handle search
         search_get = request.GET.get("search", False)
         if search_get:
@@ -49,50 +64,63 @@ class HomeView(View):
             search_encoded = False
         # define page size
         page_get = int(request.GET.get("page", 0))
-        pagination_handler = Pagination(page_get, search_encoded)
+        pagination_handler = Pagination(
+            page_get, user_id, search_get=search_encoded
+        )
 
         url = self.ES_URL + "/ta_video/_search"
-
         data = self.build_data(
-            pagination_handler, sort_order, search_get, hide_watched
+            pagination_handler,
+            view_config["sort_by"],
+            view_config["sort_order"],
+            search_get,
+            view_config["hide_watched"],
         )
 
         search = SearchHandler(url, data)
         videos_hits = search.get_data()
         max_hits = search.max_hits
         pagination_handler.validate(max_hits)
+
+        search_form = VideoSearchForm()
         context = {
+            "search_form": search_form,
             "videos": videos_hits,
             "pagination": pagination_handler.pagination,
-            "sortorder": sort_order,
-            "hide_watched": hide_watched,
-            "colors": colors,
-            "view_style": view_style,
+            "sort_by": view_config["sort_by"],
+            "sort_order": view_config["sort_order"],
+            "hide_watched": view_config["hide_watched"],
+            "colors": view_config["colors"],
+            "view_style": view_config["view_style"],
         }
         return render(request, "home/home.html", context)
 
     @staticmethod
-    def build_data(pagination_handler, sort_order, search_get, hide_watched):
+    def build_data(
+        pagination_handler, sort_by, sort_order, search_get, hide_watched
+    ):
         """build the data dict for the search query"""
         page_size = pagination_handler.pagination["page_size"]
         page_from = pagination_handler.pagination["page_from"]
+
+        # overwrite sort_by to match key
+        if sort_by == "views":
+            sort_by = "stats.view_count"
+        elif sort_by == "likes":
+            sort_by = "stats.like_count"
+        elif sort_by == "downloaded":
+            sort_by = "date_downloaded"
+
         data = {
             "size": page_size,
             "from": page_from,
             "query": {"match_all": {}},
-            "sort": [
-                {"published": {"order": "desc"}},
-                {"date_downloaded": {"order": "desc"}},
-            ],
+            "sort": [{sort_by: {"order": sort_order}}],
         }
-        # define sort
-        if sort_order == "downloaded":
-            del data["sort"][0]
-        if search_get:
-            del data["sort"]
         if hide_watched:
             data["query"] = {"term": {"player.watched": {"value": False}}}
         if search_get:
+            del data["sort"]
             query = {
                 "multi_match": {
                     "query": search_get,
@@ -106,24 +134,73 @@ class HomeView(View):
         return data
 
     @staticmethod
-    def read_config():
+    def read_config(user_id):
         """read needed values from redis"""
-        config_handler = AppConfig().config
-        colors = config_handler["application"]["colors"]
-        view_style = config_handler["default_view"]["home"]
-        sort_order = RedisArchivist().get_message("sort_order")
+        config_handler = AppConfig(user_id)
+
+        view_key = f"{user_id}:view:home"
+        view_style = RedisArchivist().get_message(view_key)["status"]
+        if not view_style:
+            view_style = config_handler.config["default_view"]["home"]
+
+        sort_by = RedisArchivist().get_message(f"{user_id}:sort_by")["status"]
+        if not sort_by:
+            sort_by = config_handler.config["archive"]["sort_by"]
+
+        sort_order_key = f"{user_id}:sort_order"
+        sort_order = RedisArchivist().get_message(sort_order_key)["status"]
         if not sort_order:
-            sort_order = "published"
-        hide_watched = RedisArchivist().get_message("hide_watched")
-        return colors, view_style, sort_order, hide_watched
+            sort_order = config_handler.config["archive"]["sort_order"]
+
+        hide_watched_key = f"{user_id}:hide_watched"
+        hide_watched = RedisArchivist().get_message(hide_watched_key)["status"]
+        view_config = {
+            "colors": config_handler.colors,
+            "view_style": view_style,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "hide_watched": hide_watched,
+        }
+        return view_config
 
     @staticmethod
     def post(request):
         """handle post from search form"""
-        post_data = dict(request.POST)
-        search_query = post_data["videoSearch"][0]
-        search_url = "/?" + urlencode({"search": search_query})
-        return redirect(search_url, permanent=True)
+        search_form = VideoSearchForm(data=request.POST)
+        if search_form.is_valid():
+            search_query = request.POST.get("searchInput")
+            print(search_query)
+            search_url = "/?" + urlencode({"search": search_query})
+            return redirect(search_url, permanent=True)
+
+        return redirect("home")
+
+
+class LoginView(View):
+    """resolves to /login/
+    Greeting and login page
+    """
+
+    @staticmethod
+    def get(request):
+        """handle get requests"""
+        failed = bool(request.GET.get("failed"))
+        colors = AppConfig(request.user.id).colors
+        form = CustomAuthForm()
+        context = {"colors": colors, "form": form, "form_error": failed}
+        return render(request, "home/login.html", context)
+
+    @staticmethod
+    def post(request):
+        """handle login post request"""
+        form = AuthenticationForm(data=request.POST)
+        if form.is_valid():
+            next_url = request.POST.get("next") or "home"
+            user = form.get_user()
+            login(request, user)
+            return redirect(next_url)
+
+        return redirect("/login?failed=true")
 
 
 class AboutView(View):
@@ -134,8 +211,7 @@ class AboutView(View):
     @staticmethod
     def get(request):
         """handle http get"""
-        config = AppConfig().config
-        colors = config["application"]["colors"]
+        colors = AppConfig(request.user.id).colors
         context = {"title": "About", "colors": colors}
         return render(request, "home/about.html", context)
 
@@ -147,17 +223,16 @@ class DownloadView(View):
 
     def get(self, request):
         """handle get requests"""
-        config = AppConfig().config
-        colors = config["application"]["colors"]
-        view_style = config["default_view"]["downloads"]
-        ignored = RedisArchivist().get_message("show_ignored_only")
-        show_ignored_only = ignored["status"]
+        user_id = request.user.id
+        view_config = self.read_config(user_id)
 
         page_get = int(request.GET.get("page", 0))
-        pagination_handler = Pagination(page_get)
+        pagination_handler = Pagination(page_get, user_id)
 
-        url = config["application"]["es_url"] + "/ta_download/_search"
-        data = self.build_data(pagination_handler, show_ignored_only)
+        url = view_config["es_url"] + "/ta_download/_search"
+        data = self.build_data(
+            pagination_handler, view_config["show_ignored_only"]
+        )
         search = SearchHandler(url, data)
 
         videos_hits = search.get_data()
@@ -171,16 +246,40 @@ class DownloadView(View):
             all_video_hits = False
             pagination = False
 
+        add_form = AddToQueueForm()
         context = {
+            "add_form": add_form,
             "all_video_hits": all_video_hits,
             "max_hits": max_hits,
             "pagination": pagination,
             "title": "Downloads",
-            "colors": colors,
-            "show_ignored_only": show_ignored_only,
-            "view_style": view_style,
+            "colors": view_config["colors"],
+            "show_ignored_only": view_config["show_ignored_only"],
+            "view_style": view_config["view_style"],
         }
         return render(request, "home/downloads.html", context)
+
+    @staticmethod
+    def read_config(user_id):
+        """read config vars"""
+        config_handler = AppConfig(user_id)
+        view_key = f"{user_id}:view:downloads"
+        view_style = RedisArchivist().get_message(view_key)["status"]
+        if not view_style:
+            view_style = config_handler.config["default_view"]["downloads"]
+
+        ignored = RedisArchivist().get_message(f"{user_id}:show_ignored_only")
+        show_ignored_only = ignored["status"]
+
+        es_url = config_handler.config["application"]["es_url"]
+
+        view_config = {
+            "es_url": es_url,
+            "colors": config_handler.colors,
+            "view_style": view_style,
+            "show_ignored_only": show_ignored_only,
+        }
+        return view_config
 
     @staticmethod
     def build_data(pagination_handler, show_ignored_only):
@@ -203,11 +302,12 @@ class DownloadView(View):
     @staticmethod
     def post(request):
         """handle post requests"""
-        download_post = dict(request.POST)
-        if "vid-url" in download_post.keys():
-            url_str = download_post["vid-url"]
+        to_queue = AddToQueueForm(data=request.POST)
+        if to_queue.is_valid():
+            url_str = request.POST.get("vid_url")
+            print(url_str)
             try:
-                youtube_ids = process_url_list(url_str)
+                youtube_ids = UrlListParser(url_str).process_list()
             except ValueError:
                 # failed to process
                 print(f"failed to parse: {url_str}")
@@ -234,27 +334,56 @@ class ChannelIdView(View):
 
     def get(self, request, channel_id_detail):
         """get method"""
-        es_url, colors, view_style = self.read_config()
-        context = self.get_channel_videos(request, channel_id_detail, es_url)
-        context.update({"colors": colors, "view_style": view_style})
+        # es_url, colors, view_style = self.read_config()
+        view_config = self.read_config(user_id=request.user.id)
+        context = self.get_channel_videos(
+            request, channel_id_detail, view_config
+        )
+        context.update(view_config)
         return render(request, "home/channel_id.html", context)
 
     @staticmethod
-    def read_config():
+    def read_config(user_id):
         """read config file"""
-        config = AppConfig().config
-        es_url = config["application"]["es_url"]
-        colors = config["application"]["colors"]
-        view_style = config["default_view"]["home"]
-        return es_url, colors, view_style
+        config_handler = AppConfig(user_id)
+        config = config_handler.config
 
-    def get_channel_videos(self, request, channel_id_detail, es_url):
+        view_key = f"{user_id}:view:home"
+        view_style = RedisArchivist().get_message(view_key)["status"]
+        if not view_style:
+            view_style = config_handler.config["default_view"]["home"]
+
+        sort_by = RedisArchivist().get_message(f"{user_id}:sort_by")["status"]
+        if not sort_by:
+            sort_by = config["archive"]["sort_by"]
+
+        sort_order_key = f"{user_id}:sort_order"
+        sort_order = RedisArchivist().get_message(sort_order_key)["status"]
+        if not sort_order:
+            sort_order = config["archive"]["sort_order"]
+
+        hide_watched_key = f"{user_id}:hide_watched"
+        hide_watched = RedisArchivist().get_message(hide_watched_key)["status"]
+
+        view_config = {
+            "colors": config_handler.colors,
+            "es_url": config["application"]["es_url"],
+            "view_style": view_style,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "hide_watched": hide_watched,
+        }
+        return view_config
+
+    def get_channel_videos(self, request, channel_id_detail, view_config):
         """get channel from video index"""
         page_get = int(request.GET.get("page", 0))
-        pagination_handler = Pagination(page_get)
+        pagination_handler = Pagination(page_get, request.user.id)
         # get data
-        url = es_url + "/ta_video/_search"
-        data = self.build_data(pagination_handler, channel_id_detail)
+        url = view_config["es_url"] + "/ta_video/_search"
+        data = self.build_data(
+            pagination_handler, channel_id_detail, view_config
+        )
         search = SearchHandler(url, data)
         videos_hits = search.get_data()
         max_hits = search.max_hits
@@ -266,7 +395,7 @@ class ChannelIdView(View):
         else:
             # get details from channel index when when no hits
             channel_info, channel_name = self.get_channel_info(
-                channel_id_detail, es_url
+                channel_id_detail, view_config["es_url"]
             )
             videos_hits = False
             pagination = False
@@ -282,21 +411,41 @@ class ChannelIdView(View):
         return context
 
     @staticmethod
-    def build_data(pagination_handler, channel_id_detail):
+    def build_data(pagination_handler, channel_id_detail, view_config):
         """build data dict for search"""
-        page_size = pagination_handler.pagination["page_size"]
-        page_from = pagination_handler.pagination["page_from"]
+        sort_by = view_config["sort_by"]
+        sort_order = view_config["sort_order"]
+
+        # overwrite sort_by to match key
+        if sort_by == "views":
+            sort_by = "stats.view_count"
+        elif sort_by == "likes":
+            sort_by = "stats.like_count"
+        elif sort_by == "downloaded":
+            sort_by = "date_downloaded"
+
         data = {
-            "size": page_size,
-            "from": page_from,
+            "size": pagination_handler.pagination["page_size"],
+            "from": pagination_handler.pagination["page_from"],
             "query": {
-                "term": {"channel.channel_id": {"value": channel_id_detail}}
+                "bool": {
+                    "must": [
+                        {
+                            "term": {
+                                "channel.channel_id": {
+                                    "value": channel_id_detail
+                                }
+                            }
+                        }
+                    ]
+                }
             },
-            "sort": [
-                {"published": {"order": "desc"}},
-                {"date_downloaded": {"order": "desc"}},
-            ],
+            "sort": [{sort_by: {"order": sort_order}}],
         }
+        if view_config["hide_watched"]:
+            to_append = {"term": {"player.watched": {"value": False}}}
+            data["query"]["bool"]["must"].append(to_append)
+
         return data
 
     @staticmethod
@@ -319,80 +468,77 @@ class ChannelView(View):
 
     def get(self, request):
         """handle http get requests"""
-        es_url, colors, view_style = self.read_config()
+        user_id = request.user.id
+        view_config = self.read_config(user_id=user_id)
         page_get = int(request.GET.get("page", 0))
-        pagination_handler = Pagination(page_get)
-        page_size = pagination_handler.pagination["page_size"]
-        page_from = pagination_handler.pagination["page_from"]
+        pagination_handler = Pagination(page_get, user_id)
+
         # get
-        url = es_url + "/ta_channel/_search"
+        url = view_config["es_url"] + "/ta_channel/_search"
         data = {
-            "size": page_size,
-            "from": page_from,
+            "size": pagination_handler.pagination["page_size"],
+            "from": pagination_handler.pagination["page_from"],
             "query": {"match_all": {}},
             "sort": [{"channel_name.keyword": {"order": "asc"}}],
         }
-        show_subed_only = RedisArchivist().get_message("show_subed_only")
-        if show_subed_only:
+        if view_config["show_subed_only"]:
             data["query"] = {"term": {"channel_subscribed": {"value": True}}}
         search = SearchHandler(url, data)
         channel_hits = search.get_data()
-        max_hits = search.max_hits
         pagination_handler.validate(search.max_hits)
+        search_form = ChannelSearchForm()
+        subscribe_form = SubscribeToChannelForm()
         context = {
+            "search_form": search_form,
+            "subscribe_form": subscribe_form,
             "channels": channel_hits,
-            "max_hits": max_hits,
+            "max_hits": search.max_hits,
             "pagination": pagination_handler.pagination,
-            "show_subed_only": show_subed_only,
+            "show_subed_only": view_config["show_subed_only"],
             "title": "Channels",
-            "colors": colors,
-            "view_style": view_style,
+            "colors": view_config["colors"],
+            "view_style": view_config["view_style"],
+            "running": view_config["running"],
         }
         return render(request, "home/channel.html", context)
 
     @staticmethod
-    def read_config():
+    def read_config(user_id):
         """read config file"""
-        config = AppConfig().config
-        es_url = config["application"]["es_url"]
-        colors = config["application"]["colors"]
-        view_style = config["default_view"]["channel"]
-        return es_url, colors, view_style
+        config_handler = AppConfig(user_id)
+        view_key = f"{user_id}:view:channel"
+        view_style = RedisArchivist().get_message(view_key)["status"]
+        running = RedisArchivist().get_message("progress:subscribe")["status"]
+        if not view_style:
+            view_style = config_handler.config["default_view"]["channel"]
 
-    def post(self, request):
+        sub_only_key = f"{user_id}:show_subed_only"
+        show_subed_only = RedisArchivist().get_message(sub_only_key)["status"]
+
+        view_config = {
+            "es_url": config_handler.config["application"]["es_url"],
+            "view_style": view_style,
+            "show_subed_only": show_subed_only,
+            "colors": config_handler.colors,
+            "running": running,
+        }
+
+        return view_config
+
+    @staticmethod
+    def post(request):
         """handle http post requests"""
-        subscriptions_post = dict(request.POST)
-        print(subscriptions_post)
-        subscriptions_post = dict(request.POST)
-        if "subscribe" in subscriptions_post.keys():
-            sub_str = subscriptions_post["subscribe"]
-            try:
-                youtube_ids = process_url_list(sub_str)
-                self.subscribe_to(youtube_ids)
-            except ValueError:
-                print("parsing subscribe ids failed!")
-                print(sub_str)
+        subscribe_form = SubscribeToChannelForm(data=request.POST)
+        if subscribe_form.is_valid():
+            RedisArchivist().set_message(
+                "progress:subscribe", {"status": "subscribing"}
+            )
+            url_str = request.POST.get("subscribe")
+            print(url_str)
+            subscribe_to.delay(url_str)
 
         sleep(1)
         return redirect("channel", permanent=True)
-
-    @staticmethod
-    def subscribe_to(youtube_ids):
-        """process the subscribe ids"""
-        for youtube_id in youtube_ids:
-            if youtube_id["type"] == "video":
-                to_sub = youtube_id["url"]
-                vid_details = PendingList().get_youtube_details(to_sub)
-                channel_id_sub = vid_details["channel_id"]
-            elif youtube_id["type"] == "channel":
-                channel_id_sub = youtube_id["url"]
-            else:
-                raise ValueError("failed to subscribe to: " + youtube_id)
-
-            ChannelSubscription().change_subscribe(
-                channel_id_sub, channel_subscribed=True
-            )
-            print("subscribed to: " + channel_id_sub)
 
 
 class VideoView(View):
@@ -402,7 +548,7 @@ class VideoView(View):
 
     def get(self, request, video_id):
         """get single video"""
-        es_url, colors = self.read_config()
+        es_url, colors = self.read_config(user_id=request.user.id)
         url = f"{es_url}/ta_video/_doc/{video_id}"
         data = None
         look_up = SearchHandler(url, data)
@@ -419,11 +565,11 @@ class VideoView(View):
         return render(request, "home/video.html", context)
 
     @staticmethod
-    def read_config():
+    def read_config(user_id):
         """read config file"""
-        config = AppConfig().config
-        es_url = config["application"]["es_url"]
-        colors = config["application"]["colors"]
+        config_handler = AppConfig(user_id)
+        es_url = config_handler.config["application"]["es_url"]
+        colors = config_handler.colors
         return es_url, colors
 
     @staticmethod
@@ -450,21 +596,38 @@ class SettingsView(View):
     @staticmethod
     def get(request):
         """read and display current settings"""
-        config = AppConfig().config
-        colors = config["application"]["colors"]
+        config_handler = AppConfig(request.user.id)
+        colors = config_handler.colors
 
-        context = {"title": "Settings", "config": config, "colors": colors}
+        user_form = UserSettingsForm()
+        app_form = ApplicationSettingsForm()
+
+        context = {
+            "title": "Settings",
+            "config": config_handler.config,
+            "colors": colors,
+            "user_form": user_form,
+            "app_form": app_form,
+        }
 
         return render(request, "home/settings.html", context)
 
     @staticmethod
     def post(request):
         """handle form post to update settings"""
-        form_post = dict(request.POST)
-        del form_post["csrfmiddlewaretoken"]
-        print(form_post)
-        config_handler = AppConfig()
-        config_handler.update_config(form_post)
+
+        form_response = forms.Form(request.POST)
+        if form_response.is_valid():
+            form_post = dict(request.POST)
+            print(form_post)
+            del form_post["csrfmiddlewaretoken"]
+            config_handler = AppConfig()
+            if "application-settings" in form_post:
+                del form_post["application-settings"]
+                config_handler.update_config(form_post)
+            elif "user-settings" in form_post:
+                del form_post["user-settings"]
+                config_handler.set_user_config(form_post, request.user.id)
 
         return redirect("settings", permanent=True)
 
@@ -481,8 +644,9 @@ def progress(request):
 def process(request):
     """handle all the buttons calls via POST ajax"""
     if request.method == "POST":
+        current_user = request.user.id
         post_dict = json.loads(request.body.decode())
-        post_handler = PostData(post_dict)
+        post_handler = PostData(post_dict, current_user)
         if post_handler.to_exec:
             task_result = post_handler.run_task()
             return JsonResponse(task_result)
@@ -496,9 +660,10 @@ class PostData:
     handover long running tasks to celery
     """
 
-    def __init__(self, post_dict):
+    def __init__(self, post_dict, current_user):
         self.post_dict = post_dict
         self.to_exec, self.exec_val = list(post_dict.items())[0]
+        self.current_user = current_user
 
     def run_task(self):
         """execute and return task result"""
@@ -525,6 +690,7 @@ class PostData:
             "forgetIgnore": self.forget_ignore,
             "addSingle": self.add_single,
             "manual-import": self.manual_import,
+            "re-embed": self.re_embed,
             "db-backup": self.db_backup,
             "db-restore": self.db_restore,
             "fs-rescan": self.fs_rescan,
@@ -548,9 +714,9 @@ class PostData:
     def change_view(self):
         """process view changes in home, channel, and downloads"""
         origin, new_view = self.exec_val.split(":")
-        print(f"change view on page {origin} to {new_view}")
-        update_dict = {f"default_view.{origin}": [new_view]}
-        AppConfig().update_config(update_dict)
+        key = f"{self.current_user}:view:{origin}"
+        print(f"change view: {key} to {new_view}")
+        RedisArchivist().set_message(key, {"status": new_view}, expire=False)
         return {"success": True}
 
     @staticmethod
@@ -607,26 +773,31 @@ class PostData:
 
     def sort_order(self):
         """change the sort between published to downloaded"""
-        sort_order = self.exec_val
-        RedisArchivist().set_message("sort_order", sort_order, expire=False)
+        sort_order = {"status": self.exec_val}
+        if self.exec_val in ["asc", "desc"]:
+            RedisArchivist().set_message(
+                f"{self.current_user}:sort_order", sort_order, expire=False
+            )
+        else:
+            RedisArchivist().set_message(
+                f"{self.current_user}:sort_by", sort_order, expire=False
+            )
         return {"success": True}
 
     def hide_watched(self):
         """toggle if to show watched vids or not"""
-        hide_watched = bool(int(self.exec_val))
-        print(f"hide watched: {hide_watched}")
-        RedisArchivist().set_message(
-            "hide_watched", hide_watched, expire=False
-        )
+        key = f"{self.current_user}:hide_watched"
+        message = {"status": bool(int(self.exec_val))}
+        print(f"toggle {key}: {message}")
+        RedisArchivist().set_message(key, message, expire=False)
         return {"success": True}
 
     def show_subed_only(self):
         """show or hide subscribed channels only on channels page"""
-        show_subed_only = bool(int(self.exec_val))
-        print(f"show subed only: {show_subed_only}")
-        RedisArchivist().set_message(
-            "show_subed_only", show_subed_only, expire=False
-        )
+        key = f"{self.current_user}:show_subed_only"
+        message = {"status": bool(int(self.exec_val))}
+        print(f"toggle {key}: {message}")
+        RedisArchivist().set_message(key, message, expire=False)
         return {"success": True}
 
     def dlnow(self):
@@ -642,10 +813,10 @@ class PostData:
     def show_ignored_only(self):
         """switch view on /downloads/ to show ignored only"""
         show_value = self.exec_val
+        key = f"{self.current_user}:show_ignored_only"
+        value = {"status": show_value}
         print(f"Filter download view ignored only: {show_value}")
-        RedisArchivist().set_message(
-            "show_ignored_only", {"status": show_value}, expire=False
-        )
+        RedisArchivist().set_message(key, value, expire=False)
         return {"success": True}
 
     def forget_ignore(self):
@@ -660,7 +831,7 @@ class PostData:
         youtube_id = self.exec_val
         print("add vid to dl queue: " + youtube_id)
         PendingList().delete_from_pending(youtube_id)
-        youtube_ids = process_url_list([youtube_id])
+        youtube_ids = UrlListParser(youtube_id).process_list()
         extrac_dl.delay(youtube_ids)
         return {"success": True}
 
@@ -669,6 +840,13 @@ class PostData:
         """run manual import from settings page"""
         print("starting manual import")
         run_manual_import.delay()
+        return {"success": True}
+
+    @staticmethod
+    def re_embed():
+        """rewrite thumbnails into media files"""
+        print("start video thumbnail embed process")
+        re_sync_thumbs.delay()
         return {"success": True}
 
     @staticmethod

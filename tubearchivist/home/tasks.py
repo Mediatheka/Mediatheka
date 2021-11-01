@@ -9,7 +9,7 @@ import os
 from celery import Celery, shared_task
 from home.src.config import AppConfig
 from home.src.download import ChannelSubscription, PendingList, VideoDownloader
-from home.src.helper import RedisArchivist, RedisQueue
+from home.src.helper import RedisArchivist, RedisQueue, UrlListParser
 from home.src.index_management import backup_all_indexes, restore_from_backup
 from home.src.reindex import (
     ManualImport,
@@ -27,7 +27,7 @@ if not REDIS_PORT:
 
 os.environ.setdefault("DJANGO_SETTINGS_MODULE", "home.settings")
 app = Celery("tasks", broker=f"redis://{REDIS_HOST}:{REDIS_PORT}")
-app.config_from_object("django.conf:settings", namespace="CELERY")
+app.config_from_object("django.conf:settings", namespace="ta:")
 app.autodiscover_tasks()
 
 
@@ -166,3 +166,35 @@ def kill_dl(task_id):
 def rescan_filesystem():
     """check the media folder for mismatches"""
     scan_filesystem()
+
+
+@shared_task
+def re_sync_thumbs():
+    """sync thumbnails to mediafiles"""
+    handler = ThumbManager()
+    video_list = handler.get_thumb_list()
+    handler.write_all_thumbs(video_list)
+
+
+@shared_task
+def subscribe_to(url_str):
+    """take a list of urls to subscribe to"""
+    youtube_ids = UrlListParser(url_str).process_list()
+    for youtube_id in youtube_ids:
+        if youtube_id["type"] == "video":
+            to_sub = youtube_id["url"]
+            vid_details = PendingList().get_youtube_details(to_sub)
+            channel_id_sub = vid_details["channel_id"]
+        elif youtube_id["type"] == "channel":
+            channel_id_sub = youtube_id["url"]
+        else:
+            raise ValueError("failed to subscribe to: " + youtube_id)
+
+        ChannelSubscription().change_subscribe(
+            channel_id_sub, channel_subscribed=True
+        )
+        print("subscribed to: " + channel_id_sub)
+        # notify
+        RedisArchivist().set_message(
+            "progress:subscribe", {"status": "subscribing"}
+        )

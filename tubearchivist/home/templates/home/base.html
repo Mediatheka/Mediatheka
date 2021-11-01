@@ -45,10 +45,13 @@
             </div>
             <div class="nav-icons">
                 <a href="{% url 'about' %}">
-                    <img src="{% static 'img/icon-help.svg' %}" alt="help-icon">
+                    <img src="{% static 'img/icon-help.svg' %}" alt="help-icon" title="About">
                 </a>
                 <a href="{% url 'settings' %}">
-                    <img src="{% static 'img/icon-gear.svg' %}" alt="gear-icon">
+                    <img src="{% static 'img/icon-gear.svg' %}" alt="gear-icon" title="Settings">
+                </a>
+                <a href="{% url 'logout' %}">
+                    <img src="{% static 'img/icon-exit.svg' %}" alt="exit-icon" title="Logout">
                 </a>
             </div>
         </div>
@@ -96,7 +99,7 @@
     </div>
     <div class="footer">
         <div class="boxed-content">
-            <span>© 2021 The Tube Archivist v0.0.6 | <a href="https://github.com/bbilly1/tubearchivist" target="_blank">Github</a> | <a href="https://hub.docker.com/r/bbilly1/tubearchivist" target="_blank">Docker Hub</a></span>
+            <span>© 2021 The Tube Archivist v0.0.7 | <a href="https://github.com/bbilly1/tubearchivist" target="_blank">Github</a> | <a href="https://hub.docker.com/r/bbilly1/tubearchivist" target="_blank">Docker Hub</a></span>
         </div>
     </div>
 </body>

@@ -20,19 +20,31 @@ from home.forms import (
     ApplicationSettingsForm,
     ChannelSearchForm,
     CustomAuthForm,
+    PlaylistSearchForm,
     SubscribeToChannelForm,
+    SubscribeToPlaylistForm,
     UserSettingsForm,
     VideoSearchForm,
 )
 from home.src.config import AppConfig
-from home.src.download import ChannelSubscription, PendingList
+from home.src.download import (
+    ChannelSubscription,
+    PendingList,
+    PlaylistSubscription,
+)
 from home.src.helper import RedisArchivist, RedisQueue, UrlListParser
-from home.src.index import WatchState, YoutubeChannel, YoutubeVideo
+from home.src.index import (
+    WatchState,
+    YoutubeChannel,
+    YoutubePlaylist,
+    YoutubeVideo,
+)
 from home.src.searching import Pagination, SearchForm, SearchHandler
 from home.tasks import (
     download_pending,
     download_single,
     extrac_dl,
+    index_channel_playlists,
     kill_dl,
     re_sync_thumbs,
     rescan_filesystem,
@@ -541,6 +553,282 @@ class ChannelView(View):
         return redirect("channel", permanent=True)
 
 
+class PlaylistIdView(View):
+    """resolves to /playlist/<playlist_id>
+    show all videos in a playlist
+    """
+
+    def get(self, request, playlist_id_detail):
+        """handle get request"""
+        view_config = self.read_config(user_id=request.user.id)
+        context = self.get_playlist_videos(
+            request, playlist_id_detail, view_config
+        )
+        context.update(view_config)
+        return render(request, "home/playlist_id.html", context)
+
+    @staticmethod
+    def read_config(user_id):
+        """build config dict"""
+        config_handler = AppConfig(user_id)
+        config = config_handler.config
+
+        view_key = f"{user_id}:view:home"
+        view_style = RedisArchivist().get_message(view_key)["status"]
+        if not view_style:
+            view_style = config_handler.config["default_view"]["home"]
+
+        sort_by = RedisArchivist().get_message(f"{user_id}:sort_by")["status"]
+        if not sort_by:
+            sort_by = config["archive"]["sort_by"]
+
+        sort_order_key = f"{user_id}:sort_order"
+        sort_order = RedisArchivist().get_message(sort_order_key)["status"]
+        if not sort_order:
+            sort_order = config["archive"]["sort_order"]
+
+        hide_watched_key = f"{user_id}:hide_watched"
+        hide_watched = RedisArchivist().get_message(hide_watched_key)["status"]
+
+        view_config = {
+            "colors": config_handler.colors,
+            "es_url": config["application"]["es_url"],
+            "view_style": view_style,
+            "sort_by": sort_by,
+            "sort_order": sort_order,
+            "hide_watched": hide_watched,
+        }
+        return view_config
+
+    def get_playlist_videos(self, request, playlist_id_detail, view_config):
+        """get matching videos for playlist"""
+        page_get = int(request.GET.get("page", 0))
+        pagination_handler = Pagination(page_get, request.user.id)
+        # get data
+        playlist_info = self.get_playlist_info(
+            playlist_id_detail, view_config["es_url"]
+        )
+        sort = {
+            i["youtube_id"]: i["idx"]
+            for i in playlist_info["playlist_entries"]
+        }
+        playlist_name = playlist_info["playlist_name"]
+        data = self.build_data(
+            pagination_handler, playlist_id_detail, view_config, sort
+        )
+        search = SearchHandler(
+            view_config["es_url"] + "/ta_video/_search", data
+        )
+        videos_hits = search.get_data()
+        channel_info = self.get_channel_info(
+            playlist_info["playlist_channel_id"], view_config["es_url"]
+        )
+
+        if search.max_hits:
+            pagination_handler.validate(search.max_hits)
+            pagination = pagination_handler.pagination
+        else:
+            videos_hits = False
+            pagination = False
+
+        context = {
+            "playlist_info": playlist_info,
+            "playlist_name": playlist_name,
+            "channel_info": channel_info,
+            "videos": videos_hits,
+            "max_hits": search.max_hits,
+            "pagination": pagination,
+            "title": "Playlist: " + playlist_name,
+        }
+
+        return context
+
+    @staticmethod
+    def build_data(pagination_handler, playlist_id_detail, view_config, sort):
+        """build data query for es"""
+        sort_by = view_config["sort_by"]
+
+        # overwrite sort_by to match key
+        if sort_by == "views":
+            sort_by = "stats.view_count"
+        elif sort_by == "likes":
+            sort_by = "stats.like_count"
+        elif sort_by == "downloaded":
+            sort_by = "date_downloaded"
+
+        script = (
+            "if(params.scores.containsKey(doc['youtube_id'].value)) "
+            + "{return params.scores[doc['youtube_id'].value];} "
+            + "return 100000;"
+        )
+
+        data = {
+            "size": pagination_handler.pagination["page_size"],
+            "from": pagination_handler.pagination["page_from"],
+            "query": {
+                "bool": {
+                    "must": [
+                        {"match": {"playlist.keyword": playlist_id_detail}}
+                    ]
+                }
+            },
+            "sort": [
+                {
+                    "_script": {
+                        "type": "number",
+                        "script": {
+                            "lang": "painless",
+                            "source": script,
+                            "params": {"scores": sort},
+                        },
+                        "order": "asc",
+                    }
+                }
+            ],
+        }
+        if view_config["hide_watched"]:
+            to_append = {"term": {"player.watched": {"value": False}}}
+            data["query"]["bool"]["must"].append(to_append)
+
+        return data
+
+    @staticmethod
+    def get_channel_info(channel_id_detail, es_url):
+        """get channel info from channel index if no videos"""
+        url = f"{es_url}/ta_channel/_doc/{channel_id_detail}"
+        search = SearchHandler(url, data=False)
+        channel_data = search.get_data()
+        channel_info = channel_data[0]["source"]
+        return channel_info
+
+    @staticmethod
+    def get_playlist_info(playlist_id_detail, es_url):
+        """get playlist info header to no fail if playlist is empty"""
+        url = f"{es_url}/ta_playlist/_doc/{playlist_id_detail}"
+        search = SearchHandler(url, data=False)
+        playlist_data = search.get_data()
+        playlist_info = playlist_data[0]["source"]
+        return playlist_info
+
+
+class PlaylistView(View):
+    """resolves to /playlist/
+    show all playlists indexed
+    """
+
+    def get(self, request):
+        """handle http get requests"""
+        user_id = request.user.id
+        view_config = self.read_config(user_id=user_id)
+
+        # handle search
+        search_get = request.GET.get("search", False)
+        if search_get:
+            search_encoded = urllib.parse.quote(search_get)
+        else:
+            search_encoded = False
+        # define page size
+        page_get = int(request.GET.get("page", 0))
+        pagination_handler = Pagination(
+            page_get, user_id, search_get=search_encoded
+        )
+
+        url = view_config["es_url"] + "/ta_playlist/_search"
+        data = self.build_data(pagination_handler, search_get, view_config)
+        search = SearchHandler(url, data)
+        playlist_hits = search.get_data()
+        pagination_handler.validate(search.max_hits)
+        search_form = PlaylistSearchForm()
+        subscribe_form = SubscribeToChannelForm()
+
+        context = {
+            "subscribe_form": subscribe_form,
+            "search_form": search_form,
+            "title": "Playlists",
+            "colors": view_config["colors"],
+            "show_subed_only": view_config["show_subed_only"],
+            "pagination": pagination_handler.pagination,
+            "playlists": playlist_hits,
+            "view_style": view_config["view_style"],
+            "running": view_config["running"],
+        }
+        return render(request, "home/playlist.html", context)
+
+    @staticmethod
+    def build_data(pagination_handler, search_get, view_config):
+        """build data object for query"""
+        data = {
+            "size": pagination_handler.pagination["page_size"],
+            "from": pagination_handler.pagination["page_from"],
+            "query": {
+                "term": {"playlist_entries.downloaded": {"value": True}}
+            },
+            "sort": [{"playlist_name.keyword": {"order": "asc"}}],
+        }
+        if view_config["show_subed_only"]:
+            data["query"] = {"term": {"playlist_subscribed": {"value": True}}}
+        if search_get:
+            data["query"] = {
+                "bool": {
+                    "should": [
+                        {
+                            "multi_match": {
+                                "query": search_get,
+                                "fields": [
+                                    "playlist_channel_id",
+                                    "playlist_channel",
+                                    "playlist_name",
+                                ],
+                            }
+                        }
+                    ],
+                    "minimum_should_match": 1,
+                }
+            }
+        return data
+
+    @staticmethod
+    def read_config(user_id):
+        """read config file"""
+        config_handler = AppConfig(user_id)
+        view_key = f"{user_id}:view:playlist"
+        view_style = RedisArchivist().get_message(view_key)["status"]
+        if not view_style:
+            view_style = config_handler.config["default_view"]["channel"]
+
+        sub_only_key = f"{user_id}:show_subed_only"
+        show_subed_only = RedisArchivist().get_message(sub_only_key)["status"]
+        running = RedisArchivist().get_message("progress:subscribe")["status"]
+
+        view_config = {
+            "es_url": config_handler.config["application"]["es_url"],
+            "colors": config_handler.colors,
+            "view_style": view_style,
+            "show_subed_only": show_subed_only,
+            "running": running,
+        }
+        return view_config
+
+    @staticmethod
+    def post(request):
+        """handle post from search form"""
+        search_form = PlaylistSearchForm(data=request.POST)
+        if search_form.is_valid():
+            search_query = request.POST.get("searchInput")
+            print(search_query)
+            search_url = "/playlist/?" + urlencode({"search": search_query})
+            return redirect(search_url, permanent=True)
+
+        subscribe_form = SubscribeToPlaylistForm(data=request.POST)
+        if subscribe_form.is_valid():
+            url_str = request.POST.get("subscribe")
+            print(url_str)
+            subscribe_to.delay(url_str)
+
+        sleep(1)
+        return redirect("playlist")
+
+
 class VideoView(View):
     """resolves to /video/<video-id>/
     display details about a single video
@@ -560,9 +848,33 @@ class VideoView(View):
         except KeyError:
             video_data["stats"]["average_rating"] = False
 
+        if "playlist" in video_data.keys():
+            playlists = video_data["playlist"]
+            playlist_nav = self.build_playlists(video_id, playlists)
+        else:
+            playlist_nav = False
+
         video_title = video_data["title"]
-        context = {"video": video_data, "title": video_title, "colors": colors}
+        context = {
+            "video": video_data,
+            "playlist_nav": playlist_nav,
+            "title": video_title,
+            "colors": colors,
+        }
         return render(request, "home/video.html", context)
+
+    @staticmethod
+    def build_playlists(video_id, playlists):
+        """build playlist nav if available"""
+        all_navs = []
+        for playlist_id in playlists:
+            handler = YoutubePlaylist(playlist_id)
+            handler.get_playlist_dict()
+            nav = handler.build_nav(video_id)
+            if nav:
+                all_navs.append(nav)
+
+        return all_navs
 
     @staticmethod
     def read_config(user_id):
@@ -682,6 +994,7 @@ class PostData:
             "dl_pending": self.dl_pending,
             "queue": self.queue_handler,
             "unsubscribe": self.unsubscribe,
+            "subscribe": self.subscribe,
             "sort_order": self.sort_order,
             "hide_watched": self.hide_watched,
             "show_subed_only": self.show_subed_only,
@@ -689,6 +1002,7 @@ class PostData:
             "show_ignored_only": self.show_ignored_only,
             "forgetIgnore": self.forget_ignore,
             "addSingle": self.add_single,
+            "deleteQueue": self.delete_queue,
             "manual-import": self.manual_import,
             "re-embed": self.re_embed,
             "db-backup": self.db_backup,
@@ -697,6 +1011,8 @@ class PostData:
             "channel-search": self.channel_search,
             "delete-video": self.delete_video,
             "delete-channel": self.delete_channel,
+            "delete-playlist": self.delete_playlist,
+            "find-playlists": self.find_playlists,
         }
 
         return exec_map[self.to_exec]
@@ -763,12 +1079,31 @@ class PostData:
         return {"success": True}
 
     def unsubscribe(self):
-        """unsubscribe from channel"""
-        channel_id_unsub = self.exec_val
-        print("unsubscribe from " + channel_id_unsub)
-        ChannelSubscription().change_subscribe(
-            channel_id_unsub, channel_subscribed=False
-        )
+        """unsubscribe from channels or playlists"""
+        id_unsub = self.exec_val
+        print("unsubscribe from " + id_unsub)
+        to_unsub_list = UrlListParser(id_unsub).process_list()
+        for to_unsub in to_unsub_list:
+            unsub_type = to_unsub["type"]
+            unsub_id = to_unsub["url"]
+            if unsub_type == "playlist":
+                PlaylistSubscription().change_subscribe(
+                    unsub_id, subscribe_status=False
+                )
+            elif unsub_type == "channel":
+                ChannelSubscription().change_subscribe(
+                    unsub_id, channel_subscribed=False
+                )
+            else:
+                raise ValueError("failed to process " + id_unsub)
+
+        return {"success": True}
+
+    def subscribe(self):
+        """subscribe to channel or playlist, called from js buttons"""
+        id_sub = self.exec_val
+        print("subscribe to " + id_sub)
+        subscribe_to.delay(id_sub)
         return {"success": True}
 
     def sort_order(self):
@@ -835,6 +1170,16 @@ class PostData:
         extrac_dl.delay(youtube_ids)
         return {"success": True}
 
+    def delete_queue(self):
+        """delete download queue"""
+        status = self.exec_val
+        print("deleting from download queue: " + status)
+        if status == "pending":
+            PendingList().delete_pending("pending")
+        elif status == "ignore":
+            PendingList().delete_pending("ignore")
+        return {"success": True}
+
     @staticmethod
     def manual_import():
         """run manual import from settings page"""
@@ -887,4 +1232,23 @@ class PostData:
         """delete channel and all matching videos"""
         channel_id = self.exec_val
         YoutubeChannel(channel_id).delete_channel()
+        return {"success": True}
+
+    def delete_playlist(self):
+        """delete playlist, only metadata or incl all videos"""
+        playlist_dict = self.exec_val
+        playlist_id = playlist_dict["playlist-id"]
+        playlist_action = playlist_dict["playlist-action"]
+        print(f"delete {playlist_action} from playlist {playlist_id}")
+        if playlist_action == "metadata":
+            YoutubePlaylist(playlist_id).delete_metadata()
+        elif playlist_action == "all":
+            YoutubePlaylist(playlist_id).delete_videos_playlist()
+
+        return {"success": True}
+
+    def find_playlists(self):
+        """add all playlists of a channel"""
+        channel_id = self.exec_val
+        index_channel_playlists.delay(channel_id)
         return {"success": True}

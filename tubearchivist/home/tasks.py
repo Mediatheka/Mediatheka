@@ -8,15 +8,21 @@ import os
 
 from celery import Celery, shared_task
 from home.src.config import AppConfig
-from home.src.download import ChannelSubscription, PendingList, VideoDownloader
+from home.src.download import (
+    ChannelSubscription,
+    PendingList,
+    PlaylistSubscription,
+    VideoDownloader,
+)
 from home.src.helper import RedisArchivist, RedisQueue, UrlListParser
+from home.src.index import YoutubeChannel, YoutubePlaylist
 from home.src.index_management import backup_all_indexes, restore_from_backup
 from home.src.reindex import (
     ManualImport,
     reindex_old_documents,
     scan_filesystem,
 )
-from home.src.thumbnails import ThumbManager
+from home.src.thumbnails import ThumbManager, validate_thumbnails
 
 CONFIG = AppConfig().config
 REDIS_HOST = os.environ.get("REDIS_HOST")
@@ -34,8 +40,17 @@ app.autodiscover_tasks()
 @shared_task
 def update_subscribed():
     """look for missing videos and add to pending"""
+    message = {
+        "status": "rescan",
+        "level": "info",
+        "title": "Start rescanning channels and playlists.",
+    }
+    RedisArchivist().set_message("progress:download", message)
     channel_handler = ChannelSubscription()
-    missing_videos = channel_handler.find_missing()
+    missing_from_channels = channel_handler.find_missing()
+    playlist_handler = PlaylistSubscription()
+    missing_from_playlists = playlist_handler.find_missing()
+    missing_videos = missing_from_channels + missing_from_playlists
     if missing_videos:
         pending_handler = PendingList()
         all_videos_added = pending_handler.add_to_pending(missing_videos)
@@ -56,6 +71,7 @@ def download_pending():
             downloader = VideoDownloader()
             downloader.add_pending()
             downloader.run_queue()
+            downloader.validate_playlists()
         else:
             print("Did not acquire download lock.")
 
@@ -166,6 +182,7 @@ def kill_dl(task_id):
 def rescan_filesystem():
     """check the media folder for mismatches"""
     scan_filesystem()
+    validate_thumbnails()
 
 
 @shared_task
@@ -179,22 +196,68 @@ def re_sync_thumbs():
 @shared_task
 def subscribe_to(url_str):
     """take a list of urls to subscribe to"""
-    youtube_ids = UrlListParser(url_str).process_list()
-    for youtube_id in youtube_ids:
-        if youtube_id["type"] == "video":
-            to_sub = youtube_id["url"]
-            vid_details = PendingList().get_youtube_details(to_sub)
+    to_subscribe_list = UrlListParser(url_str).process_list()
+    for item in to_subscribe_list:
+        to_sub_id = item["url"]
+        if item["type"] == "playlist":
+            new_thumbs = PlaylistSubscription().process_url_str([item])
+            if new_thumbs:
+                ThumbManager().download_playlist(new_thumbs)
+            continue
+
+        if item["type"] == "video":
+            vid_details = PendingList().get_youtube_details(to_sub_id)
             channel_id_sub = vid_details["channel_id"]
-        elif youtube_id["type"] == "channel":
-            channel_id_sub = youtube_id["url"]
+        elif item["type"] == "channel":
+            channel_id_sub = to_sub_id
         else:
-            raise ValueError("failed to subscribe to: " + youtube_id)
+            raise ValueError("failed to subscribe to: " + to_sub_id)
 
         ChannelSubscription().change_subscribe(
             channel_id_sub, channel_subscribed=True
         )
-        print("subscribed to: " + channel_id_sub)
         # notify
         RedisArchivist().set_message(
             "progress:subscribe", {"status": "subscribing"}
         )
+
+
+@shared_task
+def index_channel_playlists(channel_id):
+    """add all playlists of channel to index"""
+    channel_handler = YoutubeChannel(channel_id)
+    all_playlists = channel_handler.get_all_playlists()
+
+    if not all_playlists:
+        print(f"no playlists found for channel {channel_id}")
+        return
+
+    all_indexed = PendingList().get_all_indexed()
+    all_youtube_ids = [i["youtube_id"] for i in all_indexed]
+
+    for playlist_id, playlist_title in all_playlists:
+        print("add playlist: " + playlist_title)
+        playlist_handler = YoutubePlaylist(
+            playlist_id, all_youtube_ids=all_youtube_ids
+        )
+        playlist_handler.get_playlist_dict()
+        if not playlist_handler.playlist_dict:
+            # skip if not available
+            continue
+        # don't add if no videos downloaded
+        downloaded = [
+            i
+            for i in playlist_handler.playlist_dict["playlist_entries"]
+            if i["downloaded"]
+        ]
+        if not downloaded:
+            continue
+        playlist_handler.upload_to_es()
+        playlist_handler.add_vids_to_playlist()
+
+    if all_playlists:
+        handler = ThumbManager()
+        missing_playlists = handler.get_missing_playlists()
+        handler.download_playlist(missing_playlists)
+
+    return

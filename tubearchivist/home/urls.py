@@ -11,6 +11,8 @@ from home.views import (
     DownloadView,
     HomeView,
     LoginView,
+    PlaylistIdView,
+    PlaylistView,
     SettingsView,
     VideoView,
     process,
@@ -43,5 +45,11 @@ urlpatterns = [
         "video/<slug:video_id>/",
         login_required(VideoView.as_view()),
         name="video",
+    ),
+    path("playlist/", login_required(PlaylistView.as_view()), name="playlist"),
+    path(
+        "playlist/<slug:playlist_id_detail>/",
+        login_required(PlaylistIdView.as_view()),
+        name="playlist_id",
     ),
 ]

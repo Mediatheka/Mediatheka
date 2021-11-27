@@ -2,17 +2,15 @@
 {% block content %}
 {% load static %}
 {% load humanize %}
-<div class="title-bar">
-    <h1>Video: {{ video.title }}</h1>
-</div>
 <div class="video-main">
     <video 
         src="/media/{{ video.media_url }}" 
         poster="/cache/{{ video.vid_thumb_url }}" controls preload="false" 
         type='video/mp4' width="100%" playsinline>
     </video>
+    <h1>{{ video.title }}</h1>
 </div>
-<div class="info-box info-box-3 padding-box">
+<div class="info-box info-box-3">
     <div class="info-box-item">
         <div class="round-img">
             <a href="{% url 'channel_id' video.channel.channel_id %}">
@@ -40,11 +38,10 @@
                 {% endif %}
             </p>
             {% if video.active %}
-                <p>Youtube: Active</p>
+                <p>Youtube: <a href="https://www.youtube.com/watch?v={{ video.youtube_id }}" target="_blank">Active</a></p>
             {% else %}
                 <p>Youtube: Deactivated</p>
             {% endif %}
-            <p>Video ID: {{ video.youtube_id }}</p>
             <button onclick="deleteConfirm()" id="delete-item">Delete Video</button>
             <div class="delete-confirm" id="delete-button">
                 <span>Are you sure? </span><button class="danger-button" onclick="deleteVideo(this)" data-id="{{ video.youtube_id }}" data-redirect = "{{ video.channel.channel_id }}">Delete</button> <button onclick="cancelDelete()">Cancel</button>
@@ -73,5 +70,42 @@
             {{ video.description|linebreaks }}
         </div>
     </div>
+{% endif %}
+{% if playlist_nav %}
+    {% for playlist_item in playlist_nav %}
+        <div class="playlist-wrap">
+            <a href="{% url 'playlist_id' playlist_item.playlist_meta.playlist_id %}">
+                <h3>Playlist [{{ playlist_item.playlist_meta.current_idx|add:"1" }}]: {{ playlist_item.playlist_meta.playlist_name }}</h3>
+            </a>
+            <div class="playlist-nav">    
+                <div class="playlist-nav-item">
+                    {% if playlist_item.playlist_previous %}
+                        <a href="{% url 'video' playlist_item.playlist_previous.youtube_id %}">
+                            <img src="/cache/{{ playlist_item.playlist_previous.vid_thumb }}" alt="previous thumbnail">
+                        </a>
+                        <div class="playlist-desc">
+                            <p>Previous:</p>
+                            <a href="{% url 'video' playlist_item.playlist_previous.youtube_id %}">
+                                <h3>[{{ playlist_item.playlist_previous.idx|add:"1" }}] {{ playlist_item.playlist_previous.title }}</h3>
+                            </a>
+                        </div>
+                    {% endif %}
+                </div>
+                <div class="playlist-nav-item">
+                    {% if playlist_item.playlist_next %}
+                        <div class="playlist-desc">
+                            <p>Next:</p>
+                            <a href="{% url 'video' playlist_item.playlist_next.youtube_id %}">
+                                <h3>[{{ playlist_item.playlist_next.idx|add:"1" }}] {{ playlist_item.playlist_next.title }}</h3>
+                            </a>
+                        </div>
+                        <a href="{% url 'video' playlist_item.playlist_next.youtube_id %}">
+                            <img src="/cache/{{ playlist_item.playlist_next.vid_thumb }}" alt="previous thumbnail">
+                        </a>
+                    {% endif %}
+                </div>
+            </div>
+        </div>
+    {% endfor %}
 {% endif %}
 {% endblock content %}

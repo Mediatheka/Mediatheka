@@ -21,6 +21,17 @@ function isWatched(youtube_id) {
     document.getElementById(youtube_id).replaceWith(seenIcon);
 }
 
+function isWatchedButton(button) {
+    youtube_id = button.getAttribute("data-id");
+    var payload = JSON.stringify({'watched': youtube_id});
+    button.remove();
+    sendPost(payload);
+    setTimeout(function(){
+        location.reload();
+        return false;
+    }, 1000);
+}
+
 function isUnwatched(youtube_id) {
     var payload = JSON.stringify({'un_watched': youtube_id});
     sendPost(payload);
@@ -34,10 +45,18 @@ function isUnwatched(youtube_id) {
     document.getElementById(youtube_id).replaceWith(unseenIcon);
 }
 
-function unsubscribe(channel_id) {
-    var payload = JSON.stringify({'unsubscribe': channel_id});
+function unsubscribe(id_unsub) {
+    console.log(payload);
+    var payload = JSON.stringify({'unsubscribe': id_unsub});
     sendPost(payload);
-    document.getElementById(channel_id).remove();
+    document.getElementById(id_unsub).replaceWith("You are unsubscribed.");
+}
+
+function subscribe(id_sub) {
+    var payload = JSON.stringify({'subscribe': id_sub});
+    console.log(payload);
+    sendPost(payload);
+    document.getElementById(id_sub).replaceWith("You are subscribed.");
 }
 
 function changeView(image) {
@@ -119,6 +138,17 @@ function addSingle(button) {
     }, 500);
 }
 
+function deleteQueue(button) {
+    var to_delete = button.getAttribute('data-id');
+    var payload = JSON.stringify({'deleteQueue': to_delete});
+    console.log(payload);
+    sendPost(payload);
+    setTimeout(function(){
+        location.reload();
+        return false;
+    }, 1000);
+}
+
 function stopQueue() {
     var payload = JSON.stringify({'queue': 'stop'});
     sendPost(payload);
@@ -187,6 +217,16 @@ function fsRescan() {
     toReplace.appendChild(message);
 }
 
+function findPlaylists(button) {
+    var channel_id = button.getAttribute("data-id");
+    var payload = JSON.stringify({'find-playlists': channel_id});
+    sendPost(payload);
+    // clear button
+    var message = document.createElement('p');
+    message.innerText = 'Scraping for playlists in progress';
+    document.getElementById("find-playlists-button").replaceWith(message);
+}
+
 // delete from file system
 function deleteConfirm() {
     to_show = document.getElementById("delete-button");
@@ -212,6 +252,23 @@ function deleteChannel(button) {
     sendPost(payload);
     setTimeout(function(){
         window.location.replace("/channel/");
+        return false;
+    }, 1000);
+}
+
+function deletePlaylist(button) {
+    var playlist_id = button.getAttribute("data-id");
+    var playlist_action = button.getAttribute("data-action");
+    var payload = JSON.stringify({
+        "delete-playlist": {
+            "playlist-id": playlist_id,
+            "playlist-action": playlist_action
+        }
+    });
+    console.log(payload);
+    sendPost(payload);
+    setTimeout(function(){
+        window.location.replace("/playlist/");
         return false;
     }, 1000);
 }

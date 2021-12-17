@@ -91,7 +91,7 @@ function rescanPending() {
     animate('rescan-icon', 'rotate-img');
     sendPost(payload);
     setTimeout(function(){
-        handleInterval();
+        checkMessages();
     }, 500);
 }
 
@@ -100,7 +100,7 @@ function dlPending() {
     animate('download-icon', 'bounce-img');
     sendPost(payload);
     setTimeout(function(){
-        handleInterval();
+        checkMessages();
     }, 500);
 }
 
@@ -117,7 +117,7 @@ function downloadNow(button) {
     sendPost(payload);
     document.getElementById(youtube_id).remove();
     setTimeout(function(){
-        handleInterval();
+        checkMessages();
     }, 500);
 }
 
@@ -134,7 +134,7 @@ function addSingle(button) {
     sendPost(payload);
     document.getElementById("dl-" + youtube_id).remove();
     setTimeout(function(){
-        handleInterval();
+        checkMessages();
     }, 500);
 }
 
@@ -195,13 +195,14 @@ function dbBackup() {
     toReplace.appendChild(message);
 }
 
-function dbRestore() {
-    var payload = JSON.stringify({'db-restore': true});
+function dbRestore(button) {
+    var fileName = button.getAttribute("data-id");
+    var payload = JSON.stringify({'db-restore': fileName});
     sendPost(payload);
-    // clear button
+    // clear backup row
     var message = document.createElement('p');
     message.innerText = 'restoring from backup';
-    var toReplace = document.getElementById('db-restore');
+    var toReplace = document.getElementById(fileName);
     toReplace.innerHTML = '';
     toReplace.appendChild(message);
 }
@@ -225,6 +226,9 @@ function findPlaylists(button) {
     var message = document.createElement('p');
     message.innerText = 'Scraping for playlists in progress';
     document.getElementById("find-playlists-button").replaceWith(message);
+    setTimeout(function(){
+        checkMessages();
+    }, 500);
 }
 
 // delete from file system
@@ -284,13 +288,16 @@ function createPlayer(button) {
     var mediaThumb = button.getAttribute('data-thumb');
     var mediaTitle = button.getAttribute('data-title');
     var mediaChannel = button.getAttribute('data-channel');
+    var mediaChannelId = button.getAttribute('data-channel-id');
     var dataId = button.getAttribute('data-id');
     // get watched status
     var playedStatus = document.createDocumentFragment();
     playedStatus.appendChild(document.getElementById(dataId));
     // create player
     removePlayer();
-    var playerElement = document.getElementById('player');
+    var playerElement = document.createElement('div');
+    playerElement.classList.add("video-player");
+    // var playerElement = document.getElementById('player');
     playerElement.setAttribute('data-id', dataId);
     // playerElement.innerHTML = '';
     var videoPlayer = document.createElement('video');
@@ -303,7 +310,7 @@ function createPlayer(button) {
     playerElement.appendChild(videoPlayer);
     // title bar
     var titleBar = document.createElement('div');
-    titleBar.className = 'player-title';
+    titleBar.classList.add('player-title', 'boxed-content');
     // close
     var closeButton = document.createElement('img');
     closeButton.className = 'close-button';
@@ -315,25 +322,30 @@ function createPlayer(button) {
     titleBar.appendChild(closeButton);
     // played
     titleBar.appendChild(playedStatus);
-    playerElement.appendChild(titleBar);
-    // title
-    var videoTitle = document.createElement('p');
+    // channel title
+    var channelTitleLink = document.createElement('a');
+    channelTitleLink.setAttribute('href', '/channel/' + mediaChannelId + '/');
+    var channelTitle = document.createElement('h3');
+    channelTitle.innerText = mediaChannel;
+    channelTitleLink.appendChild(channelTitle);
+    titleBar.appendChild(channelTitleLink);
+    // video title
+    var videoTitleLink = document.createElement('a');
+    videoTitleLink.setAttribute('href', '/video/' + dataId + '/');
+    var videoTitle = document.createElement('h2');
     videoTitle.innerText = mediaTitle;
-    titleBar.appendChild(videoTitle);
-    var videoChannel = document.createElement('p');
-    videoChannel.innerText = mediaChannel
-    titleBar.appendChild(videoChannel);
-    // button
-    var videoButton = document.createElement('button');
-    videoButton.innerText = 'Details';
-    videoButton.setAttribute('onclick', "window.location.href='/video/" + dataId + "/';");
-    titleBar.appendChild(videoButton);
+    videoTitleLink.appendChild(videoTitle);
+    titleBar.appendChild(videoTitleLink);
+    // add titlebar
+    playerElement.appendChild(titleBar);
+    // add whole
+    document.getElementById("player").appendChild(playerElement);
 }
 
 function removePlayer() {
     var playerElement = document.getElementById('player');
     if (playerElement.hasChildNodes()) {
-        var youtubeId = playerElement.getAttribute('data-id');
+        var youtubeId = playerElement.childNodes[0].getAttribute("data-id");
         var playedStatus = document.createDocumentFragment();
         playedStatus.appendChild(document.getElementById(youtubeId));
         playerElement.innerHTML = '';

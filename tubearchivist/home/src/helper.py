@@ -121,7 +121,7 @@ class UrlListParser:
             id_type = "video"
         elif str_len == 24:
             id_type = "channel"
-        elif str_len == 34:
+        elif str_len in [34, 18]:
             id_type = "playlist"
         else:
             # unable to parse
@@ -153,11 +153,17 @@ class RedisArchivist:
     """collection of methods to interact with redis"""
 
     REDIS_HOST = os.environ.get("REDIS_HOST")
-    REDIS_PORT = os.environ.get("REDIS_PORT")
+    REDIS_PORT = os.environ.get("REDIS_PORT") or 6379
     NAME_SPACE = "ta:"
-
-    if not REDIS_PORT:
-        REDIS_PORT = 6379
+    CHANNELS = [
+        "download",
+        "add",
+        "rescan",
+        "subchannel",
+        "subplaylist",
+        "playlistscan",
+        "setting",
+    ]
 
     def __init__(self):
         self.redis_connection = redis.Redis(
@@ -171,8 +177,12 @@ class RedisArchivist:
         )
 
         if expire:
+            if isinstance(expire, bool):
+                secs = 20
+            else:
+                secs = expire
             self.redis_connection.execute_command(
-                "EXPIRE", self.NAME_SPACE + key, 20
+                "EXPIRE", self.NAME_SPACE + key, secs
             )
 
     def get_message(self, key):
@@ -199,19 +209,19 @@ class RedisArchivist:
         redis_lock = self.redis_connection.lock(self.NAME_SPACE + lock_key)
         return redis_lock
 
-    def get_dl_message(self, cache_dir):
-        """get latest download progress message if available"""
-        reply = self.redis_connection.execute_command(
-            "JSON.GET", self.NAME_SPACE + "progress:download"
-        )
-        if reply:
-            json_str = json.loads(reply)
-        elif json_str := self.monitor_cache_dir(cache_dir):
-            json_str = self.monitor_cache_dir(cache_dir)
-        else:
-            json_str = {"status": False}
+    def get_progress(self):
+        """get a list of all progress messages"""
+        all_messages = []
+        for channel in self.CHANNELS:
+            key = "message:" + channel
+            reply = self.redis_connection.execute_command(
+                "JSON.GET", self.NAME_SPACE + key
+            )
+            if reply:
+                json_str = json.loads(reply)
+                all_messages.append(json_str)
 
-        return json_str
+        return all_messages
 
     @staticmethod
     def monitor_cache_dir(cache_dir):
@@ -224,7 +234,7 @@ class RedisArchivist:
         if cache_file:
             filename = cache_file[0][12:].replace("_", " ").split(".")[0]
             mess_dict = {
-                "status": "downloading",
+                "status": "message:download",
                 "level": "info",
                 "title": "Downloading: " + filename,
                 "message": "",

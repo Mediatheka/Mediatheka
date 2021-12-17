@@ -6,7 +6,6 @@ from django.apps import AppConfig
 from home.src.config import AppConfig as ArchivistConfig
 from home.src.helper import RedisArchivist
 from home.src.index_management import index_check
-from home.src.thumbnails import validate_thumbnails
 
 
 def sync_redis_state():
@@ -38,7 +37,13 @@ def make_folders():
 
 def release_lock():
     """make sure there are no leftover locks set in redis on container start"""
-    all_locks = ["manual_import", "downloading", "dl_queue", "dl_queue_id"]
+    all_locks = [
+        "manual_import",
+        "downloading",
+        "dl_queue",
+        "dl_queue_id",
+        "rescan",
+    ]
     for lock in all_locks:
         response = RedisArchivist().del_message(lock)
         if response:
@@ -56,4 +61,3 @@ class HomeConfig(AppConfig):
         index_check()
         sync_redis_state()
         make_folders()
-        validate_thumbnails()

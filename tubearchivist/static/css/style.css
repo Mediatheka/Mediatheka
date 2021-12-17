@@ -62,7 +62,7 @@ ul {
     margin-left: 20px;
 }
 
-td, span, label {
+td, th, span, label {
     font-family: Sen-Regular, sans-serif;
     color: var(--main-font);
 }
@@ -100,6 +100,14 @@ button:hover {
     background-color: var(--accent-font-light);
     transform: scale(1.05);
     color: var(--main-bg);
+}
+
+.unsubscribe {
+    background-color: var(--accent-font-light);
+}
+
+.unsubscribe:hover {
+    background-color: var(--accent-font-dark);
 }
 
 .boxed-content {
@@ -259,7 +267,7 @@ button:hover {
 
 /* top of page */
 .title-bar {
-    padding: 20px 0;
+    padding-top: 30px;
 }
 
 .sort {
@@ -331,37 +339,30 @@ button:hover {
 
 
 /* video player */
-.video-player {
-    position: relative;
+.player-wrapper {
+    background-color: var(--highlight-bg);
     margin: 20px 0;
 }
 
-.video-player video {
-    max-height: 70vh;
+.video-player {
+    display: grid;
+    align-content: space-evenly;
+    height: 100vh;
+}
+
+.video-player video,
+.video-main video {
+    max-height: 80vh;
+    width: 90%;
+    max-width: 1500px;
+    margin: 0 auto;
+    display: block;
 }
 
 .player-title img {
     width: 30px;
+    margin: 10px 10px 10px 0;
 }
-
-.player-title:hover {
-    opacity: 1;
-}
-
-.player-title {
-    opacity: 0;
-    background-color: var(--highlight-bg-transparent);
-    position: absolute;
-    top: 0;
-    z-index: 1;
-    width: 100%;
-    padding: 20px 0;
-}
-
-.player-title > * {
-    margin-left: 20px;
-}
-
 
 /* video list */
 .video-list.grid {
@@ -444,7 +445,8 @@ button:hover {
     text-align: left;
 }
 
-.video-desc h3 {
+.video-desc h3,
+.player-title h3 {
     font-size: 0.9em;
     text-transform: uppercase;
 }
@@ -486,6 +488,7 @@ button:hover {
 .info-box {
     display: grid;
     grid-gap: 1rem;
+    margin-top: 1rem;
 }
 
 .description-box {
@@ -546,6 +549,10 @@ button:hover {
 
 .login-page input {
     min-width: 200px;
+}
+
+#id_remember_me {
+    min-width: unset;
 }
 
 .login-page button,
@@ -808,7 +815,7 @@ button:hover {
 .dl-control-icons {
     display: flex;
     justify-content: center;
-    padding: 10px 0;
+    padding-bottom: 10px;
 }
 
 .dl-control-icons img {
@@ -831,22 +838,22 @@ button:hover {
 }
 
 /* status message */
-.download-progress {
+.notification {
     background-color: var(--highlight-bg);
     text-align: center;
     padding: 30px 0 15px 0;
-    margin-bottom: 1rem;
+    margin: 1rem 0;
 }
 
-.download-progress.info {
+.notification.info {
     background-color: var(--highlight-bg);
 }
 
-.download-progress.error {
+.notification.error {
     background-color: var(--highlight-error);
 }
 
-.download-progress.error h3 {
+.notification.error h3 {
     color: #fff;
 }
 
@@ -869,6 +876,19 @@ button:hover {
     background-color: var(--highlight-error);
     color: #fff;
     padding: 3px;
+}
+
+.backup-grid-row {
+    display: grid;
+    grid-template-columns: 10% 10% 10% auto;
+    align-items: center;
+    padding: 5px 10px;
+    border-bottom: solid 1px;
+    border-color: var(--main-font);
+}
+
+.backup-grid-row > span {
+    margin-left: 10px;
 }
 
 /* about */
@@ -970,6 +990,13 @@ button:hover {
         position: unset;
         transform: unset;
     }
+    .video-player {
+        height: unset;
+        padding: 20px 0
+    }
+    .video-player video {
+        width: 90%;
+    }
 }
 
 /* phone */
@@ -1032,6 +1059,15 @@ button:hover {
     }
     .dl-desc {
         padding: 15px;
+    }
+    .backup-grid-row {
+        display: flex;
+        flex-wrap: wrap;
+        padding: 10px 0;
+        justify-content: center;
+    }
+    .backup-grid-row span {
+        padding: 5px 0;
     }
     .playlist-nav {
         display: block;

@@ -191,6 +191,7 @@ INDEX_CONFIG = [
             },
             "playlist_channel_id": {"type": "keyword"},
             "playlist_thumbnail": {"type": "keyword"},
+            "playlist_last_refresh": {"type": "date"},
         },
         "expected_set": {
             "analysis": {
@@ -361,9 +362,10 @@ class ElasticIndex:
 class ElasticBackup:
     """dump index to nd-json files for later bulk import"""
 
-    def __init__(self, index_config):
+    def __init__(self, index_config, reason):
         self.config = AppConfig().config
         self.index_config = index_config
+        self.reason = reason
         self.timestamp = datetime.now().strftime("%Y%m%d")
         self.backup_files = []
 
@@ -455,7 +457,7 @@ class ElasticBackup:
     def zip_it(self):
         """pack it up into single zip file"""
         cache_dir = self.config["application"]["cache_dir"]
-        file_name = f"ta_backup-{self.timestamp}.zip"
+        file_name = f"ta_backup-{self.timestamp}-{self.reason}.zip"
         backup_folder = os.path.join(cache_dir, "backup")
         backup_file = os.path.join(backup_folder, file_name)
 
@@ -490,8 +492,8 @@ class ElasticBackup:
         if not request.ok:
             print(request.text)
 
-    def unpack_zip_backup(self):
-        """extract backup zip and return filelist"""
+    def get_all_backup_files(self):
+        """build all available backup files for view"""
         cache_dir = self.config["application"]["cache_dir"]
         backup_dir = os.path.join(cache_dir, "backup")
         backup_files = os.listdir(backup_dir)
@@ -501,9 +503,32 @@ class ElasticBackup:
             for i in all_backup_files
             if i.startswith("ta_") and i.endswith(".zip")
         ]
-        all_available_backups.sort()
-        newest_backup = all_available_backups[-1]
-        file_path = os.path.join(backup_dir, newest_backup)
+        all_available_backups.sort(reverse=True)
+
+        backup_dicts = []
+        for backup_file in all_available_backups:
+            file_split = backup_file.split("-")
+            if len(file_split) == 2:
+                timestamp = file_split[1].strip(".zip")
+                reason = False
+            elif len(file_split) == 3:
+                timestamp = file_split[1]
+                reason = file_split[2].strip(".zip")
+
+            to_add = {
+                "filename": backup_file,
+                "timestamp": timestamp,
+                "reason": reason,
+            }
+            backup_dicts.append(to_add)
+
+        return backup_dicts
+
+    def unpack_zip_backup(self, filename):
+        """extract backup zip and return filelist"""
+        cache_dir = self.config["application"]["cache_dir"]
+        backup_dir = os.path.join(cache_dir, "backup")
+        file_path = os.path.join(backup_dir, filename)
 
         with zipfile.ZipFile(file_path, "r") as z:
             zip_content = z.namelist()
@@ -538,10 +563,39 @@ class ElasticBackup:
 
         return response.ok
 
+    def rotate_backup(self):
+        """delete old backups if needed"""
+        rotate = self.config["scheduler"]["run_backup_rotate"]
+        if not rotate:
+            return
 
-def backup_all_indexes():
+        all_backup_files = self.get_all_backup_files()
+        auto = [i for i in all_backup_files if i["reason"] == "auto"]
+
+        if len(auto) <= rotate:
+            print("no backup files to rotate")
+            return
+
+        cache_dir = self.config["application"]["cache_dir"]
+        backup_dir = os.path.join(cache_dir, "backup")
+
+        all_to_delete = auto[rotate:]
+        for to_delete in all_to_delete:
+            file_path = os.path.join(backup_dir, to_delete["filename"])
+            print(f"remove old backup file: {file_path}")
+            os.remove(file_path)
+
+
+def get_available_backups():
+    """return dict of available backups for settings view"""
+    backup_handler = ElasticBackup(INDEX_CONFIG, reason=False)
+    all_backup_files = backup_handler.get_all_backup_files()
+    return all_backup_files
+
+
+def backup_all_indexes(reason):
     """backup all es indexes to disk"""
-    backup_handler = ElasticBackup(INDEX_CONFIG)
+    backup_handler = ElasticBackup(INDEX_CONFIG, reason)
 
     for index in backup_handler.index_config:
         index_name = index["index_name"]
@@ -554,14 +608,17 @@ def backup_all_indexes():
 
     backup_handler.zip_it()
 
+    if reason == "auto":
+        backup_handler.rotate_backup()
 
-def restore_from_backup():
+
+def restore_from_backup(filename):
     """restore indexes from backup file"""
     # delete
     index_check(force_restore=True)
     # recreate
-    backup_handler = ElasticBackup(INDEX_CONFIG)
-    zip_content = backup_handler.unpack_zip_backup()
+    backup_handler = ElasticBackup(INDEX_CONFIG, reason=False)
+    zip_content = backup_handler.unpack_zip_backup(filename)
     backup_handler.restore_json_files(zip_content)
 
 
@@ -593,7 +650,7 @@ def index_check(force_restore=False):
             # make backup before rebuild
             if not backed_up:
                 print("running backup first")
-                backup_all_indexes()
+                backup_all_indexes(reason="update")
                 backed_up = True
 
             print(f"applying new mappings to index ta_{index_name}...")

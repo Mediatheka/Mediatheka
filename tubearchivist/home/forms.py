@@ -11,11 +11,19 @@ class CustomAuthForm(AuthenticationForm):
     """better styled login form"""
 
     username = forms.CharField(
-        widget=TextInput(attrs={"placeholder": "Username"}), label=False
+        widget=TextInput(
+            attrs={
+                "placeholder": "Username",
+                "autofocus": True,
+                "autocomplete": True,
+            }
+        ),
+        label=False,
     )
     password = forms.CharField(
         widget=PasswordInput(attrs={"placeholder": "Password"}), label=False
     )
+    remember_me = forms.BooleanField(required=False)
 
 
 class UserSettingsForm(forms.Form):
@@ -60,6 +68,19 @@ class ApplicationSettingsForm(forms.Form):
     downloads_add_thumbnail = forms.ChoiceField(
         widget=forms.Select, choices=THUMBNAIL_CHOICES, required=False
     )
+    downloads_autodelete_days = forms.IntegerField(required=False)
+
+
+class SchedulerSettingsForm(forms.Form):
+    """handle scheduler settings"""
+
+    update_subscribed = forms.CharField(required=False)
+    download_pending = forms.CharField(required=False)
+    check_reindex = forms.CharField(required=False)
+    check_reindex_days = forms.IntegerField(required=False)
+    thumbnail_check = forms.CharField(required=False)
+    run_backup = forms.CharField(required=False)
+    run_backup_rotate = forms.IntegerField(required=False)
 
 
 class VideoSearchForm(forms.Form):

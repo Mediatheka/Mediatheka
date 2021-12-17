@@ -2,6 +2,7 @@
 Functionality:
 - handele the download queue
 - manage subscriptions to channels
+- manage subscriptions to playlists
 - downloading videos
 """
 
@@ -25,6 +26,7 @@ from home.src.index import (
     IndexPaginate,
     YoutubeChannel,
     YoutubePlaylist,
+    YoutubeVideo,
     index_new_video,
 )
 
@@ -40,20 +42,20 @@ class PendingList:
     def __init__(self):
         self.all_channel_ids = False
         self.all_downloaded = False
+        self.missing_from_playlists = []
 
-    @staticmethod
-    def parse_url_list(youtube_ids):
+    def parse_url_list(self, youtube_ids):
         """extract youtube ids from list"""
         missing_videos = []
         for entry in youtube_ids:
             # notify
             mess_dict = {
-                "status": "pending",
+                "status": "message:add",
                 "level": "info",
                 "title": "Adding to download queue.",
                 "message": "Extracting lists",
             }
-            RedisArchivist().set_message("progress:download", mess_dict)
+            RedisArchivist().set_message("message:add", mess_dict)
             # extract
             url = entry["url"]
             url_type = entry["type"]
@@ -66,6 +68,7 @@ class PendingList:
                 youtube_ids = [i[0] for i in video_results]
                 missing_videos = missing_videos + youtube_ids
             elif url_type == "playlist":
+                self.missing_from_playlists.append(entry)
                 video_results = YoutubePlaylist(url).get_entries()
                 youtube_ids = [i["youtube_id"] for i in video_results]
                 missing_videos = missing_videos + youtube_ids
@@ -100,8 +103,8 @@ class PendingList:
         """build the bulk lists"""
         bulk_list = []
         all_videos_added = []
-        counter = 1
-        for youtube_id in missing_videos:
+
+        for idx, youtube_id in enumerate(missing_videos):
             # check if already downloaded
             if youtube_id in self.all_downloaded:
                 continue
@@ -113,24 +116,27 @@ class PendingList:
 
             channel_indexed = video["channel_id"] in self.all_channel_ids
             video["channel_indexed"] = channel_indexed
-            thumb_url = video["vid_thumb_url"]
             video["status"] = "pending"
             action = {"create": {"_id": youtube_id, "_index": "ta_download"}}
             bulk_list.append(json.dumps(action))
             bulk_list.append(json.dumps(video))
-            all_videos_added.append((youtube_id, thumb_url))
+            all_videos_added.append((youtube_id, video["vid_thumb_url"]))
             # notify
-            progress = f"{counter}/{len(missing_videos)}"
+            progress = f"{idx + 1}/{len(missing_videos)}"
             mess_dict = {
-                "status": "pending",
+                "status": "message:add",
                 "level": "info",
                 "title": "Adding new videos to download queue.",
                 "message": "Progress: " + progress,
             }
-            RedisArchivist().set_message("progress:download", mess_dict)
-            if counter % 25 == 0:
+            if idx + 1 == len(missing_videos):
+                RedisArchivist().set_message(
+                    "message:add", mess_dict, expire=4
+                )
+            else:
+                RedisArchivist().set_message("message:add", mess_dict)
+            if idx + 1 % 25 == 0:
                 print("adding to queue progress: " + progress)
-            counter = counter + 1
 
         return bulk_list, all_videos_added
 
@@ -260,13 +266,6 @@ class PendingList:
         request = requests.post(
             url, data=query_str, headers=headers, auth=self.ES_AUTH
         )
-        mess_dict = {
-            "status": "ignore",
-            "level": "info",
-            "title": "Added to ignore list",
-            "message": "",
-        }
-        RedisArchivist().set_message("progress:download", mess_dict)
         if not request.ok:
             print(request)
             raise ValueError("failed to set video to ignore")
@@ -319,25 +318,28 @@ class ChannelSubscription:
         all_ids = [i["youtube_id"] for i in all_ignore + all_pending]
         all_downloaded = pending_handler.get_all_downloaded()
         to_ignore = all_ids + all_downloaded
+
         missing_videos = []
-        counter = 1
-        for channel in all_channels:
+
+        for idx, channel in enumerate(all_channels):
             channel_id = channel["channel_id"]
             last_videos = self.get_last_youtube_videos(channel_id)
-            RedisArchivist().set_message(
-                "progress:download",
-                {
-                    "status": "rescan",
-                    "level": "info",
-                    "title": "Scanning channels: Looking for new videos.",
-                    "message": f"Progress: {counter}/{len(all_channels)}",
-                },
-            )
             for video in last_videos:
-                youtube_id = video[0]
-                if youtube_id not in to_ignore:
-                    missing_videos.append(youtube_id)
-            counter = counter + 1
+                if video[0] not in to_ignore:
+                    missing_videos.append(video[0])
+            # notify
+            message = {
+                "status": "message:rescan",
+                "level": "info",
+                "title": "Scanning channels: Looking for new videos.",
+                "message": f"Progress: {idx + 1}/{len(all_channels)}",
+            }
+            if idx + 1 == len(all_channels):
+                RedisArchivist().set_message(
+                    "message:rescan", message=message, expire=4
+                )
+            else:
+                RedisArchivist().set_message("message:rescan", message=message)
 
         return missing_videos
 
@@ -395,37 +397,42 @@ class PlaylistSubscription:
 
         return all_playlists
 
-    def process_url_str(self, new_playlists):
+    def process_url_str(self, new_playlists, subscribed=True):
         """process playlist subscribe form url_str"""
         all_indexed = PendingList().get_all_indexed()
         all_youtube_ids = [i["youtube_id"] for i in all_indexed]
 
         new_thumbs = []
-
-        for playlist in new_playlists:
+        for idx, playlist in enumerate(new_playlists):
             url_type = playlist["type"]
             playlist_id = playlist["url"]
             if not url_type == "playlist":
                 print(f"{playlist_id} not a playlist, skipping...")
                 continue
 
-            playlist_handler = YoutubePlaylist(
+            playlist_h = YoutubePlaylist(
                 playlist_id, all_youtube_ids=all_youtube_ids
             )
-            if not playlist_handler.get_es_playlist():
-                playlist_handler.get_playlist_dict()
-                playlist_handler.playlist_dict["playlist_subscribed"] = True
-                playlist_handler.upload_to_es()
-                playlist_handler.add_vids_to_playlist()
-                thumb = playlist_handler.playlist_dict["playlist_thumbnail"]
+            if not playlist_h.get_es_playlist():
+                playlist_h.get_playlist_dict()
+                playlist_h.playlist_dict["playlist_subscribed"] = subscribed
+                playlist_h.upload_to_es()
+                playlist_h.add_vids_to_playlist()
+                thumb = playlist_h.playlist_dict["playlist_thumbnail"]
                 new_thumbs.append((playlist_id, thumb))
-                self.channel_validate(playlist_handler)
+                self.channel_validate(playlist_h)
             else:
                 self.change_subscribe(playlist_id, subscribe_status=True)
 
             # notify
+            message = {
+                "status": "message:subplaylist",
+                "level": "info",
+                "title": "Subscribing to Playlists",
+                "message": f"Processing {idx + 1} of {len(new_playlists)}",
+            }
             RedisArchivist().set_message(
-                "progress:subscribe", {"status": "subscribing"}
+                "message:subplaylist", message=message
             )
 
         return new_thumbs
@@ -498,15 +505,14 @@ class PlaylistSubscription:
                 playlist_entries = playlist["playlist_entries"]
             all_missing = [i for i in playlist_entries if not i["downloaded"]]
 
-            RedisArchivist().set_message(
-                "progress:download",
-                {
-                    "status": "rescan",
-                    "level": "info",
-                    "title": "Scanning playlists: Looking for new videos.",
-                    "message": f"Progress: {counter}/{len(all_playlists)}",
-                },
-            )
+            message = {
+                "status": "message:rescan",
+                "level": "info",
+                "title": "Scanning playlists: Looking for new videos.",
+                "message": f"Progress: {counter}/{len(all_playlists)}",
+            }
+            RedisArchivist().set_message("message:rescan", message=message)
+
             for video in all_missing:
                 youtube_id = video["youtube_id"]
                 if youtube_id not in to_ignore:
@@ -550,28 +556,33 @@ class VideoDownloader:
             self.move_to_archive(vid_dict)
             self.delete_from_pending(youtube_id)
 
+        autodelete_days = self.config["downloads"]["autodelete_days"]
+        if autodelete_days:
+            print(f"auto delete older than {autodelete_days} days")
+            self.auto_delete_watched(autodelete_days)
+
     @staticmethod
     def add_pending():
         """add pending videos to download queue"""
         mess_dict = {
-            "status": "downloading",
+            "status": "message:download",
             "level": "info",
             "title": "Looking for videos to download",
-            "message": "",
+            "message": "Scanning your download queue.",
         }
-        RedisArchivist().set_message("progress:download", mess_dict)
+        RedisArchivist().set_message("message:download", mess_dict)
         all_pending, _ = PendingList().get_all_pending()
         to_add = [i["youtube_id"] for i in all_pending]
         if not to_add:
             # there is nothing pending
             print("download queue is empty")
             mess_dict = {
-                "status": "downloading",
+                "status": "message:download",
                 "level": "error",
                 "title": "Download queue is empty",
-                "message": "",
+                "message": "Add some videos to the queue first.",
             }
-            RedisArchivist().set_message("progress:download", mess_dict)
+            RedisArchivist().set_message("message:download", mess_dict)
             return
 
         queue = RedisQueue("dl_queue")
@@ -581,8 +592,10 @@ class VideoDownloader:
     def progress_hook(response):
         """process the progress_hooks from youtube_dl"""
         # title
-        filename = response["filename"][12:].replace("_", " ")
-        title = "Downloading: " + os.path.split(filename)[-1]
+        path = os.path.split(response["filename"])[-1][12:]
+        filename = os.path.splitext(os.path.splitext(path)[0])[0]
+        filename_clean = filename.replace("_", " ")
+        title = "Downloading: " + filename_clean
         # message
         try:
             percent = response["_percent_str"]
@@ -591,14 +604,14 @@ class VideoDownloader:
             eta = response["_eta_str"]
             message = f"{percent} of {size} at {speed} - time left: {eta}"
         except KeyError:
-            message = ""
+            message = "processing"
         mess_dict = {
-            "status": "downloading",
+            "status": "message:download",
             "level": "info",
             "title": title,
             "message": message,
         }
-        RedisArchivist().set_message("progress:download", mess_dict)
+        RedisArchivist().set_message("message:download", mess_dict)
 
     def build_obs(self):
         """build obs dictionary for yt-dlp"""
@@ -735,12 +748,10 @@ class VideoDownloader:
         self.add_subscribed_channels()
         all_indexed = PendingList().get_all_indexed()
         all_youtube_ids = [i["youtube_id"] for i in all_indexed]
-        c_counter = 1
-        for channel_id in self.channels:
+        for id_c, channel_id in enumerate(self.channels):
             playlists = YoutubeChannel(channel_id).get_indexed_playlists()
             all_playlist_ids = [i["playlist_id"] for i in playlists]
-            p_counter = 1
-            for playlist_id in all_playlist_ids:
+            for id_p, playlist_id in enumerate(all_playlist_ids):
                 playlist_handler = YoutubePlaylist(
                     playlist_id, all_youtube_ids=all_youtube_ids
                 )
@@ -753,15 +764,34 @@ class VideoDownloader:
                 # notify
                 title = (
                     "Processing playlists for channels: "
-                    + f"{c_counter}/{len(self.channels)}"
+                    + f"{id_c + 1}/{len(self.channels)}"
                 )
-                message = f"Progress: {p_counter}/{len(all_playlist_ids)}"
+                message = f"Progress: {id_p + 1}/{len(all_playlist_ids)}"
                 mess_dict = {
-                    "status": "downloading",
+                    "status": "message:download",
                     "level": "info",
                     "title": title,
                     "message": message,
                 }
-                RedisArchivist().set_message("progress:download", mess_dict)
-                p_counter = p_counter + 1
-            c_counter = c_counter + 1
+                if id_p + 1 == len(all_playlist_ids):
+                    RedisArchivist().set_message(
+                        "message:download", mess_dict, expire=4
+                    )
+                else:
+                    RedisArchivist().set_message("message:download", mess_dict)
+
+    @staticmethod
+    def auto_delete_watched(autodelete_days):
+        """delete watched videos after x days"""
+        now = int(datetime.now().strftime("%s"))
+        now_lte = now - autodelete_days * 24 * 60 * 60
+        data = {
+            "query": {"range": {"player.watched_date": {"lte": now_lte}}},
+            "sort": [{"player.watched_date": {"order": "asc"}}],
+        }
+        all_to_delete = IndexPaginate("ta_video", data).get_results()
+
+        for to_delete in all_to_delete:
+            youtube_id = to_delete["youtube_id"]
+            print(f"autodelete {youtube_id}")
+            YoutubeVideo(youtube_id).delete_media_file()

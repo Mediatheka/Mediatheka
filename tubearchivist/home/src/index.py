@@ -12,11 +12,12 @@ from datetime import datetime
 from time import sleep
 
 import requests
-import yt_dlp as youtube_dl
+import yt_dlp
 from bs4 import BeautifulSoup
 from home.src.config import AppConfig
 from home.src.helper import DurationConverter, UrlListParser, clean_string
 from home.src.thumbnails import ThumbManager
+from ryd_client import ryd_client
 
 
 class YoutubeChannel:
@@ -223,6 +224,13 @@ class YoutubeChannel:
         if not response.ok:
             print(response.text)
 
+    def delete_playlists(self):
+        """delete all indexed playlist from es"""
+        all_playlists = self.get_indexed_playlists()
+        for playlist in all_playlists:
+            playlist_id = playlist["playlist_id"]
+            YoutubePlaylist(playlist_id).delete_metadata()
+
     def delete_channel(self):
         """delete channel and all videos"""
         print(f"deleting {self.channel_id} and all matching media files")
@@ -238,7 +246,8 @@ class YoutubeChannel:
             print(f"no videos found for {folder_path}")
 
         ThumbManager().delete_chan_thumb(self.channel_id)
-
+        print("delete indexed playlists")
+        self.delete_playlists()
         print("delete indexed videos")
         self.delete_es_videos()
         url = self.ES_URL + "/ta_channel/_doc/" + self.channel_id
@@ -257,7 +266,7 @@ class YoutubeChannel:
             "skip_download": True,
             "extract_flat": True,
         }
-        playlists = youtube_dl.YoutubeDL(obs).extract_info(url)
+        playlists = yt_dlp.YoutubeDL(obs).extract_info(url)
         all_entries = [(i["id"], i["title"]) for i in playlists["entries"]]
 
         return all_entries
@@ -289,7 +298,7 @@ class YoutubeVideo:
         self.vid_dict = None
 
     def get_vid_dict(self):
-        """wrapper to loop around youtube_dl to retry on failure"""
+        """wrapper to loop around yt_dlp to retry on failure"""
         print(f"get video data for {self.youtube_id}")
         vid_dict = False
         for i in range(3):
@@ -303,6 +312,8 @@ class YoutubeVideo:
                 break
 
         self.vid_dict = vid_dict
+        if self.CONFIG["downloads"]["integrate_ryd"]:
+            self.get_ryd_stats()
 
     def get_youtubedl_vid_data(self):
         """parse youtubedl extract info"""
@@ -315,10 +326,10 @@ class YoutubeVideo:
             "noplaylist": True,
         }
         try:
-            vid = youtube_dl.YoutubeDL(obs).extract_info(youtube_id)
+            vid = yt_dlp.YoutubeDL(obs).extract_info(youtube_id)
         except (
-            youtube_dl.utils.ExtractorError,
-            youtube_dl.utils.DownloadError,
+            yt_dlp.utils.ExtractorError,
+            yt_dlp.utils.DownloadError,
         ):
             print("failed to get info for " + youtube_id)
             return False
@@ -446,6 +457,23 @@ class YoutubeVideo:
         # delete thumbs from cache
         ThumbManager().delete_vid_thumb(self.youtube_id)
 
+    def get_ryd_stats(self):
+        """get optional stats from returnyoutubedislikeapi.com"""
+        try:
+            print(f"get ryd stats for: {self.youtube_id}")
+            result = ryd_client.get(self.youtube_id)
+        except requests.exceptions.ConnectionError:
+            print(f"failed to query ryd api, skipping {self.youtube_id}")
+            return False
+
+        dislikes = {
+            "dislike_count": result["dislikes"],
+            "average_rating": result["rating"],
+        }
+        self.vid_dict["stats"].update(dislikes)
+
+        return True
+
 
 class YoutubePlaylist:
     """represent a single playlist on YouTube"""
@@ -489,12 +517,10 @@ class YoutubePlaylist:
             "playlistend": 0,
         }
         try:
-            playlist = youtube_dl.YoutubeDL(obs).extract_info(
-                url, download=False
-            )
+            playlist = yt_dlp.YoutubeDL(obs).extract_info(url, download=False)
         except (
-            youtube_dl.utils.ExtractorError,
-            youtube_dl.utils.DownloadError,
+            yt_dlp.utils.ExtractorError,
+            yt_dlp.utils.DownloadError,
         ):
             print("failed to get info for " + self.playlist_id)
             return False
@@ -535,12 +561,10 @@ class YoutubePlaylist:
             obs["playlistend"] = playlistend
 
         try:
-            playlist = youtube_dl.YoutubeDL(obs).extract_info(
-                url, download=False
-            )
+            playlist = yt_dlp.YoutubeDL(obs).extract_info(url, download=False)
         except (
-            youtube_dl.utils.ExtractorError,
-            youtube_dl.utils.DownloadError,
+            yt_dlp.utils.ExtractorError,
+            yt_dlp.utils.DownloadError,
         ):
             print("failed to get plealist entries for " + self.playlist_id)
             return False

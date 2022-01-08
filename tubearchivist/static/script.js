@@ -46,17 +46,19 @@ function isUnwatched(youtube_id) {
 }
 
 function unsubscribe(id_unsub) {
-    console.log(payload);
     var payload = JSON.stringify({'unsubscribe': id_unsub});
     sendPost(payload);
-    document.getElementById(id_unsub).replaceWith("You are unsubscribed.");
+    var message = document.createElement('span');
+    message.innerText = "You are unsubscribed.";
+    document.getElementById(id_unsub).replaceWith(message);
 }
 
 function subscribe(id_sub) {
     var payload = JSON.stringify({'subscribe': id_sub});
-    console.log(payload);
     sendPost(payload);
-    document.getElementById(id_sub).replaceWith("You are subscribed.");
+    var message = document.createElement('span');
+    message.innerText = "You are subscribed.";
+    document.getElementById(id_sub).replaceWith(message);
 }
 
 function changeView(image) {
@@ -347,7 +349,10 @@ function removePlayer() {
     if (playerElement.hasChildNodes()) {
         var youtubeId = playerElement.childNodes[0].getAttribute("data-id");
         var playedStatus = document.createDocumentFragment();
-        playedStatus.appendChild(document.getElementById(youtubeId));
+        var playedBox = document.getElementById(youtubeId);
+        if (playedBox) {
+            playedStatus.appendChild(playedBox);
+        };
         playerElement.innerHTML = '';
         // append played status
         var videoInfo = document.getElementById('video-info-' + youtubeId);
@@ -355,54 +360,182 @@ function removePlayer() {
     };
 }
 
-// searching channels
-function searchChannels(query) {
-    var searchResultBox = document.getElementById('resultBox');
-    searchResultBox.innerHTML = '';
+
+// multi search form
+function searchMulti(query) {
     if (query.length > 1) {
-        var payload = JSON.stringify({'channel-search': query})
-        sendSearchAsYouType(payload);
-    };
-}
-
-
-function populateChannelResults(allResults) {
-    var searchResultBox = document.getElementById('resultBox');
-    for (let i = 0; i < allResults.length; i++) {
-        var singleResult = allResults[i];
-        var source = singleResult['source'];
-        var channelName = source['channel_name'];
-        var channelId = source['channel_id'];
-        var optionElement = document.createElement('option');
-        optionElement.value = channelName;
-        optionElement.setAttribute('data', channelId);
-        searchResultBox.appendChild(optionElement);
-    };
-}
-
-function channelRedirect(){
-    var response = document.getElementById('resultBox');
-    var firstChild = response.firstChild
-    if (firstChild) {
-        var redirectId = firstChild.getAttribute('data');
-        location = '/channel/' + redirectId;
-    };
-    return false;
-}
-
-
-function sendSearchAsYouType(payload) {
-    var http = new XMLHttpRequest();
-    http.onreadystatechange = function() {
-        if (http.readyState === 4) {
-            allResults = JSON.parse(http.response)['results'];
-            populateChannelResults(allResults);
+        var payload = JSON.stringify({'multi_search': query})
+        var http = new XMLHttpRequest();
+        http.onreadystatechange = function() {
+            if (http.readyState === 4) {
+                allResults = JSON.parse(http.response)['results'];
+                populateMultiSearchResults(allResults);
+            };
         };
+        http.open("POST", "/process/", true);
+        http.setRequestHeader("X-CSRFToken", getCookie("csrftoken"));
+        http.setRequestHeader("Content-type", "application/json");
+        http.send(payload);
     };
-    http.open("POST", "/process/", true);
-    http.setRequestHeader("X-CSRFToken", getCookie("csrftoken"));
-    http.setRequestHeader("Content-type", "application/json");
-    http.send(payload);
+}
+
+function getViewDefaults(view) {
+    var defaultView = document.getElementById("id_" + view).value;
+    return defaultView
+}
+
+function populateMultiSearchResults(allResults) {
+    // videos
+    var defaultVideo = getViewDefaults("home");
+    var allVideos = allResults["video_results"];
+    var videoBox = document.getElementById("video-results");
+    videoBox.innerHTML = "";
+    for (let index = 0; index < allVideos.length; index++) {
+        const video = allVideos[index]["source"];
+        const videoDiv = createVideo(video, defaultVideo);
+        videoBox.appendChild(videoDiv);
+    };
+    // channels
+    var defaultChannel = getViewDefaults("channel");
+    var allChannels = allResults["channel_results"];
+    var channelBox = document.getElementById("channel-results");
+    channelBox.innerHTML = "";
+    for (let index = 0; index < allChannels.length; index++) {
+        const channel = allChannels[index]["source"];
+        const channelDiv = createChannel(channel, defaultChannel);
+        channelBox.appendChild(channelDiv);
+    };
+    // playlists
+    var defaultPlaylist = getViewDefaults("playlist");
+    var allPlaylists = allResults["playlist_results"];
+    var playlistBox = document.getElementById("playlist-results");
+    playlistBox.innerHTML = "";
+    for (let index = 0; index < allPlaylists.length; index++) {
+        const playlist = allPlaylists[index]["source"];
+        const playlistDiv = createPlaylist(playlist, defaultPlaylist);
+        playlistBox.appendChild(playlistDiv);
+    };
+}
+
+
+function createVideo(video, viewStyle) {
+    // create video item div from template
+    const videoId = video["youtube_id"];
+    const mediaUrl = video["media_url"];
+    const thumbUrl = "/cache/" + video["vid_thumb_url"];
+    const videoTitle = video["title"];
+    const videoPublished = video["published"];
+    const videoDuration = video["player"]["duration_str"];
+    if (video["player"]["watched"]) {
+        var playerState = "seen";
+    } else {
+        var playerState = "unseen";
+    };
+    const channelId = video["channel"]["channel_id"];
+    const channelName = video["channel"]["channel_name"];
+    // build markup
+    const markup = `
+    <a href="#player" data-src="/media/${mediaUrl}" data-thumb="${thumbUrl}" data-title="${videoTitle}" data-channel="${channelName}" data-channel-id="${channelId}" data-id="${videoId}" onclick="createPlayer(this)">
+        <div class="video-thumb-wrap ${viewStyle}">
+            <div class="video-thumb">
+                <img src="${thumbUrl}" alt="video-thumb">
+            </div>
+            <div class="video-play">
+                <img src="/static/img/icon-play.svg" alt="play-icon">
+            </div>
+        </div>
+    </a>
+    <div class="video-desc ${viewStyle}">
+        <div class="video-desc-player" id="video-info-${videoId}">
+                <img src="/static/img/icon-${playerState}.svg" alt="${playerState}-icon" id="${videoId}" onclick="isWatched(this.id)" class="${playerState}-icon">
+            <span>${videoPublished} | ${videoDuration}</span>
+        </div>
+        <div>
+            <a href="/channel/${channelId}/"><h3>${channelName}</h3></a>
+            <a class="video-more" href="/video/${videoId}/"><h2>${videoTitle}</h2></a>
+        </div>
+    </div>
+    `
+    const videoDiv = document.createElement("div");
+    videoDiv.setAttribute("class", "video-item " + viewStyle);
+    videoDiv.innerHTML = markup
+    return videoDiv
+}
+
+
+function createChannel(channel, viewStyle) {
+    // create channel item div from template
+    const channelId = channel["channel_id"];
+    const channelName = channel["channel_name"];
+    const channelSubs = channel["channel_subs"];
+    const channelLastRefresh = channel["channel_last_refresh"];
+    if (channel["channel_subscribed"]) {
+        var button = `<button class="unsubscribe" type="button" id="${channelId}" onclick="unsubscribe(this.id)" title="Unsubscribe from ${channelName}">Unsubscribe</button>`
+    } else {
+        var button = `<button type="button" id="${channelId}" onclick="subscribe(this.id)" title="Subscribe to ${channelName}">Subscribe</button>`
+    };
+    // build markup
+    const markup = `
+    <div class="channel-banner ${viewStyle}">
+        <a href="/channel/${channelId}/">
+            <img src="/cache/channels/${channelId}_banner.jpg" alt="${channelId}-banner">
+        </a>
+    </div>
+    <div class="info-box info-box-2 ${viewStyle}">
+        <div class="info-box-item">
+            <div class="round-img">
+                <a href="/channel/${channelId}/">
+                    <img src="/cache/channels/${channelId}_thumb.jpg" alt="channel-thumb">
+                </a>
+            </div>
+            <div>
+                <h3><a href="/channel/${channelId}/">${channelName}</a></h3>
+                <p>Subscribers: ${channelSubs}</p>
+            </div>
+        </div>
+        <div class="info-box-item">
+            <div>
+                <p>Last refreshed: ${channelLastRefresh}</p>
+                ${button}
+            </div>
+        </div>
+    </div>
+    `
+    const channelDiv = document.createElement("div");
+    channelDiv.setAttribute("class", "channel-item " + viewStyle);
+    channelDiv.innerHTML = markup;
+    return channelDiv
+}
+
+function createPlaylist(playlist, viewStyle) {
+    // create playlist item div from template
+    const playlistId = playlist["playlist_id"];
+    const playlistName = playlist["playlist_name"];
+    const playlistChannelId = playlist["playlist_channel_id"];
+    const playlistChannel = playlist["playlist_channel"];
+    const playlistLastRefresh = playlist["playlist_last_refresh"];
+    if (playlist["playlist_subscribed"]) {
+        var button = `<button class="unsubscribe" type="button" id="${playlistId}" onclick="unsubscribe(this.id)" title="Unsubscribe from ${playlistName}">Unsubscribe</button>`
+    } else {
+        var button = `<button type="button" id="${playlistId}" onclick="subscribe(this.id)" title="Subscribe to ${playlistName}">Subscribe</button>`
+    };
+    const markup = `
+    <div class="playlist-thumbnail">
+        <a href="/playlist/${playlistId}/">
+            <img src="/cache/playlists/${playlistId}.jpg" alt="${playlistId}-thumbnail">
+        </a>
+    </div>
+    <div class="playlist-desc ${viewStyle}">
+        <a href="/channel/${playlistChannelId}/"><h3>${playlistChannel}</h3></a>
+        <a href="/playlist/${playlistId}/"><h2>${playlistName}</h2></a>
+        <p>Last refreshed: ${playlistLastRefresh}</p>
+        ${button}
+    </div>
+    `
+    const playlistDiv = document.createElement("div");
+    playlistDiv.setAttribute("class", "playlist-item " + viewStyle);
+    playlistDiv.innerHTML = markup;
+    return playlistDiv
 }
 
 
@@ -444,32 +577,22 @@ function textReveal() {
     };
 }
 
-function showSearch() {
-    var searchBox = document.getElementById('search-box');
-    var displayStyle = searchBox.style.display
-    if (displayStyle === "") {
-        searchBox.style.display = 'block';
-    } else {
-        searchBox.style.display = "";
-    }
-    var inputBox = document.getElementById('id_searchInput');
-    inputBox.focus();
-}
-
 function showForm() {
     var formElement = document.getElementById('hidden-form');
     var displayStyle = formElement.style.display
     if (displayStyle === "") {
         formElement.style.display = 'block';
-        animate('add-icon', 'pulse-img');
     } else {
         formElement.style.display = "";
-    }
+    };
+    animate('animate-icon', 'pulse-img');
 }
 
 function animate(elementId, animationClass) {
     var toAnimate = document.getElementById(elementId);
     if (toAnimate.className !== animationClass) {
         toAnimate.className = animationClass;
-    }
+    } else {
+        toAnimate.classList.remove(animationClass);
+    };
 }

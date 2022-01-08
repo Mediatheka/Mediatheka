@@ -13,7 +13,7 @@ from datetime import datetime
 from time import sleep
 
 import requests
-import yt_dlp as youtube_dl
+import yt_dlp
 from home.src.config import AppConfig
 from home.src.helper import (
     DurationConverter,
@@ -75,7 +75,7 @@ class PendingList:
 
         return missing_videos
 
-    def add_to_pending(self, missing_videos):
+    def add_to_pending(self, missing_videos, ignore=False):
         """build the bulk json data from pending"""
         # check if channel is indexed
         channel_handler = ChannelSubscription()
@@ -84,7 +84,7 @@ class PendingList:
         # check if already there
         self.all_downloaded = self.get_all_downloaded()
 
-        bulk_list, all_videos_added = self.build_bulk(missing_videos)
+        bulk_list, all_videos_added = self.build_bulk(missing_videos, ignore)
         # add last newline
         bulk_list.append("\n")
         query_str = "\n".join(bulk_list)
@@ -99,7 +99,7 @@ class PendingList:
 
         return all_videos_added
 
-    def build_bulk(self, missing_videos):
+    def build_bulk(self, missing_videos, ignore=False):
         """build the bulk lists"""
         bulk_list = []
         all_videos_added = []
@@ -116,7 +116,10 @@ class PendingList:
 
             channel_indexed = video["channel_id"] in self.all_channel_ids
             video["channel_indexed"] = channel_indexed
-            video["status"] = "pending"
+            if ignore:
+                video["status"] = "ignore"
+            else:
+                video["status"] = "pending"
             action = {"create": {"_id": youtube_id, "_index": "ta_download"}}
             bulk_list.append(json.dumps(action))
             bulk_list.append(json.dumps(video))
@@ -152,8 +155,8 @@ class PendingList:
             "simulate": True,
         }
         try:
-            vid = youtube_dl.YoutubeDL(obs).extract_info(youtube_id)
-        except youtube_dl.utils.DownloadError:
+            vid = yt_dlp.YoutubeDL(obs).extract_info(youtube_id)
+        except yt_dlp.utils.DownloadError:
             print("failed to extract info for: " + youtube_id)
             return False
         # stop if video is streaming live now
@@ -306,7 +309,7 @@ class ChannelSubscription:
         }
         if limit:
             obs["playlistend"] = self.channel_size
-        chan = youtube_dl.YoutubeDL(obs).extract_info(url, download=False)
+        chan = yt_dlp.YoutubeDL(obs).extract_info(url, download=False)
         last_videos = [(i["id"], i["title"]) for i in chan["entries"]]
         return last_videos
 
@@ -548,7 +551,7 @@ class VideoDownloader:
 
             try:
                 self.dl_single_vid(youtube_id)
-            except youtube_dl.utils.DownloadError:
+            except yt_dlp.utils.DownloadError:
                 print("failed to download " + youtube_id)
                 continue
             vid_dict = index_new_video(youtube_id)
@@ -590,7 +593,7 @@ class VideoDownloader:
 
     @staticmethod
     def progress_hook(response):
-        """process the progress_hooks from youtube_dl"""
+        """process the progress_hooks from yt_dlp"""
         # title
         path = os.path.split(response["filename"])[-1][12:]
         filename = os.path.splitext(os.path.splitext(path)[0])[0]
@@ -642,10 +645,6 @@ class VideoDownloader:
         if throttle:
             obs["throttledratelimit"] = throttle * 1024
 
-        external = False
-        if external:
-            obs["external_downloader"] = "aria2c"
-
         postprocessors = []
 
         if self.config["downloads"]["add_metadata"]:
@@ -680,10 +679,10 @@ class VideoDownloader:
         for file_name in all_cached:
             if youtube_id in file_name:
                 obs["outtmpl"] = os.path.join(dl_cache, file_name)
-        with youtube_dl.YoutubeDL(obs) as ydl:
+        with yt_dlp.YoutubeDL(obs) as ydl:
             try:
                 ydl.download([youtube_id])
-            except youtube_dl.utils.DownloadError:
+            except yt_dlp.utils.DownloadError:
                 print("retry failed download: " + youtube_id)
                 sleep(10)
                 ydl.download([youtube_id])
@@ -790,8 +789,14 @@ class VideoDownloader:
             "sort": [{"player.watched_date": {"order": "asc"}}],
         }
         all_to_delete = IndexPaginate("ta_video", data).get_results()
+        all_youtube_ids = [i["youtube_id"] for i in all_to_delete]
+        if not all_youtube_ids:
+            return
 
-        for to_delete in all_to_delete:
-            youtube_id = to_delete["youtube_id"]
+        for youtube_id in all_youtube_ids:
             print(f"autodelete {youtube_id}")
             YoutubeVideo(youtube_id).delete_media_file()
+
+        print("add deleted to ignore list")
+        pending_handler = PendingList()
+        pending_handler.add_to_pending(all_youtube_ids, ignore=True)

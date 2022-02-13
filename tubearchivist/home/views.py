@@ -1,7 +1,7 @@
 """
 Functionality:
 - all views for home app
-- process post data received from frontend via ajax
+- holds base classes to inherit from
 """
 
 import json
@@ -14,7 +14,9 @@ from django.contrib.auth.forms import AuthenticationForm
 from django.http import JsonResponse
 from django.shortcuts import redirect, render
 from django.views import View
-from home.forms import (
+from home.src.es.index_setup import get_available_backups
+from home.src.frontend.api_calls import PostData
+from home.src.frontend.forms import (
     AddToQueueForm,
     ApplicationSettingsForm,
     CustomAuthForm,
@@ -24,13 +26,14 @@ from home.forms import (
     SubscribeToPlaylistForm,
     UserSettingsForm,
 )
-from home.src.config import AppConfig, ScheduleBuilder
-from home.src.frontend import PostData
-from home.src.helper import RedisArchivist, UrlListParser
-from home.src.index import YoutubePlaylist
-from home.src.index_management import get_available_backups
-from home.src.searching import Pagination, SearchHandler
+from home.src.frontend.searching import SearchHandler
+from home.src.index.generic import Pagination
+from home.src.index.playlist import YoutubePlaylist
+from home.src.ta.config import AppConfig, ScheduleBuilder
+from home.src.ta.helper import UrlListParser
+from home.src.ta.ta_redis import RedisArchivist
 from home.tasks import extrac_dl, subscribe_to
+from rest_framework.authtoken.models import Token
 
 
 class ArchivistViewConfig(View):
@@ -110,6 +113,7 @@ class ArchivistViewConfig(View):
 
         self.context = {
             "colors": self.default_conf["application"]["colors"],
+            "cast": self.default_conf["application"]["enable_cast"],
             "sort_by": self._get_sort_by(),
             "sort_order": self._get_sort_order(),
             "view_style": self._get_view_style(),
@@ -167,8 +171,7 @@ class ArchivistResultsView(ArchivistViewConfig):
 
     def single_lookup(self, es_path):
         """retrieve a single item from url"""
-        es_url = self.default_conf["application"]["es_url"]
-        search = SearchHandler(f"{es_url}/{es_path}", data=False)
+        search = SearchHandler(es_path, config=self.default_conf)
         result = search.get_data()[0]["source"]
         return result
 
@@ -187,8 +190,9 @@ class ArchivistResultsView(ArchivistViewConfig):
 
     def find_results(self):
         """add results and pagination to context"""
-        url = self.default_conf["application"]["es_url"] + self.es_search
-        search = SearchHandler(url, self.data)
+        search = SearchHandler(
+            self.es_search, config=self.default_conf, data=self.data
+        )
         self.context["results"] = search.get_data()
         self.pagination_handler.validate(search.max_hits)
         self.context["max_hits"] = search.max_hits
@@ -201,7 +205,7 @@ class HomeView(ArchivistResultsView):
     """
 
     view_origin = "home"
-    es_search = "/ta_video/_search"
+    es_search = "ta_video/_search"
 
     def get(self, request):
         """handle get requests"""
@@ -282,7 +286,7 @@ class DownloadView(ArchivistResultsView):
     """
 
     view_origin = "downloads"
-    es_search = "/ta_download/_search"
+    es_search = "ta_download/_search"
 
     def get(self, request):
         """handle get request"""
@@ -344,7 +348,7 @@ class ChannelIdView(ArchivistResultsView):
     """
 
     view_origin = "home"
-    es_search = "/ta_video/_search"
+    es_search = "ta_video/_search"
 
     def get(self, request, channel_id):
         """get request"""
@@ -393,7 +397,7 @@ class ChannelView(ArchivistResultsView):
     """
 
     view_origin = "channel"
-    es_search = "/ta_channel/_search"
+    es_search = "ta_channel/_search"
 
     def get(self, request):
         """handle get request"""
@@ -443,7 +447,7 @@ class PlaylistIdView(ArchivistResultsView):
     """
 
     view_origin = "home"
-    es_search = "/ta_video/_search"
+    es_search = "ta_video/_search"
 
     def get(self, request, playlist_id):
         """handle get request"""
@@ -519,7 +523,7 @@ class PlaylistView(ArchivistResultsView):
     """
 
     view_origin = "playlist"
-    es_search = "/ta_playlist/_search"
+    es_search = "ta_playlist/_search"
 
     def get(self, request):
         """handle get request"""
@@ -590,10 +594,9 @@ class VideoView(View):
 
     def get(self, request, video_id):
         """get single video"""
-        es_url, colors = self.read_config(user_id=request.user.id)
-        url = f"{es_url}/ta_video/_doc/{video_id}"
-        data = None
-        look_up = SearchHandler(url, data)
+        colors, cast = self.read_config(user_id=request.user.id)
+        path = f"ta_video/_doc/{video_id}"
+        look_up = SearchHandler(path, config=False)
         video_hit = look_up.get_data()
         video_data = video_hit[0]["source"]
         try:
@@ -614,6 +617,7 @@ class VideoView(View):
             "playlist_nav": playlist_nav,
             "title": video_title,
             "colors": colors,
+            "cast": cast,
         }
         return render(request, "home/video.html", context)
 
@@ -622,11 +626,11 @@ class VideoView(View):
         """build playlist nav if available"""
         all_navs = []
         for playlist_id in playlists:
-            handler = YoutubePlaylist(playlist_id)
-            handler.get_playlist_dict()
-            nav = handler.build_nav(video_id)
-            if nav:
-                all_navs.append(nav)
+            playlist = YoutubePlaylist(playlist_id)
+            playlist.get_from_es()
+            playlist.build_nav(video_id)
+            if playlist.nav:
+                all_navs.append(playlist.nav)
 
         return all_navs
 
@@ -634,9 +638,9 @@ class VideoView(View):
     def read_config(user_id):
         """read config file"""
         config_handler = AppConfig(user_id)
-        es_url = config_handler.config["application"]["es_url"]
+        cast = config_handler.config["application"]["enable_cast"]
         colors = config_handler.colors
-        return es_url, colors
+        return colors, cast
 
     @staticmethod
     def star_creator(rating):
@@ -682,8 +686,7 @@ class SettingsView(View):
     take post request from the form to update settings
     """
 
-    @staticmethod
-    def get(request):
+    def get(self, request):
         """read and display current settings"""
         config_handler = AppConfig(request.user.id)
         colors = config_handler.colors
@@ -692,10 +695,12 @@ class SettingsView(View):
         user_form = UserSettingsForm()
         app_form = ApplicationSettingsForm()
         scheduler_form = SchedulerSettingsForm()
+        token = self.get_token(request)
 
         context = {
             "title": "Settings",
             "config": config_handler.config,
+            "api_token": token,
             "colors": colors,
             "available_backups": available_backups,
             "user_form": user_form,
@@ -704,6 +709,13 @@ class SettingsView(View):
         }
 
         return render(request, "home/settings.html", context)
+
+    @staticmethod
+    def get_token(request):
+        """get existing or create new token of user"""
+        # pylint: disable=no-member
+        token = Token.objects.get_or_create(user=request.user)[0]
+        return token
 
     @staticmethod
     def post(request):
@@ -745,6 +757,11 @@ def process(request):
     if request.method == "POST":
         current_user = request.user.id
         post_dict = json.loads(request.body.decode())
+        if post_dict.get("reset-token"):
+            print("revoke API token")
+            request.user.auth_token.delete()
+            return JsonResponse({"success": True})
+
         post_handler = PostData(post_dict, current_user)
         if post_handler.to_exec:
             task_result = post_handler.run_task()

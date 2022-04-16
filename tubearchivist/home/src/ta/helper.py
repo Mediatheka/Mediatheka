@@ -8,6 +8,7 @@ import re
 import string
 import subprocess
 import unicodedata
+from datetime import datetime
 from urllib.parse import parse_qs, urlparse
 
 import yt_dlp
@@ -34,6 +35,12 @@ def ignore_filelist(filelist):
         cleaned.append(file_name)
 
     return cleaned
+
+
+def randomizor(length):
+    """generate random alpha numeric string"""
+    pool = string.digits + string.ascii_letters
+    return "".join(random.choice(pool) for i in range(length))
 
 
 def requests_headers():
@@ -86,6 +93,16 @@ def requests_headers():
     )
 
     return {"User-Agent": template}
+
+
+def date_praser(timestamp):
+    """return formatted date string"""
+    if isinstance(timestamp, int):
+        date_obj = datetime.fromtimestamp(timestamp)
+    elif isinstance(timestamp, str):
+        date_obj = datetime.strptime(timestamp, "%Y-%m-%d")
+
+    return datetime.strftime(date_obj, "%d %b, %Y")
 
 
 class UrlListParser:

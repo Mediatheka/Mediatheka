@@ -7,6 +7,7 @@
     </div>
     <div class="multi-search-box">
         {{ search_form }}
+        <p>Start typing or use <span class="settings-current">video:</span>, <span class="settings-current">channel:</span>, <span class="settings-current">playlist:</span> or <span class="settings-current">full:</span> keywords for advanced queries. <a href="https://github.com/tubearchivist/tubearchivist/wiki/Search" target="_blank">Learn more</a>.</p>
     </div>
     <div class="multi-search-result">
         <h2>Video Results</h2>
@@ -24,6 +25,12 @@
         <h2>Playlist Results</h2>
         <div id="playlist-results" class="playlist-list {{ all_styles.playlist }}">
             <p>No playlists found.</p>
+        </div>
+    </div>
+    <div class="multi-search-result">
+        <h2>Fulltext Results</h2>
+        <div id="fulltext-results" class="video-list list">
+            <p>No fulltext results found.</p>
         </div>
     </div>
 </div>

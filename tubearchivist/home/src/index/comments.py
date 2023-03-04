@@ -80,7 +80,6 @@ class Comments:
 
         yt_obs = {
             "skip_download": True,
-            "quiet": False,
             "getcomments": True,
             "extractor_args": {
                 "youtube": {
@@ -110,12 +109,20 @@ class Comments:
         if comments_raw:
             for comment in comments_raw:
                 cleaned_comment = self.clean_comment(comment)
+                if not cleaned_comment:
+                    continue
+
                 comments.append(cleaned_comment)
 
         self.comments_format = comments
 
     def clean_comment(self, comment):
         """parse metadata from comment for indexing"""
+        if not comment.get("text"):
+            # comment text can be empty
+            print(f"{self.youtube_id}: Failed to extract text, {comment}")
+            return False
+
         time_text_datetime = datetime.utcfromtimestamp(comment["timestamp"])
 
         if time_text_datetime.hour == 0 and time_text_datetime.minute == 0:
@@ -203,6 +210,9 @@ class CommentList:
             return
 
         total_videos = len(self.video_ids)
+        if notify:
+            self._notify(f"add comments for {total_videos} videos", False)
+
         for idx, video_id in enumerate(self.video_ids):
             comment = Comments(video_id, config=self.config)
             if notify:
@@ -212,16 +222,16 @@ class CommentList:
                 comment.upload_comments()
 
         if notify:
-            self.notify_final(total_videos)
+            self._notify(f"added comments for {total_videos} videos", 5)
 
     @staticmethod
-    def notify_final(total_videos):
-        """send final notification"""
+    def _notify(message, expire):
+        """send notification"""
         key = "message:download"
         message = {
             "status": key,
             "level": "info",
             "title": "Download and index comments finished",
-            "message": f"added comments for {total_videos} videos",
+            "message": message,
         }
-        RedisArchivist().set_message(key, message, expire=4)
+        RedisArchivist().set_message(key, message, expire=expire)

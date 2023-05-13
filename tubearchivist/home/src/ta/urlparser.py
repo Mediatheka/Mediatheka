@@ -92,7 +92,7 @@ class Parser:
             item_type = "video"
         elif len_id_str == 24:
             item_type = "channel"
-        elif len_id_str in (34, 18):
+        elif len_id_str in (34, 26, 18):
             item_type = "playlist"
         else:
             raise ValueError(f"not a valid id_str: {id_str}")
@@ -103,6 +103,7 @@ class Parser:
     def _extract_channel_name(url):
         """find channel id from channel name with yt-dlp help"""
         obs_request = {
+            "check_formats": None,
             "skip_download": True,
             "extract_flat": True,
             "playlistend": 0,

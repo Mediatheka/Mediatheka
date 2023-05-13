@@ -369,6 +369,10 @@ button:hover {
     display: none;
 }
 
+#hidden-form button {
+    margin-right: 1rem;
+}
+
 #text-reveal {
     height: 0;
     overflow: hidden;
@@ -393,6 +397,10 @@ button:hover {
     align-content: space-evenly;
     height: 100vh;
     position: relative; /* needed for modal */
+}
+
+#notifications {
+    position: relative;
 }
 
 .notifications {
@@ -473,7 +481,8 @@ video:-webkit-full-screen {
     align-items: center;
 }
 
-.video-progress-bar {
+.video-progress-bar,
+.notification-progress-bar {
     position: absolute;
     background-color: var(--accent-font-dark);
     height: 7px;
@@ -653,6 +662,10 @@ video:-webkit-full-screen {
     align-items: center;
     padding: 15px;
     background-color: var(--highlight-bg);
+}
+
+.info-box-item p {
+    width: 100%;
 }
 
 .description-text {
@@ -1017,13 +1030,12 @@ video:-webkit-full-screen {
     cursor: pointer;
 }
 
-.dl-control-icons {
+.task-control-icons {
     display: flex;
     justify-content: center;
-    padding-bottom: 10px;
 }
 
-.dl-control-icons img {
+.task-control-icons img {
     width: 30px;
     cursor: pointer;
     margin: 5px;
@@ -1044,6 +1056,7 @@ video:-webkit-full-screen {
 
 /* status message */
 .notification {
+    position: relative;
     background-color: var(--highlight-bg);
     text-align: center;
     padding: 30px 0 15px 0;

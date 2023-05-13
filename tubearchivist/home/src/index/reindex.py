@@ -21,7 +21,7 @@ from home.src.index.comments import Comments
 from home.src.index.playlist import YoutubePlaylist
 from home.src.index.video import YoutubeVideo
 from home.src.ta.config import AppConfig
-from home.src.ta.ta_redis import RedisArchivist, RedisQueue
+from home.src.ta.ta_redis import RedisQueue
 
 
 class ReindexBase:
@@ -49,6 +49,7 @@ class ReindexBase:
     }
 
     MULTIPLY = 1.2
+    DAYS3 = 60 * 60 * 24 * 3
 
     def __init__(self):
         self.config = AppConfig().config
@@ -62,12 +63,33 @@ class ReindexBase:
         RedisQueue(queue_name=reindex_config["queue_name"]).add_list(all_ids)
 
 
-class ReindexOutdated(ReindexBase):
-    """add outdated documents to reindex queue"""
+class ReindexPopulate(ReindexBase):
+    """add outdated and recent documents to reindex queue"""
 
     def __init__(self):
         super().__init__()
         self.interval = self.config["scheduler"]["check_reindex_days"]
+
+    def add_recent(self):
+        """add recent videos to refresh"""
+        gte = datetime.fromtimestamp(self.now - self.DAYS3).date().isoformat()
+        must_list = [
+            {"term": {"active": {"value": True}}},
+            {"range": {"published": {"gte": gte}}},
+        ]
+        data = {
+            "size": 10000,
+            "query": {"bool": {"must": must_list}},
+            "sort": [{"published": {"order": "desc"}}],
+        }
+        response, _ = ElasticWrap("ta_video/_search").get(data=data)
+        hits = response["hits"]["hits"]
+        if not hits:
+            return
+
+        all_ids = [i["_source"]["youtube_id"] for i in hits]
+        reindex_config = self.REINDEX_CONFIG.get("video")
+        self.populate(all_ids, reindex_config)
 
     def add_outdated(self):
         """add outdated documents"""
@@ -201,8 +223,9 @@ class ReindexManual(ReindexBase):
 class Reindex(ReindexBase):
     """reindex all documents from redis queue"""
 
-    def __init__(self):
+    def __init__(self, task=False):
         super().__init__()
+        self.task = task
         self.all_indexed_ids = False
 
     def reindex_all(self):
@@ -211,22 +234,22 @@ class Reindex(ReindexBase):
             print("[reindex] cookie invalid, exiting...")
             return
 
-        for index_config in self.REINDEX_CONFIG.values():
+        for name, index_config in self.REINDEX_CONFIG.items():
             if not RedisQueue(index_config["queue_name"]).has_item():
                 continue
 
+            total = RedisQueue(index_config["queue_name"]).length()
             while True:
-                has_next = self.reindex_index(index_config)
+                has_next = self.reindex_index(name, index_config, total)
                 if not has_next:
                     break
 
-        RedisArchivist().set_message("last_reindex", self.now)
-
-    def reindex_index(self, index_config):
+    def reindex_index(self, name, index_config, total):
         """reindex all of a single index"""
         reindex = self.get_reindex_map(index_config["index_name"])
         youtube_id = RedisQueue(index_config["queue_name"]).get_next()
         if youtube_id:
+            self._notify(name, index_config, total)
             reindex(youtube_id)
             sleep_interval = self.config["downloads"].get("sleep_interval", 0)
             sleep(sleep_interval)
@@ -242,6 +265,14 @@ class Reindex(ReindexBase):
         }
 
         return def_map.get(index_name)
+
+    def _notify(self, name, index_config, total):
+        """send notification back to task"""
+        remaining = RedisQueue(index_config["queue_name"]).length()
+        idx = total - remaining
+        message = [f"Reindexing {name.title()}s {idx}/{total}"]
+        progress = idx / total
+        self.task.send_progress(message, progress=progress)
 
     def _reindex_single_video(self, youtube_id):
         """wrapper to handle channel name changes"""
@@ -300,23 +331,29 @@ class Reindex(ReindexBase):
     @staticmethod
     def _reindex_single_channel(channel_id):
         """refresh channel data and sync to videos"""
+        # read current state
         channel = YoutubeChannel(channel_id)
         channel.get_from_es()
-        subscribed = channel.json_data["channel_subscribed"]
-        overwrites = channel.json_data.get("channel_overwrites", False)
+        es_meta = channel.json_data.copy()
+
+        # get new
         channel.get_from_youtube()
-        if not channel.json_data:
+        if not channel.youtube_meta:
             channel.deactivate()
             channel.get_from_es()
             channel.sync_to_videos()
             return
 
-        channel.json_data["channel_subscribed"] = subscribed
+        channel.process_youtube_meta()
+        channel.get_channel_art()
+
+        # add back
+        channel.json_data["channel_subscribed"] = es_meta["channel_subscribed"]
+        overwrites = es_meta.get("channel_overwrites")
         if overwrites:
             channel.json_data["channel_overwrites"] = overwrites
-        channel.upload_to_es()
-        channel.sync_to_videos()
 
+        channel.upload_to_es()
         ChannelFullScan(channel_id).scan()
 
     def _reindex_single_playlist(self, playlist_id):
@@ -511,7 +548,7 @@ class ChannelFullScan:
                 print(f"{video_id}: no remote match found")
                 continue
 
-            expected_type = remote_match[0][-1].value
+            expected_type = remote_match[0][-1]
             if video["vid_type"] != expected_type:
                 self.to_update.append(
                     {

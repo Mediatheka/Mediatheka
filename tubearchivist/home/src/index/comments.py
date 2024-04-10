@@ -68,6 +68,7 @@ class Comments:
                 "youtube": {
                     "max_comments": max_comments_list,
                     "comment_sort": [comment_sort],
+                    "player_client": ["ios", "web"],  # workaround yt-dlp #9554
                 }
             },
         }
@@ -114,6 +115,9 @@ class Comments:
             format_string = "%Y-%m-%d %H:%M"
 
         time_text = time_text_datetime.strftime(format_string)
+
+        if not comment.get("author"):
+            comment["author"] = comment.get("author_id", "Unknown")
 
         cleaned_comment = {
             "comment_id": comment["id"],

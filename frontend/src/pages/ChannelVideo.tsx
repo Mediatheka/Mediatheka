@@ -5,10 +5,13 @@ import VideoList from '../components/VideoList';
 import Routes from '../configuration/routes/RouteList';
 import Pagination from '../components/Pagination';
 import Filterbar from '../components/Filterbar';
-import { ViewStyleNames, ViewStyles } from '../configuration/constants/ViewStyle';
+import {
+  ViewStyleNames,
+  ViewStyleNamesType,
+  ViewStylesEnum,
+} from '../configuration/constants/ViewStyle';
 import ChannelOverview from '../components/ChannelOverview';
-import loadChannelById from '../api/loader/loadChannelById';
-import { ChannelResponseType } from './ChannelBase';
+import loadChannelById, { ChannelResponseType } from '../api/loader/loadChannelById';
 import ScrollToTopOnNavigate from '../components/ScrollToTop';
 import EmbeddableVideoPlayer from '../components/EmbeddableVideoPlayer';
 import updateWatchedState from '../api/actions/updateWatchedState';
@@ -16,10 +19,14 @@ import Button from '../components/Button';
 import loadVideoListByFilter, {
   VideoListByFilterResponseType,
   VideoTypes,
+  WatchTypes,
+  WatchTypesEnum,
 } from '../api/loader/loadVideoListByPage';
 import loadChannelAggs, { ChannelAggsType } from '../api/loader/loadChannelAggs';
 import humanFileSize from '../functions/humanFileSize';
 import { useUserConfigStore } from '../stores/UserConfigStore';
+import { FileSizeUnits } from '../api/actions/updateUserConfig';
+import { ApiResponseType } from '../functions/APIClient';
 
 type ChannelParams = {
   channelId: string;
@@ -38,18 +45,25 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
 
   const [refresh, setRefresh] = useState(false);
 
-  const [channelResponse, setChannelResponse] = useState<ChannelResponseType>();
-  const [videoResponse, setVideoReponse] = useState<VideoListByFilterResponseType>();
-  const [videoAggsResponse, setVideoAggsResponse] = useState<ChannelAggsType>();
+  const [channelResponse, setChannelResponse] = useState<ApiResponseType<ChannelResponseType>>();
+  const [videoResponse, setVideoReponse] =
+    useState<ApiResponseType<VideoListByFilterResponseType>>();
+  const [videoAggsResponse, setVideoAggsResponse] = useState<ApiResponseType<ChannelAggsType>>();
 
-  const channel = channelResponse;
-  const videoList = videoResponse?.data;
-  const pagination = videoResponse?.paginate;
+  const { data: channelResponseData } = channelResponse ?? {};
+  const { data: videoResponseData } = videoResponse ?? {};
+  const { data: videoAggsResponseData } = videoAggsResponse ?? {};
 
-  const hasVideos = videoResponse?.data?.length !== 0;
+  const channel = channelResponseData;
+  const videoList = videoResponseData?.data;
+  const pagination = videoResponseData?.paginate;
+  const videoAggs = videoAggsResponseData;
 
-  const view = userConfig.view_style_home;
-  const isGridView = view === ViewStyles.grid;
+  const hasVideos = videoResponseData?.data?.length !== 0;
+  const useSiUnits = userConfig.file_size_unit === FileSizeUnits.Metric;
+
+  const viewStyle = userConfig.view_style_home;
+  const isGridView = viewStyle === ViewStylesEnum.Grid;
   const gridView = isGridView ? `boxed-${userConfig.grid_items}` : '';
   const gridViewGrid = isGridView ? `grid-${userConfig.grid_items}` : '';
 
@@ -59,7 +73,7 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
       const videos = await loadVideoListByFilter({
         channel: channelId,
         page: currentPage,
-        watch: userConfig.hide_watched ? 'unwatched' : undefined,
+        watch: userConfig.hide_watched ? (WatchTypesEnum.Unwatched as WatchTypes) : undefined,
         sort: userConfig.sort_by,
         order: userConfig.sort_order,
         type: videoType,
@@ -107,14 +121,13 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
             setRefresh={setRefresh}
           />
           <div className="info-box-item">
-            {videoAggsResponse && (
+            {videoAggs && (
               <>
                 <p>
-                  {videoAggsResponse.total_items.value} videos{' '}
-                  <span className="space-carrot">|</span>{' '}
-                  {videoAggsResponse.total_duration.value_str} playback{' '}
+                  {videoAggs.total_items.value} videos <span className="space-carrot">|</span>{' '}
+                  {videoAggs.total_duration.value_str} playback{' '}
                   <span className="space-carrot">|</span> Total size{' '}
-                  {humanFileSize(videoAggsResponse.total_size.value, true)}
+                  {humanFileSize(videoAggs.total_size.value, useSiUnits)}
                 </p>
                 <div className="button-box">
                   <Button
@@ -153,13 +166,16 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
       </div>
 
       <div className={`boxed-content ${gridView}`}>
-        <Filterbar hideToggleText={'Hide watched videos:'} viewStyleName={ViewStyleNames.home} />
+        <Filterbar
+          hideToggleText={'Hide watched videos:'}
+          viewStyle={ViewStyleNames.Home as ViewStyleNamesType}
+        />
       </div>
 
       <EmbeddableVideoPlayer videoId={videoId} />
 
       <div className={`boxed-content ${gridView}`}>
-        <div className={`video-list ${view} ${gridViewGrid}`}>
+        <div className={`video-list ${viewStyle} ${gridViewGrid}`}>
           {!hasVideos && (
             <>
               <h2>No videos found...</h2>
@@ -170,7 +186,7 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
             </>
           )}
 
-          <VideoList videoList={videoList} viewLayout={view} refreshVideoList={setRefresh} />
+          <VideoList videoList={videoList} viewStyle={viewStyle} refreshVideoList={setRefresh} />
         </div>
       </div>
       {pagination && (

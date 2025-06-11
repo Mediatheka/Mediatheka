@@ -1,20 +1,19 @@
 import { useEffect, useState } from 'react';
 import Routes from '../configuration/routes/RouteList';
 import { useNavigate } from 'react-router-dom';
-import useColours from '../configuration/colours/useColours';
+import Colours from '../configuration/colours/Colours';
 import Button from '../components/Button';
 import signIn from '../api/actions/signIn';
 import loadAuth from '../api/loader/loadAuth';
 
 const Login = () => {
-  useColours();
-
   const navigate = useNavigate();
 
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [saveLogin, setSaveLogin] = useState(false);
   const [waitingForBackend, setWaitingForBackend] = useState(false);
+  const [waitedCount, setWaitedCount] = useState(0);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
 
   const handleSubmit = async (event: { preventDefault: () => void }) => {
@@ -40,6 +39,8 @@ const Login = () => {
   };
 
   useEffect(() => {
+    let retryCount = 0;
+
     const backendCheckInterval = setInterval(async () => {
       try {
         const auth = await loadAuth();
@@ -59,6 +60,8 @@ const Login = () => {
         }
       } catch (error) {
         console.log('Checking backend availability: ', error);
+        retryCount += 1;
+        setWaitedCount(retryCount);
         setWaitingForBackend(true);
       }
     }, 1000);
@@ -71,6 +74,7 @@ const Login = () => {
   return (
     <>
       <title>TA | Welcome</title>
+      <Colours />
       <div className="boxed-content login-page">
         <img alt="tube-archivist-logo" />
         <h1>Tube Archivist</h1>
@@ -129,14 +133,46 @@ const Login = () => {
 
           {waitingForBackend && (
             <>
-              <div className="lds-ring" style={{ color: 'var(--accent-font-dark)' }}>
-                <div />
-              </div>
+              <p>
+                Waiting for backend{' '}
+                <div className="lds-ring" style={{ color: 'var(--accent-font-dark)' }}>
+                  <div />
+                </div>
+              </p>
             </>
           )}
 
           {!waitingForBackend && <Button label="Login" type="submit" />}
         </form>
+
+        {waitedCount > 10 && (
+          <div className="info-box">
+            <div className="info-box-item">
+              <h2>Having issues?</h2>
+
+              <div className="help-text left-align">
+                <p>Please verify that you setup your environment correctly:</p>
+                <ul>
+                  <li
+                    onClick={() => {
+                      navigator.clipboard.writeText(`TA_HOST=${window.location.origin}`);
+                    }}
+                  >
+                    TA_HOST={window.location.origin}
+                  </li>
+                  <li
+                    onClick={() => {
+                      navigator.clipboard.writeText('REDIS_CON=redis://archivist-redis:6379');
+                    }}
+                  >
+                    REDIS_CON=redis://archivist-redis:6379
+                  </li>
+                </ul>
+              </div>
+            </div>
+          </div>
+        )}
+
         <p className="login-links">
           <span>
             <a href="https://github.com/tubearchivist/tubearchivist" target="_blank">

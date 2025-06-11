@@ -1,11 +1,10 @@
 import { useOutletContext } from 'react-router-dom';
-import loadChannelList from '../api/loader/loadChannelList';
+import loadChannelList, { ChannelsListResponse } from '../api/loader/loadChannelList';
 import iconGridView from '/img/icon-gridview.svg';
 import iconListView from '/img/icon-listview.svg';
 import iconAdd from '/img/icon-add.svg';
 import { useEffect, useState } from 'react';
-import Pagination, { PaginationType } from '../components/Pagination';
-import { ConfigType } from './Home';
+import Pagination from '../components/Pagination';
 import { OutletContextType } from './Base';
 import ChannelList from '../components/ChannelList';
 import ScrollToTopOnNavigate from '../components/ScrollToTop';
@@ -15,6 +14,8 @@ import updateBulkChannelSubscriptions from '../api/actions/updateBulkChannelSubs
 import useIsAdmin from '../functions/useIsAdmin';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import updateUserConfig, { UserConfigType } from '../api/actions/updateUserConfig';
+import { ApiResponseType } from '../functions/APIClient';
+import { ViewStylesEnum, ViewStylesType } from '../configuration/constants/ViewStyle';
 
 type ChannelOverwritesType = {
   download_format: string | null;
@@ -42,31 +43,31 @@ export type ChannelType = {
   channel_views: number;
 };
 
-type ChannelsListResponse = {
-  data: ChannelType[];
-  paginate: PaginationType;
-  config?: ConfigType;
-};
-
 const Channels = () => {
   const { userConfig, setUserConfig } = useUserConfigStore();
   const { currentPage, setCurrentPage } = useOutletContext() as OutletContextType;
   const isAdmin = useIsAdmin();
 
-  const [channelListResponse, setChannelListResponse] = useState<ChannelsListResponse>();
+  const [channelListResponse, setChannelListResponse] =
+    useState<ApiResponseType<ChannelsListResponse>>();
   const [showAddForm, setShowAddForm] = useState(false);
   const [refresh, setRefresh] = useState(true);
   const [showNotification, setShowNotification] = useState(false);
   const [channelsToSubscribeTo, setChannelsToSubscribeTo] = useState('');
 
-  const channels = channelListResponse?.data;
-  const pagination = channelListResponse?.paginate;
-  // const channelCount = pagination?.total_hits;
+  const { data: channelListResponseData } = channelListResponse ?? {};
+
+  const channels = channelListResponseData?.data;
+  const pagination = channelListResponseData?.paginate;
   const hasChannels = channels?.length !== 0;
 
   const handleUserConfigUpdate = async (config: Partial<UserConfigType>) => {
     const updatedUserConfig = await updateUserConfig(config);
-    setUserConfig(updatedUserConfig);
+    const { data: updatedUserConfigData } = updatedUserConfig;
+
+    if (updatedUserConfigData) {
+      setUserConfig(updatedUserConfigData);
+    }
   };
 
   useEffect(() => {
@@ -119,10 +120,12 @@ const Channels = () => {
                     label="Subscribe"
                     type="submit"
                     onClick={async () => {
-                      await updateBulkChannelSubscriptions(channelsToSubscribeTo, true);
+                      if (channelsToSubscribeTo.trim()) {
+                        await updateBulkChannelSubscriptions(channelsToSubscribeTo, true);
 
-                      setShowNotification(true);
-                      setShowAddForm(false);
+                        setShowNotification(true);
+                        setShowAddForm(false);
+                      }
                     }}
                   />
                 </div>
@@ -170,16 +173,19 @@ const Channels = () => {
             <img
               src={iconGridView}
               onClick={() => {
-                handleUserConfigUpdate({ view_style_channel: 'grid' });
+                handleUserConfigUpdate({
+                  view_style_channel: ViewStylesEnum.Grid as ViewStylesType,
+                });
               }}
               data-origin="channel"
-              data-value="grid"
               alt="grid view"
             />
             <img
               src={iconListView}
               onClick={() => {
-                handleUserConfigUpdate({ view_style_channel: 'list' });
+                handleUserConfigUpdate({
+                  view_style_channel: ViewStylesEnum.List as ViewStylesType,
+                });
               }}
               data-origin="channel"
               data-value="list"
@@ -187,7 +193,6 @@ const Channels = () => {
             />
           </div>
         </div>
-        {/* {hasChannels && <h2>Total channels: {channelCount}</h2>} */}
 
         <div className={`channel-list ${userConfig.view_style_channel}`}>
           {!hasChannels && <h2>No channels found...</h2>}

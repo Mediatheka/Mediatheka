@@ -1,5 +1,5 @@
 import updateVideoProgressById from '../api/actions/updateVideoProgressById';
-import { SponsorBlockSegmentType, SponsorBlockType, VideoResponseType } from '../pages/Video';
+import { SponsorBlockSegmentType, SponsorBlockType } from '../pages/Video';
 import {
   Dispatch,
   Fragment,
@@ -13,6 +13,7 @@ import formatTime from '../functions/formatTime';
 import { useSearchParams } from 'react-router-dom';
 import getApiUrl from '../configuration/getApiUrl';
 import { useKeyPress } from '../functions/useKeypressHook';
+import { VideoResponseType } from '../api/loader/loadVideoById';
 
 const VIDEO_PLAYBACK_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3];
 
@@ -95,7 +96,9 @@ const handleTimeUpdate =
         currentProgress: currentTime,
       });
 
-      if (videoProgressResponse.watched && watched !== videoProgressResponse.watched) {
+      const { data: videoProgressResponseData } = videoProgressResponse ?? {};
+
+      if (videoProgressResponseData?.watched && watched !== videoProgressResponseData.watched) {
         onWatchStateChanged?.(true);
       }
     }
@@ -147,6 +150,7 @@ const VideoPlayer = ({
   const resetPlaybackSpeedPressed = useKeyPress('=');
   const arrowRightPressed = useKeyPress('ArrowRight');
   const arrowLeftPressed = useKeyPress('ArrowLeft');
+  const pPausedPressed = useKeyPress('p');
 
   const videoId = video.youtube_id;
   const videoUrl = video.media_url;
@@ -185,7 +189,9 @@ const VideoPlayer = ({
         currentProgress: currentTime,
       });
 
-      if (videoProgressResponse.watched && watched !== videoProgressResponse.watched) {
+      const { data: videoProgressResponseData } = videoProgressResponse;
+
+      if (videoProgressResponseData?.watched && watched !== videoProgressResponseData.watched) {
         onWatchStateChanged?.(true);
       }
 
@@ -208,6 +214,16 @@ const VideoPlayer = ({
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [mutePressed]);
+
+  useEffect(() => {
+    if (pPausedPressed) {
+      if (videoRef.current?.paused) {
+        videoRef.current.play();
+      } else {
+        videoRef.current?.pause();
+      }
+    }
+  }, [pPausedPressed]);
 
   useEffect(() => {
     if (increasePlaybackSpeedPressed) {
@@ -296,16 +312,25 @@ const VideoPlayer = ({
   }, [subtitlesPressed]);
 
   useEffect(() => {
-    if (arrowLeftPressed) {
-      infoDialog('- 5 seconds');
-    }
-  }, [arrowLeftPressed]);
+    if (arrowLeftPressed || arrowRightPressed) {
+      let timeStep = 5;
 
-  useEffect(() => {
-    if (arrowRightPressed) {
-      infoDialog('+ 5 seconds');
+      if (arrowLeftPressed) {
+        infoDialog('- 5 seconds');
+        timeStep *= -1;
+      }
+
+      if (arrowRightPressed) {
+        infoDialog('+ 5 seconds');
+      }
+
+      const currentCurrentTime = videoRef.current?.currentTime;
+
+      if (currentCurrentTime !== undefined && videoRef.current) {
+        videoRef.current.currentTime = currentCurrentTime + timeStep;
+      }
     }
-  }, [arrowRightPressed]);
+  }, [arrowLeftPressed, arrowRightPressed]);
 
   useEffect(() => {
     if (questionmarkPressed) {
@@ -356,6 +381,11 @@ const VideoPlayer = ({
               });
             }}
             onEnded={handleVideoEnd(videoId, watched)}
+            onKeyDown={e => {
+              if (e.key === 'ArrowLeft' || e.key === 'ArrowRight') {
+                e.preventDefault();
+              }
+            }}
             autoPlay={autoplay}
             controls
             width="100%"
@@ -380,6 +410,10 @@ const VideoPlayer = ({
               <tr>
                 <td>Show help</td>
                 <td>?</td>
+              </tr>
+              <tr>
+                <td>Toggle pause play</td>
+                <td>p</td>
               </tr>
               <tr>
                 <td>Toggle mute</td>

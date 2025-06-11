@@ -1,21 +1,21 @@
 import { Link, useSearchParams } from 'react-router-dom';
 import Routes from '../configuration/routes/RouteList';
-import { VideoType, ViewLayoutType } from '../pages/Home';
+import { VideoType } from '../pages/Home';
 import iconPlay from '/img/icon-play.svg';
 import iconDotMenu from '/img/icon-dot-menu.svg';
 import iconClose from '/img/icon-close.svg';
-import defaultVideoThumb from '/img/default-video-thumb.jpg';
 import updateWatchedState from '../api/actions/updateWatchedState';
 import formatDate from '../functions/formatDates';
 import WatchedCheckBox from './WatchedCheckBox';
 import MoveVideoMenu from './MoveVideoMenu';
 import { useState } from 'react';
-import getApiUrl from '../configuration/getApiUrl';
 import deleteVideoProgressById from '../api/actions/deleteVideoProgressById';
+import VideoThumbnail from './VideoThumbail';
+import { ViewStylesType } from '../configuration/constants/ViewStyle';
 
 type VideoListItemProps = {
   video: VideoType;
-  viewLayout: ViewLayoutType;
+  viewStyle: ViewStylesType;
   playlistId?: string;
   showReorderButton?: boolean;
   refreshVideoList: (refresh: boolean) => void;
@@ -23,7 +23,7 @@ type VideoListItemProps = {
 
 const VideoListItem = ({
   video,
-  viewLayout,
+  viewStyle,
   playlistId,
   showReorderButton = false,
   refreshVideoList,
@@ -37,22 +37,19 @@ const VideoListItem = ({
   }
 
   return (
-    <div className={`video-item ${viewLayout}`}>
+    <div className={`video-item ${viewStyle}`}>
       <a
         onClick={() => {
-          setSearchParams({ videoId: video.youtube_id });
+          setSearchParams(params => {
+            const newParams = new URLSearchParams(params);
+            newParams.set('videoId', video.youtube_id);
+            return newParams;
+          });
         }}
       >
-        <div className={`video-thumb-wrap ${viewLayout}`}>
+        <div className={`video-thumb-wrap ${viewStyle}`}>
           <div className="video-thumb">
-            <img
-              src={`${getApiUrl()}${video.vid_thumb_url}`}
-              alt="video-thumb"
-              onError={({ currentTarget }) => {
-                currentTarget.onerror = null; // prevents looping
-                currentTarget.src = defaultVideoThumb;
-              }}
-            />
+            <VideoThumbnail videoThumbUrl={video.vid_thumb_url} />
 
             {video.player.progress && (
               <div
@@ -76,7 +73,7 @@ const VideoListItem = ({
           </div>
         </div>
       </a>
-      <div className={`video-desc ${viewLayout}`}>
+      <div className={`video-desc ${viewStyle}`}>
         <div className="video-desc-player" id={`video-info-${video.youtube_id}`}>
           <WatchedCheckBox
             watched={video.player.watched}

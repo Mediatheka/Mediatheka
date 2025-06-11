@@ -10,7 +10,7 @@ import { ConfigType } from './Home';
 import loadDownloadQueue from '../api/loader/loadDownloadQueue';
 import { OutletContextType } from './Base';
 import Pagination, { PaginationType } from '../components/Pagination';
-import { ViewStyles } from '../configuration/constants/ViewStyle';
+import { ViewStylesEnum, ViewStylesType } from '../configuration/constants/ViewStyle';
 import updateDownloadQueue from '../api/actions/updateDownloadQueue';
 import updateTaskByName from '../api/actions/updateTaskByName';
 import Notifications from '../components/Notifications';
@@ -20,6 +20,7 @@ import DownloadListItem from '../components/DownloadListItem';
 import loadDownloadAggs, { DownloadAggsType } from '../api/loader/loadDownloadAggs';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import updateUserConfig, { UserConfigType } from '../api/actions/updateUserConfig';
+import { ApiResponseType } from '../functions/APIClient';
 
 type Download = {
   auto_start: boolean;
@@ -51,6 +52,7 @@ const Download = () => {
   const { currentPage, setCurrentPage } = useOutletContext() as OutletContextType;
 
   const channelFilterFromUrl = searchParams.get('channel');
+  const ignoredOnlyParam = searchParams.get('ignored');
 
   const [refresh, setRefresh] = useState(false);
   const [showHiddenForm, setShowHiddenForm] = useState(false);
@@ -61,47 +63,67 @@ const Download = () => {
 
   const [downloadQueueText, setDownloadQueueText] = useState('');
 
-  const [downloadResponse, setDownloadResponse] = useState<DownloadResponseType>();
-  const [downloadAggsResponse, setDownloadAggsResponse] = useState<DownloadAggsType>();
+  const [downloadResponse, setDownloadResponse] = useState<ApiResponseType<DownloadResponseType>>();
+  const [downloadAggsResponse, setDownloadAggsResponse] =
+    useState<ApiResponseType<DownloadAggsType>>();
 
-  const downloadList = downloadResponse?.data;
-  const pagination = downloadResponse?.paginate;
-  const channelAggsList = downloadAggsResponse?.buckets;
+  const { data: downloadResponseData } = downloadResponse ?? {};
+  const { data: downloadAggsResponseData } = downloadAggsResponse ?? {};
+
+  const downloadList = downloadResponseData?.data;
+  const pagination = downloadResponseData?.paginate;
+  const channelAggsList = downloadAggsResponseData?.buckets;
 
   const downloadCount = pagination?.total_hits;
 
   const channel_filter_name =
-    downloadResponse?.data?.length && downloadResponse?.data?.length > 0
-      ? downloadResponse?.data[0].channel_name
+    downloadResponseData?.data?.length && downloadResponseData?.data?.length > 0
+      ? downloadResponseData?.data[0].channel_name
       : '';
 
-  const view = userConfig.view_style_downloads;
+  const viewStyle = userConfig.view_style_downloads;
   const gridItems = userConfig.grid_items;
-  const showIgnored = userConfig.show_ignored_only;
-  const isGridView = view === ViewStyles.grid;
+  const showIgnored =
+    ignoredOnlyParam !== null ? ignoredOnlyParam === 'true' : userConfig.show_ignored_only;
+  const isGridView = viewStyle === ViewStylesEnum.Grid;
   const gridView = isGridView ? `boxed-${gridItems}` : '';
   const gridViewGrid = isGridView ? `grid-${gridItems}` : '';
 
   const handleUserConfigUpdate = async (config: Partial<UserConfigType>) => {
     const updatedUserConfig = await updateUserConfig(config);
-    setUserConfig(updatedUserConfig);
+    const { data: updatedUserConfigData } = updatedUserConfig;
+
+    if (updatedUserConfigData) {
+      setUserConfig(updatedUserConfigData);
+    }
   };
 
   useEffect(() => {
     (async () => {
-      const videos = await loadDownloadQueue(currentPage, channelFilterFromUrl, showIgnored);
-      const videoCount = videos?.paginate?.total_hits;
+      if (refresh) {
+        const videosResponse = await loadDownloadQueue(
+          currentPage,
+          channelFilterFromUrl,
+          showIgnored,
+        );
+        const { data: channelResponseData } = videosResponse ?? {};
+        const videoCount = channelResponseData?.paginate?.total_hits;
 
-      if (videoCount && lastVideoCount !== videoCount) {
-        setLastVideoCount(videoCount);
+        if (videoCount && lastVideoCount !== videoCount) {
+          setLastVideoCount(videoCount);
+        }
+
+        setDownloadResponse(videosResponse);
+        setRefresh(false);
       }
-
-      setDownloadResponse(videos);
-      setRefresh(false);
     })();
 
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [refresh, showIgnored, currentPage, downloadPending]);
+  }, [refresh]);
+
+  useEffect(() => {
+    setRefresh(true);
+  }, [channelFilterFromUrl, currentPage, showIgnored]);
 
   useEffect(() => {
     (async () => {
@@ -110,10 +132,6 @@ const Download = () => {
       setDownloadAggsResponse(downloadAggs);
     })();
   }, [lastVideoCount, showIgnored]);
-
-  useEffect(() => {
-    setRefresh(true);
-  }, [channelFilterFromUrl]);
 
   return (
     <>
@@ -186,19 +204,23 @@ const Download = () => {
                   <Button
                     label="Add to queue"
                     onClick={async () => {
-                      await updateDownloadQueue(downloadQueueText, false);
-                      setDownloadQueueText('');
-                      setRefresh(true);
-                      setShowHiddenForm(false);
+                      if (downloadQueueText.trim()) {
+                        await updateDownloadQueue(downloadQueueText, false);
+                        setDownloadQueueText('');
+                        setRefresh(true);
+                        setShowHiddenForm(false);
+                      }
                     }}
                   />{' '}
                   <Button
                     label="Download now"
                     onClick={async () => {
-                      await updateDownloadQueue(downloadQueueText, true);
-                      setDownloadQueueText('');
-                      setRefresh(true);
-                      setShowHiddenForm(false);
+                      if (downloadQueueText.trim()) {
+                        await updateDownloadQueue(downloadQueueText, true);
+                        setDownloadQueueText('');
+                        setRefresh(true);
+                        setShowHiddenForm(false);
+                      }
                     }}
                   />
                 </div>
@@ -214,6 +236,9 @@ const Download = () => {
                 id="showIgnored"
                 onChange={() => {
                   handleUserConfigUpdate({ show_ignored_only: !showIgnored });
+                  const newParams = new URLSearchParams(searchParams.toString());
+                  newParams.set('ignored', String(!showIgnored));
+                  setSearchParams(newParams);
                   setRefresh(true);
                 }}
                 type="checkbox"
@@ -240,9 +265,11 @@ const Download = () => {
                 onChange={async event => {
                   const value = event.currentTarget.value;
 
-                  const params = new URLSearchParams();
+                  const params = searchParams;
                   if (value !== 'all') {
-                    params.append('channel', value);
+                    params.set('channel', value);
+                  } else {
+                    params.delete('channel');
                   }
 
                   setSearchParams(params);
@@ -288,14 +315,18 @@ const Download = () => {
             <img
               src={iconGridView}
               onClick={() => {
-                handleUserConfigUpdate({ view_style_downloads: 'grid' });
+                handleUserConfigUpdate({
+                  view_style_downloads: ViewStylesEnum.Grid as ViewStylesType,
+                });
               }}
               alt="grid view"
             />
             <img
               src={iconListView}
               onClick={() => {
-                handleUserConfigUpdate({ view_style_downloads: 'list' });
+                handleUserConfigUpdate({
+                  view_style_downloads: ViewStylesEnum.List as ViewStylesType,
+                });
               }}
               alt="list view"
             />
@@ -314,7 +345,7 @@ const Download = () => {
       </div>
 
       <div className={`boxed-content ${gridView}`}>
-        <div className={`video-list ${view} ${gridViewGrid}`}>
+        <div className={`video-list ${viewStyle} ${gridViewGrid}`}>
           {downloadList &&
             downloadList?.map(download => {
               return (

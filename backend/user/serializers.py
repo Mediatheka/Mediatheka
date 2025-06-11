@@ -31,12 +31,15 @@ class UserMeConfigSerializer(serializers.Serializer):
     page_size = serializers.IntegerField()
     sort_by = serializers.ChoiceField(choices=SortEnum.names())
     sort_order = serializers.ChoiceField(choices=OrderEnum.values())
-    view_style_home = serializers.ChoiceField(choices=["grid", "list"])
+    view_style_home = serializers.ChoiceField(
+        choices=["grid", "list", "table"]
+    )
     view_style_channel = serializers.ChoiceField(choices=["grid", "list"])
     view_style_downloads = serializers.ChoiceField(choices=["grid", "list"])
     view_style_playlist = serializers.ChoiceField(choices=["grid", "list"])
     grid_items = serializers.IntegerField(max_value=7, min_value=3)
     hide_watched = serializers.BooleanField()
+    file_size_unit = serializers.ChoiceField(choices=["binary", "metric"])
     show_ignored_only = serializers.BooleanField()
     show_subed_only = serializers.BooleanField()
     show_help_text = serializers.BooleanField()

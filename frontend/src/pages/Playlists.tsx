@@ -6,8 +6,8 @@ import iconGridView from '/img/icon-gridview.svg';
 import iconListView from '/img/icon-listview.svg';
 
 import { OutletContextType } from './Base';
-import loadPlaylistList from '../api/loader/loadPlaylistList';
-import Pagination, { PaginationType } from '../components/Pagination';
+import loadPlaylistList, { PlaylistsResponseType } from '../api/loader/loadPlaylistList';
+import Pagination from '../components/Pagination';
 import PlaylistList from '../components/PlaylistList';
 import updateBulkPlaylistSubscriptions from '../api/actions/updateBulkPlaylistSubscriptions';
 import createCustomPlaylist from '../api/actions/createCustomPlaylist';
@@ -17,12 +17,8 @@ import useIsAdmin from '../functions/useIsAdmin';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import Notifications from '../components/Notifications';
 import updateUserConfig, { UserConfigType } from '../api/actions/updateUserConfig';
-import { PlaylistType } from '../api/loader/loadPlaylistById';
-
-export type PlaylistsResponseType = {
-  data?: PlaylistType[];
-  paginate?: PaginationType;
-};
+import { ApiResponseType } from '../functions/APIClient';
+import { ViewStylesEnum, ViewStylesType } from '../configuration/constants/ViewStyle';
 
 const Playlists = () => {
   const { userConfig, setUserConfig } = useUserConfigStore();
@@ -35,14 +31,16 @@ const Playlists = () => {
   const [playlistsToAddText, setPlaylistsToAddText] = useState('');
   const [customPlaylistsToAddText, setCustomPlaylistsToAddText] = useState('');
 
-  const [playlistResponse, setPlaylistReponse] = useState<PlaylistsResponseType>();
+  const [playlistResponse, setPlaylistReponse] = useState<ApiResponseType<PlaylistsResponseType>>();
 
-  const playlistList = playlistResponse?.data;
-  const pagination = playlistResponse?.paginate;
+  const { data: playlistResponseData } = playlistResponse ?? {};
 
-  const hasPlaylists = playlistResponse?.data?.length !== 0;
+  const playlistList = playlistResponseData?.data;
+  const pagination = playlistResponseData?.paginate;
 
-  const view = userConfig.view_style_playlist;
+  const hasPlaylists = playlistResponseData?.data?.length !== 0;
+
+  const viewStyle = userConfig.view_style_playlist;
   const showSubedOnly = userConfig.show_subed_only;
 
   useEffect(() => {
@@ -61,7 +59,11 @@ const Playlists = () => {
 
   const handleUserConfigUpdate = async (config: Partial<UserConfigType>) => {
     const updatedUserConfig = await updateUserConfig(config);
-    setUserConfig(updatedUserConfig);
+    const { data: updatedUserConfigData } = updatedUserConfig;
+
+    if (updatedUserConfigData) {
+      setUserConfig(updatedUserConfigData);
+    }
   };
 
   return (
@@ -101,9 +103,11 @@ const Playlists = () => {
                       label="Subscribe"
                       type="submit"
                       onClick={async () => {
-                        await updateBulkPlaylistSubscriptions(playlistsToAddText, true);
-                        setShowNotification(true);
-                        setShowAddForm(false);
+                        if (playlistsToAddText.trim()) {
+                          await updateBulkPlaylistSubscriptions(playlistsToAddText, true);
+                          setShowNotification(true);
+                          setShowAddForm(false);
+                        }
                       }}
                     />
                   </div>
@@ -124,8 +128,10 @@ const Playlists = () => {
                       label="Create"
                       type="submit"
                       onClick={async () => {
-                        await createCustomPlaylist(customPlaylistsToAddText);
-                        setRefresh(true);
+                        if (customPlaylistsToAddText.trim()) {
+                          await createCustomPlaylist(customPlaylistsToAddText);
+                          setRefresh(true);
+                        }
                       }}
                     />
                   </div>
@@ -172,21 +178,25 @@ const Playlists = () => {
             <img
               src={iconGridView}
               onClick={() => {
-                handleUserConfigUpdate({ view_style_playlist: 'grid' });
+                handleUserConfigUpdate({
+                  view_style_playlist: ViewStylesEnum.Grid as ViewStylesType,
+                });
               }}
               alt="grid view"
             />
             <img
               src={iconListView}
               onClick={() => {
-                handleUserConfigUpdate({ view_style_playlist: 'list' });
+                handleUserConfigUpdate({
+                  view_style_playlist: ViewStylesEnum.List as ViewStylesType,
+                });
               }}
               alt="list view"
             />
           </div>
         </div>
 
-        <div className={`playlist-list ${view}`}>
+        <div className={`playlist-list ${viewStyle}`}>
           {!hasPlaylists && <h2>No playlists found...</h2>}
 
           {hasPlaylists && <PlaylistList playlistList={playlistList} setRefresh={setRefresh} />}

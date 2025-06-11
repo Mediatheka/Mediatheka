@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import loadBackupList from '../api/loader/loadBackupList';
+import loadBackupList, { BackupListType } from '../api/loader/loadBackupList';
 import SettingsNavigation from '../components/SettingsNavigation';
 import deleteDownloadQueueByFilter from '../api/actions/deleteDownloadQueueByFilter';
 import updateTaskByName from '../api/actions/updateTaskByName';
@@ -7,16 +7,7 @@ import queueBackup from '../api/actions/queueBackup';
 import restoreBackup from '../api/actions/restoreBackup';
 import Notifications from '../components/Notifications';
 import Button from '../components/Button';
-
-type Backup = {
-  filename: string;
-  file_path: string;
-  file_size: number;
-  timestamp: string;
-  reason: string;
-};
-
-type BackupListType = Backup[];
+import { ApiResponseType } from '../functions/APIClient';
 
 const SettingsActions = () => {
   const [deleteIgnored, setDeleteIgnored] = useState(false);
@@ -27,9 +18,11 @@ const SettingsActions = () => {
   const [isRestoringBackup, setIsRestoringBackup] = useState(false);
   const [reScanningFileSystem, setReScanningFileSystem] = useState(false);
 
-  const [backupListResponse, setBackupListResponse] = useState<BackupListType>();
+  const [backupListResponse, setBackupListResponse] = useState<ApiResponseType<BackupListType>>();
 
-  const backups = backupListResponse;
+  const { data: backupListResponseData } = backupListResponse ?? {};
+
+  const backups = backupListResponseData;
   const hasBackups = !!backups && backups?.length > 0;
 
   useEffect(() => {
@@ -211,8 +204,8 @@ const SettingsActions = () => {
             deleted videos from the filesystem.
           </p>
           <p>
-            Rescan your media folder looking for missing videos and clean up index. More infos on
-            the Github{' '}
+            Rescan your media folder looking for missing videos and clean up index. More info on the
+            Github{' '}
             <a
               href="https://docs.tubearchivist.com/settings/actions/#rescan-filesystem"
               target="_blank"

@@ -27,6 +27,7 @@ import humanFileSize from '../functions/humanFileSize';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import { FileSizeUnits } from '../api/actions/updateUserConfig';
 import { ApiResponseType } from '../functions/APIClient';
+import { useFilterBarTempConf } from '../stores/FilterbarTempConf';
 
 type ChannelParams = {
   channelId: string;
@@ -44,6 +45,7 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
   const videoId = searchParams.get('videoId');
 
   const [refresh, setRefresh] = useState(false);
+  const { filterHeight } = useFilterBarTempConf();
 
   const [channelResponse, setChannelResponse] = useState<ApiResponseType<ChannelResponseType>>();
   const [videoResponse, setVideoReponse] =
@@ -63,7 +65,7 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
   const useSiUnits = userConfig.file_size_unit === FileSizeUnits.Metric;
 
   const viewStyle = userConfig.view_style_home;
-  const isGridView = viewStyle === ViewStylesEnum.Grid;
+  const isGridView = viewStyle === ViewStylesEnum.Grid || ViewStylesEnum.Table;
   const gridView = isGridView ? `boxed-${userConfig.grid_items}` : '';
   const gridViewGrid = isGridView ? `grid-${userConfig.grid_items}` : '';
 
@@ -73,10 +75,16 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
       const videos = await loadVideoListByFilter({
         channel: channelId,
         page: currentPage,
-        watch: userConfig.hide_watched ? (WatchTypesEnum.Unwatched as WatchTypes) : undefined,
+        watch:
+          userConfig.hide_watched === null
+            ? null
+            : ((userConfig.hide_watched
+                ? WatchTypesEnum.Watched
+                : WatchTypesEnum.Unwatched) as WatchTypes),
         sort: userConfig.sort_by,
         order: userConfig.sort_order,
         type: videoType,
+        height: filterHeight,
       });
       const channelAggs = await loadChannelAggs(channelId);
 
@@ -90,6 +98,7 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
     userConfig.sort_by,
     userConfig.sort_order,
     userConfig.hide_watched,
+    filterHeight,
     currentPage,
     channelId,
     pagination?.current_page,
@@ -97,104 +106,90 @@ const ChannelVideo = ({ videoType }: ChannelVideoProps) => {
     videoId,
   ]);
 
-  if (!channel) {
-    return (
-      <div className="boxed-content">
-        <br />
-        <h2>Channel {channelId} not found!</h2>
-      </div>
-    );
-  }
-
   return (
-    <>
-      <title>{`TA | Channel: ${channel.channel_name}`}</title>
-      <ScrollToTopOnNavigate />
-      <div className="boxed-content">
-        <div className="info-box info-box-2">
-          <ChannelOverview
-            channelId={channel.channel_id}
-            channelname={channel.channel_name}
-            channelSubs={channel.channel_subs}
-            channelSubscribed={channel.channel_subscribed}
-            channelThumbUrl={channel.channel_thumb_url}
-            setRefresh={setRefresh}
-          />
-          <div className="info-box-item">
-            {videoAggs && (
-              <>
-                <p>
-                  {videoAggs.total_items.value} videos <span className="space-carrot">|</span>{' '}
-                  {videoAggs.total_duration.value_str} playback{' '}
-                  <span className="space-carrot">|</span> Total size{' '}
-                  {humanFileSize(videoAggs.total_size.value, useSiUnits)}
-                </p>
-                <div className="button-box">
-                  <Button
-                    label="Mark as watched"
-                    id="watched-button"
-                    type="button"
-                    title={`Mark all videos from ${channel.channel_name} as watched`}
-                    onClick={async () => {
-                      await updateWatchedState({
-                        id: channel.channel_id,
-                        is_watched: true,
-                      });
+    channel && (
+      <>
+        <title>{`TA | Channel: ${channel.channel_name}`}</title>
+        <ScrollToTopOnNavigate />
+        <div className="boxed-content">
+          <div className="info-box info-box-2">
+            <ChannelOverview
+              channelId={channel.channel_id}
+              channelname={channel.channel_name}
+              channelSubs={channel.channel_subs}
+              channelSubscribed={channel.channel_subscribed}
+              channelThumbUrl={channel.channel_thumb_url}
+              setRefresh={setRefresh}
+            />
+            <div className="info-box-item">
+              {videoAggs && (
+                <>
+                  <p>
+                    {videoAggs.total_items.value} videos <span className="space-carrot">|</span>{' '}
+                    {videoAggs.total_duration.value_str} playback{' '}
+                    <span className="space-carrot">|</span> Total size{' '}
+                    {humanFileSize(videoAggs.total_size.value, useSiUnits)}
+                  </p>
+                  <div className="button-box">
+                    <Button
+                      label="Mark as watched"
+                      id="watched-button"
+                      type="button"
+                      title={`Mark all videos from ${channel.channel_name} as watched`}
+                      onClick={async () => {
+                        await updateWatchedState({
+                          id: channel.channel_id,
+                          is_watched: true,
+                        });
 
-                      setRefresh(true);
-                    }}
-                  />{' '}
-                  <Button
-                    label="Mark as unwatched"
-                    id="unwatched-button"
-                    type="button"
-                    title={`Mark all videos from ${channel.channel_name} as unwatched`}
-                    onClick={async () => {
-                      await updateWatchedState({
-                        id: channel.channel_id,
-                        is_watched: false,
-                      });
+                        setRefresh(true);
+                      }}
+                    />{' '}
+                    <Button
+                      label="Mark as unwatched"
+                      id="unwatched-button"
+                      type="button"
+                      title={`Mark all videos from ${channel.channel_name} as unwatched`}
+                      onClick={async () => {
+                        await updateWatchedState({
+                          id: channel.channel_id,
+                          is_watched: false,
+                        });
 
-                      setRefresh(true);
-                    }}
-                  />
-                </div>
-              </>
-            )}
+                        setRefresh(true);
+                      }}
+                    />
+                  </div>
+                </>
+              )}
+            </div>
           </div>
         </div>
-      </div>
 
-      <div className={`boxed-content ${gridView}`}>
-        <Filterbar
-          hideToggleText={'Hide watched videos:'}
-          viewStyle={ViewStyleNames.Home as ViewStyleNamesType}
-        />
-      </div>
+        <div className={`boxed-content ${gridView}`}>
+          <Filterbar viewStyle={ViewStyleNames.Home as ViewStyleNamesType} />
+        </div>
 
-      <EmbeddableVideoPlayer videoId={videoId} />
+        <EmbeddableVideoPlayer videoId={videoId} />
 
-      <div className={`boxed-content ${gridView}`}>
-        <div className={`video-list ${viewStyle} ${gridViewGrid}`}>
-          {!hasVideos && (
-            <>
-              <h2>No videos found...</h2>
+        <div className={`boxed-content ${gridView}`}>
+          <div className={`video-list ${viewStyle} ${gridViewGrid}`}>
+            <VideoList videoList={videoList} viewStyle={viewStyle} refreshVideoList={setRefresh} />
+            {!hasVideos && (
               <p>
                 Try going to the <Link to={Routes.Downloads}>downloads page</Link> to start the scan
                 and download tasks.
               </p>
-            </>
-          )}
-
-          <VideoList videoList={videoList} viewStyle={viewStyle} refreshVideoList={setRefresh} />
+            )}
+          </div>
         </div>
-      </div>
-      {pagination && (
-        <div className="boxed-content">
-          <Pagination pagination={pagination} setPage={setCurrentPage} />
-        </div>
-      )}
-    </>
+        {pagination && (
+          <div className="boxed-content">
+            <Pagination pagination={pagination} setPage={setCurrentPage} />
+          </div>
+        )}
+      </>
+    )
   );
 };
 

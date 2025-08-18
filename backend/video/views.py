@@ -31,6 +31,7 @@ class VideoApiListView(ApiBaseView):
     - sort:enum=published|downloaded|views|likes|duration|filesize
     - order:enum=asc|desc
     - type:enum=videos|streams|shorts
+    - height:int=px
     """
 
     search_base = "ta_video/_search/"
@@ -227,7 +228,8 @@ class VideoProgressView(ApiBaseView):
             expire = False
 
         current_progress.update({"watched": watched})
-        redis_con.set_message(key, current_progress, expire=expire)
+        if position > 5:
+            redis_con.set_message(key, current_progress, expire=expire)
 
         response_serializer = PlayerSerializer(current_progress)
 

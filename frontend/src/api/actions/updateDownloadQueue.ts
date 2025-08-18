@@ -1,11 +1,18 @@
 import APIClient from '../../functions/APIClient';
 
-const updateDownloadQueue = async (youtubeIdStrings: string, autostart: boolean) => {
+type UpdateDownloadQueueType = {
+  youtubeIdStrings: string;
+  autostart?: boolean;
+  flat?: boolean;
+  force?: boolean;
+};
+
+const updateDownloadQueue = async (params: UpdateDownloadQueueType) => {
   const urls = [];
-  const containsMultiple = youtubeIdStrings.includes('\n');
+  const containsMultiple = params.youtubeIdStrings.includes('\n');
 
   if (containsMultiple) {
-    const youtubeIds = youtubeIdStrings.split('\n');
+    const youtubeIds = params.youtubeIdStrings.split('\n');
 
     youtubeIds.forEach(youtubeId => {
       if (youtubeId.trim()) {
@@ -13,15 +20,16 @@ const updateDownloadQueue = async (youtubeIdStrings: string, autostart: boolean)
       }
     });
   } else {
-    urls.push({ youtube_id: youtubeIdStrings, status: 'pending' });
+    urls.push({ youtube_id: params.youtubeIdStrings, status: 'pending' });
   }
 
-  let params = '';
-  if (autostart) {
-    params = '?autostart=true';
-  }
+  const searchParams = new URLSearchParams();
+  if (params.autostart === true) searchParams.append('autostart', 'true');
+  if (params.flat === true) searchParams.append('flat', 'true');
+  if (params.force === true) searchParams.append('force', 'true');
+  const endpoint = `/api/download/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 
-  return APIClient(`/api/download/${params}`, {
+  return APIClient(endpoint, {
     method: 'POST',
     body: { data: [...urls] },
   });

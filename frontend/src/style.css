@@ -133,6 +133,17 @@ button:hover {
   color: var(--main-bg);
 }
 
+button:disabled {
+  cursor: not-allowed;
+  opacity: 0.6;
+}
+
+button:disabled:hover {
+  background-color: var(--accent-font-dark);
+  transform: none;
+  color: #ffffff;
+}
+
 .video-item.table {
   overflow-x: auto;
   -webkit-overflow-scrolling: touch;
@@ -165,6 +176,12 @@ button:hover {
   white-space: normal;
   word-break: keep-all;
   min-width: 100px;
+}
+
+.video-item.table td img,
+.video-item.table th img {
+  width: 20px;
+  height: 20px;
 }
 
 .button-box {
@@ -422,6 +439,7 @@ button:hover {
 .view-icons,
 .grid-count {
   display: flex;
+  flex-wrap: wrap;
   justify-content: end;
   align-items: center;
 }
@@ -456,6 +474,36 @@ button:hover {
 .player-wrapper {
   background-color: var(--highlight-bg);
   margin: 20px 0;
+}
+
+.player-wrapper.theater-mode {
+  position: fixed;
+  top: 0;
+  left: 0;
+  width: 100vw;
+  height: 100vh;
+  z-index: 1000;
+  background-color: rgba(0, 0, 0, 0.9);
+  margin: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.video-main.theater-mode {
+  width: 100%;
+  height: 100%;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 0;
+}
+
+.video-main.theater-mode video {
+  max-height: 95vh;
+  max-width: 95vw;
+  width: auto;
+  height: auto;
 }
 
 .video-player {
@@ -534,6 +582,7 @@ video:-webkit-full-screen {
 
 .video-item {
   overflow: hidden;
+  position: relative;
 }
 
 .video-item:hover .video-tags {
@@ -545,6 +594,23 @@ video:-webkit-full-screen {
   grid-template-columns: 26% auto;
   background-color: var(--highlight-bg);
   align-items: center;
+}
+
+.video-item-select-wrapper {
+  background-color: var(--highlight-bg);
+  z-index: 10;
+  position: absolute;
+  padding: 5px;
+  top: 0px;
+  left: 0px;
+  width: 20px;
+  height: 20px;
+}
+
+.video-item-select {
+  width: 100%;
+  cursor: pointer;
+  filter: var(--img-filter);
 }
 
 .video-progress-bar,
@@ -668,14 +734,22 @@ video:-webkit-full-screen {
 /* pagination */
 .pagination {
   padding: 30px 0;
+  display: flex;
+  justify-content: center;
+  flex-wrap: nowrap;
   margin-left: auto;
   margin-right: auto;
   text-align: center;
 }
 
+.pagination span {
+  padding: 0 10px;
+}
+
 .pagination-item {
   padding: 5px;
   border: 1px solid;
+  margin: 0 2px;
 }
 
 /* info box */
@@ -957,6 +1031,12 @@ video:-webkit-full-screen {
   width: 20px;
   margin-left: 5px;
   filter: var(--img-filter-error);
+}
+
+.timestamp-link {
+  color: var(--accent-font-light);
+  cursor: pointer;
+  font-weight: bold;
 }
 
 /* multi search page */
@@ -1403,6 +1483,13 @@ video:-webkit-full-screen {
   span,
   label {
     text-align: unset;
+  }
+  .pagination {
+    flex-wrap: wrap;
+    row-gap: 1.2rem;
+  }
+  .pagination span {
+    width: 100%;
   }
 }
 

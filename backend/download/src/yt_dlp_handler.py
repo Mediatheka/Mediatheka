@@ -16,12 +16,13 @@ from common.src.env_settings import EnvironmentSettings
 from common.src.es_connect import ElasticWrap, IndexPaginate
 from common.src.helper import (
     get_channel_overwrites,
+    get_playlists,
     ignore_filelist,
     rand_sleep,
 )
 from common.src.ta_redis import RedisQueue
+from common.src.urlparser import ParsedURLType
 from download.src.queue import PendingList
-from download.src.subscriptions import PlaylistSubscription
 from download.src.yt_dlp_base import YtWrap
 from playlist.src.index import YoutubePlaylist
 from video.src.comments import CommentList
@@ -347,7 +348,7 @@ class DownloadPostProcess(DownloaderBase):
                 self._auto_delete_watched(data)
 
     @staticmethod
-    def _auto_delete_watched(data):
+    def _auto_delete_watched(data) -> None:
         """delete watched videos after x days"""
         to_delete = IndexPaginate("ta_video", data).get_results()
         if not to_delete:
@@ -359,10 +360,20 @@ class DownloadPostProcess(DownloaderBase):
             YoutubeVideo(youtube_id).delete_media_file()
 
         print("add deleted to ignore list")
-        vids = [{"type": "video", "url": i["youtube_id"]} for i in to_delete]
-        pending = PendingList(youtube_ids=vids)
-        pending.parse_url_list()
-        _ = pending.add_to_pending(status="ignore")
+
+        parsed_ids: list[ParsedURLType] = []
+
+        for video_item in to_delete:
+            vid_type = getattr(VideoTypeEnum, video_item["vid_type"].upper())
+            parsed_ids.append(
+                {
+                    "type": "video",
+                    "url": video_item["youtube_id"],
+                    "vid_type": vid_type,
+                }
+            )
+
+        PendingList(youtube_ids=parsed_ids).parse_url_list(status="ignore")
 
     def refresh_playlist(self) -> None:
         """match videos with playlists"""
@@ -403,8 +414,8 @@ class DownloadPostProcess(DownloaderBase):
 
     def _add_playlist_sub(self):
         """add subscribed playlists to refresh"""
-        subs = PlaylistSubscription().get_playlists()
-        to_add = [i["playlist_id"] for i in subs]
+        playlists = get_playlists(subscribed_only=True, source=["playlist_id"])
+        to_add = [i["playlist_id"] for i in playlists]
         RedisQueue(self.PLAYLIST_QUEUE).add_list(to_add)
 
     def _add_channel_playlists(self):

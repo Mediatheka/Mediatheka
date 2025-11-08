@@ -4,6 +4,7 @@ import getFetchCredentials from '../configuration/getFetchCredentials';
 import logOut from '../api/actions/logOut';
 import getCookie from './getCookie';
 import Routes from '../configuration/routes/RouteList';
+import { useBackendStore } from '../stores/BackendStore';
 
 export interface ApiClientOptions extends Omit<RequestInit, 'body'> {
   method?: 'GET' | 'POST' | 'PUT' | 'PATCH' | 'DELETE';
@@ -44,12 +45,18 @@ const APIClient = async <T>(
     ...options,
   });
 
+  const backendTimestamp = response.headers.get('X-Start-Timestamp');
+  if (backendTimestamp) {
+    const { setStartTimestamp } = useBackendStore.getState();
+    setStartTimestamp(backendTimestamp);
+  }
+
   // Handle common errors
   if (response.status === 400) {
     const data = await response.json();
     throw {
       status: response.status,
-      message: data?.message || 'An error occurred while processing the request.',
+      message: data?.message || data?.error || 'An error occurred while processing the request.',
     } as ApiError;
   }
 

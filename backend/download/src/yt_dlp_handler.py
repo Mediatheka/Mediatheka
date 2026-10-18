@@ -7,6 +7,7 @@ functionality:
 """
 
 import os
+import re
 import shutil
 from datetime import datetime
 
@@ -21,8 +22,8 @@ from common.src.helper import (
     rand_sleep,
 )
 from common.src.ta_redis import RedisQueue
-from common.src.urlparser import ParsedURLType
-from download.src.queue import PendingList
+from download.src.queue import delete_and_ignore
+from download.src.queue_interact import PendingInteract
 from download.src.yt_dlp_base import YtWrap
 from playlist.src.index import YoutubePlaylist
 from video.src.comments import CommentList
@@ -65,6 +66,9 @@ class VideoDownloader(DownloaderBase):
                 self._reset_auto()
                 break
 
+            if self._auto_ignore(video_data):
+                continue
+
             if downloaded > 0:
                 rand_sleep(self.config)
 
@@ -86,13 +90,47 @@ class VideoDownloader(DownloaderBase):
 
             self._notify(video_data, "Move downloaded file to archive")
             self.move_to_archive(vid_dict)
+            if self.config["downloads"].get("add_metadata") == "simple":
+                video = YoutubeVideo(youtube_id)
+                video.json_data = vid_dict
+                video.embed_metadata(from_download=True)
             self._delete_from_pending(youtube_id)
             downloaded += 1
 
+        # Failed or stopped batches cannot grant destructive reconciliation.
+        if not failed and not self.task.is_stopped() and downloaded:
+            from download.src.rolling_window import reconcile_windows
+
+            reconcile_windows(self.config, self.task)
         # post processing
         DownloadPostProcess(self.task).run()
 
         return downloaded, failed
+
+    def _auto_ignore(self, video_data) -> bool:
+        """check current channel settings before downloading a queued video"""
+        channel = YoutubeChannel(video_data["channel_id"])
+        channel.get_from_es()
+        if not channel.json_data:
+            return False
+
+        pattern = channel.get_overwrites().get("auto_ignore_filter")
+        title = video_data.get("title")
+        if not pattern or not title:
+            return False
+
+        try:
+            if re.search(pattern, title) is None:
+                return False
+        except re.error as err:
+            print(f"{channel.youtube_id}: invalid auto-ignore filter: {err}")
+            return False
+
+        youtube_id = video_data["youtube_id"]
+        PendingInteract(youtube_id=youtube_id, status="ignore").update_status()
+        self._notify(video_data, "Auto-ignored by channel title filter")
+        print(f"{youtube_id}: auto-ignored by channel title filter")
+        return True
 
     def _notify(self, video_data, message, progress=False):
         """send progress notification to task"""
@@ -187,7 +225,7 @@ class VideoDownloader(DownloaderBase):
         """add postprocessor to obs"""
         postprocessors = []
 
-        if self.config["downloads"]["add_metadata"]:
+        if self.config["downloads"]["add_metadata"] is True:
             # full metadata is added in DownloadPostProcess
             postprocessors.append(
                 {
@@ -327,33 +365,21 @@ class DownloadPostProcess(DownloaderBase):
                 }
                 self._auto_delete_watched(data)
 
-    @staticmethod
-    def _auto_delete_watched(data) -> None:
+    def _auto_delete_watched(self, data) -> None:
         """delete watched videos after x days"""
         to_delete = IndexPaginate("ta_video", data).get_results()
         if not to_delete:
             return
 
-        for video in to_delete:
-            youtube_id = video["youtube_id"]
-            print(f"{youtube_id}: auto delete video")
-            YoutubeVideo(youtube_id).delete_media_file()
+        from download.src.rolling_window import owns_video
 
-        print("add deleted to ignore list")
-
-        parsed_ids: list[ParsedURLType] = []
-
-        for video_item in to_delete:
-            vid_type = getattr(VideoTypeEnum, video_item["vid_type"].upper())
-            parsed_ids.append(
-                {
-                    "type": "video",
-                    "url": video_item["youtube_id"],
-                    "vid_type": vid_type,
-                }
-            )
-
-        PendingList(youtube_ids=parsed_ids).parse_url_list(status="ignore")
+        delete_and_ignore(
+            [
+                video
+                for video in to_delete
+                if not owns_video(video, self.config)
+            ]
+        )
 
     def refresh_playlist(self) -> None:
         """match videos with playlists"""
@@ -484,7 +510,7 @@ class DownloadPostProcess(DownloaderBase):
 
     def embed_metadata(self):
         """embed metadata in media file"""
-        if not self.config["downloads"].get("add_metadata"):
+        if self.config["downloads"].get("add_metadata") is not True:
             return
 
         queue = RedisQueue(self.VIDEO_QUEUE)

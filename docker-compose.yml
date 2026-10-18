@@ -2,7 +2,8 @@ services:
   tubearchivist:
     container_name: tubearchivist
     restart: unless-stopped
-    image: bbilly1/tubearchivist
+    image: youtube-archivar:local
+    pull_policy: always
     ports:
       - 8000:8000
     volumes:

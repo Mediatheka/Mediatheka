@@ -41,7 +41,9 @@ test('local preview HTTP boundary, modes, permissions and in-memory writes', asy
     const modern = await fetch(base + '/channel/local');
     assert.equal(modern.status, 200);
     assert.match(await modern.text(), /LOCAL FIXTURES ONLY/);
-    assert.match(await (await fetch(base + '/old/')).text(), /Classic/);
+    assert.equal((await fetch(base + '/old/')).status, 404);
+    assert.equal((await fetch(base + '/old/index.html')).status, 404);
+    assert.equal((await fetch(base + '/old/video/local')).status, 404);
     const asset = await fetch(base + '/assets/test.js');
     assert.equal(asset.status, 200);
     assert.match(asset.headers.get('content-type'), /javascript/);
@@ -169,11 +171,15 @@ test('local preview HTTP boundary, modes, permissions and in-memory writes', asy
     assert.equal((await call('/api/notification/')).data[0].level, 'error');
     for (const command of ['stop', 'kill']) {
       await call('/__preview__/state', { taskMode: 'running' });
-      assert.deepEqual(await call('/api/task/by-id/local-task/', { command }), {
-        status: 204,
-        data: '',
-      });
-      assert.deepEqual((await call('/api/notification/')).data, []);
+      const result = await call('/api/task/by-id/local-task/', { command });
+      if (command === 'kill') {
+        assert.equal(result.status, 409);
+        assert.match(result.data.error, /unsupported/);
+        assert.equal((await call('/__preview__/state')).data.taskMode, 'running');
+      } else {
+        assert.deepEqual(result, { status: 204, data: '' });
+        assert.deepEqual((await call('/api/notification/')).data, []);
+      }
     }
     const taskActions = (await call('/__preview__/state')).data.actions.filter(
       action => action.route === 'task',

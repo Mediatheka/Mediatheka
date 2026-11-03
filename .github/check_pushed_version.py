@@ -48,7 +48,19 @@ def main():
     remote_ref = os.environ.get("PRE_COMMIT_REMOTE_BRANCH", "")
     pushed_revision = os.environ.get("PRE_COMMIT_TO_REF", "")
 
-    if not remote_ref or not pushed_revision:
+    if not pushed_revision:
+        # Initial whole-history pushes omit TO_REF in pre-commit.
+        local_ref = os.environ.get("PRE_COMMIT_LOCAL_BRANCH", "")
+        if not local_ref.startswith(("refs/heads/", "refs/tags/")):
+            fail("pre-push local ref is missing or invalid")
+        try:
+            pushed_revision = git(
+                "rev-parse", "--verify", f"{local_ref}^{{commit}}"
+            )
+        except subprocess.CalledProcessError:
+            fail("pre-push local ref does not resolve to a commit")
+
+    if not remote_ref:
         fail("pre-push environment variables are missing")
 
     if set(pushed_revision) == {"0"}:

@@ -7,7 +7,7 @@
     "build": "tsc && vite build",
     "build:deploy": "vite build",
     "lint": "eslint .",
-    "format": "prettier --write .",
+    "format": "node ../scripts/format-frontend.mjs",
     "preview": "vite preview"
   },
   "dependencies": {

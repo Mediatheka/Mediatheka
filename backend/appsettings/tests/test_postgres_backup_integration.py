@@ -86,8 +86,8 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             timeout=120,
         )
         sql = admin[:]
-        sql[sql.index(os.environ["PG_ADMIN_USER"])] = "ta_app"
-        sql[sql.index(os.environ["PG_ADMIN_DB"])] = db
+        sql[sql.index("--username") + 1] = "ta_app"
+        sql[sql.index("--dbname") + 1] = db
         sql_env = app_env.copy()
         sql_env["PGPASSWORD"] = EnvironmentSettings.POSTGRES_PASSWORD
         subprocess.run(

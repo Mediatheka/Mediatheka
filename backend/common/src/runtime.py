@@ -182,7 +182,7 @@ class RuntimeQueue:
     @contextmanager
     def keepalive(self, value: str):
         """Renew long claims; reject acknowledgment after lease loss."""
-        from django.db import close_old_connections
+        from django.db import close_old_connections, connections
 
         stopped = Event()
         lost = Event()
@@ -197,7 +197,7 @@ class RuntimeQueue:
             except Exception:
                 lost.set()
             finally:
-                close_old_connections()
+                connections.close_all()
 
         thread = Thread(target=heartbeat, daemon=True)
         thread.start()

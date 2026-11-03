@@ -114,7 +114,8 @@ DATABASES = {
         "PASSWORD": EnvironmentSettings.POSTGRES_PASSWORD,
         "HOST": EnvironmentSettings.POSTGRES_HOST,
         "PORT": EnvironmentSettings.POSTGRES_PORT,
-        "CONN_MAX_AGE": 60,
+        # ASGI request threads must release their connections on completion.
+        "CONN_MAX_AGE": 0,
         "OPTIONS": {"connect_timeout": 3},
     }
 }

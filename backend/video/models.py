@@ -1,5 +1,6 @@
 """Archived videos and dependent content."""
 
+from django.conf import settings
 from django.contrib.postgres.indexes import GinIndex
 from django.contrib.postgres.search import SearchVector
 from django.db import models
@@ -19,8 +20,6 @@ class Video(models.Model):
         max_length=16, default="videos", db_index=True
     )
     active = models.BooleanField(default=True, db_index=True)
-    watched = models.BooleanField(default=False, db_index=True)
-    watched_at = models.BigIntegerField(null=True)
     duration = models.FloatField(default=0)
     media_url = models.TextField(default="")
     media_size = models.BigIntegerField(default=0)
@@ -42,6 +41,27 @@ class Video(models.Model):
                 SearchVector("title", "description", config="english"),
                 name="video_text_fts",
             ),
+        ]
+
+
+class VideoWatch(models.Model):
+    """Presence means the account watched it; `watched_at` is epoch seconds."""
+
+    account = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        on_delete=models.CASCADE,
+        related_name="video_watches",
+    )
+    video = models.ForeignKey(
+        Video, on_delete=models.CASCADE, related_name="watches"
+    )
+    watched_at = models.BigIntegerField()
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(
+                fields=["account", "video"], name="video_watch_key"
+            )
         ]
 
 
@@ -71,14 +91,3 @@ class SubtitleFragment(models.Model):
                 name="subtitle_text_fts",
             )
         ]
-
-
-class VideoComments(models.Model):
-    video = models.OneToOneField(
-        Video,
-        primary_key=True,
-        on_delete=models.CASCADE,
-        related_name="comments",
-    )
-    comments = models.JSONField(default=list)
-    last_refresh = models.BigIntegerField(default=0)

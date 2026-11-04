@@ -19,7 +19,6 @@ from mutagen.mp4 import MP4, MP4MetadataError
 from playlist.src import index as ta_playlist
 from ryd_client import ryd_client
 from user.src.user_config import UserConfig
-from video.src.comments import Comments
 from video.src.constants import VideoTypeEnum
 from video.src.media_streams import MediaStreamExtractor
 from video.src.subtitle import YoutubeSubtitle
@@ -345,7 +344,6 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
         self.del_in_playlists()
         self.delete_from_db()
         self.delete_subtitles()
-        self.delete_comments()
 
     def del_in_playlists(self):
         """remove downloaded in playlist"""
@@ -371,13 +369,6 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
         """delete indexed subtitles"""
         print(f"{self.youtube_id}: delete subtitles")
         YoutubeSubtitle(self).delete(subtitles=subtitles)
-
-    def delete_comments(self):
-        """delete comments from es"""
-        comments = Comments(self.youtube_id, config=self.config)
-        comments.check_config()
-        if comments.is_activated:
-            comments.delete_comments()
 
     def _get_ryd_stats(self):
         """get optional stats from returnyoutubedislikeapi.com"""
@@ -462,6 +453,22 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
                 self._embed_artwork()
         except MP4MetadataError as err:
             print(f"{self.youtube_id}: embed failed: '{str(err)}'")
+            return
+
+        self._sync_media_size()
+
+    def _sync_media_size(self):
+        """embedding rewrites the file, refresh the size stored at indexing"""
+        file_path = os.path.join(
+            EnvironmentSettings.MEDIA_DIR, self.json_data["media_url"]
+        )
+        try:
+            size = os.path.getsize(file_path)
+        except OSError:
+            return
+
+        self.json_data["media_size"] = size
+        self.model.objects.filter(pk=self.youtube_id).update(media_size=size)
 
     def _embed_text_data(self, *, simple=False):
         """embed text metadata"""
@@ -490,10 +497,6 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
 
     def _get_to_embed(self) -> str:
         """get metadata json str to embed"""
-        comments = None
-        if self.json_data.get("comment_count"):
-            comments = Comments(self.youtube_id).get_comments()
-
         subtitles = None
         if self.json_data.get("subtitles"):
             subtitles = YoutubeSubtitle(video=self).get_saved_subtitles()
@@ -509,7 +512,6 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
         to_embed = json.dumps(
             {
                 "video": self.json_data,
-                "comments": comments,
                 "subtitles": subtitles,
                 "playlists": playlists,
                 "version": settings.TA_VERSION,

@@ -1,17 +1,19 @@
 """all API views for video endpoints"""
 
+from channel.views import mark_followed
 from common.serializers import ErrorResponseSerializer
 from common.src.domain import video_data
 from common.src.helper import calc_is_watched
 from common.src.runtime import RuntimeStore
+from common.src.visibility import library_videos
 from common.src.watched import WatchState
-from common.views_base import ApiBaseView, AppOperatorWriteOnly
+from common.views_base import AdminWriteOnly, ApiBaseView
+from django.http import Http404
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from playlist.src.index import YoutubePlaylist
 from rest_framework.response import Response
-from video.models import Video, VideoComments
+from video.models import Video
 from video.serializers import (
-    CommentItemSerializer,
     PlayerSerializer,
     PlaylistNavItemSerializer,
     VideoListQuerySerializer,
@@ -56,8 +58,16 @@ class VideoApiListView(ApiBaseView):
 
         data = QueryBuilder(request.user.id, **validated_query).build_data()
 
+        # a channel or playlist page lists its own videos, followed or not
         self._queryset = data["queryset"]
+        if not (
+            validated_query.get("channel") or validated_query.get("playlist")
+        ):
+            self._queryset = library_videos(request.user, self._queryset)
         self.get_document_list(request, progress_match=request.user.id)
+        mark_followed(
+            request.user, [i["channel"] for i in self.response["data"]]
+        )
 
         response_serializer = VideoListSerializer(self.response)
 
@@ -72,7 +82,7 @@ class VideoApiView(ApiBaseView):
     model = Video
     to_data = staticmethod(video_data)
     is_video = True
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     @extend_schema(
         responses={
@@ -89,6 +99,7 @@ class VideoApiView(ApiBaseView):
             error = ErrorResponseSerializer({"error": "video not found"})
             return Response(error.data, status=404)
 
+        mark_followed(request.user, [self.response["channel"]])
         serializer = VideoSerializer(self.response)
         return Response(serializer.data)
 
@@ -110,44 +121,6 @@ class VideoApiView(ApiBaseView):
             return Response(error.data, status=404)
 
         return Response(status=204)
-
-
-class VideoCommentView(ApiBaseView):
-    model = VideoComments
-    to_data = staticmethod(lambda obj: obj.comments)
-    """resolves to /api/video/<video_id>/comment/
-    handle video comments
-    GET: return all comments from video with reply threads
-    """
-
-    @extend_schema(
-        responses={
-            200: CommentItemSerializer(),
-            404: OpenApiResponse(
-                ErrorResponseSerializer(), description="video not found"
-            ),
-        }
-    )
-    def get(self, request, video_id):
-        """get video comments"""
-        # pylint: disable=unused-argument
-        comment = VideoComments.objects.filter(pk=video_id).first()
-        if comment is None:
-            error = ErrorResponseSerializer({"error": "video not found"})
-            return Response(error.data, status=404)
-        lookup = {}
-        for item in comment.comments:
-            lookup[item["comment_id"]] = {**item, "comment_replies": []}
-        roots = []
-        for item in lookup.values():
-            parent = item.get("comment_parent")
-            if parent == "root":
-                roots.append(item)
-            elif parent in lookup:
-                lookup[parent]["comment_replies"].append(item)
-        serializer = CommentItemSerializer(roots, many=True)
-
-        return Response(serializer.data)
 
 
 class VideoApiNavView(ApiBaseView):
@@ -195,6 +168,7 @@ class VideoApiNavView(ApiBaseView):
 class VideoProgressView(ApiBaseView):
     model = Video
     to_data = staticmethod(video_data)
+    is_video = True
 
     """resolves to /api/video/<video_id>/progress/
     handle progress status for video
@@ -288,7 +262,7 @@ class VideoSimilarView(ApiBaseView):
         """get similar videos"""
         source = Video.objects.filter(pk=video_id).first()
         if source is None:
-            return Response([])
+            raise Http404
         from django.contrib.postgres.search import TrigramSimilarity
 
         self._queryset = (
@@ -298,5 +272,8 @@ class VideoSimilarView(ApiBaseView):
             .order_by("-similarity", "pk")[:6]
         )
         self.get_document_list(request, pagination=False)
+        mark_followed(
+            request.user, [i["channel"] for i in self.response["data"]]
+        )
         serializer = VideoSerializer(self.response["data"], many=True)
         return Response(serializer.data)

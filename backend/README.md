@@ -81,6 +81,5 @@ Index functionality for videos.
 Defines views at `/api/video/*`.
 
 - Index videos
-- Index comments
 - Index/download subtitles
 - Media stream parsing

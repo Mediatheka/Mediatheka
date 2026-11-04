@@ -21,11 +21,6 @@ urlpatterns = [
         name="api-video-progress",
     ),
     path(
-        "<slug:video_id>/comment/",
-        views.VideoCommentView.as_view(),
-        name="api-video-comment",
-    ),
-    path(
         "<slug:video_id>/similar/",
         views.VideoSimilarView.as_view(),
         name="api-video-similar",

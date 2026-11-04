@@ -138,3 +138,69 @@ def test_flat_fetch_is_bounded_and_discards_error_response():
             )
             == []
         )
+
+
+def _reconcile_output(capsys, entries, pending, task=None, settings=None):
+    rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}}, task)
+    rolling.settings = Mock(
+        return_value=(
+            {"rolling_window_size": 2} if settings is None else settings
+        )
+    )
+    with patch(
+        f"{MODULE}.get_last_channel_videos", return_value=entries
+    ), patch(f"{MODULE}.delete_and_ignore") as remove, patch(
+        f"{MODULE}.Download.objects.filter"
+    ) as downloads, patch(
+        f"{MODULE}.Video.objects.filter",
+        return_value=[
+            Mock(pk="new", video_type="videos"),
+            Mock(pk="old", video_type="videos"),
+            Mock(pk="short", video_type="shorts"),
+        ],
+    ), patch(
+        f"{MODULE}.video_data", side_effect=lambda obj: {"youtube_id": obj.pk}
+    ):
+        downloads.return_value.exists.return_value = pending
+        rolling.reconcile()
+    return capsys.readouterr().out, remove
+
+
+def test_reconcile_logs_counts(capsys):
+    out, remove = _reconcile_output(capsys, [{"id": "new"}], False)
+    assert out == ("c: rolling window size=2 fetched=1 archived=2 deleted=1\n")
+    remove.assert_called_once_with([{"youtube_id": "old"}])
+
+
+@pytest.mark.parametrize(
+    "kwargs,entries,pending,reason",
+    [
+        ({"settings": {}}, [{"id": "new"}], False, "disabled"),
+        ({}, [], False, "empty or invalid fetch"),
+        ({}, [{"id": ""}], False, "empty or invalid fetch"),
+        ({}, [{"id": "new"}], True, "pending downloads"),
+        (
+            {"task": Mock(is_stopped=Mock(return_value=True))},
+            [{"id": "new"}],
+            False,
+            "stopped",
+        ),
+    ],
+)
+def test_reconcile_logs_skip_reason(capsys, kwargs, entries, pending, reason):
+    out, remove = _reconcile_output(capsys, entries, pending, **kwargs)
+    assert out == f"c: rolling window skipped, {reason}\n"
+    remove.assert_not_called()
+
+
+def test_reconcile_logs_fetch_failure(capsys):
+    rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}})
+    rolling.settings = Mock(return_value={"rolling_window_size": 2})
+    with patch(
+        f"{MODULE}.get_last_channel_videos", side_effect=ValueError("boom")
+    ):
+        rolling.reconcile()
+    assert (
+        capsys.readouterr().out
+        == "c: rolling window skipped, fetch failed: boom\n"
+    )

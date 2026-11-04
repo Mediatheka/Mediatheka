@@ -1,22 +1,41 @@
 """all channel API views"""
 
-from channel.models import Channel
+from appsettings.src.config import AppConfig
+from channel.models import Channel, ChannelFollow, ChannelRequest
 from channel.serializers import (
     ChannelAggSerializer,
+    ChannelDiscoverListSerializer,
+    ChannelFollowSerializer,
     ChannelListQuerySerializer,
     ChannelListSerializer,
     ChannelNavSerializer,
+    ChannelPresetSerializer,
+    ChannelRequestCreateSerializer,
+    ChannelRequestDecisionSerializer,
+    ChannelRequestListSerializer,
+    ChannelRequestResultSerializer,
+    ChannelRequestSerializer,
     ChannelSearchQuerySerializer,
     ChannelSerializer,
     ChannelUpdateSerializer,
 )
 from channel.src.index import YoutubeChannel, channel_overwrites
 from channel.src.nav import ChannelNav
+from channel.src.presets import apply_default, apply_preset
+from channel.src.request import (
+    TooManyRequests,
+    create_request,
+    decide,
+    fulfil_requests,
+)
 from common.serializers import ErrorResponseSerializer
 from common.src.domain import channel_data
 from common.src.urlparser import Parser
-from common.views_base import ApiBaseView, AppOperatorWriteOnly
+from common.src.visibility import followed_ids
+from common.views_base import AdminOnly, AdminWriteOnly, ApiBaseView
+from django.db import transaction
 from django.db.models import Count, Sum
+from django.http import Http404
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -25,6 +44,18 @@ from drf_spectacular.utils import (
 from rest_framework.response import Response
 from task.jobs import enqueue_task
 from video.models import Video
+
+
+def mark_followed(user, items):
+    """add `channel_followed` for the current user to wire channels"""
+    followed = set(
+        ChannelFollow.objects.filter(
+            account_id=user.pk,
+            channel_id__in=[item["channel_id"] for item in items],
+        ).values_list("channel_id", flat=True)
+    )
+    for item in items:
+        item["channel_followed"] = item["channel_id"] in followed
 
 
 class ChannelApiListView(ApiBaseView):
@@ -36,10 +67,14 @@ class ChannelApiListView(ApiBaseView):
     model = Channel
     to_data = staticmethod(channel_data)
     valid_filter = ["subscribed"]
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     def get_queryset(self):
-        queryset = Channel.objects.all()
+        # every account browses all indexed channels; `followed` narrows to
+        # the requester's own follows
+        queryset = super().get_queryset()
+        if getattr(self, "_followed", False):
+            queryset = queryset.filter(pk__in=followed_ids(self.request.user))
         if getattr(self, "_filter", None) == "subscribed":
             queryset = queryset.filter(subscribed=True)
         elif getattr(self, "_filter", None) == "unsubscribed":
@@ -59,7 +94,9 @@ class ChannelApiListView(ApiBaseView):
         validated_data = serializer.validated_data
 
         self._filter = validated_data.get("filter")
+        self._followed = validated_data.get("followed", False)
         self.get_document_list(request)
+        mark_followed(request.user, self.response["data"])
         serializer = ChannelListSerializer(self.response)
 
         return Response(serializer.data)
@@ -74,6 +111,10 @@ class ChannelApiListView(ApiBaseView):
             print(message)
             return Response({"message": message}, status=400)
 
+        preset = ChannelPresetSerializer(
+            data={k: data[k] for k in ("preset", "keep_latest") if k in data}
+        )
+        preset.is_valid(raise_exception=True)
         pending = []
         for channel_item in to_add:
             channel_id = channel_item["channel_id"]
@@ -84,7 +125,13 @@ class ChannelApiListView(ApiBaseView):
 
         if pending:
             url_str = " ".join(pending)
-            enqueue_task("subscribe_to", url_str, expected_type="channel")
+            enqueue_task(
+                "subscribe_to",
+                url_str,
+                expected_type="channel",
+                preset=preset.validated_data.get("preset"),
+                keep_latest=preset.validated_data.get("keep_latest"),
+            )
 
         return Response(data)
 
@@ -102,7 +149,7 @@ class ChannelApiView(ApiBaseView):
 
     model = Channel
     to_data = staticmethod(channel_data)
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     @extend_schema(
         responses={
@@ -120,6 +167,7 @@ class ChannelApiView(ApiBaseView):
             error = ErrorResponseSerializer({"error": "channel not found"})
             return Response(error.data, status=404)
 
+        mark_followed(request.user, [self.response])
         response_serializer = ChannelSerializer(self.response)
         return Response(response_serializer.data, status=self.status_code)
 
@@ -147,10 +195,24 @@ class ChannelApiView(ApiBaseView):
         validated_data = serializer.validated_data
 
         subscribed = validated_data.get("channel_subscribed")
+        preset = validated_data.get("preset")
+        was_subscribed = self.response.get("channel_subscribed")
+        overrides = self.response.get("channel_overwrites") or {}
         if subscribed is not None:
             YoutubeChannel(channel_id).change_subscribe(
                 new_subscribe_state=subscribed
             )
+        # explicit preset: Configuration tab or subscribe menu; otherwise a
+        # fresh subscription gets the global default
+        if preset:
+            apply_preset(
+                channel_id,
+                preset,
+                validated_data.get("keep_latest"),
+                AppConfig().config,
+            )
+        elif subscribed and not (was_subscribed or overrides):
+            apply_default(channel_id, AppConfig().config)
 
         overwrites = validated_data.get("channel_overwrites")
         if overwrites:
@@ -193,6 +255,8 @@ class ChannelAggsApiView(ApiBaseView):
     )
     def get(self, request, channel_id):
         """get channel aggregations"""
+        if not Channel.objects.filter(pk=channel_id).exists():
+            raise Http404
         values = Video.objects.filter(channel_id=channel_id).aggregate(
             items=Count("id"), size=Sum("media_size"), duration=Sum("duration")
         )
@@ -223,8 +287,9 @@ class ChannelNavApiView(ApiBaseView):
     )
     def get(self, request, channel_id):
         """get navigation"""
-
-        nav = ChannelNav(channel_id).get_nav()
+        if not Channel.objects.filter(pk=channel_id).exists():
+            raise Http404
+        nav = ChannelNav(channel_id, request.user).get_nav()
         serializer = ChannelNavSerializer(nav)
         return Response(serializer.data)
 
@@ -284,6 +349,239 @@ class ChannelApiSearchView(ApiBaseView):
             )
             return Response(error.data, status=404)
 
+        mark_followed(request.user, [self.response])
         serializer = ChannelSerializer(self.response)
 
         return Response(serializer.data, status=self.status_code)
+
+
+class ChannelDiscoverApiView(ApiBaseView):
+    """resolves to /api/channel/discover/
+    GET: every indexed channel, name and thumbnail only, with the caller's
+    follow state. Deliberate exception to library scoping: users need to see
+    unfollowed channels to follow them. Nothing else about them is exposed.
+    """
+
+    model = Channel
+    to_data = staticmethod(channel_data)
+
+    @extend_schema(
+        responses={200: OpenApiResponse(ChannelDiscoverListSerializer())}
+    )
+    def get(self, request):
+        """list all indexed channels"""
+        self.get_document_list(request)
+        items = self.response.get("data", [])
+        mark_followed(request.user, items)
+        self.response["data"] = [
+            {
+                "channel_id": item["channel_id"],
+                "channel_name": item["channel_name"],
+                "channel_thumb_url": item.get("channel_thumb_url"),
+                "channel_followed": item["channel_followed"],
+            }
+            for item in items
+        ]
+        return Response(ChannelDiscoverListSerializer(self.response).data)
+
+
+class ChannelFollowApiView(ApiBaseView):
+    """resolves to /api/channel/<channel_id>/follow/
+    POST: follow indexed channel, DELETE: unfollow. Idempotent. Only edits
+    the caller's library; never subscribes or downloads.
+    """
+
+    @extend_schema(responses={200: OpenApiResponse(ChannelFollowSerializer())})
+    def post(self, request, channel_id):
+        """follow channel"""
+        if not Channel.objects.filter(pk=channel_id).exists():
+            raise Http404
+        ChannelFollow.objects.get_or_create(
+            account_id=request.user.pk, channel_id=channel_id
+        )
+        return self._respond(channel_id, True)
+
+    @extend_schema(responses={200: OpenApiResponse(ChannelFollowSerializer())})
+    def delete(self, request, channel_id):
+        """unfollow channel"""
+        ChannelFollow.objects.filter(
+            account_id=request.user.pk, channel_id=channel_id
+        ).delete()
+        return self._respond(channel_id, False)
+
+    @staticmethod
+    def _respond(channel_id, followed):
+        data = {"channel_id": channel_id, "channel_followed": followed}
+        return Response(ChannelFollowSerializer(data).data)
+
+
+def request_wire(item, admin=False):
+    """wire shape of a channel request"""
+    data = {
+        "id": item.pk,
+        "url": item.url,
+        "channel_id": item.channel_id,
+        "status": item.status,
+        "reason": item.reason,
+        "created_at": item.created_at,
+        "decided_at": item.decided_at,
+    }
+    if admin:
+        data["requested_by"] = item.requested_by.name
+        data["requesters"] = item.requesters.count()
+    return data
+
+
+class ChannelRequestApiView(ApiBaseView):
+    """resolves to /api/channel/request/
+    GET: the caller's own requests, newest first (never anyone else's)
+    POST: ask admins to add a channel. Already indexed: no request, the
+    caller follows it right away.
+    """
+
+    @extend_schema(
+        responses={200: OpenApiResponse(ChannelRequestListSerializer())}
+    )
+    def get(self, request):
+        """list own requests"""
+        items = ChannelRequest.objects.filter(
+            requesters=request.user
+        ).order_by("-created_at", "-id")[:100]
+        data = [request_wire(item) for item in items]
+        return Response(ChannelRequestListSerializer({"data": data}).data)
+
+    @extend_schema(
+        request=ChannelRequestCreateSerializer(),
+        responses={
+            200: OpenApiResponse(ChannelRequestResultSerializer()),
+            201: OpenApiResponse(ChannelRequestResultSerializer()),
+            400: OpenApiResponse(
+                ErrorResponseSerializer(), description="Not a channel address"
+            ),
+            429: OpenApiResponse(
+                ErrorResponseSerializer(), description="Too many requests"
+            ),
+        },
+    )
+    def post(self, request):
+        """request a channel"""
+        serializer = ChannelRequestCreateSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        try:
+            kind, payload = create_request(
+                request.user, serializer.validated_data["url"]
+            )
+        except ValueError as err:
+            error = ErrorResponseSerializer({"error": str(err)})
+            return Response(error.data, status=400)
+        except TooManyRequests:
+            error = ErrorResponseSerializer(
+                {"error": "too many pending channel requests"}
+            )
+            return Response(error.data, status=429)
+
+        if kind == "indexed":
+            data = {"result": kind, "channel_id": payload, "request": None}
+            return Response(ChannelRequestResultSerializer(data).data)
+
+        data = {
+            "result": kind,
+            "channel_id": payload.channel_id,
+            "request": request_wire(payload),
+        }
+        return Response(
+            ChannelRequestResultSerializer(data).data,
+            status=201 if kind == "created" else 200,
+        )
+
+
+class ChannelRequestPendingApiView(ApiBaseView):
+    """resolves to /api/channel/request/pending/
+    GET: admin only, every pending request
+    """
+
+    permission_classes = [AdminOnly]
+
+    @extend_schema(
+        responses={200: OpenApiResponse(ChannelRequestListSerializer())}
+    )
+    def get(self, request):
+        """list pending requests"""
+        items = (
+            ChannelRequest.objects.filter(status=ChannelRequest.PENDING)
+            .select_related("requested_by")
+            .order_by("created_at", "id")[:500]
+        )
+        data = [request_wire(item, admin=True) for item in items]
+        return Response(ChannelRequestListSerializer({"data": data}).data)
+
+
+class ChannelRequestDecideApiView(ApiBaseView):
+    """resolves to /api/channel/request/<id>/approve|reject/
+    POST: admin only. Approve queues the same `subscribe_to` task as the
+    admin's Subscribe action; every requester follows the channel as soon
+    as it exists (see `fulfil_requests`).
+    """
+
+    permission_classes = [AdminOnly]
+    approve = False
+
+    @extend_schema(
+        request=ChannelRequestDecisionSerializer(),
+        responses={
+            200: OpenApiResponse(ChannelRequestSerializer()),
+            404: OpenApiResponse(
+                ErrorResponseSerializer(), description="Request not found"
+            ),
+            409: OpenApiResponse(
+                ErrorResponseSerializer(), description="Already decided"
+            ),
+        },
+    )
+    def post(self, request, request_id):
+        """approve or reject"""
+        serializer = ChannelRequestDecisionSerializer(data=request.data)
+        serializer.is_valid(raise_exception=True)
+        with transaction.atomic():
+            item = (
+                ChannelRequest.objects.select_for_update()
+                .select_related("requested_by")
+                .filter(pk=request_id)
+                .first()
+            )
+            if item is None:
+                raise Http404
+            if item.status != ChannelRequest.PENDING:
+                error = ErrorResponseSerializer({"error": "already decided"})
+                return Response(error.data, status=409)
+            decide(
+                item,
+                request.user,
+                self.approve,
+                serializer.validated_data["reason"],
+                serializer.validated_data.get("preset"),
+                serializer.validated_data.get("keep_latest"),
+            )
+            if self.approve:
+                enqueue_task(
+                    "subscribe_to",
+                    item.channel_id or item.url,
+                    expected_type="channel",
+                )
+        if self.approve and item.channel_id:
+            # already indexed meanwhile: followers need not wait for the task
+            if Channel.objects.filter(pk=item.channel_id).exists():
+                fulfil_requests(item.channel_id)
+        return Response(
+            ChannelRequestSerializer(request_wire(item, admin=True)).data
+        )
+
+
+class ChannelRequestApproveApiView(ChannelRequestDecideApiView):
+    """approve a request"""
+
+    approve = True
+
+
+class ChannelRequestRejectApiView(ChannelRequestDecideApiView):
+    """reject a request"""

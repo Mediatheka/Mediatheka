@@ -4,9 +4,6 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import loadVideoById, { type VideoResponseType } from '../../api/loader/loadVideoById';
 import loadVideoNav, { type VideoNavResponseType } from '../../api/loader/loadVideoNav';
 import loadSimilarVideosById from '../../api/loader/loadSimilarVideosById';
-import loadCommentsbyVideoId, {
-  type CommentsResponseType,
-} from '../../api/loader/loadCommentsbyVideoId';
 import { useAppSettingsStore } from '../../stores/AppSettingsStore';
 import getApiUrl from '../../configuration/getApiUrl';
 import updateWatchedState from '../../api/actions/updateWatchedState';
@@ -17,7 +14,6 @@ import Routes from '../routes';
 import VideoPlayer from '../components/VideoPlayer';
 import VideoDetails from '../components/VideoDetails';
 import VideoActions from '../components/VideoActions';
-import Comments from '../components/Comments';
 import GoogleCast from '../components/GoogleCast';
 import { Button } from '../ui/button';
 import {
@@ -47,7 +43,6 @@ export default function Video() {
   const [video, setVideo] = useState<VideoResponseType>();
   const [nav, setNav] = useState<VideoNavResponseType[]>([]);
   const [similar, setSimilar] = useState<VideoResponseType[]>([]);
-  const [comments, setComments] = useState<CommentsResponseType>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [revision, setRevision] = useState(0);
   const [similarPending, setSimilarPending] = useState(false);
@@ -93,7 +88,6 @@ export default function Video() {
     setVideo(previous => (previous?.youtube_id === videoId ? previous : undefined));
     setNav([]);
     setSimilar([]);
-    setComments([]);
     setErrors({});
     setSeek(undefined);
     const load = async <T,>(
@@ -116,7 +110,6 @@ export default function Video() {
     void load('video', () => loadVideoById(videoId), setVideo);
     void load('playlist navigation', () => loadVideoNav(videoId), setNav);
     void load('similar videos', () => loadSimilarVideosById(videoId), setSimilar);
-    void load('comments', () => loadCommentsbyVideoId(videoId), setComments);
     return () => {
       active = false;
     };
@@ -304,16 +297,6 @@ export default function Video() {
                 </CollectionItem>
               ))}
             </Collection>
-          </section>
-          <section className="space-y-4" aria-label="Comments">
-            <h2 className="text-xl font-semibold">
-              Comments
-              {current.comment_count != null && `: ${current.comment_count.toLocaleString()}`}
-            </h2>
-            {current.comment_count === 0 && (
-              <p className="text-muted-foreground">Video has no comments</p>
-            )}
-            <Comments comments={comments} onSeek={setSeek} />
           </section>
         </>
       )}

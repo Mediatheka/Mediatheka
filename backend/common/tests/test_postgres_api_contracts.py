@@ -1,11 +1,12 @@
 """PostgreSQL read API and aggregate contracts."""
 
-from datetime import date, datetime
+from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 
 import pytest
 from channel.models import Channel
 from common.src.domain import download_data
+from django.utils import timezone
 from download.models import Download
 from playlist.models import Playlist, PlaylistEntry
 from rest_framework.test import APIClient
@@ -96,19 +97,32 @@ def test_custom_playlist_keeps_entry_order_and_unavailable_entries():
     ]
 
 
+def _admin():
+    from user.models import Account
+
+    return Account.objects.create_superuser("stats-admin", "password")
+
+
 def test_native_stats_group_and_timezone_day_buckets():
     channel = Channel.objects.create(id="stats-channel", name="Stats Channel")
-    _video(channel, "stats-video", "Stats", "2026-10-26")
-    stats = VideoStats().process()
+    day = timezone.localdate() - timedelta(days=1)
+    video = _video(channel, "stats-video", "Stats", day.isoformat())
+    # Noon in the active timezone keeps the bucket stable across DST.
+    video.downloaded_at = timezone.make_aware(
+        datetime.combine(day, time(12)), timezone.get_current_timezone()
+    )
+    video.save(update_fields=["downloaded_at"])
+    admin = _admin()
+    stats = VideoStats(admin).process()
     assert stats["doc_count"] == 1
     assert stats["type_videos"]["doc_count"] == 1
-    history = DownloadHist().process()
-    assert {row["date"] for row in history} == {"2026-10-26"}
+    history = DownloadHist(admin).process()
+    assert {row["date"] for row in history} == {day.isoformat()}
     assert history[0]["count"] == 1
 
 
 def test_video_and_channel_detail_apis_present_media_urls():
-    account = Account.objects.create_user("api-reader", "password")
+    account = Account.objects.create_superuser("api-reader", "password")
     channel = Channel.objects.create(
         id="U" + "a" * 22,
         name="API Channel",

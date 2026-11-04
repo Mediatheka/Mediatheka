@@ -21,7 +21,6 @@ from playlist.models import Playlist, PlaylistEntry
 from playlist.src.index import YoutubePlaylist
 from task.models import CustomPeriodicTask
 from video.models import Video
-from video.src.comments import Comments
 from video.src.index import YoutubeVideo
 
 
@@ -373,7 +372,6 @@ class Reindex(ReindexBase):
         thumb_handler.delete_video_thumb()
         thumb_handler.download_video_thumb(video.json_data["vid_thumb_url"])
 
-        Comments(video.youtube_id, config=self.config).reindex_comments()
         video.get_from_db()
         video.embed_metadata()
 

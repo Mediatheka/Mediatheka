@@ -21,13 +21,6 @@ def check_admin(user):
     return user.is_staff or user.groups.filter(name="admin").exists()
 
 
-def can_manage_app(user):
-    """App operators can manage content; admin checks stay security-only."""
-    return bool(user.is_authenticated) and (
-        getattr(settings, "TA_APP_OPERATOR_ACCESS", False) or check_admin(user)
-    )
-
-
 class AdminOnly(permissions.BasePermission):
     """allow only admin"""
 
@@ -42,57 +35,6 @@ class AdminWriteOnly(permissions.BasePermission):
         if request.method in permissions.SAFE_METHODS:
             return permissions.IsAuthenticated().has_permission(request, view)
         return check_admin(request.user)
-
-
-class AppOperatorOnly(permissions.BasePermission):
-    """allow app operators, but never replace administrator gates"""
-
-    def has_permission(self, request, view):
-        return can_manage_app(request.user)
-
-
-class AppOperatorWriteOnly(permissions.BasePermission):
-    """allow authenticated reads and app-operator writes"""
-
-    def has_permission(self, request, view):
-        if request.method in permissions.SAFE_METHODS:
-            return permissions.IsAuthenticated().has_permission(request, view)
-        return can_manage_app(request.user)
-
-
-class AppOperatorTaskPermission(permissions.BasePermission):
-    """Allow operators task starts and schedules except backup tasks."""
-
-    BACKUP_TASKS = {"run_backup", "restore_backup"}
-
-    def has_permission(self, request, view):
-        if check_admin(request.user):
-            return True
-        if not can_manage_app(request.user):
-            return False
-        task_name = view.kwargs.get("task_name")
-        if task_name in self.BACKUP_TASKS:
-            return False
-        if getattr(view, "app_operator_schedule", False):
-            return True
-        return request.method in {"GET", "POST"}
-
-
-class AppOperatorTaskIDPermission(permissions.BasePermission):
-    """Task IDs must resolve to a non-security task before operator access."""
-
-    def has_permission(self, request, view):
-        if check_admin(request.user):
-            return True
-        if not can_manage_app(request.user):
-            return False
-        from task.src.task_manager import TaskManager
-
-        task = TaskManager().get_task(view.kwargs["task_id"])
-        return (
-            bool(task)
-            and task.get("name") not in AppOperatorTaskPermission.BACKUP_TASKS
-        )
 
 
 class CsrfLoggingSessionAuthentication(SessionAuthentication):
@@ -132,11 +74,19 @@ class ApiBaseView(APIView):
 
     def get_queryset(self):
         """Return queryset declared by concrete API view."""
-        return (
-            self._queryset
-            if hasattr(self, "_queryset")
-            else self.model.objects.all()
-        )
+        if hasattr(self, "_queryset"):
+            return self._queryset
+        queryset = self.model.objects.all()
+        # `scope` limits regular users to their library on list views
+        scope = getattr(self, "scope", None)
+        return scope(self.request.user, queryset) if scope else queryset
+
+    def _apply_watched(self, items):
+        """Overlay the requesting account's watched state on video wires."""
+        if getattr(self, "is_video", False):
+            from common.src.watched import apply_watched
+
+            apply_watched(self.request.user.pk, items)
 
     def get_document(self, document_id, progress_match=None):
         """Load one ORM object and convert it to existing wire shape."""
@@ -148,6 +98,7 @@ class ApiBaseView(APIView):
             self.response = SearchProcess(
                 self.response, progress_match
             ).process()
+            self._apply_watched([self.response])
             self.response.pop("_index", None)
             self.response.pop("_score", None)
             if "stats" in self.response:
@@ -174,6 +125,7 @@ class ApiBaseView(APIView):
         self.response["data"] = SearchProcess(
             [self.to_data(obj) for obj in objects], progress_match
         ).process()
+        self._apply_watched(self.response["data"])
         for item in self.response["data"]:
             item.pop("_index", None)
             item.pop("_score", None)

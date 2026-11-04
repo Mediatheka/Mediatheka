@@ -4,7 +4,6 @@
 
 from channel.serializers import ChannelSerializer
 from common.serializers import PaginationSerializer
-from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 from video.src.constants import OrderEnum, SortEnum, VideoTypeEnum, WatchedEnum
 
@@ -96,7 +95,6 @@ class VideoSerializer(serializers.Serializer):
     active = serializers.BooleanField()
     category = serializers.ListField(child=serializers.CharField())
     channel = ChannelSerializer(required=False)
-    comment_count = serializers.IntegerField(allow_null=True, required=False)
     date_downloaded = serializers.IntegerField()
     description = serializers.CharField(allow_null=True, required=False)
     media_size = serializers.IntegerField()
@@ -142,40 +140,6 @@ class VideoListQuerySerializer(serializers.Serializer):
     )
     page = serializers.IntegerField(required=False)
     height = serializers.IntegerField(required=False)
-
-
-class CommentItemSerializer(serializers.Serializer):
-    """serialize comment item"""
-
-    comment_author = serializers.CharField()
-    comment_author_id = serializers.CharField()
-    comment_author_is_uploader = serializers.BooleanField()
-    comment_author_thumbnail = serializers.URLField()
-    comment_id = serializers.CharField()
-    comment_is_favorited = serializers.BooleanField()
-    comment_likecount = serializers.IntegerField()
-    comment_parent = serializers.CharField()
-    comment_text = serializers.CharField()
-    comment_time_text = serializers.CharField()
-    comment_timestamp = serializers.IntegerField()
-
-    comment_replies = serializers.SerializerMethodField()
-
-    @extend_schema_field(serializers.ListField())
-    def get_comment_replies(self, obj):
-        """recursive replies"""
-        return CommentItemSerializer(
-            obj.get("comment_replies", []), many=True
-        ).data
-
-
-class CommentsSerializer(serializers.Serializer):
-    """serialize comments as indexed"""
-
-    comment_channel_id = serializers.CharField()
-    comment_comments = CommentItemSerializer(many=True)
-    comment_last_refresh = serializers.IntegerField()
-    youtube_id = serializers.CharField()
 
 
 class PlaylistNavMetaSerializer(serializers.Serializer):

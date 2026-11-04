@@ -26,6 +26,7 @@ export const useUserConfigStore = create<UserConfigState>(set => ({
     file_size_unit: 'binary',
     show_ignored_only: false,
     show_subed_only: null,
+    show_followed_only: false,
     show_subed_only_playlists: null,
     show_help_text: true,
   },

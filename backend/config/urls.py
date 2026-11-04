@@ -18,6 +18,7 @@ from common import views_frontend
 from django.contrib import admin
 from django.urls import include, path, re_path
 from drf_spectacular.views import SpectacularAPIView, SpectacularSwaggerView
+from user import oidc
 
 urlpatterns = [
     path("api/", include("common.urls")),
@@ -36,6 +37,7 @@ urlpatterns = [
         name="swagger-ui",
     ),
     path("media/", include("common.urls_static")),
+    path("admin/login/", oidc.admin_login),
     path("admin/", admin.site.urls),
     path(
         "static/<path:asset_path>",

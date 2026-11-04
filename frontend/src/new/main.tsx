@@ -123,7 +123,9 @@ function App() {
       const response = await logOut();
       if (response.status < 200 || response.status >= 300 || response.error)
         throw new Error('Logout failed.');
-      window.location.assign(NewRoutes.Login);
+      // Federated accounts also end the provider session.
+      const url = response.data?.logout_url;
+      window.location.assign(url?.startsWith('https://') ? url : NewRoutes.Login);
     } catch {
       setError('Logout failed. Try again.');
       setLoggingOut(false);
@@ -227,6 +229,7 @@ const router = createBrowserRouter([
           { path: 'channel/:channelId/shorts', element: <Channel /> },
           { path: 'channel/:channelId/playlist', element: <Channel /> },
           { path: 'channel/:channelId/about', element: <Channel /> },
+          { path: 'channel/:channelId/configuration', element: <Channel /> },
           { path: 'playlist', element: <Playlists /> },
           { path: 'playlist/:playlistId', element: <Playlist /> },
           { path: 'search', element: <Search /> },

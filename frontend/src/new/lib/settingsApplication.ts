@@ -31,14 +31,21 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
     if (!nullableNumber(subscriptions[key])) throw new Error(`Invalid subscriptions.${key}.`);
   for (const key of ['auto_start', 'extract_flat'])
     if (typeof subscriptions[key] !== 'boolean') throw new Error(`Invalid subscriptions.${key}.`);
-  for (const key of ['limit_speed', 'sleep_interval', 'autodelete_days', 'throttledratelimit'])
+  if (!['archive_all', 'keep_latest', 'custom'].includes(String(subscriptions.default_preset)))
+    throw new Error('Invalid subscriptions.default_preset.');
+  if (
+    typeof subscriptions.default_keep_latest !== 'number' ||
+    !Number.isSafeInteger(subscriptions.default_keep_latest) ||
+    subscriptions.default_keep_latest < 1
+  )
+    throw new Error('Invalid subscriptions.default_keep_latest.');
+  for (const key of ['limit_speed', 'sleep_interval', 'throttledratelimit'])
     if (!nullableNumber(downloads[key])) throw new Error(`Invalid downloads.${key}.`);
   for (const key of [
     'format',
     'format_sort',
     'subtitle',
     'subtitle_source',
-    'comment_max',
     'pot_provider_url',
     'extractor_lang',
   ])
@@ -49,7 +56,6 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
   for (const key of ['subtitle_index', 'cookie_import', 'integrate_ryd', 'integrate_sponsorblock'])
     if (typeof downloads[key] !== 'boolean') throw new Error(`Invalid downloads.${key}.`);
   if (
-    (downloads.comment_sort !== null && !['top', 'new'].includes(String(downloads.comment_sort))) ||
     typeof application.enable_snapshot !== 'boolean' ||
     typeof application.enable_cast !== 'boolean'
   )

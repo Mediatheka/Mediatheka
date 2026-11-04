@@ -19,10 +19,13 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState(
-    params.has('oidc_error') ? 'Authentik sign-in failed. Try again or use local recovery.' : '',
+    params.has('oidc_error') ? 'Authentik sign-in failed. Try again.' : '',
   );
   const [retry, setRetry] = useState(0);
   const [authOptions, setAuthOptions] = useState<AuthOptionsType | null>(null);
+  const [anonymous, setAnonymous] = useState(false);
+  // Error, logout and failed-silent visits must stay on this page.
+  const silentAllowed = !['oidc_silent', 'oidc_error', 'logged_out'].some(key => params.has(key));
   useEffect(() => {
     let active = true;
     loadAuthOptions()
@@ -30,12 +33,12 @@ export default function Login() {
         if (!active) return;
         if (response.data && !response.error && response.status === 200)
           setAuthOptions(response.data);
-        else setError('Sign-in options unavailable. Local recovery remains available.');
+        else setError('Sign-in options unavailable. Retry the connection.');
       })
       .catch(() => {
         if (active) {
           setAuthOptions(null);
-          setError('Sign-in options unavailable. Local recovery remains available.');
+          setError('Sign-in options unavailable. Retry the connection.');
         }
       });
     loadAuth()
@@ -44,6 +47,7 @@ export default function Login() {
         if (response.ok) window.location.replace(returnTo);
         else if (response.status !== 401 && response.status !== 403)
           setError('Backend unavailable. Check your server configuration and retry.');
+        else setAnonymous(true);
       })
       .catch(() => {
         if (active) setError('Backend unavailable. Check your server configuration and retry.');
@@ -55,6 +59,19 @@ export default function Login() {
       active = false;
     };
   }, [returnTo, retry]);
+  useEffect(() => {
+    // Existing provider session signs in without showing this page; a failure
+    // returns with oidc_silent so this runs at most once per visit.
+    if (
+      anonymous &&
+      silentAllowed &&
+      authOptions?.oidc_enabled &&
+      authOptions.oidc_login_url === '/api/user/oidc/login/'
+    )
+      window.location.replace(
+        `${authOptions.oidc_login_url}?prompt=none&next=${encodeURIComponent(returnTo)}`,
+      );
+  }, [anonymous, silentAllowed, authOptions, returnTo]);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -78,6 +95,37 @@ export default function Login() {
       setBusy(false);
     }
   }
+  // Password login is off while OIDC is on; unknown options keep the form.
+  const showForm = authOptions?.local_login_enabled !== false;
+  const feedback = (
+    <>
+      {error && (
+        <div role="alert" className="space-y-2">
+          <p>{error}</p>
+          {!error.startsWith('Login failed') && (
+            <>
+              <Button
+                type="button"
+                variant="default"
+                onClick={() => {
+                  setError('');
+                  setChecking(true);
+                  setRetry(value => value + 1);
+                }}
+              >
+                Retry connection
+              </Button>
+              <p className="text-sm text-muted-foreground">
+                Verify TA_HOST matches {window.location.origin} and PostgreSQL is reachable. See
+                installation guide.
+              </p>
+            </>
+          )}
+        </div>
+      )}
+      {checking && <p role="status">Checking session…</p>}
+    </>
+  );
   return (
     <main className="mx-auto max-w-md space-y-4 p-6">
       <title>TA | Welcome</title>
@@ -95,69 +143,48 @@ export default function Login() {
               Sign in with Authentik
             </a>
           )}
-          {authOptions?.oidc_enabled && <h2 className="mb-3 font-semibold">Local recovery</h2>}
-          <form onSubmit={submit} className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="username">Username</Label>
-              <Input
-                id="username"
-                name="username"
-                autoComplete="username"
-                maxLength={150}
-                required
-                value={username}
-                onChange={event => setUsername(event.target.value)}
-              />
-            </div>
-            <div className="space-y-2">
-              <Label htmlFor="password">Password</Label>
-              <Input
-                id="password"
-                name="password"
-                type="password"
-                autoComplete="current-password"
-                required
-                value={password}
-                onChange={event => setPassword(event.target.value)}
-              />
-            </div>
-            <div className="flex items-center gap-2">
-              <Checkbox
-                id="remember"
-                checked={remember}
-                onCheckedChange={value => setRemember(value === true)}
-              />
-              <Label htmlFor="remember">Remember me</Label>
-            </div>
-            {error && (
-              <div role="alert" className="space-y-2">
-                <p>{error}</p>
-                {!error.startsWith('Login failed') && (
-                  <>
-                    <Button
-                      type="button"
-                      variant="default"
-                      onClick={() => {
-                        setError('');
-                        setChecking(true);
-                        setRetry(value => value + 1);
-                      }}
-                    >
-                      Retry connection
-                    </Button>
-                    <p className="text-sm text-muted-foreground">
-                      Verify TA_HOST matches {window.location.origin} and PostgreSQL is reachable.
-                      See installation guide.
-                    </p>
-                  </>
-                )}
+          {showForm ? (
+            <form onSubmit={submit} className="space-y-4">
+              <div className="space-y-2">
+                <Label htmlFor="username">Username</Label>
+                <Input
+                  id="username"
+                  name="username"
+                  autoComplete="username"
+                  maxLength={150}
+                  required
+                  value={username}
+                  onChange={event => setUsername(event.target.value)}
+                />
               </div>
-            )}
-            {checking && <p role="status">Checking session…</p>}
-            <Button variant="default" type="submit" disabled={busy || checking}>
-              {busy ? 'Signing in…' : 'Login'}
-            </Button>
-          </form>
+              <div className="space-y-2">
+                <Label htmlFor="password">Password</Label>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autoComplete="current-password"
+                  required
+                  value={password}
+                  onChange={event => setPassword(event.target.value)}
+                />
+              </div>
+              <div className="flex items-center gap-2">
+                <Checkbox
+                  id="remember"
+                  checked={remember}
+                  onCheckedChange={value => setRemember(value === true)}
+                />
+                <Label htmlFor="remember">Remember me</Label>
+              </div>
+              {feedback}
+              <Button variant="default" type="submit" disabled={busy || checking}>
+                {busy ? 'Signing in…' : 'Login'}
+              </Button>
+            </form>
+          ) : (
+            feedback
+          )}
         </CardContent>
       </Card>
       <nav aria-label="Login links" className="flex flex-wrap gap-4 text-sm underline">

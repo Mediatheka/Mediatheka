@@ -1,7 +1,7 @@
 import APIClient from '../../functions/APIClient';
 
 const logOut = async () => {
-  return APIClient('/api/user/logout/', {
+  return APIClient<{ logout_url?: string }>('/api/user/logout/', {
     method: 'POST',
   });
 };

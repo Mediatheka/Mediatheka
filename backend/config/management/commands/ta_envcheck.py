@@ -10,6 +10,7 @@ import os
 from time import sleep
 
 from common.src.env_settings import EnvironmentSettings
+from django.conf import settings
 from django.core.management.base import BaseCommand, CommandError
 from user.models import Account
 
@@ -137,6 +138,10 @@ class Command(BaseCommand):
         self.stdout.write("[1] checking expected env vars")
         env = os.environ
         for var in EXPECTED_ENV_VARS:
+            # OIDC: no env account; TA_PASSWORD only keys sessions.
+            if var == "TA_USERNAME" and settings.TA_OIDC_ISSUER:
+                continue
+
             if var in env:
                 continue
 
@@ -184,6 +189,11 @@ class Command(BaseCommand):
     def _create_superuser(self):
         """create superuser if not exist"""
         self.stdout.write("[4] create superuser")
+        if settings.TA_OIDC_ISSUER:
+            message = "    skipped, admins come from the OIDC admin group"
+            self.stdout.write(self.style.SUCCESS(message))
+            return
+
         is_created = Account.objects.filter(is_superuser=True)
         if is_created:
             message = "    superuser already created"

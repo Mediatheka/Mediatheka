@@ -2,22 +2,37 @@
 
 from datetime import timedelta
 
-from channel.models import Channel as ChannelModel
 from common.src.helper import get_duration_str
+from common.src.visibility import (
+    library_channels,
+    library_playlists,
+    library_videos,
+    scope_by_channel,
+)
+from common.src.watched import watched_by
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
 from download.models import Download as DownloadModel
-from playlist.models import Playlist as PlaylistModel
-from video.models import Video as VideoModel
 
 
-class Video:
+class _Scoped:
+    """Aggregations count only what `user` may see."""
+
+    def __init__(self, user):
+        self.user = user
+
+    def videos(self):
+        return library_videos(self.user)
+
+
+class Video(_Scoped):
     def process(self):
-        rows = VideoModel.objects.values("video_type").annotate(
+        videos = self.videos()
+        rows = videos.values("video_type").annotate(
             count=Count("id"), size=Sum("media_size"), duration=Sum("duration")
         )
-        all_values = VideoModel.objects.aggregate(
+        all_values = videos.aggregate(
             count=Count("id"), size=Sum("media_size"), duration=Sum("duration")
         )
         result = _video_stats(all_values)
@@ -30,7 +45,7 @@ class Video:
             )
         for active in (True, False):
             result[f"active_{str(active).lower()}"] = _video_stats(
-                VideoModel.objects.filter(active=active).aggregate(
+                videos.filter(active=active).aggregate(
                     count=Count("id"),
                     size=Sum("media_size"),
                     duration=Sum("duration"),
@@ -49,14 +64,14 @@ def _video_stats(data):
     }
 
 
-class Channel:
+class Channel(_Scoped):
     def process(self):
-        return _boolean_stats(ChannelModel.objects.all())
+        return _boolean_stats(library_channels(self.user))
 
 
-class Playlist:
+class Playlist(_Scoped):
     def process(self):
-        return _boolean_stats(PlaylistModel.objects.all())
+        return _boolean_stats(library_playlists(self.user))
 
 
 def _boolean_stats(queryset):
@@ -69,24 +84,22 @@ def _boolean_stats(queryset):
     return result
 
 
-class Download:
+class Download(_Scoped):
     def process(self):
-        rows = DownloadModel.objects.values("status").annotate(
-            count=Count("id")
-        )
+        queue = scope_by_channel(self.user, DownloadModel.objects.all())
+        rows = queue.values("status").annotate(count=Count("id"))
         result = {row["status"]: row["count"] for row in rows}
         for video_type in ("videos", "shorts", "streams"):
-            result[f"pending_{video_type}"] = DownloadModel.objects.filter(
+            result[f"pending_{video_type}"] = queue.filter(
                 status="pending", video_type=video_type
             ).count()
         return result
 
 
-class WatchProgress:
+class WatchProgress(_Scoped):
     def process(self):
-        total = VideoModel.objects.aggregate(
-            duration=Sum("duration"), items=Count("id")
-        )
+        videos = self.videos()
+        total = videos.aggregate(duration=Sum("duration"), items=Count("id"))
         duration = int(total["duration"] or 0)
         result = {
             "total": {
@@ -96,7 +109,8 @@ class WatchProgress:
             }
         }
         for watched, key in ((False, "unwatched"), (True, "watched")):
-            data = VideoModel.objects.filter(watched=watched).aggregate(
+            mine = watched_by(self.user.pk)
+            data = videos.filter(mine if watched else ~mine).aggregate(
                 duration=Sum("duration"), items=Count("id")
             )
             value = int(data["duration"] or 0)
@@ -109,11 +123,12 @@ class WatchProgress:
         return result
 
 
-class DownloadHist:
+class DownloadHist(_Scoped):
     def process(self):
         start = timezone.localdate() - timedelta(days=7)
         rows = (
-            VideoModel.objects.filter(downloaded_at__date__gte=start)
+            self.videos()
+            .filter(downloaded_at__date__gte=start)
             .annotate(
                 day=TruncDate(
                     "downloaded_at", tzinfo=timezone.get_current_timezone()
@@ -133,8 +148,9 @@ class DownloadHist:
         ]
 
 
-class BiggestChannel:
-    def __init__(self, order):
+class BiggestChannel(_Scoped):
+    def __init__(self, user, order):
+        super().__init__(user)
         self.order = order
 
     def process(self):
@@ -144,7 +160,8 @@ class BiggestChannel:
             "media_size": "-size",
         }[self.order]
         rows = (
-            VideoModel.objects.values("channel_id", "channel__name")
+            self.videos()
+            .values("channel_id", "channel__name")
             .annotate(
                 count=Count("id"),
                 duration=Sum("duration"),

@@ -9,6 +9,7 @@ const NewRoutes = {
   ChannelShorts: (id: string) => `/channel/${segment(id)}/shorts/`,
   ChannelPlaylist: (id: string) => `/channel/${segment(id)}/playlist/`,
   ChannelAbout: (id: string) => `/channel/${segment(id)}/about/`,
+  ChannelConfiguration: (id: string) => `/channel/${segment(id)}/configuration/`,
   Playlists: '/playlist/',
   Playlist: (id: string) => `/playlist/${segment(id)}`,
   Downloads: '/downloads/',

@@ -41,6 +41,9 @@ def provider(settings, monkeypatch):
                 "jwks_uri": ISSUER + "jwks/",
                 "id_token_signing_alg_values_supported": ["RS256"],
             }
+            end_session = config.get("end_session", ISSUER + "end-session/")
+            if end_session:
+                data["end_session_endpoint"] = end_session
         elif url.endswith("jwks/"):
             data = {
                 "keys": [config.get("jwks_key", key).as_dict(private=False)]
@@ -86,8 +89,10 @@ def provider(settings, monkeypatch):
     return config
 
 
-def begin(browser, provider, next_path="/channels/"):
-    response = browser.get("/api/user/oidc/login/", {"next": next_path})
+def begin(browser, provider, next_path="/channels/", **extra):
+    response = browser.get(
+        "/api/user/oidc/login/", {"next": next_path, **extra}
+    )
     assert response.status_code == 302
     query = parse_qs(urlsplit(response.url).query)
     assert query["code_challenge_method"] == ["S256"]
@@ -313,3 +318,183 @@ def test_unconfigured_local_recovery_and_logout(settings):
         == 204
     )
     assert "_auth_user_id" not in browser.session
+
+
+def logged_in_federated(provider):
+    browser = Client()
+    assert finish(browser, begin(browser, provider)).url == "/channels/"
+    return browser
+
+
+def test_logout_returns_provider_end_session_url(provider):
+    browser = logged_in_federated(provider)
+    response = browser.post("/api/user/logout/")
+    assert response.status_code == 200
+    url = urlsplit(response.json()["logout_url"])
+    assert (url.scheme, url.netloc, url.path) == (
+        "https",
+        "identity.example",
+        "/application/o/tube/end-session/",
+    )
+    assert parse_qs(url.query) == {
+        "client_id": ["tube-client"],
+        "post_logout_redirect_uri": ["https://testserver/login/?logged_out=1"],
+    }
+    assert "_auth_user_id" not in browser.session
+
+
+def test_local_account_logout_stays_204_with_oidc_enabled(provider):
+    browser = Client()
+    browser.force_login(Account.objects.create_user("local", "password"))
+    assert browser.post("/api/user/logout/").status_code == 204
+    assert "_auth_user_id" not in browser.session
+
+
+def test_logout_discovery_failure_still_logs_out_locally(
+    provider, monkeypatch
+):
+    browser = logged_in_federated(provider)
+
+    def unavailable(*args, **kwargs):
+        raise requests.Timeout("private provider details")
+
+    monkeypatch.setattr(requests.Session, "request", unavailable)
+    response = browser.post("/api/user/logout/")
+    assert response.status_code == 204
+    assert "_auth_user_id" not in browser.session
+
+
+@pytest.mark.parametrize(
+    "endpoint",
+    [
+        "https://evil.example/end-session/",
+        "http://identity.example/end-session/",
+        "https://identity.example:8443/end-session/",
+        None,
+    ],
+)
+def test_logout_rejects_untrusted_end_session_endpoint(provider, endpoint):
+    browser = logged_in_federated(provider)
+    provider["end_session"] = endpoint
+    assert browser.post("/api/user/logout/").status_code == 204
+    assert "_auth_user_id" not in browser.session
+
+
+def test_prompt_none_is_passed_to_provider(provider):
+    browser = Client()
+    response = browser.get("/api/user/oidc/login/", {"prompt": "none"})
+    assert parse_qs(urlsplit(response.url).query)["prompt"] == ["none"]
+
+
+@pytest.mark.parametrize(
+    "value", ["login", "consent", "none login", "NONE", ""]
+)
+def test_other_prompt_values_are_dropped(provider, value):
+    response = Client().get("/api/user/oidc/login/", {"prompt": value})
+    assert "prompt" not in parse_qs(urlsplit(response.url).query)
+    response = Client().get("/api/user/oidc/login/")
+    assert "prompt" not in parse_qs(urlsplit(response.url).query)
+
+
+@pytest.mark.parametrize(
+    "error",
+    [
+        "login_required",
+        "consent_required",
+        "interaction_required",
+        "account_selection_required",
+    ],
+)
+def test_silent_login_required_returns_to_login_page(provider, error):
+    browser = Client()
+    state = begin(browser, provider, prompt="none")
+    response = browser.get(CALLBACK, {"state": state, "error": error})
+    assert response.url == "/login/?oidc_silent=1"
+    assert "_auth_user_id" not in browser.session
+    assert finish(browser, state).url == "/login/?oidc_error=1"
+    assert provider["exchanges"] == 0
+
+
+def test_silent_access_denied_shows_normal_error(provider):
+    browser = Client()
+    state = begin(browser, provider, prompt="none")
+    response = browser.get(
+        CALLBACK, {"state": state, "error": "access_denied"}
+    )
+    assert response.url == "/login/?oidc_error=1"
+
+
+def test_interactive_login_required_error_is_not_silent(provider):
+    browser = Client()
+    state = begin(browser, provider)
+    response = browser.get(
+        CALLBACK, {"state": state, "error": "login_required"}
+    )
+    assert response.url == "/login/?oidc_error=1"
+
+
+def test_silent_flag_does_not_leak_to_next_interactive_login(provider):
+    browser = Client()
+    begin(browser, provider, prompt="none")
+    state = begin(browser, provider)
+    response = browser.get(
+        CALLBACK, {"state": state, "error": "login_required"}
+    )
+    assert response.url == "/login/?oidc_error=1"
+
+
+def test_silent_login_success_signs_in(provider):
+    browser = Client()
+    state = begin(browser, provider, prompt="none")
+    assert finish(browser, state).url == "/channels/"
+    assert "_auth_user_id" in browser.session
+
+
+def login_with(provider, settings, groups, group="tubearchivist-admin"):
+    settings.TA_OIDC_ADMIN_GROUP = group
+    provider["changes"] = {} if groups is None else {"groups": groups}
+    browser = Client()
+    response = finish(browser, begin(browser, provider))
+    assert response.url == "/channels/"
+    return Account.objects.get(pk=browser.session["_auth_user_id"])
+
+
+def test_admin_group_promotes_and_demotes(provider, settings):
+    account = login_with(provider, settings, ["a", "tubearchivist-admin"])
+    assert account.is_staff and not account.is_superuser
+    account = login_with(provider, settings, ["a"])
+    assert not account.is_staff
+    assert Account.objects.filter(is_staff=True).count() == 0
+    account = login_with(provider, settings, ["tubearchivist-admin"])
+    assert account.is_staff and not account.is_superuser
+
+
+@pytest.mark.parametrize(
+    "groups",
+    [
+        None,
+        "tubearchivist-admin",
+        {"tubearchivist-admin": True},
+        ["tubearchivist-admin", 1],
+        [["tubearchivist-admin"]],
+        [],
+    ],
+)
+def test_malformed_groups_claim_is_not_admin(provider, settings, groups):
+    login_with(provider, settings, ["tubearchivist-admin"])
+    account = login_with(provider, settings, groups)
+    assert not account.is_staff
+
+
+def test_no_admin_group_configured_means_no_admins(provider, settings):
+    account = login_with(provider, settings, ["tubearchivist-admin"], group="")
+    assert not account.is_staff
+
+
+def test_local_accounts_untouched_by_oidc_login(provider, settings):
+    local = Account.objects.create_user("local-admin", "password")
+    local.is_staff = True
+    local.save()
+    login_with(provider, settings, [])
+    local.refresh_from_db()
+    assert local.is_staff

@@ -4,7 +4,8 @@ from datetime import datetime, timezone
 
 import pytest
 from channel.models import Channel
-from video.models import Video
+from user.models import Account
+from video.models import Video, VideoWatch
 from video.src.query_building import QueryBuilder
 
 pytestmark = pytest.mark.django_db
@@ -24,22 +25,22 @@ def test_queryset_filters_and_sorting():
         title="First",
         video_type="videos",
         published=datetime(2024, 1, 1, tzinfo=timezone.utc),
-        watched=True,
         view_count=10,
         metadata={"streams": [{"height": 720}, {"height": 1080}]},
     )
+    user = Account.objects.create_user("query-user", "pw")
+    VideoWatch.objects.create(account=user, video=first, watched_at=1)
     Video.objects.create(
         id="query-second",
         channel=channel,
         title="Second",
         video_type="shorts",
         published=datetime(2025, 1, 1, tzinfo=timezone.utc),
-        watched=False,
         view_count=20,
         metadata={"streams": [{"height": 480}]},
     )
     builder = QueryBuilder(
-        user_id=1,
+        user_id=user.pk,
         channel="query-channel",
         watch="watched",
         type="videos",
@@ -90,7 +91,7 @@ def test_stream_dimension_sort_uses_es_array_extrema_and_missing_last():
 
     client = APIClient()
     client.force_authenticate(
-        Account.objects.create_user("sorter", "password")
+        Account.objects.create_superuser("sorter", "password")
     )
     for video_id, streams in values:
         streams = [

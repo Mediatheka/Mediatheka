@@ -33,8 +33,7 @@ class StatVideoView(ApiBaseView):
     @extend_schema(responses=VideoStatsSerializer())
     def get(self, request):
         """get video stats"""
-        # pylint: disable=unused-argument
-        serializer = VideoStatsSerializer(Video().process())
+        serializer = VideoStatsSerializer(Video(request.user).process())
 
         return Response(serializer.data)
 
@@ -47,8 +46,7 @@ class StatChannelView(ApiBaseView):
     @extend_schema(responses=ChannelStatsSerializer())
     def get(self, request):
         """get channel stats"""
-        # pylint: disable=unused-argument
-        serializer = ChannelStatsSerializer(Channel().process())
+        serializer = ChannelStatsSerializer(Channel(request.user).process())
 
         return Response(serializer.data)
 
@@ -61,8 +59,7 @@ class StatPlaylistView(ApiBaseView):
     @extend_schema(responses=PlaylistStatsSerializer())
     def get(self, request):
         """get playlist stats"""
-        # pylint: disable=unused-argument
-        serializer = PlaylistStatsSerializer(Playlist().process())
+        serializer = PlaylistStatsSerializer(Playlist(request.user).process())
 
         return Response(serializer.data)
 
@@ -75,8 +72,7 @@ class StatDownloadView(ApiBaseView):
     @extend_schema(responses=DownloadStatsSerializer())
     def get(self, request):
         """get download stats"""
-        # pylint: disable=unused-argument
-        serializer = DownloadStatsSerializer(Download().process())
+        serializer = DownloadStatsSerializer(Download(request.user).process())
 
         return Response(serializer.data)
 
@@ -89,8 +85,9 @@ class StatWatchProgress(ApiBaseView):
     @extend_schema(responses=WatchStatsSerializer())
     def get(self, request):
         """get watched stats"""
-        # pylint: disable=unused-argument
-        serializer = WatchStatsSerializer(WatchProgress().process())
+        serializer = WatchStatsSerializer(
+            WatchProgress(request.user).process()
+        )
 
         return Response(serializer.data)
 
@@ -103,8 +100,7 @@ class StatDownloadHist(ApiBaseView):
     @extend_schema(responses=DownloadHistItemSerializer(many=True))
     def get(self, request):
         """get download hist items"""
-        # pylint: disable=unused-argument
-        download_items = DownloadHist().process()
+        download_items = DownloadHist(request.user).process()
         serializer = DownloadHistItemSerializer(download_items, many=True)
 
         return Response(serializer.data)
@@ -133,7 +129,7 @@ class StatBiggestChannel(ApiBaseView):
         validated_query = query_serializer.validated_data
         order = validated_query["order"]
 
-        channel_items = BiggestChannel(order).process()
+        channel_items = BiggestChannel(request.user, order).process()
         serializer = BiggestChannelItemSerializer(channel_items, many=True)
 
         return Response(serializer.data)

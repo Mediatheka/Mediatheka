@@ -10,7 +10,6 @@ from common.src.env_settings import EnvironmentSettings
 from common.src.helper import ignore_filelist, rand_sleep
 from download.src.queue_interact import PendingInteract
 from video.models import Video
-from video.src.comments import Comments
 from video.src.index import YoutubeVideo, index_new_video
 from video.src.meta_embed import IndexFromEmbed
 
@@ -110,7 +109,6 @@ class Scanner:
                 # try index from remote
                 index_new_video(youtube_id)
                 self._cleanup(youtube_id)
-                Comments(youtube_id).build_json(upload=True)
                 YoutubeVideo(youtube_id).embed_metadata()
                 rand_sleep(self.config)
             except ValueError as err:

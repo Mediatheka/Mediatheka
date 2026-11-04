@@ -24,7 +24,6 @@ export function previewData() {
       auto_ignore_filter: 'local-ignore',
       rolling_window_size: 5,
       download_format: null,
-      autodelete_days: null,
       index_playlists: false,
       integrate_sponsorblock: null,
       subscriptions_channel_size: null,
@@ -64,7 +63,6 @@ export function previewData() {
     vid_last_refresh: '2026-01-12',
     vid_thumb_url: image,
     vid_type: 'videos',
-    comment_count: 1,
   };
   const entry = {
     youtube_id: ids.video,
@@ -169,6 +167,7 @@ export function previewData() {
     file_size_unit: 'metric',
     show_ignored_only: false,
     show_subed_only: null,
+    show_followed_only: false,
     show_subed_only_playlists: null,
     show_help_text: true,
   };
@@ -180,19 +179,18 @@ export function previewData() {
       playlist_size: 50,
       auto_start: false,
       extract_flat: false,
+      default_preset: 'keep_latest',
+      default_keep_latest: 30,
     },
     downloads: {
       limit_speed: null,
       sleep_interval: 3,
-      autodelete_days: null,
       format: null,
       format_sort: null,
       add_metadata: false,
       subtitle: 'en',
       subtitle_source: 'user',
       subtitle_index: true,
-      comment_max: '100',
-      comment_sort: 'top',
       cookie_import: false,
       pot_provider_url: null,
       throttledratelimit: null,
@@ -203,29 +201,7 @@ export function previewData() {
     application: { enable_snapshot: false, enable_cast: false },
   };
   const total = { doc_count: 1, media_size: 4096, duration: 120, duration_str: '00:02:00' };
-  const comment = {
-    comment_id: 'local-comment',
-    comment_text: 'Local fixture comment at 00:05',
-    comment_timestamp: 1768212000,
-    comment_time_text: '2026-01-12',
-    comment_likecount: 2,
-    comment_is_favorited: true,
-    comment_author: 'Local author',
-    comment_author_id: 'local-author',
-    comment_author_thumbnail: image,
-    comment_author_is_uploader: true,
-    comment_parent: 'root',
-    comment_replies: [],
-  };
-  comment.comment_replies.push({
-    ...comment,
-    comment_id: 'local-reply',
-    comment_text: 'Local reply',
-    comment_parent: 'local-comment',
-    comment_replies: [],
-  });
   return {
-    comments: [comment],
     channel,
     videos: [
       video,

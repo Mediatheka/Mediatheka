@@ -9,13 +9,18 @@ export type ChannelsListResponse = {
   config?: ConfigType;
 };
 
-const loadChannelList = async (page: number, showSubscribed: boolean | null) => {
+const loadChannelList = async (
+  page: number,
+  showSubscribed: boolean | null,
+  followedOnly = false,
+) => {
   const searchParams = new URLSearchParams();
 
   if (page) searchParams.append('page', page.toString());
   if (showSubscribed !== null) {
     searchParams.append('filter', showSubscribed ? 'subscribed' : 'unsubscribed');
   }
+  if (followedOnly) searchParams.append('followed', 'true');
 
   const endpoint = `/api/channel/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 

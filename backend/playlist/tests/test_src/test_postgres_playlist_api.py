@@ -83,7 +83,9 @@ def test_custom_create_and_add_api_accept_null_channel_and_keeps_order(
 
 
 def test_regular_playlist_video_api_and_navigation_use_entry_position():
-    account = Account.objects.create_user("playlist-video-reader", "password")
+    account = Account.objects.create_superuser(
+        "playlist-video-reader", "password"
+    )
     channel = Channel.objects.create(id="UC" + "c" * 22, name="Channel")
     older = Video.objects.create(
         id="oldvideo001",

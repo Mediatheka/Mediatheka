@@ -9,11 +9,10 @@ functionality:
 import os
 import re
 import shutil
-from datetime import datetime
 
 from appsettings.src.config import AppConfig
 from channel.src.index import YoutubeChannel
-from common.src.domain import download_data, video_data
+from common.src.domain import download_data
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import (
     get_channel_overwrites,
@@ -23,12 +22,9 @@ from common.src.helper import (
 )
 from common.src.runtime import RuntimeQueue
 from download.models import Download
-from download.src.queue import delete_and_ignore
 from download.src.yt_dlp_base import YtWrap
 from playlist.models import PlaylistEntry
 from playlist.src.index import YoutubePlaylist
-from video.models import Video
-from video.src.comments import CommentList
 from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo, index_new_video
 
@@ -47,7 +43,6 @@ class DownloaderBase:
         self.task = task
         self.config = AppConfig().config
         self.channel_overwrites = get_channel_overwrites()
-        self.now = int(datetime.now().timestamp())
 
 
 class VideoDownloader(DownloaderBase):
@@ -356,63 +351,11 @@ class DownloadPostProcess(DownloaderBase):
 
     def run(self):
         """run all functions"""
-        self.auto_delete_all()
-        self.auto_delete_overwrites()
         self.refresh_playlist()
         self.match_videos()
-        self.get_comments()
         self.embed_metadata()
 
         RuntimeQueue(self.VIDEO_QUEUE).clear()
-
-    def auto_delete_all(self):
-        """handle auto delete"""
-        autodelete_days = self.config["downloads"]["autodelete_days"]
-        if not autodelete_days:
-            return
-
-        print(f"auto delete older than {autodelete_days} days")
-        self._auto_delete_watched(
-            cutoff=self.now - autodelete_days * 86400, global_only=True
-        )
-
-    def auto_delete_overwrites(self):
-        """handle per channel auto delete from overwrites"""
-        for channel_id, value in self.channel_overwrites.items():
-            if "autodelete_days" in value:
-                autodelete_days = value.get("autodelete_days")
-                if autodelete_days is None:
-                    continue
-
-                print(f"{channel_id}: delete older than {autodelete_days}d")
-                self._auto_delete_watched(
-                    channel_id=channel_id,
-                    cutoff=self.now - autodelete_days * 86400,
-                )
-
-    def _auto_delete_watched(
-        self, cutoff, channel_id=None, global_only=False
-    ) -> None:
-        """Delete watched videos older than cutoff."""
-        query = Video.objects.filter(watched=True, watched_at__lte=cutoff)
-        if channel_id:
-            query = query.filter(channel_id=channel_id)
-        if global_only:
-            query = query.filter(
-                channel__overrides__autodelete_days__isnull=True
-            )
-        to_delete = [
-            video_data(video) for video in query.select_related("channel")
-        ]
-        from download.src.rolling_window import owns_video
-
-        delete_and_ignore(
-            [
-                video
-                for video in to_delete
-                if not owns_video(video, self.config)
-            ]
-        )
 
     def refresh_playlist(self) -> None:
         """match videos with playlists"""
@@ -533,13 +476,6 @@ class DownloadPostProcess(DownloaderBase):
             ]
             progress = idx / total
             self.task.send_progress(message, progress=progress)
-
-    def get_comments(self):
-        """get comments from youtube"""
-        video_queue = RuntimeQueue(self.VIDEO_QUEUE)
-        comment_list = CommentList(task=self.task)
-        comment_list.add(video_ids=video_queue.get_all())
-        comment_list.index()
 
     def embed_metadata(self):
         """embed metadata in media file"""

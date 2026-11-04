@@ -4,6 +4,7 @@
 
 import re
 
+from channel.src.presets import KEEP_LATEST, PRESETS
 from common.serializers import PaginationSerializer, ValidateUnknownFieldsMixin
 from rest_framework import serializers
 from video.src.constants import VideoTypeEnum
@@ -18,6 +19,20 @@ class RollingWindowSizeField(serializers.IntegerField):
                 "Must be an integer from 1 to 2147483647 or null."
             )
         return data
+
+
+class ChannelPresetSerializer(serializers.Serializer):
+    """optional preset to apply; `keep_latest` only goes with keep_latest"""
+
+    preset = serializers.ChoiceField(choices=PRESETS, required=False)
+    keep_latest = RollingWindowSizeField(required=False)
+
+    def validate(self, attrs):
+        if "keep_latest" in attrs and attrs.get("preset") != KEEP_LATEST:
+            raise serializers.ValidationError(
+                {"keep_latest": "Only valid with preset keep_latest."}
+            )
+        return attrs
 
 
 class ChannelOverwriteSerializer(
@@ -35,7 +50,6 @@ class ChannelOverwriteSerializer(
         required=False, allow_null=True, min_value=1, max_value=2147483647
     )
     download_format = serializers.CharField(required=False, allow_null=True)
-    autodelete_days = serializers.IntegerField(required=False, allow_null=True)
     index_playlists = serializers.BooleanField(required=False, allow_null=True)
     integrate_sponsorblock = serializers.BooleanField(
         required=False, allow_null=True
@@ -79,6 +93,7 @@ class ChannelSerializer(serializers.Serializer):
     channel_overwrites = ChannelOverwriteSerializer(required=False)
     channel_subs = serializers.IntegerField()
     channel_subscribed = serializers.BooleanField()
+    channel_followed = serializers.BooleanField(required=False)
     channel_tags = serializers.ListField(
         child=serializers.CharField(), required=False
     )
@@ -102,10 +117,11 @@ class ChannelListQuerySerializer(serializers.Serializer):
     filter = serializers.ChoiceField(
         choices=["subscribed", "unsubscribed"], required=False
     )
+    followed = serializers.BooleanField(required=False)
     page = serializers.IntegerField(required=False)
 
 
-class ChannelUpdateSerializer(serializers.Serializer):
+class ChannelUpdateSerializer(ChannelPresetSerializer):
     """update channel"""
 
     channel_subscribed = serializers.BooleanField(required=False)
@@ -142,3 +158,72 @@ class ChannelSearchQuerySerializer(serializers.Serializer):
     """serialize query parameters for searching"""
 
     q = serializers.CharField()
+
+
+class ChannelDiscoverItemSerializer(serializers.Serializer):
+    """serialize the minimum shown for a channel not yet followed"""
+
+    channel_id = serializers.CharField()
+    channel_name = serializers.CharField()
+    channel_thumb_url = serializers.CharField(allow_null=True, required=False)
+    channel_followed = serializers.BooleanField()
+
+
+class ChannelDiscoverListSerializer(serializers.Serializer):
+    """serialize discover list"""
+
+    data = ChannelDiscoverItemSerializer(many=True)
+    paginate = PaginationSerializer()
+
+
+class ChannelFollowSerializer(serializers.Serializer):
+    """serialize follow state"""
+
+    channel_id = serializers.CharField()
+    channel_followed = serializers.BooleanField()
+
+
+class ChannelRequestCreateSerializer(
+    ValidateUnknownFieldsMixin, serializers.Serializer
+):
+    """serialize a request for a channel by address"""
+
+    url = serializers.CharField(max_length=300)
+
+
+class ChannelRequestDecisionSerializer(
+    ValidateUnknownFieldsMixin, ChannelPresetSerializer
+):
+    """serialize an admin decision"""
+
+    reason = serializers.CharField(
+        max_length=500, required=False, allow_blank=True, default=""
+    )
+
+
+class ChannelRequestSerializer(serializers.Serializer):
+    """serialize a request; `requested_by` and `requesters` are admin-only"""
+
+    id = serializers.IntegerField()
+    url = serializers.CharField()
+    channel_id = serializers.CharField(allow_null=True)
+    status = serializers.CharField()
+    reason = serializers.CharField()
+    created_at = serializers.DateTimeField()
+    decided_at = serializers.DateTimeField(allow_null=True)
+    requested_by = serializers.CharField(required=False)
+    requesters = serializers.IntegerField(required=False)
+
+
+class ChannelRequestListSerializer(serializers.Serializer):
+    """serialize request list"""
+
+    data = ChannelRequestSerializer(many=True)
+
+
+class ChannelRequestResultSerializer(serializers.Serializer):
+    """serialize the outcome of a new request"""
+
+    result = serializers.ChoiceField(choices=["created", "merged", "indexed"])
+    channel_id = serializers.CharField(allow_null=True)
+    request = ChannelRequestSerializer(allow_null=True)

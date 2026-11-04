@@ -260,7 +260,6 @@ class YoutubeChannel(YouTubeItem):
             "rolling_window_size",
             "auto_ignore_filter",
             "download_format",
-            "autodelete_days",
             "index_playlists",
             "integrate_sponsorblock",
             "subscriptions_channel_size",
@@ -269,6 +268,8 @@ class YoutubeChannel(YouTubeItem):
         ]
 
         to_write = self.json_data.get("channel_overwrites", {})
+        # retired setting from before watched-age deletion was removed
+        to_write.pop("autodelete_days", None)
         for key, value in overwrites.items():
             if key not in valid_keys:
                 raise ValueError(f"invalid overwrite key: {key}")

@@ -45,14 +45,8 @@ function renderVideo(video) {
   return renderToStaticMarkup(exports.default());
 }
 
-test('video page accepts nullable or absent comment count from VideoSerializer', () => {
-  const video = previewData().videos[0];
-  for (const comment_count of [null, undefined, 0, 1234]) {
-    const html = renderVideo({ ...video, comment_count });
-    assert.match(html, /Local fixture video/);
-    assert.match(html, /aria-label="Comments"/);
-    if (comment_count == null) assert.doesNotMatch(html, /Comments:/);
-    if (comment_count === 0) assert.match(html, /Video has no comments/);
-    if (comment_count === 1234) assert.match(html, /Comments: 1,234/);
-  }
+test('video page renders without a comments section', () => {
+  const html = renderVideo(previewData().videos[0]);
+  assert.match(html, /Local fixture video/);
+  assert.doesNotMatch(html, /Comments/);
 });

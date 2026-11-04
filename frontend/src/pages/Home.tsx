@@ -40,7 +40,6 @@ export type VideoType = {
   channel: ChannelType;
   date_downloaded: number;
   description: string;
-  comment_count?: number | null;
   media_size: number;
   media_url: string;
   player: PlayerType;
@@ -61,15 +60,12 @@ export type VideoType = {
 export type DownloadsType = {
   limit_speed: boolean;
   sleep_interval: number;
-  autodelete_days: boolean;
   format: boolean;
   format_sort: boolean;
   add_metadata: boolean | 'simple';
   subtitle: boolean;
   subtitle_source: boolean;
   subtitle_index: boolean;
-  comment_max: boolean;
-  comment_sort: string;
   cookie_import: boolean;
   throttledratelimit: boolean;
   extractor_lang: boolean;

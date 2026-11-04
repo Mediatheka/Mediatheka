@@ -8,19 +8,18 @@ export type AppSettingsConfigType = {
     playlist_size: number | null;
     auto_start: boolean;
     extract_flat: boolean;
+    default_preset: 'archive_all' | 'keep_latest' | 'custom';
+    default_keep_latest: number;
   };
   downloads: {
     limit_speed: number | null;
     sleep_interval: number | null;
-    autodelete_days: number | null;
     format: string | null;
     format_sort: string | null;
     add_metadata: boolean | 'simple';
     subtitle: string | null;
     subtitle_source: string | null;
     subtitle_index: boolean;
-    comment_max: string | null;
-    comment_sort: string;
     cookie_import: boolean;
     pot_provider_url: string | null;
     throttledratelimit: number | null;

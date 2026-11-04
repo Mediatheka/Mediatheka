@@ -9,21 +9,29 @@ const source = ts.transpileModule(
   { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
 ).outputText;
 
-function render(options) {
+function render(
+  options,
+  query = 'next=/video/test/',
+  { anonymous = false, effects = [], window = { location: { origin: 'https://ta.example' } } } = {},
+) {
   let stateIndex = 0;
   const exports = {};
   const jsx = (type, props) => ({ type, props });
   runInNewContext(source, {
     exports,
+    window,
     require: name => {
       if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === 'react')
         return {
-          useEffect() {},
-          useState: initial => [stateIndex++ === 7 ? options : initial, () => {}],
+          useEffect: effect => effects.push(effect),
+          useState: initial => {
+            const index = stateIndex++;
+            return [index === 7 ? options : index === 8 ? anonymous : initial, () => {}];
+          },
         };
       if (name === 'react-router-dom')
-        return { useSearchParams: () => [new URLSearchParams('next=/video/test/')] };
+        return { useSearchParams: () => [new URLSearchParams(query)] };
       if (name === '../lib/navigation') return { safeReturnTo: () => '/video/test/' };
       return new Proxy({}, { get: (_, key) => key });
     },
@@ -37,8 +45,14 @@ function nodes(node) {
   return [node, ...nodes(node.props?.children)];
 }
 
-test('OIDC login exposes exact same-origin Authentik link and local recovery', () => {
-  const tree = nodes(render({ oidc_enabled: true, oidc_login_url: '/api/user/oidc/login/' }));
+test('OIDC login exposes exact same-origin Authentik link and no password form', () => {
+  const tree = nodes(
+    render({
+      oidc_enabled: true,
+      oidc_login_url: '/api/user/oidc/login/',
+      local_login_enabled: false,
+    }),
+  );
   assert(
     tree.some(
       node =>
@@ -47,15 +61,16 @@ test('OIDC login exposes exact same-origin Authentik link and local recovery', (
         node.props.children === 'Sign in with Authentik',
     ),
   );
-  assert(tree.some(node => node.type === 'form'));
-  assert(tree.some(node => node.type === 'h2' && node.props.children === 'Local recovery'));
+  assert(!tree.some(node => node.type === 'form'));
+  assert(!tree.some(node => node.type === 'h2'));
+  assert(!tree.some(node => node.props?.type === 'password' || node.props?.id === 'password'));
 });
 
 test('unconfigured or unexpected login URL cannot create external SSO link', () => {
   for (const options of [
     null,
     { oidc_enabled: false },
-    { oidc_enabled: true, oidc_login_url: 'https://evil.example/' },
+    { oidc_enabled: true, oidc_login_url: 'https://evil.example/', local_login_enabled: true },
   ]) {
     const tree = nodes(render(options));
     assert(
@@ -63,4 +78,41 @@ test('unconfigured or unexpected login URL cannot create external SSO link', () 
     );
     assert(tree.some(node => node.type === 'form'));
   }
+});
+
+function silentTarget(query, options, anonymous = true) {
+  const effects = [];
+  const locations = [];
+  const window = {
+    location: { replace: url => locations.push(url), origin: 'https://ta.example' },
+  };
+  render(options, query, { anonymous, effects, window });
+  // Last effect is the silent redirect; earlier ones load data.
+  effects.at(-1)();
+  return locations;
+}
+
+const oidc = { oidc_enabled: true, oidc_login_url: '/api/user/oidc/login/' };
+
+test('anonymous visit with OIDC forwards once with prompt=none and keeps next', () => {
+  assert.deepEqual(silentTarget('next=/video/test/', oidc), [
+    '/api/user/oidc/login/?prompt=none&next=%2Fvideo%2Ftest%2F',
+  ]);
+});
+
+test('error, logout and failed silent visits keep the login page', () => {
+  for (const query of ['oidc_error=1', 'logged_out=1', 'oidc_silent=1'])
+    assert.deepEqual(silentTarget(query, oidc), []);
+});
+
+test('no silent redirect when authenticated, undecided or OIDC disabled', () => {
+  assert.deepEqual(silentTarget('', oidc, false), []);
+  assert.deepEqual(silentTarget('', null), []);
+  assert.deepEqual(silentTarget('', { oidc_enabled: false, oidc_login_url: null }), []);
+});
+
+test('?local is not special: anonymous visit still forwards to Authentik', () => {
+  assert.deepEqual(silentTarget('local=1', oidc), [
+    '/api/user/oidc/login/?prompt=none&next=%2Fvideo%2Ftest%2F',
+  ]);
 });

@@ -6,6 +6,7 @@ import re
 from channel.models import Channel
 from common.src.domain import channel_data, playlist_data, video_data
 from common.src.search_processor import SearchProcess
+from common.src.watched import apply_watched
 from django.contrib.postgres.lookups import TrigramSimilar
 from django.contrib.postgres.search import (
     SearchQuery,
@@ -144,7 +145,7 @@ def _subtitle_result(row, terms):
 
 
 class SearchForm:
-    def multi_search(self, search_query):
+    def multi_search(self, search_query, user):
         kind, terms, filters = SearchParser(search_query).run()
         fuzzy = filters.get("fuzzy", "auto") != "no"
         results = []
@@ -163,8 +164,17 @@ class SearchForm:
                 _identity(item),
             )
         )
+        processed = SearchProcess(results).process()
+        apply_watched(
+            user.pk,
+            [
+                i
+                for i in processed
+                if i.get("_index", "").startswith("ta_video")
+            ],
+        )
         return {
-            "results": self.build_results(SearchProcess(results).process()),
+            "results": self.build_results(processed),
             "queryType": kind,
         }
 
@@ -238,13 +248,19 @@ def _search(queryset, term, fields, fuzzy):
     qs = ranked.annotate(_similarity=similarity)
     qs = qs.annotate(
         _search_score=Case(
+            When(pk=term, then=Value(4.0)),
             When(**{f"{fields[0]}__iexact": term}, then=Value(3.0)),
             When(prefix_q, then=Value(2.0)),
             default=rank_expr + F("_similarity"),
             output_field=FloatField(),
         )
     )
-    matched = text_q | prefix_q | (fuzzy_q if fuzzy else Q(pk__isnull=True))
+    matched = (
+        Q(pk=term)
+        | text_q
+        | prefix_q
+        | (fuzzy_q if fuzzy else Q(pk__isnull=True))
+    )
     return qs.filter(matched).order_by("-_search_score", "pk")[:30]
 
 

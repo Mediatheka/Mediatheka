@@ -5,8 +5,11 @@ Functionality:
 """
 
 from appsettings.src.config import AppConfig
+from channel.models import Channel
 from channel.src.index import YoutubeChannel
+from channel.src.presets import apply_default, apply_preset
 from channel.src.remote_query import VideoQueryBuilder
+from channel.src.request import fulfil_requests
 from common.src.helper import get_channels, get_playlists
 from common.src.urlparser import ParsedURLType, Parser
 from download.src.queue import PendingList
@@ -149,9 +152,11 @@ class SubscriptionScanner:
 class SubscriptionHandler:
     """subscribe to channels and playlists from url_str"""
 
-    def __init__(self, url_str, task=False):
+    def __init__(self, url_str, task=False, preset=None, keep_latest=None):
         self.url_str = url_str
         self.task = task
+        self.preset = preset
+        self.keep_latest = keep_latest
         self.to_subscribe = False
 
     def subscribe(self, expected_type=False):
@@ -199,7 +204,18 @@ class SubscriptionHandler:
 
     def _subscribe(self, channel_id):
         """subscribe to channel"""
+        known = Channel.objects.filter(pk=channel_id).first()
+        fresh = not (known and (known.subscribed or known.overrides))
         YoutubeChannel(channel_id).change_subscribe(new_subscribe_state=True)
+        # approved user requests: followers and the approval's preset apply
+        # once the channel exists
+        decided = fulfil_requests(channel_id, source=self.url_str.strip())
+        config = AppConfig().config
+        if self.preset:
+            apply_preset(channel_id, self.preset, self.keep_latest, config)
+        elif fresh and not decided:
+            # never clobber a configured channel on resubscribe
+            apply_default(channel_id, config)
 
     def _notify(self, idx, item, total):
         """send subscription progress notification"""

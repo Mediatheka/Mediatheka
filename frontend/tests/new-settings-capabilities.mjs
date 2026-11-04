@@ -62,6 +62,10 @@ test('validated application saves update shared capabilities only on success', a
     assert.equal(loaded.snapshots, undefined);
     assert.equal(loaded.token, 'fixture-token');
   } finally {
+    // Vite close cancels optimization without waiting for its cache writes.
+    const optimizer = server?.environments.client.depsOptimizer;
+    await optimizer?.scanProcessing;
+    await Promise.all(optimizer?.metadata.depInfoList.map(dep => dep.processing) ?? []);
     await server?.close();
     await rm(cacheDir, { recursive: true, force: true });
     for (const [key, value] of Object.entries(original)) {

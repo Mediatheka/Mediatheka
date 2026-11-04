@@ -18,9 +18,8 @@ from common.serializers import (
 from common.src.runtime import RuntimeStore
 from common.views_base import (
     AdminOnly,
+    AdminWriteOnly,
     ApiBaseView,
-    AppOperatorOnly,
-    AppOperatorWriteOnly,
     check_admin,
 )
 from django.http import FileResponse
@@ -169,7 +168,7 @@ class AppConfigApiView(ApiBaseView):
     POST: update app settings
     """
 
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     @staticmethod
     def _serialize_config(config, user):
@@ -211,13 +210,6 @@ class AppConfigApiView(ApiBaseView):
         serializer = AppConfigSerializer(data=request.data, partial=True)
         serializer.is_valid(raise_exception=True)
         validated_data = serializer.validated_data
-        if not check_admin(request.user) and {
-            "pot_provider_url",
-            "cookie_import",
-        }.intersection(validated_data.get("downloads", {})):
-            return Response(
-                {"error": "Administrator access required."}, status=403
-            )
         updated_config = AppConfig().update_config(validated_data)
         return Response(
             AppConfigApiView._serialize_config(updated_config, request.user)
@@ -350,7 +342,7 @@ class RescanFileSystem(ApiBaseView):
     POST: start new rescan filesystem task
     """
 
-    permission_classes = [AppOperatorOnly]
+    permission_classes = [AdminOnly]
 
     @staticmethod
     @extend_schema(
@@ -376,7 +368,7 @@ class ManualImportView(ApiBaseView):
     POST: start new manual import task
     """
 
-    permission_classes = [AppOperatorOnly]
+    permission_classes = [AdminOnly]
 
     @staticmethod
     @extend_schema(

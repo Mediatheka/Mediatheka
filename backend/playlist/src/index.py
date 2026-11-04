@@ -9,7 +9,7 @@ from datetime import datetime
 from common.src.index_generic import YouTubeItem
 from download.src.thumbnails import ThumbManager
 from playlist.models import PlaylistEntry
-from video.models import Video
+from video.models import Video, VideoWatch
 from video.src import index as ta_video
 
 
@@ -320,7 +320,7 @@ class YoutubePlaylist(YouTubeItem):
             playlist_id=self.youtube_id, video_id=video_id
         ).delete()
 
-    def move_video(self, video_id, action, hide_watched=False):
+    def move_video(self, video_id, action, hide_watched=False, user_id=None):
         """move video within custion playlist based on action"""
         self.get_from_db()
         video_index = self.get_video_index(video_id)
@@ -338,7 +338,7 @@ class YoutubePlaylist(YouTubeItem):
                         or video_index == 0
                         or (
                             not self.get_video_is_watched(
-                                playlist[video_index]["youtube_id"]
+                                playlist[video_index]["youtube_id"], user_id
                             )
                         )
                     ):
@@ -351,7 +351,8 @@ class YoutubePlaylist(YouTubeItem):
                         or video_index == len(playlist)
                         or (
                             not self.get_video_is_watched(
-                                playlist[video_index - 1]["youtube_id"]
+                                playlist[video_index - 1]["youtube_id"],
+                                user_id,
                             )
                         )
                     ):
@@ -403,10 +404,10 @@ class YoutubePlaylist(YouTubeItem):
             > 0
         )
 
-    def get_video_is_watched(self, video_id):
-        video = ta_video.YoutubeVideo(video_id)
-        video.get_from_db()
-        return video.json_data["player"]["watched"]
+    def get_video_is_watched(self, video_id, user_id):
+        return VideoWatch.objects.filter(
+            account_id=user_id, video_id=video_id
+        ).exists()
 
     def set_playlist_thumbnail(self):
         playlist = self.json_data["playlist_entries"]

@@ -9,7 +9,8 @@ from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from rest_framework.views import APIView
-from user.models import Account
+from user import oidc
+from user.models import Account, FederatedIdentity
 from user.serializers import (
     AccountSerializer,
     LoginSerializer,
@@ -88,6 +89,12 @@ class LoginApiView(APIView):
     def post(self, request, *args, **kwargs):
         """login with username and password"""
         # pylint: disable=no-member
+        if oidc.enabled():
+            error = ErrorResponseSerializer(
+                {"error": "Password login disabled"}
+            )
+            return Response(error.data, status=403)
+
         data_serializer = LoginSerializer(data=request.data)
         data_serializer.is_valid(raise_exception=True)
         validated_data = data_serializer.validated_data
@@ -118,9 +125,24 @@ class LogoutApiView(ApiBaseView):
     """
 
     @extend_schema(
-        responses={204: OpenApiResponse(description="logout successful")}
+        responses={
+            200: OpenApiResponse(
+                description="logout successful, end provider session at"
+                " logout_url"
+            ),
+            204: OpenApiResponse(description="logout successful"),
+        }
     )
     def post(self, request, *args, **kwargs):
         """logout user from session"""
+        federated = (
+            oidc.enabled()
+            and FederatedIdentity.objects.filter(
+                account_id=request.user.id
+            ).exists()
+        )
         logout(request)
+        url = oidc.logout_url() if federated else None
+        if url:
+            return Response({"logout_url": url})
         return Response(status=204)

@@ -7,9 +7,18 @@ import ts from 'typescript';
 
 // Exercise real component handlers without adding a DOM or test-framework dependency.
 const source = readFileSync(new URL('../src/new/pages/Channel.tsx', import.meta.url), 'utf8');
-const { outputText } = ts.transpileModule(source + '\nexport { About };', {
-  compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-});
+const { outputText } = ts.transpileModule(
+  readFileSync(new URL('../src/new/components/ChannelConfiguration.tsx', import.meta.url), 'utf8'),
+  { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
+);
+const presets = {};
+runInNewContext(
+  ts.transpileModule(
+    readFileSync(new URL('../src/new/lib/channelPresets.ts', import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS } },
+  ).outputText,
+  { exports: presets },
+);
 
 const metadata = {};
 runInNewContext(
@@ -41,6 +50,7 @@ const parentHandler = ts.transpileModule(
 function mount(initialValue) {
   const state = [];
   const calls = [];
+  const applied = [];
   let cursor = 0;
   let response = { status: 200 };
   let error = '';
@@ -76,19 +86,20 @@ function mount(initialValue) {
           },
         };
       if (name === '../videoMetadata') return metadata;
-      if (name === '../components/useConfirm')
-        return { useConfirm: () => ({ confirm: async () => true }) };
+      if (name === '../lib/channelPresets') return presets;
+      if (name === './useConfirm') return { useConfirm: () => ({ confirm: async () => true }) };
       return {};
     },
   });
   function render() {
     cursor = 0;
-    return exports.About({
-      channel: {
-        channel_id: 'channel-id',
-        channel_overwrites: { rolling_window_size: initialValue },
+    return exports.ChannelConfiguration({
+      scope: 'channel',
+      values: { rolling_window_size: initialValue },
+      applyPreset: async choice => {
+        applied.push(choice);
+        return true;
       },
-      admin: true,
       pending: false,
       error,
       overwrite: (...args) =>
@@ -102,10 +113,16 @@ function mount(initialValue) {
   }
   function nodes(node) {
     if (!node || typeof node !== 'object') return [];
-    return [node, ...[node.props?.children].flat().flatMap(child => nodes(child))];
+    return [node, ...[node.props?.children].flat(Infinity).flatMap(child => nodes(child))];
   }
   return {
     calls,
+    applied,
+    preset(name) {
+      nodes(render())
+        .find(node => node.props?.type === 'radio' && node.props?.value === name)
+        .props.onChange();
+    },
     response(value) {
       response = value;
     },
@@ -123,6 +140,9 @@ function mount(initialValue) {
       return nodes(render())
         .find(node => node.props?.children === 'Reset (disable)')
         .props.onClick();
+    },
+    nodesFor(label) {
+      return nodes(render()).find(node => node.props?.children === label);
     },
     hasRole(role) {
       return nodes(render()).some(node => node.props?.role === role);
@@ -142,6 +162,8 @@ function mount(initialValue) {
 
 test('validates positive whole numbers without sending invalid requests', async () => {
   const ui = mount();
+  assert.equal(ui.text().includes('inputMode'), false);
+  ui.preset('keep_latest');
   assert.equal(ui.value(), '');
   assert.match(ui.text(), /not a full-channel scan/);
   assert.match(ui.text(), /Pending downloads and failed or empty/);
@@ -204,6 +226,7 @@ test('blank and reset save null; failures preserve saved state and allow retry',
 
 test('pending save disables controls and ignores another submit', async () => {
   const ui = mount();
+  ui.preset('keep_latest');
   let finish;
   ui.response(
     new Promise(resolve => {
@@ -219,4 +242,26 @@ test('pending save disables controls and ignores another submit', async () => {
   await pending;
   assert.equal(ui.disabled(), false);
   assert.equal(ui.hasRole('status'), true);
+});
+
+test('preset is derived from stored overrides and Archive all applies through the preset action', async () => {
+  assert.match(mount(8).text(), /"value":"keep_latest","checked":true/);
+  assert.match(mount().text(), /"value":"archive_all","checked":true/);
+  const ui = mount();
+  ui.nodesFor('Apply Archive all').props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(JSON.stringify(ui.applied), '[{"preset":"archive_all"}]');
+  assert.equal(ui.calls.length, 0);
+});
+
+test('Keep latest, then Archive all, then Custom shows Disabled with an empty draft', async () => {
+  const ui = mount(30);
+  assert.match(ui.text(), /Persisted policy: ","30"/);
+  ui.preset('archive_all');
+  ui.nodesFor('Apply Archive all').props.onClick();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(JSON.stringify(ui.applied), '[{"preset":"archive_all"}]');
+  ui.preset('custom');
+  assert.match(ui.text(), /Persisted policy: ","Disabled"/);
+  assert.equal(ui.value(), '');
 });

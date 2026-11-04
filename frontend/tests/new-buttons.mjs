@@ -79,6 +79,11 @@ test('constructive actions are primary; utilities and destructive consent stay d
   );
   assert.equal(subscription.variant, "{playlist.playlist_subscribed ? 'secondary' : 'default'}");
   assert.equal(subscription['aria-pressed'], undefined);
+  const follow = button(
+    'components/VideoDetails.tsx',
+    "{channel.channel_followed ? 'Unfollow' : 'Follow'}",
+  );
+  assert.equal(follow.variant, "{channel.channel_followed ? 'secondary' : 'default'}");
 });
 
 test('database backup deletion stays destructive; download stays utility', () => {

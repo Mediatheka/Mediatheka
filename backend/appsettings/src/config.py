@@ -24,6 +24,8 @@ class SubscriptionsConfigType(TypedDict):
     playlist_size: int
     auto_start: bool
     extract_flat: bool
+    default_preset: Literal["archive_all", "keep_latest", "custom"]
+    default_keep_latest: int
 
 
 class DownloadsConfigType(TypedDict):
@@ -31,15 +33,12 @@ class DownloadsConfigType(TypedDict):
 
     limit_speed: int | None
     sleep_interval: int | None
-    autodelete_days: int | None
     format: str | None
     format_sort: str | None
     add_metadata: bool | Literal["simple"]
     subtitle: str | None
     subtitle_source: Literal["user", "auto"] | None
     subtitle_index: bool
-    comment_max: str | None
-    comment_sort: Literal["top", "new"] | None
     cookie_import: bool
     pot_provider_url: str | None
     throttledratelimit: int | None
@@ -74,19 +73,19 @@ class AppConfig:
             "playlist_size": 50,
             "auto_start": False,
             "extract_flat": False,
+            # applied to new subscriptions made without an explicit preset
+            "default_preset": "keep_latest",
+            "default_keep_latest": 30,
         },
         "downloads": {
             "limit_speed": None,
             "sleep_interval": 10,
-            "autodelete_days": None,
             "format": None,
             "format_sort": None,
             "add_metadata": False,
             "subtitle": None,
             "subtitle_source": None,
             "subtitle_index": False,
-            "comment_max": None,
-            "comment_sort": "top",
             "cookie_import": False,
             "pot_provider_url": None,
             "throttledratelimit": None,

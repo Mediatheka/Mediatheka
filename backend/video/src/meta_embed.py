@@ -18,11 +18,9 @@ from playlist.serializers import PlaylistSerializer
 from playlist.src.index import YoutubePlaylist
 from video.models import Video
 from video.serializers import (
-    CommentsSerializer,
     SubtitleFragmentSerializer,
     VideoSerializer,
 )
-from video.src.comments import Comments
 from video.src.index import YoutubeVideo
 from video.src.subtitle import SubtitleParser, YoutubeSubtitle
 
@@ -91,7 +89,6 @@ class IndexFromEmbed:
         channel_data_clean = self.index_channel(json_embed)
         video = self.index_video(json_embed, channel_data_clean)
         self.index_subtitles(json_embed, video)
-        self.index_comments(json_embed)
         self.restore_artwork(video)
         self.index_playlists(json_embed, video)
         self.archive_video(video)
@@ -390,29 +387,3 @@ class IndexFromEmbed:
             return True
 
         return False
-
-    def index_comments(self, json_embed):
-        """index comments"""
-        comment_data = json_embed.get("comments")
-        if not comment_data:
-            return
-
-        serializer = CommentsSerializer(data=comment_data)
-        is_valid = serializer.is_valid()
-        if not is_valid:
-            err = serializer.errors
-            raise ValueError(
-                f"[{self.file_path}] comments serializer failed: {err}"
-            )
-
-        if self.use_user_conf:
-            if self.config and not self.config["downloads"]["comment_max"]:
-                return
-
-        comments = Comments(youtube_id=serializer.data["youtube_id"])
-        existing = comments.get_comments()
-        if existing:
-            return
-
-        comments.json_data = dict(serializer.data)
-        comments.upload_comments()

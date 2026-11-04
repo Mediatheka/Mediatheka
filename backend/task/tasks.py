@@ -135,10 +135,18 @@ def re_sync_metadata(self):
     return MetadataEmbed(task=self).embed()
 
 
-def subscribe_to(self, url_str: str, expected_type: str | bool = False):
+def subscribe_to(
+    self,
+    url_str: str,
+    expected_type: str | bool = False,
+    preset: str | None = None,
+    keep_latest: int | None = None,
+):
     manager = TaskManager()
     manager.init(self)
-    return SubscriptionHandler(url_str, task=self).subscribe(expected_type)
+    return SubscriptionHandler(
+        url_str, task=self, preset=preset, keep_latest=keep_latest
+    ).subscribe(expected_type)
 
 
 def index_channel_playlists(self, channel_id):

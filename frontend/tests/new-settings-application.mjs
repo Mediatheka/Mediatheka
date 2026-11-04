@@ -25,19 +25,18 @@ const validSettings = {
     playlist_size: 50,
     auto_start: false,
     extract_flat: false,
+    default_preset: 'keep_latest',
+    default_keep_latest: 30,
   },
   downloads: {
     limit_speed: null,
     sleep_interval: 10,
-    autodelete_days: null,
     format: null,
     format_sort: null,
     add_metadata: 'simple',
     subtitle: null,
     subtitle_source: 'user',
     subtitle_index: false,
-    comment_max: null,
-    comment_sort: 'top',
     cookie_import: false,
     pot_provider_url: null,
     throttledratelimit: null,
@@ -50,11 +49,6 @@ const validSettings = {
 
 test('application settings validates every section and preserves simple metadata mode', () => {
   assert.equal(validateAppSettings(validSettings), validSettings);
-  const unsetSort = {
-    ...validSettings,
-    downloads: { ...validSettings.downloads, comment_sort: null },
-  };
-  assert.equal(validateAppSettings(unsetSort).downloads.comment_sort, null);
   assert.throws(
     () =>
       validateAppSettings({
@@ -71,12 +65,19 @@ test('application settings validates every section and preserves simple metadata
       }),
     /auto_start/,
   );
-  assert.throws(() =>
-    validateAppSettings({
-      ...validSettings,
-      downloads: { ...validSettings.downloads, comment_sort: 'invalid' },
-    }),
-  );
+  for (const [key, value] of [
+    ['default_preset', 'nope'],
+    ['default_keep_latest', 0],
+    ['default_keep_latest', '30'],
+  ])
+    assert.throws(
+      () =>
+        validateAppSettings({
+          ...validSettings,
+          subscriptions: { ...validSettings.subscriptions, [key]: value },
+        }),
+      new RegExp(key),
+    );
 });
 test('API response data requires success status and data', () => {
   const data = { ok: true };

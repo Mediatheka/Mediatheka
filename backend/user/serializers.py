@@ -3,7 +3,7 @@
 # pylint: disable=abstract-method
 
 from common.src.helper import get_stylesheets
-from common.views_base import can_manage_app, check_admin
+from common.views_base import check_admin
 from rest_framework import serializers
 from user.models import Account
 from video.src.constants import OrderEnum, SortEnum, VideoTypeEnum
@@ -16,7 +16,7 @@ class AccountSerializer(serializers.ModelSerializer):
     can_administer = serializers.SerializerMethodField()
 
     def get_can_manage_app(self, obj):
-        return can_manage_app(obj)
+        return check_admin(obj)
 
     def get_can_administer(self, obj):
         return check_admin(obj)
@@ -63,6 +63,7 @@ class UserMeConfigSerializer(serializers.Serializer):
     file_size_unit = serializers.ChoiceField(choices=["binary", "metric"])
     show_ignored_only = serializers.BooleanField()
     show_subed_only = serializers.BooleanField(allow_null=True)
+    show_followed_only = serializers.BooleanField()
     show_subed_only_playlists = serializers.BooleanField(allow_null=True)
     show_help_text = serializers.BooleanField()
 

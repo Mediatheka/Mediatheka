@@ -17,7 +17,6 @@ from common.src.helper import ignore_filelist
 from download.src.queue_interact import PendingInteract
 from download.src.thumbnails import ThumbManager
 from PIL import Image
-from video.src.comments import Comments
 from video.src.index import YoutubeVideo
 from video.src.meta_embed import IndexFromEmbed
 from yt_dlp.utils import ISO639Utils
@@ -450,7 +449,6 @@ class ManualImport:
         self._move_to_archive(json_data)
         self._cleanup()
 
-        Comments(self.current_video["video_id"]).build_json(upload=True)
         YoutubeVideo(self.current_video["video_id"]).embed_metadata()
 
     def index_metadata(self) -> dict | None:

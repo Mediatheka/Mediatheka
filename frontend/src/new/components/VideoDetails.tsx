@@ -4,13 +4,14 @@ import type { VideoResponseType } from '../../api/loader/loadVideoById';
 import type { ChannelType } from '../../pages/Channels';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
+import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { FileSizeUnits } from '../../api/actions/updateUserConfig';
 import formatNumbers from '../../functions/formatNumbers';
 import humanFileSize from '../../functions/humanFileSize';
 import bitsToBytes from '../../functions/bitsToBytes';
 import capitalizeFirstLetter from '../../functions/capitalizeFirstLetter';
-import { PlayerText } from './Comments';
+import { PlayerText } from './PlayerText';
 import Routes from '../routes';
 import getApiUrl from '../../configuration/getApiUrl';
 import { playerMediaUrl } from '../lib/player';
@@ -78,6 +79,18 @@ export default function VideoDetails({
                 ? ''
                 : `${formatNumbers(channel.channel_subs)} subscribers`}
             </span>
+            {!isAdmin && (
+              <Button
+                variant={channel.channel_followed ? 'secondary' : 'default'}
+                size="sm"
+                disabled={busy}
+                onClick={() =>
+                  run(() => updateChannelFollow(channel.channel_id, !channel.channel_followed))
+                }
+              >
+                {channel.channel_followed ? 'Unfollow' : 'Follow'}
+              </Button>
+            )}
             {isAdmin && (
               <Button
                 variant={channel.channel_subscribed ? 'secondary' : 'default'}
@@ -172,7 +185,9 @@ export default function VideoDetails({
                 variant="default"
                 onClick={() =>
                   run(() =>
-                    updateChannelSubscription(channel.channel_id, !channel.channel_subscribed),
+                    isAdmin
+                      ? updateChannelSubscription(channel.channel_id, !channel.channel_subscribed)
+                      : updateChannelFollow(channel.channel_id, !channel.channel_followed),
                   )
                 }
               >

@@ -16,6 +16,8 @@ import { Input } from '../ui/input';
 import { NativeSelect } from '../ui/native-select';
 import { Textarea } from '../ui/textarea';
 import { Checkbox } from '../ui/checkbox';
+import { ChannelConfiguration, type ConfigValue } from '../components/ChannelConfiguration';
+import type { PresetChoice } from '../lib/channelPresets';
 
 type State = {
   settings: AppSettingsConfigType;
@@ -81,14 +83,6 @@ const fields = [
   ],
   [
     'downloads',
-    'autodelete_days',
-    'Auto-delete watched after days',
-    'number',
-    0,
-    'Destructive: deletes watched video files after download; also configurable per channel.',
-  ],
-  [
-    'downloads',
     'format',
     'Download format',
     'text',
@@ -114,14 +108,6 @@ const fields = [
   ],
   [
     'downloads',
-    'comment_max',
-    'Comment indexing limit',
-    'text',
-    undefined,
-    'max-comments,max-parents,max-replies,max-replies-per-thread,max-depth. Extraction can be slow.',
-  ],
-  [
-    'downloads',
     'pot_provider_url',
     'PO Token Provider URL',
     'text',
@@ -129,6 +115,20 @@ const fields = [
     'URL of externally hosted PO Token Provider. Review trusted provider before saving.',
   ],
 ] as const;
+// Fields the shared channel configuration edits instead of the plain setting rows.
+const channelConfigKeys = new Set([
+  'subscriptions.channel_size',
+  'subscriptions.live_channel_size',
+  'subscriptions.shorts_channel_size',
+  'downloads.format',
+]);
+const globalTarget = {
+  download_format: ['downloads', 'format'],
+  integrate_sponsorblock: ['downloads', 'integrate_sponsorblock'],
+  subscriptions_channel_size: ['subscriptions', 'channel_size'],
+  subscriptions_shorts_channel_size: ['subscriptions', 'shorts_channel_size'],
+  subscriptions_live_channel_size: ['subscriptions', 'live_channel_size'],
+} as const;
 function AdminSettings() {
   const { confirm, dialog } = useConfirm();
   const canAdminister = useIsAdmin();
@@ -224,7 +224,10 @@ function AdminSettings() {
         <>
           <SettingsApplicationSection title="Subscription scan">
             {fields
-              .filter(([group]) => group === 'subscriptions')
+              .filter(
+                ([group, key]) =>
+                  group === 'subscriptions' && !channelConfigKeys.has(`${group}.${key}`),
+              )
               .map(([group, key, label, type, min, help]) => (
                 <SettingField
                   key={`${group}.${key}`}
@@ -256,11 +259,40 @@ function AdminSettings() {
               </label>
             ))}
           </SettingsApplicationSection>
+          <SettingsApplicationSection title="Channel configuration">
+            <ChannelConfiguration
+              scope="global"
+              values={{
+                download_format: data.settings.downloads.format,
+                integrate_sponsorblock: data.settings.downloads.integrate_sponsorblock,
+                subscriptions_channel_size: data.settings.subscriptions.channel_size,
+                subscriptions_shorts_channel_size: data.settings.subscriptions.shorts_channel_size,
+                subscriptions_live_channel_size: data.settings.subscriptions.live_channel_size,
+              }}
+              initialPreset={data.settings.subscriptions.default_preset}
+              initialKeepLatest={data.settings.subscriptions.default_keep_latest}
+              pending={!!pending}
+              error=""
+              overwrite={(field, value: ConfigValue) => {
+                const [group, key] = globalTarget[field as keyof typeof globalTarget];
+                return mutate(field, () => setConfig(group, key, value));
+              }}
+              applyPreset={(choice: PresetChoice) =>
+                mutate('Default preset', async () => {
+                  await setConfig('subscriptions', 'default_preset', choice.preset);
+                  if (choice.preset === 'keep_latest' && choice.keep_latest)
+                    await setConfig('subscriptions', 'default_keep_latest', choice.keep_latest);
+                })
+              }
+            />
+          </SettingsApplicationSection>
           <SettingsApplicationSection title="Downloads">
             {fields
               .filter(
                 ([group, key]) =>
-                  group === 'downloads' && (canAdminister || key !== 'pot_provider_url'),
+                  group === 'downloads' &&
+                  !channelConfigKeys.has(`${group}.${key}`) &&
+                  (canAdminister || key !== 'pot_provider_url'),
               )
               .map(([group, key, label, type, min, help]) => (
                 <SettingField
@@ -278,10 +310,7 @@ function AdminSettings() {
                       | null
                   }
                   busy={!!pending}
-                  destructive={key === 'autodelete_days'}
-                  onSave={value =>
-                    mutate(label, () => setConfig(group, key, value), key === 'autodelete_days')
-                  }
+                  onSave={value => mutate(label, () => setConfig(group, key, value))}
                 />
               ))}
             <label className="grid gap-1 text-sm">
@@ -309,7 +338,7 @@ function AdminSettings() {
                 files during refresh.
               </span>
             </label>
-            {(['subtitle_index', 'integrate_ryd', 'integrate_sponsorblock'] as const).map(key => (
+            {(['subtitle_index', 'integrate_ryd'] as const).map(key => (
               <label key={key} className="flex items-center gap-2 text-sm">
                 <Checkbox
                   checked={data.settings.downloads[key]}
@@ -318,11 +347,7 @@ function AdminSettings() {
                     void mutate(key, () => setConfig('downloads', key, checked === true))
                   }
                 />
-                {key === 'subtitle_index'
-                  ? 'Index subtitles'
-                  : key === 'integrate_ryd'
-                    ? 'Return YouTube Dislike'
-                    : 'SponsorBlock'}
+                {key === 'subtitle_index' ? 'Index subtitles' : 'Return YouTube Dislike'}
               </label>
             ))}
             <label className="grid gap-1 text-sm">
@@ -338,24 +363,6 @@ function AdminSettings() {
               >
                 <option value="user">Uploaded</option>
                 <option value="auto">Auto-generated fallback</option>
-              </NativeSelect>
-            </label>
-            <label className="grid gap-1 text-sm">
-              Comment sort
-              <NativeSelect
-                value={data.settings.downloads.comment_sort ?? ''}
-                disabled={!!pending}
-                onChange={event =>
-                  void mutate('Comment sort', () =>
-                    setConfig('downloads', 'comment_sort', event.target.value),
-                  )
-                }
-              >
-                <option value="" disabled>
-                  Unset
-                </option>
-                <option value="top">Top</option>
-                <option value="new">New</option>
               </NativeSelect>
             </label>
           </SettingsApplicationSection>
@@ -540,7 +547,6 @@ function SettingField({
   min,
   value,
   busy,
-  destructive,
   onSave,
 }: {
   group: 'subscriptions' | 'downloads';
@@ -551,7 +557,6 @@ function SettingField({
   min?: number;
   value: string | number | null;
   busy: boolean;
-  destructive?: boolean;
   onSave: (value: string | number | null) => Promise<boolean>;
 }) {
   const [draft, setDraft] = useState(String(value ?? ''));
@@ -610,11 +615,6 @@ function SettingField({
           </>
         )}
       </p>
-      {destructive && (
-        <p className="text-xs text-foreground">
-          Saving this setting can permanently delete watched files.
-        </p>
-      )}
       {(dirty || saved) && (
         <div className="flex gap-2">
           <Button

@@ -51,7 +51,8 @@ def test_native_relationships_and_representations():
     assert "channel" not in video.metadata
     assert "playlist" not in video.metadata
     assert video_data(video)["playlist"] == ["playlist"]
-    assert video_data(video)["player"]["watched"] is True
+    # per-account state is overlaid by views; the stored wire starts unwatched
+    assert video_data(video)["player"]["watched"] is False
     assert [
         entry["downloaded"]
         for entry in playlist_data(playlist)["playlist_entries"]
@@ -140,8 +141,7 @@ def test_refresh_preserves_explicit_watched_state_and_channel_overrides():
     data = video_data(original)
     data["title"] = "After"
     refreshed = save_video(data)
-    assert refreshed.watched is True
-    assert refreshed.watched_at == 123
+    assert not hasattr(refreshed, "watched")
     assert refreshed.channel.overrides == {"rolling_window_size": 7}
 
 

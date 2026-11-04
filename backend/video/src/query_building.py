@@ -1,6 +1,7 @@
 """Build PostgreSQL video-list querysets and validate legacy query options."""
 
 from common.src.runtime import RuntimeStore
+from common.src.watched import watched_by
 from django.db.models import Case, F, IntegerField, When
 from django.db.models.expressions import RawSQL
 from playlist.models import Playlist, PlaylistEntry
@@ -57,9 +58,9 @@ class QueryBuilder:
             return queryset
         watch = self.parse_watch(params["watch"])
         if watch == "watched":
-            return queryset.filter(watched=True)
+            return queryset.filter(watched_by(self.user_id))
         if watch == "unwatched":
-            return queryset.filter(watched=False)
+            return queryset.filter(~watched_by(self.user_id))
         ids = [
             item.get("youtube_id")
             for item in RuntimeStore().list_items(f"{self.user_id}:progress:")

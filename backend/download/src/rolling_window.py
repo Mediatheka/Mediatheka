@@ -21,14 +21,6 @@ def window_size(overwrites):
     return value
 
 
-def owns_video(video, config):
-    """Use current settings for the watched-age cleanup exemption."""
-    if video.get("vid_type") != "videos":
-        return False
-    rolling = RollingWindow(video["channel"]["channel_id"], config)
-    return rolling.enabled(rolling.settings())
-
-
 def reconcile_windows(config, task=None):
     """Existing scans and downloads share one cleanup boundary."""
     from common.src.helper import get_channels
@@ -70,37 +62,52 @@ class RollingWindow:
     def reconcile(self):
         """Require bounded fetch success and finished downloads to prune."""
         settings = self.settings()
-        if not self.enabled(settings) or (
-            self.task and self.task.is_stopped()
-        ):
+        if not self.enabled(settings):
+            self._log("skipped, disabled")
             return
+        if self.task and self.task.is_stopped():
+            self._log("skipped, stopped")
+            return
+        size = window_size(settings)
         try:
             entries = get_last_channel_videos(
                 self.channel_id,
                 self.config,
-                limit=window_size(settings),
+                limit=size,
                 query_filter=VideoTypeEnum.VIDEOS,
             )
         except (ValueError, KeyError, TypeError, OSError) as err:
-            print(f"{self.channel_id}: rolling fetch refused: {err}")
+            self._log(f"skipped, fetch failed: {err}")
             return
         if not entries or any(
             not entry or not entry.get("id") for entry in entries
         ):
+            self._log("skipped, empty or invalid fetch")
             return
         targets = {entry["id"] for entry in entries}
         pending = Download.objects.filter(
             channel_id=self.channel_id, status="pending", video_type="videos"
         ).exists()
-        if pending or (self.task and self.task.is_stopped()):
+        if self.task and self.task.is_stopped():
+            self._log("skipped, stopped")
             return
-        archived = Video.objects.filter(
-            channel_id=self.channel_id, video_type="videos"
+        if pending:
+            self._log("skipped, pending downloads")
+            return
+        archived = [
+            video
+            for video in Video.objects.filter(
+                channel_id=self.channel_id, video_type="videos"
+            )
+            if video.video_type == "videos"
+        ]
+        stale = [video_data(v) for v in archived if v.pk not in targets]
+        delete_and_ignore(stale)
+        self._log(
+            f"size={size} fetched={len(entries)} "
+            f"archived={len(archived)} deleted={len(stale)}"
         )
-        delete_and_ignore(
-            [
-                video_data(video)
-                for video in archived
-                if video.video_type == "videos" and video.pk not in targets
-            ]
-        )
+
+    def _log(self, message):
+        """One outcome line per channel and reconcile."""
+        print(f"{self.channel_id}: rolling window {message}")

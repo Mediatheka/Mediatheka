@@ -6,6 +6,8 @@ import updateUserConfig from '../../api/actions/updateUserConfig';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Button } from '../ui/button';
+import ChannelDiscover from '../components/ChannelDiscover';
+import { ChannelRequestForm, PendingChannelRequests } from '../components/ChannelRequests';
 import { ChannelsList } from '../components/ChannelsList';
 import { useTaskStore } from '../lib/tasks';
 import { Input } from '../ui/input';
@@ -37,7 +39,12 @@ export default function Channels() {
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const key = JSON.stringify([page, userConfig.show_subed_only, count]);
+  const key = JSON.stringify([
+    page,
+    userConfig.show_subed_only,
+    userConfig.show_followed_only,
+    count,
+  ]);
   const response = result?.key === key ? result.response : undefined;
   const channels: ChannelRecord[] = response?.data?.data ?? [];
   const pagination = response?.data?.paginate;
@@ -48,7 +55,7 @@ export default function Channels() {
 
   useEffect(() => {
     let active = true;
-    void loadChannelList(page, userConfig.show_subed_only)
+    void loadChannelList(page, userConfig.show_subed_only, userConfig.show_followed_only)
       .then(r => {
         assertResponse(r);
         if (!Array.isArray(r.data?.data)) throw new Error('Channel list response missing');
@@ -58,7 +65,7 @@ export default function Channels() {
     return () => {
       active = false;
     };
-  }, [key, page, userConfig.show_subed_only]);
+  }, [key, page, userConfig.show_subed_only, userConfig.show_followed_only]);
 
   const saveConfig = async (config: Parameters<typeof updateUserConfig>[0]) => {
     setPending(true);
@@ -68,7 +75,7 @@ export default function Channels() {
       assertResponse(r);
       if (!r.data) throw new Error('Configuration response missing');
       setUserConfig(r.data);
-      if ('show_subed_only' in config)
+      if ('show_subed_only' in config || 'show_followed_only' in config)
         setParams(current => {
           current.delete('page');
           return current;
@@ -128,8 +135,20 @@ export default function Channels() {
             </form>
           </details>
         )}
+        {!admin && (
+          <details className="max-w-full">
+            <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-medium">
+              Find channels to follow
+            </summary>
+            <div className="mt-2 space-y-4">
+              <ChannelRequestForm onChange={refresh} />
+              <ChannelDiscover onChange={refresh} />
+            </div>
+          </details>
+        )}
       </header>
       {error && <p role="alert">{error}</p>}
+      {admin && <PendingChannelRequests onChange={refresh} />}
       {parsed === null && <p role="alert">Invalid page. Showing first page.</p>}
       <div className="flex flex-wrap items-center gap-2">
         <Button variant="outline" onClick={() => setFilter(v => !v)} aria-expanded={filter}>
@@ -137,6 +156,18 @@ export default function Channels() {
         </Button>
         {filter && (
           <>
+            <label className="text-sm">
+              Following{' '}
+              <NativeSelect
+                size="sm"
+                disabled={pending}
+                value={userConfig.show_followed_only ? 'true' : 'false'}
+                onChange={e => void saveConfig({ show_followed_only: e.target.value === 'true' })}
+              >
+                <option value="false">All</option>
+                <option value="true">Following</option>
+              </NativeSelect>
+            </label>
             <label className="text-sm">
               Subscription state{' '}
               <NativeSelect

@@ -2,6 +2,8 @@
 
 # pylint: disable=abstract-method
 
+from channel.serializers import RollingWindowSizeField
+from channel.src.presets import PRESETS
 from common.serializers import ValidateUnknownFieldsMixin
 from rest_framework import serializers
 
@@ -31,6 +33,8 @@ class AppConfigSubSerializer(
     playlist_size = serializers.IntegerField(required=False, allow_null=True)
     auto_start = serializers.BooleanField(required=False)
     extract_flat = serializers.BooleanField(required=False)
+    default_preset = serializers.ChoiceField(choices=PRESETS, required=False)
+    default_keep_latest = RollingWindowSizeField(required=False)
 
 
 class AppConfigDownloadsSerializer(
@@ -40,7 +44,6 @@ class AppConfigDownloadsSerializer(
 
     limit_speed = serializers.IntegerField(allow_null=True)
     sleep_interval = serializers.IntegerField(allow_null=True)
-    autodelete_days = serializers.IntegerField(allow_null=True)
     format = serializers.CharField(allow_null=True)
     format_sort = serializers.CharField(allow_null=True)
     add_metadata = serializers.ChoiceField(choices=[False, True, "simple"])
@@ -49,10 +52,6 @@ class AppConfigDownloadsSerializer(
         choices=["auto", "user"], allow_null=True
     )
     subtitle_index = serializers.BooleanField()
-    comment_max = serializers.CharField(allow_null=True)
-    comment_sort = serializers.ChoiceField(
-        choices=["top", "new"], allow_null=True
-    )
     cookie_import = serializers.BooleanField()
     pot_provider_url = serializers.CharField(allow_null=True)
     throttledratelimit = serializers.IntegerField(allow_null=True)

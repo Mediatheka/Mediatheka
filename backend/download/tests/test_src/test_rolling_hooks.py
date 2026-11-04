@@ -2,35 +2,8 @@
 
 from unittest.mock import patch
 
-import pytest
 from channel.src.index import YoutubeChannel
-from download.src.rolling_window import owns_video
 from download.src.subscriptions import ChannelSubscription
-
-
-@pytest.mark.parametrize(
-    "vid_type,enabled,expected",
-    [
-        ("videos", 2, True),
-        ("videos", None, False),
-        ("shorts", 2, False),
-        ("streams", 2, False),
-    ],
-)
-def test_age_cleanup_ownership(vid_type, enabled, expected):
-    with patch(
-        "download.src.rolling_window.RollingWindow.settings"
-    ) as settings:
-        settings.return_value = {
-            "rolling_window_size": enabled,
-            "subscriptions_channel_size": 50,
-        }
-        assert (
-            owns_video(
-                {"vid_type": vid_type, "channel": {"channel_id": "c"}}, {}
-            )
-            == expected
-        )
 
 
 def test_settings_persist_reset_without_losing_other_values():

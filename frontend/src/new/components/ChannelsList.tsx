@@ -1,11 +1,14 @@
 import { useState } from 'react';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
+import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
 import useCanManageApp from '../../functions/useCanManageApp';
 import type { ChannelType } from '../../pages/Channels';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import NewRoutes from '../routes';
+import { PresetMenu } from './PresetMenu';
+import type { PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { assertResponse, errorMessage, isoDate } from '../videoMetadata';
@@ -36,11 +39,9 @@ export function ChannelsList({
             <TableHead>Channel</TableHead>
             <TableHead className="hidden w-32 sm:table-cell">Subscribers</TableHead>
             <TableHead className="hidden w-36 sm:table-cell">Last refreshed</TableHead>
-            {admin && (
-              <TableHead className="w-28">
-                <span className="sr-only">Subscription</span>
-              </TableHead>
-            )}
+            <TableHead className={admin ? 'w-56' : 'w-28'}>
+              <span className="sr-only">{admin ? 'Follow and subscription' : 'Follow'}</span>
+            </TableHead>
           </TableRow>
         </TableHeader>
         <TableBody>{rows}</TableBody>
@@ -61,21 +62,23 @@ function ChannelCard({
   admin: boolean;
   view: string;
 }) {
+  const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const toggle = async () => {
-    if (pending || !admin) return;
+  const run = async (
+    request: () => ReturnType<typeof updateChannelFollow>,
+    failure: string,
+    done?: () => void,
+  ) => {
+    if (pending) return;
     setPending(true);
     setError('');
     try {
-      const response = await updateChannelSubscription(
-        channel.channel_id,
-        channel.channel_subscribed !== true,
-      );
-      assertResponse(response);
+      assertResponse(await request());
       refresh();
+      done?.();
     } catch (caught) {
-      setError(errorMessage(caught, 'Subscription update failed'));
+      setError(errorMessage(caught, failure));
     } finally {
       setPending(false);
     }
@@ -104,18 +107,55 @@ function ChannelCard({
       </div>
     </Link>
   );
-  const action = admin && (
-    <div className="shrink-0">
+  const followed = channel.channel_followed === true;
+  const subscribe = (choice: PresetChoice) =>
+    run(
+      () => updateChannelSubscription(channel.channel_id, true, choice),
+      'Subscription update failed',
+      () => {
+        if (choice.preset === 'custom')
+          navigate(NewRoutes.ChannelConfiguration(channel.channel_id));
+      },
+    );
+  const action = (
+    <div className="flex shrink-0 flex-wrap justify-end gap-2">
       <Button
         className="min-h-10"
-        variant={channel.channel_subscribed ? 'secondary' : 'default'}
+        variant={followed ? 'secondary' : 'default'}
         size="sm"
         disabled={pending}
-        onClick={() => void toggle()}
-        aria-label={`${channel.channel_subscribed ? 'Unsubscribe from' : 'Subscribe to'} ${channel.channel_name}`}
+        onClick={() =>
+          void run(() => updateChannelFollow(channel.channel_id, !followed), 'Follow update failed')
+        }
+        aria-label={`${followed ? 'Unfollow' : 'Follow'} ${channel.channel_name}`}
       >
-        {pending ? 'Saving…' : channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'}
+        {pending ? 'Saving…' : followed ? 'Unfollow' : 'Follow'}
       </Button>
+      {admin &&
+        (channel.channel_subscribed ? (
+          <Button
+            className="min-h-10"
+            variant="secondary"
+            size="sm"
+            disabled={pending}
+            onClick={() =>
+              void run(
+                () => updateChannelSubscription(channel.channel_id, false),
+                'Subscription update failed',
+              )
+            }
+            aria-label={`Unsubscribe from ${channel.channel_name}`}
+          >
+            {pending ? 'Saving…' : 'Unsubscribe'}
+          </Button>
+        ) : (
+          <PresetMenu
+            label={pending ? 'Saving…' : 'Subscribe'}
+            ariaLabel={`Subscribe to ${channel.channel_name}`}
+            disabled={pending}
+            onSelect={choice => void subscribe(choice)}
+          />
+        ))}
       {error && (
         <p className="max-w-48 whitespace-normal text-sm text-destructive" role="alert">
           {error}
@@ -129,7 +169,7 @@ function ChannelCard({
         <TableCell className="whitespace-normal">{identity}</TableCell>
         <TableCell className="hidden sm:table-cell">{subscribers}</TableCell>
         <TableCell className="hidden sm:table-cell">{refreshed}</TableCell>
-        {admin && <TableCell className="text-right">{action}</TableCell>}
+        <TableCell className="text-right">{action}</TableCell>
       </TableRow>
     );
   }

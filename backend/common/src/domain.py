@@ -92,10 +92,9 @@ def video_data(video):
     player = {
         **video.metadata.get("player", {}),
         "duration": video.duration,
-        "watched": video.watched,
+        # per-account state: views overlay it with `apply_watched`
+        "watched": False,
     }
-    if video.watched_at is not None:
-        player["watched_date"] = video.watched_at
     stats = {
         **video.metadata.get("stats", {}),
         "view_count": video.view_count,
@@ -156,8 +155,6 @@ def save_video(data):
             "last_refresh": data.get("vid_last_refresh", 0),
             "video_type": data.get("vid_type", "videos"),
             "active": data.get("active", True),
-            "watched": player.get("watched", False),
-            "watched_at": player.get("watched_date"),
             "duration": player.get("duration", 0),
             "media_url": data.get("media_url", ""),
             "media_size": data.get("media_size", 0),

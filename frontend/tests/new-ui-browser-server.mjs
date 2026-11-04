@@ -28,11 +28,7 @@ const routes = [
   ['config', /^\/api\/appsettings\/config\/$/, ['GET', 'POST']],
   ['video-list', /^\/api\/video\/$/, ['GET']],
   ['video', /^\/api\/video\/([\w-]+)\/$/, ['GET', 'DELETE']],
-  [
-    'video-extra',
-    /^\/api\/video\/([\w-]+)\/(progress|nav|comment|similar)\/$/,
-    ['GET', 'POST', 'DELETE'],
-  ],
+  ['video-extra', /^\/api\/video\/([\w-]+)\/(progress|nav|similar)\/$/, ['GET', 'POST', 'DELETE']],
   ['channel-list', /^\/api\/channel\/$/, ['GET', 'POST']],
   ['channel', /^\/api\/channel\/([\w-]+)\/$/, ['GET', 'POST', 'DELETE']],
   ['channel-extra', /^\/api\/channel\/([\w-]+)\/(nav|aggs)\/$/, ['GET']],
@@ -106,7 +102,6 @@ const safeFields = new Set([
   'auto_ignore_filter',
   'rolling_window_size',
   'download_format',
-  'autodelete_days',
   'index_playlists',
   'integrate_sponsorblock',
   'subscriptions_channel_size',
@@ -418,7 +413,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               'aggs',
               'nav',
               'progress',
-              'comment',
               'similar',
               'search',
               'notification',
@@ -644,7 +638,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             if (write) return send(501, { error: 'Unhandled local API method' });
             if (match[2] === 'similar')
               return send(200, empty ? [] : data.videos.filter(v => v.youtube_id !== match[1]));
-            if (match[2] === 'comment') return send(200, empty ? [] : data.comments);
             return send(
               200,
               empty

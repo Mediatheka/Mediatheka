@@ -17,7 +17,7 @@ from common.serializers import (
 from common.src.runtime import RuntimeStore
 from common.src.searching import SearchForm
 from common.src.watched import WatchState
-from common.views_base import ApiBaseView, AppOperatorOnly, check_admin
+from common.views_base import AdminOnly, ApiBaseView, check_admin
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -51,7 +51,7 @@ class RefreshView(ApiBaseView):
     POST: start a manual refresh task
     """
 
-    permission_classes = [AppOperatorOnly]
+    permission_classes = [AdminOnly]
 
     @extend_schema(
         responses={
@@ -170,7 +170,7 @@ class SearchView(ApiBaseView):
                 {"message": "no search query specified"}, status=400
             )
 
-        search_results = SearchForm().multi_search(search_query)
+        search_results = SearchForm().multi_search(search_query, request.user)
         return Response(search_results)
 
 
@@ -203,12 +203,8 @@ class NotificationView(ApiBaseView):
             if filter_by is None or item.get("group", "").startswith(filter_by)
         ]
         if not check_admin(request.user):
-            notifications = [
-                item
-                for item in notifications
-                if item.get("group")
-                not in {"setting:backup", "setting:restore"}
-            ]
+            # task progress names videos and channels outside the library
+            notifications = []
         response_serializer = NotificationSerializer(notifications, many=True)
 
         return Response(response_serializer.data)

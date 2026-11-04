@@ -18,7 +18,7 @@ test('description renderer', async t => {
       configFile: false,
       server: { middlewareMode: true },
     });
-    const { PlayerText } = await server.ssrLoadModule('/src/new/components/Comments.tsx');
+    const { PlayerText } = await server.ssrLoadModule('/src/new/components/PlayerText.tsx');
     const render = children => renderToStaticMarkup(createElement(PlayerText, { children }));
     await t.test('HTTP and HTTPS URLs become links', () => {
       const html = render('http://example.com https://example.com/path?x=1&y=2.');
@@ -52,6 +52,10 @@ test('description renderer', async t => {
     });
   } finally {
     try {
+      // Vite close cancels optimization without waiting for its cache writes.
+      const optimizer = server?.environments.client.depsOptimizer;
+      await optimizer?.scanProcessing;
+      await Promise.all(optimizer?.metadata.depInfoList.map(dep => dep.processing) ?? []);
       await server?.close();
     } finally {
       await rm(cacheDir, { recursive: true, force: true });

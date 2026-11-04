@@ -90,6 +90,22 @@ test('channel directory renders distinct compact saved views', async t => {
       assert.match(html, /<th[^>]*>Last refreshed<\/th>/);
       assert.equal((html.match(/<tr\b/g) ?? []).length, 13);
     });
+    await t.test('every channel shows Follow or Unfollow from its own follow state', () => {
+      const mixed = channels.slice(0, 2).map((c, i) => ({ ...c, channel_followed: i === 0 }));
+      const { userConfig } = useUserConfigStore.getState();
+      Object.assign(useUserConfigStore.getInitialState(), {
+        userConfig: { ...userConfig, view_style_channel: 'list' },
+      });
+      const html = renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          null,
+          createElement(ChannelsList, { channels: mixed, refresh() {} }),
+        ),
+      );
+      assert.match(html, /aria-label="Unfollow Long channel name 0/);
+      assert.match(html, /aria-label="Follow Long channel name 1/);
+    });
     await t.test('list uses compact semantic rows, not cards', () => {
       const html = render('list');
       assert.match(html, /<ul/);
@@ -185,19 +201,32 @@ test('channel directory renders distinct compact saved views', async t => {
       assert.match(table, /<table/);
       assert.equal((table.match(/<tr\b/g) ?? []).length, data.playlists.length + 1);
     });
-    await t.test('subscription controls stay permission-gated across views', () => {
-      for (const view of ['grid', 'list', 'table']) {
-        setAccount({ is_staff: false, is_superuser: false, can_manage_app: false });
-        assert.doesNotMatch(render(view), /<button/);
-        setAccount({ is_staff: true, can_manage_app: true });
-        const html = render(view);
-        assert.equal((html.match(/<button/g) ?? []).length, 12);
-        assert.match(html, />Unsubscribe<\/button>/);
-        assert.match(html, />Subscribe<\/button>/);
-      }
-    });
+    await t.test(
+      'regular users get follow controls, admins get follow and subscription controls',
+      () => {
+        for (const view of ['grid', 'list', 'table']) {
+          setAccount({ is_staff: false, is_superuser: false, can_manage_app: false });
+          const followHtml = render(view);
+          assert.equal((followHtml.match(/<button/g) ?? []).length, 12);
+          assert.match(followHtml, />Follow<\/button>/);
+          assert.doesNotMatch(followHtml, />(Un)?[Ss]ubscribe</);
+          setAccount({ is_staff: true, can_manage_app: true });
+          const html = render(view);
+          // admins are regular users too: Follow stays beside the subscription control
+          assert.equal((html.match(/<button/g) ?? []).length, 24);
+          const follows = markup => (markup.match(/>(Un)?[Ff]ollow<\/button>/g) ?? []).length;
+          assert.equal(follows(html), follows(followHtml));
+          assert.match(html, />Unsubscribe<\/button>/);
+          assert.match(html, /aria-haspopup="menu"[^>]*>Subscribe</);
+        }
+      },
+    );
   } finally {
     try {
+      // Vite close cancels optimization without waiting for its cache writes.
+      const optimizer = server?.environments.client.depsOptimizer;
+      await optimizer?.scanProcessing;
+      await Promise.all(optimizer?.metadata.depInfoList.map(dep => dep.processing) ?? []);
       await server?.close();
     } finally {
       await rm(cacheDir, { recursive: true, force: true });
@@ -205,4 +234,16 @@ test('channel directory renders distinct compact saved views', async t => {
       else globalThis.window = originalWindow;
     }
   }
+});
+
+test('channels page persists the Following filter in user config and sends it to the API', async () => {
+  const { readFileSync } = await import('node:fs');
+  const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
+  const page = read('../src/new/pages/Channels.tsx');
+  assert.match(page, /show_followed_only: e\.target\.value === 'true'/);
+  assert.match(
+    page,
+    /loadChannelList\(page, userConfig\.show_subed_only, userConfig\.show_followed_only\)/,
+  );
+  assert.match(read('../src/api/loader/loadChannelList.ts'), /append\('followed', 'true'\)/);
 });

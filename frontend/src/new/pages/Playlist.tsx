@@ -1,5 +1,5 @@
 import { useConfirm } from '../components/useConfirm';
-import { PlayerText } from '../components/Comments';
+import { PlayerText } from '../components/PlayerText';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import NewRoutes from '../routes';

@@ -7,7 +7,8 @@ from common.serializers import (
     ErrorResponseSerializer,
 )
 from common.src.domain import playlist_data
-from common.views_base import ApiBaseView, AppOperatorWriteOnly
+from common.src.visibility import library_playlists
+from common.views_base import AdminWriteOnly, ApiBaseView
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from playlist.models import Playlist
 from playlist.serializers import (
@@ -39,7 +40,7 @@ class PlaylistApiListView(ApiBaseView):
     POST: change subscribe state
     """
 
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     @extend_schema(
         responses={
@@ -63,7 +64,10 @@ class PlaylistApiListView(ApiBaseView):
             error = ErrorResponseSerializer({"error": str(err)})
             return Response(error.data, status=400)
 
+        # a channel page lists its own playlists, followed or not
         self._queryset = data
+        if not validated_query.get("channel"):
+            self._queryset = library_playlists(request.user, data)
         self.get_document_list(request)
 
         response_serializer = PlaylistListSerializer(self.response)
@@ -112,7 +116,7 @@ class PlaylistCustomApiListView(ApiBaseView):
     POST: Create new custom playlist
     """
 
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     @extend_schema(
         request=PlaylistListCustomPostSerializer(),
@@ -146,7 +150,7 @@ class PlaylistCustomApiView(ApiBaseView):
     POST: modify custom playlist
     """
 
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
 
     @extend_schema(
         request=PlaylistCustomPostSerializer(),
@@ -191,7 +195,9 @@ class PlaylistCustomApiView(ApiBaseView):
                 return Response(error.data, status=400)
         else:
             hide = UserConfig(request.user.id).get_value("hide_watched")
-            playlist.move_video(video_id, action, hide_watched=hide)
+            playlist.move_video(
+                video_id, action, hide_watched=hide, user_id=request.user.pk
+            )
 
         response_serializer = PlaylistSerializer(playlist.json_data)
 
@@ -205,7 +211,7 @@ class PlaylistApiView(ApiBaseView):
     GET: returns metadata dict of playlist
     """
 
-    permission_classes = [AppOperatorWriteOnly]
+    permission_classes = [AdminWriteOnly]
     valid_custom_actions = ["create", "remove", "up", "down", "top", "bottom"]
 
     @extend_schema(

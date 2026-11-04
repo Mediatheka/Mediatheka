@@ -91,7 +91,8 @@ def test_legacy_new_paths_redirect_to_root(frontend_root, client):
 def test_frontend_boundaries_remain_unchanged(frontend_root, client):
     assert client.get("/old/../index.html").status_code == 404
     assert client.get("/api/not-a-route").status_code == 404
-    assert resolve("/admin/login/").app_name == "admin"
+    assert resolve("/admin/login/").func.__name__ == "admin_login"
+    assert resolve("/admin/").app_name == "admin"
     assert client.get("/media/not-a-file").status_code == 404
     assert client.get("/static/not-a-file").status_code == 404
     assert client.post("/old/videos/watch/abc").status_code == 404

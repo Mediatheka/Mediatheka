@@ -5,7 +5,7 @@ Functionality:
 """
 
 from appsettings.src.config import AppConfig
-from channel.models import Channel
+from channel.models import Channel, ChannelFollow
 from channel.src.index import YoutubeChannel
 from channel.src.presets import apply_default, apply_preset
 from channel.src.remote_query import VideoQueryBuilder
@@ -98,34 +98,35 @@ class PlaylistSubscription:
         self.task = task
 
     def find_missing(self) -> int:
-        """find missing"""
+        """Queue missing entries of every subscribed playlist."""
         all_playlists = get_playlists(
             subscribed_only=True, source=["playlist_id"]
         )
-        if not all_playlists:
+        return self.queue([p["playlist_id"] for p in all_playlists])
+
+    def queue(self, playlist_ids: list[str]) -> int:
+        """Queue every entry of these playlists that is not archived,
+        pending or ignored by the user or a title filter. Subscribing a
+        playlist means all of it, including what a rolling window pruned."""
+        if not playlist_ids:
             return 0
-
-        size_limit = self.config["subscriptions"]["playlist_size"]
-        all_playlist_urls: list[ParsedURLType] = []
-        for playlist in all_playlists:
-            all_playlist_urls.append(
-                ParsedURLType(
-                    type="playlist",
-                    url=playlist["playlist_id"],
-                    vid_type=VideoTypeEnum.UNKNOWN,
-                    limit=size_limit,
-                )
+        playlist_urls = [
+            ParsedURLType(
+                type="playlist",
+                url=playlist_id,
+                vid_type=VideoTypeEnum.UNKNOWN,
+                limit=None,
             )
-
+            for playlist_id in playlist_ids
+        ]
         pending_handler = PendingList(
-            youtube_ids=all_playlist_urls,
+            youtube_ids=playlist_urls,
             task=self.task,
             auto_start=self.config["subscriptions"].get("auto_start", False),
             flat=self.config["subscriptions"].get("extract_flat", False),
+            restore_window_ignores=True,
         )
-        added = pending_handler.parse_url_list()
-
-        return added
+        return pending_handler.parse_url_list()
 
 
 class SubscriptionScanner:
@@ -152,12 +153,22 @@ class SubscriptionScanner:
 class SubscriptionHandler:
     """subscribe to channels and playlists from url_str"""
 
-    def __init__(self, url_str, task=False, preset=None, keep_latest=None):
+    def __init__(
+        self,
+        url_str,
+        task=False,
+        preset=None,
+        keep_latest=None,
+        account_id=None,
+    ):
         self.url_str = url_str
         self.task = task
         self.preset = preset
         self.keep_latest = keep_latest
+        # the subscribing admin; follows each channel it newly subscribes
+        self.account_id = account_id
         self.to_subscribe = False
+        self.playlists: list[str] = []
 
     def subscribe(self, expected_type=False):
         """subscribe to url_str items"""
@@ -172,6 +183,27 @@ class SubscriptionHandler:
 
             self.subscribe_type(item, expected_type=expected_type)
 
+        return self._queue_playlists()
+
+    def _queue_playlists(self):
+        """A new playlist subscription queues all of it right away instead
+        of waiting for the next scheduled scan."""
+        if not self.playlists:
+            return None
+        added = PlaylistSubscription(task=self.task).queue(self.playlists)
+        if added and AppConfig().config["subscriptions"].get("auto_start"):
+            from task.jobs import enqueue_task
+
+            enqueue_task("download_pending", auto_only=True)
+        count = len(self.playlists)
+        message = (
+            f"Subscribed to {count} playlist{'s' if count != 1 else ''}, "
+            f"queued {added} video{'s' if added != 1 else ''}."
+        )
+        if self.task:
+            self.task.send_progress([message], progress=1)
+        return message
+
     def subscribe_type(self, item, expected_type):
         """process single item"""
         if item["type"] == "playlist":
@@ -182,6 +214,7 @@ class SubscriptionHandler:
 
             playlist = YoutubePlaylist(item["url"])
             playlist.change_subscribe(new_subscribe_state=True)
+            self.playlists.append(item["url"])
             return
 
         if item["type"] == "video":
@@ -207,6 +240,10 @@ class SubscriptionHandler:
         known = Channel.objects.filter(pk=channel_id).first()
         fresh = not (known and (known.subscribed or known.overrides))
         YoutubeChannel(channel_id).change_subscribe(new_subscribe_state=True)
+        if self.account_id and not (known and known.subscribed):
+            ChannelFollow.objects.get_or_create(
+                account_id=self.account_id, channel_id=channel_id
+            )
         # approved user requests: followers and the approval's preset apply
         # once the channel exists
         decided = fulfil_requests(channel_id, source=self.url_str.strip())

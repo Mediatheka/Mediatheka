@@ -161,37 +161,75 @@ class TaskContext:
         )
 
 
-async def recover_stalled_jobs():
-    """Retry downloads; fail other interrupted jobs without replay."""
+# A worker counts as gone only after this long without a heartbeat. The
+# heartbeat shares the worker's event loop, which can lag for tens of
+# seconds under download load; Procrastinate's 30 s default then reports
+# a live worker as stalled.
+STALE_WORKER_SECONDS = 120
+# Interruptions do not use up download attempts; this cap only ends a
+# crash loop.
+MAX_DOWNLOAD_INTERRUPTIONS = 5
+
+
+async def recover_stalled_jobs(own_worker_id: int | None = None):
+    """Resume downloads of gone workers; fail their other jobs.
+
+    own_worker_id is the worker running this pass. It is alive by
+    definition, so its heartbeat is refreshed and its jobs are skipped.
+    """
     from datetime import timedelta
 
     from asgiref.sync import sync_to_async
     from common.src.runtime import RuntimeQueue
+    from django.db.models import F
     from django.utils import timezone
     from procrastinate.jobs import Status
 
-    stalled = await app.job_manager.get_stalled_jobs(task_name="task.execute")
+    if own_worker_id is not None:
+        await app.job_manager.update_heartbeat(own_worker_id)
+    # Deleting a gone worker clears worker_id on its jobs (ON DELETE SET
+    # NULL), so the stalled query below picks them up.
+    await app.job_manager.prune_stalled_workers(STALE_WORKER_SECONDS)
+    stalled = await app.job_manager.get_stalled_jobs(
+        task_name="task.execute", seconds_since_heartbeat=STALE_WORKER_SECONDS
+    )
     for job in stalled:
+        if own_worker_id is not None and job.worker_id == own_worker_id:
+            continue
         task_name = job.task_kwargs.get("task_name")
-        if task_name == "download_pending" and job.attempts < 3:
-            # Domain leases may outlive dead worker's heartbeat.
-            await app.job_manager.retry_job_by_id_async(
-                job.id,
-                timezone.now() + timedelta(seconds=RuntimeQueue.CLAIM_SECONDS),
+        states = JobState.objects.filter(task_id=str(job.id))
+        result = "Worker interrupted; explicit retry required"
+        if task_name == "download_pending":
+            await sync_to_async(states.update)(
+                interruptions=F("interruptions") + 1
             )
-            await sync_to_async(
-                JobState.objects.filter(task_id=str(job.id)).update
-            )(status="RETRY")
-        else:
-            await app.job_manager.finish_job_by_id_async(
-                job.id, Status.FAILED, delete_job=False
+            interruptions = await sync_to_async(
+                lambda: states.values_list("interruptions", flat=True).first()
+            )()
+            if (interruptions or 0) <= MAX_DOWNLOAD_INTERRUPTIONS:
+                # Domain leases may outlive dead worker's heartbeat.
+                await app.job_manager.retry_job_by_id_async(
+                    job.id,
+                    timezone.now()
+                    + timedelta(seconds=RuntimeQueue.CLAIM_SECONDS),
+                )
+                # retry_job counts an attempt; an interruption is not one.
+                await app.connector.execute_query_async(
+                    "UPDATE procrastinate_jobs SET attempts = attempts - 1 "
+                    "WHERE id = %(job_id)s AND attempts > 0",
+                    job_id=job.id,
+                )
+                await sync_to_async(states.update)(status="RETRY")
+                continue
+            result = (
+                f"Worker interrupted {interruptions} times; "
+                "explicit retry required"
             )
-            state = await sync_to_async(JobState.objects.get)(
-                task_id=str(job.id)
-            )
-            await sync_to_async(state.set_status)(
-                "FAILURE", result="Worker interrupted; explicit retry required"
-            )
+        await app.job_manager.finish_job_by_id_async(
+            job.id, Status.FAILED, delete_job=False
+        )
+        state = await sync_to_async(states.get)()
+        await sync_to_async(state.set_status)("FAILURE", result=result)
 
 
 @transaction.atomic

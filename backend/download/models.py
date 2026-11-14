@@ -2,6 +2,24 @@
 
 from django.db import models
 
+# Download.metadata["ignore_reason"] records why a row is ignored. A row
+# without it is a user ignore (and every row from before reasons existed).
+IGNORE_ROLLING_WINDOW = "rolling_window"
+IGNORE_TITLE_FILTER = "title_filter"
+
+
+class JSONMerge(models.Func):
+    """jsonb `field || values`: set keys in one UPDATE, no read-and-write."""
+
+    arg_joiner = " || "
+    template = "%(expressions)s"
+    output_field = models.JSONField()
+
+    def __init__(self, field, values: dict):
+        super().__init__(
+            field, models.Value(values, output_field=models.JSONField())
+        )
+
 
 class Download(models.Model):
     id = models.CharField(primary_key=True, max_length=64)

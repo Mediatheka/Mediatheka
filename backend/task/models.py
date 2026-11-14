@@ -15,6 +15,8 @@ class JobState(models.Model):
     date_done = models.DateTimeField(null=True, blank=True)
     command = models.CharField(max_length=16, null=True, blank=True)
     progress = models.JSONField(null=True, blank=True)
+    # Times the job's worker went away mid-run (deploy, crash).
+    interruptions = models.PositiveSmallIntegerField(default=0)
 
     class Meta:
         ordering = ["-date_done", "-pk"]

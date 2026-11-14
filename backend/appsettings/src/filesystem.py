@@ -4,11 +4,13 @@ Functionality:
 """
 
 import os
+from subprocess import CalledProcessError
 
 from appsettings.src.config import AppConfig
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import ignore_filelist, rand_sleep
 from download.src.queue_interact import PendingInteract
+from mutagen import MutagenError
 from video.models import Video
 from video.src.index import YoutubeVideo, index_new_video
 from video.src.meta_embed import IndexFromEmbed
@@ -31,6 +33,7 @@ class Scanner:
         self.config = None
         self.to_delete: set[tuple[str, str]] = set()
         self.to_index: set[tuple[str, str]] = set()
+        self.failed: list[tuple[str, str]] = []
 
     def scan(self) -> None:
         """scan the filesystem"""
@@ -48,6 +51,9 @@ class Scanner:
         channels = ignore_filelist(os.listdir(self.VIDEOS))
         for channel in channels:
             folder = os.path.join(self.VIDEOS, channel)
+            if not os.path.isdir(folder):
+                continue
+
             files = ignore_filelist(os.listdir(folder))
             downloaded.update(
                 {
@@ -89,50 +95,82 @@ class Scanner:
             YoutubeVideo(youtube_id).delete_media_file()
 
     def index(self) -> None:
-        """index new"""
+        """index new, collect files that cannot be indexed"""
         if not self.to_index:
             print("[scanner] nothing to index")
             return
 
         total = len(self.to_index)
-        for idx, (youtube_id, media_url) in enumerate(self.to_index):
+        for idx, (youtube_id, media_url) in enumerate(sorted(self.to_index)):
             self._notify(total, youtube_id, idx)
+            reasons = self._index_single(youtube_id, media_url)
+            if not reasons:
+                continue
 
-            file_path = os.path.join(self.VIDEOS, media_url)
-            if self.prefer_local:
-                # try index from embed
-                success = self._index_from_embed(file_path, youtube_id)
-                if success:
-                    continue
+            reason = "; ".join(reasons)
+            if not self.ignore_error:
+                raise ValueError(f"{youtube_id}: {reason}")
 
-            try:
-                # try index from remote
-                index_new_video(youtube_id)
-                self._cleanup(youtube_id)
-                YoutubeVideo(youtube_id).embed_metadata()
-                rand_sleep(self.config)
-            except ValueError as err:
-                # fallback from index from embed
-                success = self._index_from_embed(file_path, youtube_id)
-                if success:
-                    continue
+            self.failed.append((media_url, reason))
+            self._notify_error(media_url, reason)
+            rand_sleep(self.config)
 
-                if self.ignore_error:
-                    self._notify_error(youtube_id)
-                    rand_sleep(self.config)
-                    continue
+        self._report()
 
-                raise ValueError from err
+    def _index_single(self, youtube_id: str, media_url: str) -> list[str]:
+        """index one file, embedded and remote order by prefer_local.
 
-    def _index_from_embed(self, file_path: str, youtube_id: str) -> bool:
-        """index from embedded metadata"""
-        json_data = IndexFromEmbed(
-            file_path, use_user_conf=True, config=self.config
-        ).run_index()
-        if json_data:
+        Returns failure reasons, empty on success. Files are never touched
+        on failure.
+        """
+        file_path = os.path.join(self.VIDEOS, media_url)
+        reasons: list[str] = []
+        if self.prefer_local:
+            reason = self._index_from_embed(file_path, youtube_id)
+            if reason is None:
+                return reasons
+            reasons.append(reason)
+
+        try:
+            index_new_video(youtube_id)
             self._cleanup(youtube_id)
+            YoutubeVideo(youtube_id).embed_metadata()
+            rand_sleep(self.config)
+            return []
+        except (
+            ValueError,
+            KeyError,
+            FileNotFoundError,
+            CalledProcessError,
+        ) as err:
+            reasons.append(f"not available on YouTube ({err})")
 
-        return bool(json_data)
+        if not self.prefer_local:
+            reason = self._index_from_embed(file_path, youtube_id)
+            if reason is None:
+                return []
+            reasons.insert(0, reason)
+
+        return reasons
+
+    def _index_from_embed(self, file_path: str, youtube_id: str) -> str | None:
+        """index from embedded metadata, return failure reason or None.
+
+        Embedded user config (subscription, overwrites, watched) is ignored
+        so imported channels stay unsubscribed and never get a rolling window.
+        """
+        try:
+            json_data = IndexFromEmbed(
+                file_path, use_user_conf=False, config=self.config
+            ).run_index()
+        except (ValueError, MutagenError, OSError) as err:
+            return f"unreadable embedded metadata ({err})"
+
+        if not json_data:
+            return "no embedded metadata"
+
+        self._cleanup(youtube_id)
+        return None
 
     @staticmethod
     def _cleanup(youtube_id: str) -> None:
@@ -151,14 +189,26 @@ class Scanner:
             progress=(idx + 1) / total,
         )
 
-    def _notify_error(self, youtube_id):
-        """notify error"""
-        if not self.task:
-            return
+    def _notify_error(self, media_url, reason):
+        """log single failure"""
+        message = f"[scanner] Failed to index {media_url}: {reason}"
+        print(message)
+        if self.task:
+            self.task.send_progress(
+                message_lines=[message, "Continue..."], level="error"
+            )
 
-        message = f"[scanner] Failed to index {youtube_id}, no metadata"
+    def build_message(self) -> str:
+        """summary with all files that could not be indexed"""
+        lines = [f"{len(self.failed)} files could not be indexed, untouched."]
+        lines.extend(f"{path}: {reason}" for path, reason in self.failed)
+        return "\n".join(lines) if self.failed else "All files indexed."
+
+    def _report(self) -> None:
+        """end of run report to server log and task progress"""
+        message = self.build_message()
         print(f"[scanner] {message}")
-        self.task.send_progress(
-            message_lines=[message, "Continue..."],
-            level="error",
-        )
+        if self.task and self.failed:
+            self.task.send_progress(
+                message_lines=message.split("\n")[:50], level="error"
+            )

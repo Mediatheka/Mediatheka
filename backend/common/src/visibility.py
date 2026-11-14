@@ -1,21 +1,23 @@
-"""Library scoping: lists, feeds and stats of regular users only cover the
-channels they follow. Admins bypass every filter.
+"""Library scoping: lists, feeds and stats of every account, admins
+included, only cover the channels it follows. Subscribing a channel makes the
+subscribing admin follow it; the admin can unfollow afterwards.
 
 This is not access control. Any authenticated user may open any indexed
 video, channel or playlist by ID (details, nested routes, media, search);
 only the browse surfaces below are scoped. `ChannelFollow` is the single
 source of truth; `Channel.subscribed` stays the admin's download switch.
-Rules for regular users:
+Rules for every account:
 - channel list (`/api/channel/`): not scoped, every indexed channel is listed
   with the account's own follow state; `?followed=true` narrows it to follows
 - video list: its channel is followed
 - playlist list with an owner channel: that channel is followed
 - ownerless (custom) playlist list: holds >= 1 video of a followed channel
-- stats and download queue stats: restricted to followed channels
+- stats: restricted to followed channels
+- download queue stats: restricted to followed channels for regular users;
+  the queue is management, so admins see all of it (see stats.src.aggs)
 """
 
 from channel.models import Channel, ChannelFollow
-from common.views_base import check_admin
 from django.db.models import Exists, OuterRef, Q
 from playlist.models import Playlist, PlaylistEntry
 from video.models import Video
@@ -31,8 +33,6 @@ def followed_ids(user):
 def scope_by_channel(user, queryset, lookup="channel_id"):
     """Limit any model that reaches a channel ID via `lookup` to the user's
     followed channels."""
-    if check_admin(user):
-        return queryset
     return queryset.filter(**{f"{lookup}__in": followed_ids(user)})
 
 
@@ -48,8 +48,6 @@ def library_videos(user, queryset=None):
 
 def library_playlists(user, queryset=None):
     queryset = Playlist.objects.all() if queryset is None else queryset
-    if check_admin(user):
-        return queryset
     mine = PlaylistEntry.objects.filter(
         playlist_id=OuterRef("pk"),
         video_id__in=Video.objects.filter(

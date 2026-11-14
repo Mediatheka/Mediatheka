@@ -1,7 +1,10 @@
 """Real PostgreSQL persistence and relationship contracts."""
 
+from datetime import datetime, timezone
+
 import pytest
 from common.src.domain import (
+    _date,
     channel_data,
     download_data,
     playlist_data,
@@ -18,6 +21,16 @@ from user.models import Account
 from video.models import Video
 
 pytestmark = pytest.mark.django_db
+
+
+def test_date_accepts_legacy_epoch_strings_and_iso():
+    epoch = datetime(2025, 2, 24, 7, 31, 10, tzinfo=timezone.utc)
+    assert _date("1740382270") == epoch
+    assert _date(" 1740382270 ") == epoch
+    assert _date(1740382270) == epoch
+    assert _date("2025-02-24T07:31:10+00:00") == epoch
+    assert _date("2025-02-24T07:31:10") == epoch
+    assert _date(None) is None
 
 
 def test_native_relationships_and_representations():

@@ -1,10 +1,13 @@
-"""Bounded regular-video retention; failed fetches never grant deletion."""
+"""Bounded regular-video retention; failed fetches never grant deletion.
+Videos in subscribed or custom playlists are exempt."""
 
 from channel.models import Channel
 from channel.src.remote_query import get_last_channel_videos
 from common.src.domain import video_data
+from django.db.models import Q
 from download.models import Download
 from download.src.queue import delete_and_ignore
+from playlist.models import PlaylistEntry
 from video.models import Video
 from video.src.constants import VideoTypeEnum
 
@@ -85,15 +88,7 @@ class RollingWindow:
             self._log("skipped, empty or invalid fetch")
             return
         targets = {entry["id"] for entry in entries}
-        pending = Download.objects.filter(
-            channel_id=self.channel_id, status="pending", video_type="videos"
-        ).exists()
-        if self.task and self.task.is_stopped():
-            self._log("skipped, stopped")
-            return
-        if pending:
-            self._log("skipped, pending downloads")
-            return
+        pending, errored = self.pending_downloads()
         archived = [
             video
             for video in Video.objects.filter(
@@ -101,11 +96,55 @@ class RollingWindow:
             )
             if video.video_type == "videos"
         ]
-        stale = [video_data(v) for v in archived if v.pk not in targets]
+        pinned = self.pinned({v.pk for v in archived} | pending)
+        if self.task and self.task.is_stopped():
+            self._log("skipped, stopped")
+            return
+        # A queued playlist video outside the window fills no window slot.
+        if pending - (pinned - targets):
+            self._log("skipped, pending downloads")
+            return
+        kept = [v for v in archived if v.pk not in targets and v.pk in pinned]
+        stale = [
+            video_data(v)
+            for v in archived
+            if v.pk not in targets and v.pk not in pinned
+        ]
         delete_and_ignore(stale)
         self._log(
-            f"size={size} fetched={len(entries)} "
-            f"archived={len(archived)} deleted={len(stale)}"
+            f"size={size} fetched={len(entries)} archived={len(archived)} "
+            f"pinned={len(kept)} deleted={len(stale)}"
+            + (f" errored={errored}" if errored else "")
+        )
+
+    def pending_downloads(self):
+        """Regular downloads the queue will still process, and the count of
+        failed ones it skips. A failed row (metadata.message) stays pending
+        until handled by hand, so it must not postpone pruning."""
+        downloadable, errored = set(), 0
+        for pk, metadata in Download.objects.filter(
+            channel_id=self.channel_id,
+            status="pending",
+            video_type="videos",
+        ).values_list("pk", "metadata"):
+            if "message" in (metadata or {}):
+                errored += 1
+            else:
+                downloadable.add(pk)
+        return downloadable, errored
+
+    @staticmethod
+    def pinned(video_ids):
+        """Subscribed and custom playlists keep their videos; playlists that
+        are only indexed pin nothing."""
+        if not video_ids:
+            return set()
+        return set(
+            PlaylistEntry.objects.filter(
+                Q(playlist__subscribed=True)
+                | Q(playlist__playlist_type="custom"),
+                video_id__in=video_ids,
+            ).values_list("video_id", flat=True)
         )
 
     def _log(self, message):

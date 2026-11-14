@@ -27,7 +27,7 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
   const subscriptions = record(root.subscriptions, 'subscriptions');
   const downloads = record(root.downloads, 'downloads');
   const application = record(root.application, 'application');
-  for (const key of ['channel_size', 'live_channel_size', 'shorts_channel_size', 'playlist_size'])
+  for (const key of ['channel_size', 'live_channel_size', 'shorts_channel_size'])
     if (!nullableNumber(subscriptions[key])) throw new Error(`Invalid subscriptions.${key}.`);
   for (const key of ['auto_start', 'extract_flat'])
     if (typeof subscriptions[key] !== 'boolean') throw new Error(`Invalid subscriptions.${key}.`);

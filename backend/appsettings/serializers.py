@@ -30,7 +30,6 @@ class AppConfigSubSerializer(
     shorts_channel_size = serializers.IntegerField(
         required=False, allow_null=True
     )
-    playlist_size = serializers.IntegerField(required=False, allow_null=True)
     auto_start = serializers.BooleanField(required=False)
     extract_flat = serializers.BooleanField(required=False)
     default_preset = serializers.ChoiceField(choices=PRESETS, required=False)

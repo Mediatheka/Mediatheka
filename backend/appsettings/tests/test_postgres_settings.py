@@ -36,7 +36,7 @@ def test_application_config_defaults_update_and_reload():
 
     config.update_config({"subscriptions": {"channel_size": 12}})
     assert AppConfig().config["subscriptions"]["channel_size"] == 12
-    assert AppConfig().config["subscriptions"]["playlist_size"] == 50
+    assert AppConfig().config["subscriptions"]["shorts_channel_size"] == 50
     stale = AppConfig()
     AppConfig().update_config({"subscriptions": {"channel_size": 17}})
     stale.update_config({"downloads": {"limit_speed": 100}})

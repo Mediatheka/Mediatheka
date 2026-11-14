@@ -302,7 +302,9 @@ def test_killed_download_retries_after_lease_and_fences_old_owner(
             replacement,
         )
         dispatch_job()
-        assert ProcrastinateJob.objects.get(pk=job_id).attempts == 2
+        # The kill is an interruption, not an attempt; only the finish counts.
+        assert ProcrastinateJob.objects.get(pk=job_id).attempts == 1
+        assert JobState.objects.get(task_id=str(job_id)).interruptions == 1
         assert Video.objects.filter(pk="resume00001").count() == 1
         archived = tmp_path / "media" / "resume-channel" / "resume00001.mp4"
         assert archived.read_bytes() == b"complete media"

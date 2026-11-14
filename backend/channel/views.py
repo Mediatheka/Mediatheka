@@ -131,6 +131,7 @@ class ChannelApiListView(ApiBaseView):
                 expected_type="channel",
                 preset=preset.validated_data.get("preset"),
                 keep_latest=preset.validated_data.get("keep_latest"),
+                account_id=request.user.pk,
             )
 
         return Response(data)
@@ -201,6 +202,11 @@ class ChannelApiView(ApiBaseView):
         if subscribed is not None:
             YoutubeChannel(channel_id).change_subscribe(
                 new_subscribe_state=subscribed
+            )
+        if subscribed and not was_subscribed:
+            # the subscribing admin follows it; unfollowing stays possible
+            ChannelFollow.objects.get_or_create(
+                account_id=request.user.pk, channel_id=channel_id
             )
         # explicit preset: Configuration tab or subscribe menu; otherwise a
         # fresh subscription gets the global default

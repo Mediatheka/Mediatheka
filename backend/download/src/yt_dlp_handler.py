@@ -21,7 +21,8 @@ from common.src.helper import (
     rand_sleep,
 )
 from common.src.runtime import RuntimeQueue
-from download.models import Download
+from django.db.models import F
+from download.models import IGNORE_TITLE_FILTER, Download, JSONMerge
 from download.src.yt_dlp_base import YtWrap
 from playlist.models import PlaylistEntry
 from playlist.src.index import YoutubePlaylist
@@ -143,7 +144,12 @@ class VideoDownloader(DownloaderBase):
             return False
 
         youtube_id = video_data["youtube_id"]
-        Download.objects.filter(pk=youtube_id).update(status="ignore")
+        Download.objects.filter(pk=youtube_id).update(
+            status="ignore",
+            metadata=JSONMerge(
+                F("metadata"), {"ignore_reason": IGNORE_TITLE_FILTER}
+            ),
+        )
         self._notify(video_data, "Auto-ignored by channel title filter")
         print(f"{youtube_id}: auto-ignored by channel title filter")
         return True

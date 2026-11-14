@@ -68,6 +68,7 @@ def test_page_size_override_only_regular_videos():
 def test_reconcile(entries, pending, error, deleted):
     rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}})
     rolling.settings = Mock(return_value={"rolling_window_size": 2})
+    rolling.pinned = Mock(return_value=set())
     with patch(
         f"{MODULE}.get_last_channel_videos",
         return_value=entries,
@@ -77,7 +78,9 @@ def test_reconcile(entries, pending, error, deleted):
     ) as downloads, patch(
         f"{MODULE}.Video.objects.filter"
     ) as videos:
-        downloads.return_value.exists.return_value = bool(pending)
+        downloads.return_value.values_list.return_value = [
+            (item["youtube_id"], {}) for item in pending
+        ]
         videos.return_value = [
             Mock(pk="new", video_type="videos"),
             Mock(pk="old", video_type="videos"),
@@ -140,8 +143,11 @@ def test_flat_fetch_is_bounded_and_discards_error_response():
         )
 
 
-def _reconcile_output(capsys, entries, pending, task=None, settings=None):
+def _reconcile_output(
+    capsys, entries, pending, task=None, settings=None, pinned=()
+):
     rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}}, task)
+    rolling.pinned = Mock(return_value=set(pinned))
     rolling.settings = Mock(
         return_value=(
             {"rolling_window_size": 2} if settings is None else settings
@@ -161,15 +167,67 @@ def _reconcile_output(capsys, entries, pending, task=None, settings=None):
     ), patch(
         f"{MODULE}.video_data", side_effect=lambda obj: {"youtube_id": obj.pk}
     ):
-        downloads.return_value.exists.return_value = pending
+        downloads.return_value.values_list.return_value = (
+            [("queued", {})] if pending else []
+        )
         rolling.reconcile()
     return capsys.readouterr().out, remove
 
 
 def test_reconcile_logs_counts(capsys):
     out, remove = _reconcile_output(capsys, [{"id": "new"}], False)
-    assert out == ("c: rolling window size=2 fetched=1 archived=2 deleted=1\n")
+    assert out == (
+        "c: rolling window size=2 fetched=1 archived=2 pinned=0 deleted=1\n"
+    )
     remove.assert_called_once_with([{"youtube_id": "old"}])
+
+
+def test_subscribed_playlist_video_outside_window_survives(capsys):
+    out, remove = _reconcile_output(
+        capsys, [{"id": "new"}], False, pinned={"old"}
+    )
+    assert out == (
+        "c: rolling window size=2 fetched=1 archived=2 pinned=1 deleted=0\n"
+    )
+    remove.assert_called_once_with([])
+
+
+def test_queued_playlist_video_does_not_postpone_pruning(capsys):
+    out, remove = _reconcile_output(
+        capsys, [{"id": "new"}], True, pinned={"queued"}
+    )
+    assert "deleted=1" in out
+    remove.assert_called_once_with([{"youtube_id": "old"}])
+
+
+def test_queued_window_video_postpones_even_when_pinned(capsys):
+    out, remove = _reconcile_output(
+        capsys, [{"id": "new"}, {"id": "queued"}], True, pinned={"queued"}
+    )
+    assert out == "c: rolling window skipped, pending downloads\n"
+    remove.assert_not_called()
+
+
+@pytest.mark.django_db
+def test_only_subscribed_and_custom_playlists_pin():
+    from playlist.models import Playlist, PlaylistEntry
+
+    for pk, subscribed, kind in [
+        ("subscribed", True, "regular"),
+        ("indexed", False, "regular"),
+        ("custom", False, "custom"),
+    ]:
+        playlist = Playlist.objects.create(
+            id=pk, subscribed=subscribed, playlist_type=kind
+        )
+        PlaylistEntry.objects.create(
+            playlist=playlist, video_id=f"in-{pk}", position=0
+        )
+    ids = {"in-subscribed", "in-indexed", "in-custom", "elsewhere"}
+    assert RollingWindow.pinned(ids) == {"in-subscribed", "in-custom"}
+    assert RollingWindow.pinned(set()) == set()
+    Playlist.objects.filter(pk="subscribed").update(subscribed=False)
+    assert RollingWindow.pinned(ids) == {"in-custom"}
 
 
 @pytest.mark.parametrize(
@@ -204,3 +262,74 @@ def test_reconcile_logs_fetch_failure(capsys):
         capsys.readouterr().out
         == "c: rolling window skipped, fetch failed: boom\n"
     )
+
+
+@pytest.mark.django_db
+def test_failed_pending_download_does_not_block_pruning(capsys, monkeypatch):
+    """#32: a failed row stays pending forever; the window still prunes."""
+    from channel.models import Channel
+    from download.models import Download
+    from video.models import Video
+
+    channel = Channel.objects.create(
+        id="errored-channel",
+        name="Errored",
+        overrides={"rolling_window_size": 2},
+    )
+    for index in range(3):
+        Video.objects.create(
+            id=f"archived-{index}",
+            channel=channel,
+            title=f"Video {index}",
+            video_type="videos",
+        )
+    Download.objects.create(
+        id="members-only",
+        channel_id=channel.pk,
+        status="pending",
+        video_type="videos",
+        metadata={"message": "Join this channel to get access"},
+    )
+
+    def delete_media(instance):
+        Video.objects.filter(pk=instance.youtube_id).delete()
+
+    monkeypatch.setattr(
+        "download.src.queue.YoutubeVideo.delete_media_file", delete_media
+    )
+    with patch(
+        f"{MODULE}.get_last_channel_videos",
+        return_value=[{"id": "archived-2"}, {"id": "archived-1"}],
+    ):
+        RollingWindow(
+            channel.pk, {"subscriptions": {"channel_size": 50}}
+        ).reconcile()
+
+    assert set(Video.objects.values_list("pk", flat=True)) == {
+        "archived-1",
+        "archived-2",
+    }
+    assert Download.objects.get(pk="archived-0").status == "ignore"
+    assert Download.objects.get(pk="members-only").status == "pending"
+    assert capsys.readouterr().out == (
+        "errored-channel: rolling window size=2 fetched=2 archived=3 "
+        "pinned=0 deleted=1 errored=1\n"
+    )
+
+
+@pytest.mark.django_db
+def test_downloadable_pending_row_still_postpones_pruning(capsys):
+    from download.models import Download
+
+    Download.objects.create(
+        id="queued", channel_id="c", status="pending", video_type="videos"
+    )
+    Download.objects.create(
+        id="failed",
+        channel_id="c",
+        status="pending",
+        video_type="videos",
+        metadata={"message": "Video unavailable"},
+    )
+    rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}})
+    assert rolling.pending_downloads() == ({"queued"}, 1)

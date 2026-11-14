@@ -151,7 +151,14 @@ class WatchedView(ApiBaseView):
             )
             return Response(error.data, status=400)
 
-        WatchState(youtube_id, is_watched, request.user.id).change()
+        try:
+            WatchState(youtube_id, is_watched, request.user.id).change()
+        except ValueError as err:
+            # unknown or malformed id; clients like the Jellyfin plugin sync
+            # items TA no longer has and must get a 4xx, not a 500
+            error = ErrorResponseSerializer({"error": str(err)})
+            return Response(error.data, status=400)
+
         return Response(data_serializer.data)
 
 

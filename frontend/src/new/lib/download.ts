@@ -1,9 +1,21 @@
+// Why an ignored row is ignored; absent means the user ignored it.
+export type IgnoreReason = 'rolling_window' | 'title_filter';
+const IGNORE_LABELS: Record<IgnoreReason, string> = {
+  rolling_window: 'Ignored by rolling window',
+  title_filter: 'Ignored by title filter',
+};
+export function downloadStatusLabel(record: Pick<DownloadRecord, 'status' | 'ignore_reason'>) {
+  if (record.status !== 'ignore') return 'Pending';
+  return record.ignore_reason ? IGNORE_LABELS[record.ignore_reason] : 'Ignored';
+}
+
 export type DownloadRecord = {
   auto_start?: boolean;
   channel_id: string;
   channel_indexed: boolean;
   channel_name: string;
   duration: string;
+  ignore_reason?: IgnoreReason;
   message?: string;
   published: string | null;
   status?: 'pending' | 'ignore';
@@ -61,7 +73,9 @@ export function assertDownloadResponse(response: {
         typeof record.vid_type !== 'string' ||
         typeof record.duration !== 'string' ||
         (record.published !== null && typeof record.published !== 'string') ||
-        (record.message !== undefined && typeof record.message !== 'string')
+        (record.message !== undefined && typeof record.message !== 'string') ||
+        (record.ignore_reason !== undefined &&
+          !Object.hasOwn(IGNORE_LABELS, String(record.ignore_reason)))
       );
     })
   )

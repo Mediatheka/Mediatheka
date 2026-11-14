@@ -62,6 +62,127 @@ def test_stalled_download_retried_and_other_interrupted_work_failed():
     assert JobState.objects.get(task_id=str(other)).status == "FAILURE"
 
 
+def run_recovery(own_worker_id=None):
+    import asyncio
+
+    from task.jobs import recover_stalled_jobs
+
+    with app.replace_connector(app.connector.get_worker_connector()):
+
+        async def recover():
+            from asgiref.sync import sync_to_async
+            from django.db import connections
+
+            async with app.open_async():
+                await recover_stalled_jobs(own_worker_id=own_worker_id)
+            await sync_to_async(connections.close_all)()
+
+        asyncio.run(recover())
+
+
+def doing_on_worker(job_id, heartbeat_age_seconds):
+    """Mark job running on a fresh worker whose heartbeat is that old."""
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "INSERT INTO procrastinate_workers (last_heartbeat) "
+            "VALUES (NOW() - make_interval(secs => %s)) RETURNING id",
+            [heartbeat_age_seconds],
+        )
+        worker_id = cursor.fetchone()[0]
+        cursor.execute(
+            "UPDATE procrastinate_jobs SET status='doing', worker_id=%s "
+            "WHERE id=%s",
+            [worker_id, job_id],
+        )
+    JobState.objects.filter(task_id=str(job_id)).update(status="STARTED")
+    return worker_id
+
+
+def worker_exists(worker_id):
+    from django.db import connection
+
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT EXISTS (SELECT 1 FROM procrastinate_workers WHERE id=%s)",
+            [worker_id],
+        )
+        return cursor.fetchone()[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_download_on_live_worker_survives_recovery():
+    from procrastinate.contrib.django.models import ProcrastinateJob
+
+    download = enqueue_task("download_pending")
+    # 60 s without heartbeat: the event-loop lag seen in production (#36).
+    worker = doing_on_worker(download, heartbeat_age_seconds=60)
+    run_recovery()
+    assert ProcrastinateJob.objects.get(pk=download).status == "doing"
+    assert JobState.objects.get(task_id=str(download)).status == "STARTED"
+    assert worker_exists(worker)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_recovering_worker_never_recovers_its_own_jobs():
+    from django.db import connection
+    from procrastinate.contrib.django.models import ProcrastinateJob
+
+    download = enqueue_task("download_pending")
+    # Its own heartbeat looks dead because its loop was blocked until now.
+    worker = doing_on_worker(download, heartbeat_age_seconds=600)
+    run_recovery(own_worker_id=worker)
+    assert ProcrastinateJob.objects.get(pk=download).status == "doing"
+    assert JobState.objects.get(task_id=str(download)).status == "STARTED"
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT NOW() - last_heartbeat < interval '5 seconds' "
+            "FROM procrastinate_workers WHERE id=%s",
+            [worker],
+        )
+        assert cursor.fetchone()[0]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_download_on_dead_worker_resumes_without_using_an_attempt():
+    from procrastinate.contrib.django.models import ProcrastinateJob
+
+    download = enqueue_task("download_pending")
+    other = enqueue_task("manual_import")
+    dead = doing_on_worker(download, heartbeat_age_seconds=600)
+    dead_other = doing_on_worker(other, heartbeat_age_seconds=600)
+    run_recovery()
+    job = ProcrastinateJob.objects.get(pk=download)
+    assert job.status == "todo"
+    assert job.attempts == 0
+    state = JobState.objects.get(task_id=str(download))
+    assert (state.status, state.interruptions) == ("RETRY", 1)
+    assert ProcrastinateJob.objects.get(pk=other).status == "failed"
+    assert JobState.objects.get(task_id=str(other)).status == "FAILURE"
+    assert not worker_exists(dead)
+    assert not worker_exists(dead_other)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_download_interrupted_too_often_fails():
+    from procrastinate.contrib.django.models import ProcrastinateJob
+    from task.jobs import MAX_DOWNLOAD_INTERRUPTIONS
+
+    download = enqueue_task("download_pending")
+    JobState.objects.filter(task_id=str(download)).update(
+        interruptions=MAX_DOWNLOAD_INTERRUPTIONS
+    )
+    doing_on_worker(download, heartbeat_age_seconds=600)
+    run_recovery()
+    assert ProcrastinateJob.objects.get(pk=download).status == "failed"
+    state = JobState.objects.get(task_id=str(download))
+    assert state.status == "FAILURE"
+    assert f"interrupted {MAX_DOWNLOAD_INTERRUPTIONS + 1} times" in (
+        state.result
+    )
+
+
 @pytest.mark.django_db(transaction=True)
 def test_retry_exhaustion_is_terminal_in_both_stores(monkeypatch):
     import task.tasks

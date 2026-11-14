@@ -21,7 +21,7 @@ from common.src.helper import (
 )
 from common.src.runtime import RuntimeQueue
 from common.src.urlparser import ParsedURLType
-from download.models import Download
+from download.models import IGNORE_ROLLING_WINDOW, Download
 from download.serializers import DownloadItemSerializer
 from download.src.queue_interact import PendingInteract
 from download.src.thumbnails import ThumbManager
@@ -32,7 +32,8 @@ from video.src.index import YoutubeVideo
 
 
 def delete_and_ignore(videos):
-    """Persist local ignore metadata before deleting archived video data."""
+    """Rolling-window prune: persist ignore metadata, then delete the
+    archived video. The reason lets subscribed playlists restore it."""
     for item in videos:
         archived = (
             Video.objects.select_related("channel")
@@ -60,6 +61,7 @@ def delete_and_ignore(videos):
                         "duration": get_duration_str(archived.duration),
                         "published": metadata.get("published"),
                         "vid_thumb_url": metadata.get("vid_thumb_url"),
+                        "ignore_reason": IGNORE_ROLLING_WINDOW,
                     }
                 )
         YoutubeVideo(item["youtube_id"]).delete_media_file()
@@ -89,7 +91,12 @@ class PendingIndex:
         self.to_skip = []
 
         for result in all_results:
-            self.to_skip.append(result["youtube_id"])
+            if not (
+                self.restore_window_ignores
+                and result["status"] == "ignore"
+                and result.get("ignore_reason") == IGNORE_ROLLING_WINDOW
+            ):
+                self.to_skip.append(result["youtube_id"])
             if result["status"] == "pending":
                 self.all_pending.append(result)
             elif result["status"] == "ignore":
@@ -148,6 +155,7 @@ class PendingList(PendingIndex):
         auto_start=False,
         flat=False,
         force=False,
+        restore_window_ignores=False,
     ):
         super().__init__()
         self.config = AppConfig().config
@@ -156,6 +164,9 @@ class PendingList(PendingIndex):
         self.auto_start = auto_start
         self.flat = flat
         self.force = force
+        # Subscribed playlists bring back what the rolling window pruned;
+        # user and title-filter ignores stay skipped.
+        self.restore_window_ignores = restore_window_ignores
         self.to_skip = False
         self.missing_videos: list[dict] = []
         self.added = 0
@@ -505,7 +516,10 @@ class PendingList(PendingIndex):
             video_entry.update(
                 {"status": status, "auto_start": self.auto_start}
             )
-            save_download(video_entry)
+            save_download(
+                video_entry,
+                restore_window_ignore=self.restore_window_ignores,
+            )
             RuntimeQueue("download:pending").add(video_entry["youtube_id"])
         self._notify_done(total)
 

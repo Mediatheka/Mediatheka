@@ -50,14 +50,6 @@ const fields = [
     'Set to 0 to disable Shorts scanning.',
   ],
   [
-    'subscriptions',
-    'playlist_size',
-    'Playlist page size',
-    'number',
-    0,
-    'Maximum items scanned in each playlist.',
-  ],
-  [
     'downloads',
     'limit_speed',
     'Download speed limit (B/s)',

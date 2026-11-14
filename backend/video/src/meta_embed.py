@@ -128,6 +128,14 @@ class IndexFromEmbed:
         if not channel_data:
             raise ValueError(f"[{self.file_path}] missing channel metadata")
 
+        if not self.use_user_conf:
+            # legacy overwrites carry keys the serializer rejects
+            channel_data = {
+                k: v
+                for k, v in channel_data.items()
+                if k != "channel_overwrites"
+            }
+
         serializer = ChannelSerializer(data=channel_data)
         is_valid = serializer.is_valid()
         if not is_valid:

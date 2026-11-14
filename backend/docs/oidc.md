@@ -90,7 +90,9 @@ subscriptions; they are not access control:
   `/api/channel/`, `/api/playlist/` and stats. A playlist with an owner channel
   is listed when that channel is followed; an ownerless custom playlist when it
   holds a followed channel's video. A channel's own video and playlist lists
-  (`?channel=`, `?playlist=`) are unscoped. Admins see everything.
+  (`?channel=`, `?playlist=`) are unscoped. Admins are scoped the same way;
+  subscribing a channel makes the subscribing admin follow it. The download
+  queue and its stats stay unscoped for admins.
 - Any authenticated account can open any indexed video, channel or playlist by
   ID or link, including nested routes (progress, similar, nav, aggs),
   `/media/` stream, subtitle and art, and can search all indexed content
@@ -102,7 +104,8 @@ subscriptions; they are not access control:
 
 `GET /api/channel/discover/` lists every indexed channel (ID, name, avatar,
 follow state only). Migration `channel.0005` makes every existing account follow
-all indexed channels.
+all indexed channels; `channel.0010` makes every admin follow the channels
+subscribed at that time.
 
 ### Channel requests
 
@@ -147,5 +150,5 @@ Authlib's OIDC claim validation/JWKS implementation:
 `backend/user/tests/test_oidc.py` exercises real Authlib exchanges and signed ID
 validation with simulated provider HTTP. Run with project PostgreSQL test harness,
 then full backend suite, pre-commit hooks, frontend build and Node contract tests.
-Actual new-provider discovery/login and isolated DEV delivery remain separate,
+Actual new-provider discovery/login and production delivery remain separate,
 reviewed operational gates. Never apply all Authentik blueprints for this change.

@@ -4,7 +4,7 @@ from datetime import date, datetime, time, timedelta
 from datetime import timezone as dt_timezone
 
 import pytest
-from channel.models import Channel
+from channel.models import Channel, ChannelFollow
 from common.src.domain import download_data
 from django.utils import timezone
 from download.models import Download
@@ -113,6 +113,8 @@ def test_native_stats_group_and_timezone_day_buckets():
     )
     video.save(update_fields=["downloaded_at"])
     admin = _admin()
+    # admins browse only followed channels (#26)
+    ChannelFollow.objects.create(account=admin, channel=channel)
     stats = VideoStats(admin).process()
     assert stats["doc_count"] == 1
     assert stats["type_videos"]["doc_count"] == 1

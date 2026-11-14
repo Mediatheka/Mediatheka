@@ -73,3 +73,47 @@ test('download contract accepts fields omitted by backend serializer', () => {
   });
   assert.equal(response.data[0].youtube_id, 'id');
 });
+
+test('ignored downloads name the reason, rows without one are user ignores', async () => {
+  const { downloadStatusLabel } = await import('../src/new/lib/download.ts');
+  assert.equal(downloadStatusLabel({ status: 'pending' }), 'Pending');
+  assert.equal(downloadStatusLabel({ status: 'ignore' }), 'Ignored');
+  assert.equal(
+    downloadStatusLabel({ status: 'ignore', ignore_reason: 'rolling_window' }),
+    'Ignored by rolling window',
+  );
+  assert.equal(
+    downloadStatusLabel({ status: 'ignore', ignore_reason: 'title_filter' }),
+    'Ignored by title filter',
+  );
+  const item = {
+    youtube_id: 'v',
+    title: 't',
+    channel_id: 'c',
+    channel_name: 'n',
+    status: 'ignore',
+    vid_type: 'videos',
+    duration: '1:00',
+    published: null,
+  };
+  const page = {
+    current_page: 0,
+    last_page: 0,
+    max_hits: false,
+    next_pages: [],
+    page_from: 0,
+    page_size: 50,
+    params: 'filter=ignore',
+    prev_pages: null,
+    total_hits: 1,
+  };
+  const response = reason => ({
+    status: 200,
+    data: { data: [{ ...item, ignore_reason: reason }], paginate: page },
+  });
+  assert.equal(
+    assertDownloadResponse(response('rolling_window')).data[0].ignore_reason,
+    'rolling_window',
+  );
+  assert.throws(() => assertDownloadResponse(response('mystery')), /Invalid download queue item/);
+});

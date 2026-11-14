@@ -1,5 +1,6 @@
 import { useConfirm } from '../components/useConfirm';
 import { useEffect, useRef, useState } from 'react';
+import { ExternalLinkIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import loadChannelById from '../../api/loader/loadChannelById';
 import loadChannelNav from '../../api/loader/loadChannelNav';
@@ -303,6 +304,16 @@ export default function Channel() {
           >
             {pending ? 'Saving…' : channel.channel_followed ? 'Unfollow' : 'Follow'}
           </Button>
+          <Button variant="outline" asChild>
+            <a
+              href={`https://www.youtube.com/channel/${channelId}`}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              YouTube
+              <ExternalLinkIcon aria-hidden="true" />
+            </a>
+          </Button>
           {admin &&
             (channel.channel_subscribed ? (
               <Button
@@ -491,6 +502,7 @@ export default function Channel() {
         <ChannelConfiguration
           key={channelId}
           scope="channel"
+          channelName={channel.channel_name}
           values={channel.channel_overwrites ?? {}}
           pending={pending}
           error={error}

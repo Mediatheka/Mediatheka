@@ -1,6 +1,9 @@
 """Opt-in native PostgreSQL backup/restore integration test.
 
-Run with PostgreSQL 18 available and PG_ADMIN_USER/PG_ADMIN_DB configured:
+Run with a disposable PostgreSQL 18 server and PostgreSQL 18 pg_dump,
+pg_restore and psql first on PATH (the app refuses other pg_dump majors).
+The admin role needs CREATEDB and, unless PG_ADMIN_PASSWORD is set, a password
+equal to POSTGRES_PASSWORD; ta_app must exist as a restricted role:
 POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=55438 POSTGRES_USER=ta_app \
 POSTGRES_PASSWORD=dev TA_PASSWORD=dev TA_USERNAME=dev \
 PG_ADMIN_USER=ta_dev_admin PG_ADMIN_DB=postgres \
@@ -274,13 +277,23 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             ).stdout.strip()
             == "before"
         )
+    except subprocess.CalledProcessError as exc:
+        # capture_output hides the child's reason (for example a PostgreSQL 17
+        # pg_dump ahead of 18 on PATH); CalledProcessError omits stderr.
+        raise AssertionError(
+            f"{exc.cmd[:2]} exited {exc.returncode}\n"
+            f"{exc.stdout}\n{exc.stderr}"
+        ) from exc
     finally:
-        cleanup_env = env.copy()
+        # DROP DATABASE forces two immediate checkpoints (log_checkpoints:
+        # "immediate force wait"); on a loaded CI runner that flushes the
+        # dirty buffers of the whole preceding suite and exceeded 20 s once.
+        # Bounded wait stays finite and still fails on a genuine leak.
         subprocess.run(
             admin + [f'DROP DATABASE IF EXISTS "{db}" WITH (FORCE)'],
-            env=cleanup_env,
+            env=env,
             check=True,
             capture_output=True,
             text=True,
-            timeout=20,
+            timeout=180,
         )

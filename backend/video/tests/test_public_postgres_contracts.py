@@ -1,7 +1,7 @@
 """Exercise caller-facing progress and sorting contracts."""
 
 import pytest
-from channel.models import Channel
+from channel.models import Channel, ChannelFollow
 from common.src.runtime import RuntimeStore
 from rest_framework.test import APIClient
 from user.models import Account
@@ -17,6 +17,8 @@ def client_video():
     client = APIClient()
     client.force_authenticate(account)
     channel = Channel.objects.create(id="channel", name="Channel")
+    # admins browse only followed channels (#26)
+    ChannelFollow.objects.create(account=account, channel=channel)
     video = Video.objects.create(
         id="video",
         channel=channel,

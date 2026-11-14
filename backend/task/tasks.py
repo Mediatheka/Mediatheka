@@ -119,6 +119,7 @@ def rescan_filesystem(self, ignore_error, prefer_local):
     from task.jobs import enqueue_task
 
     enqueue_task("thumbnail_check")
+    return handler.build_message()
 
 
 def thumbnail_check(self):
@@ -141,11 +142,16 @@ def subscribe_to(
     expected_type: str | bool = False,
     preset: str | None = None,
     keep_latest: int | None = None,
+    account_id: int | None = None,
 ):
     manager = TaskManager()
     manager.init(self)
     return SubscriptionHandler(
-        url_str, task=self, preset=preset, keep_latest=keep_latest
+        url_str,
+        task=self,
+        preset=preset,
+        keep_latest=keep_latest,
+        account_id=account_id,
     ).subscribe(expected_type)
 
 

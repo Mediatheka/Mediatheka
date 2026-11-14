@@ -60,6 +60,7 @@ def test_minimal_archive_row_is_ignored_before_delete(monkeypatch):
     ignored = Download.objects.get(pk=video.pk)
     assert ignored.status == "ignore"
     assert ignored.title == "Minimal archived"
+    assert ignored.metadata["ignore_reason"] == "rolling_window"
 
 
 def test_delete_creates_local_ignore_before_removing_video(monkeypatch):

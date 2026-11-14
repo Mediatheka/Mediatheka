@@ -11,13 +11,13 @@ class Command(BaseCommand):
         import task.jobs  # noqa: F401
         from task.src.schedule import dispatch_schedules
 
-        @app.task(lock="task:maintenance")
-        async def dispatch_dynamic_schedules(timestamp: int) -> None:
+        @app.task(lock="task:maintenance", pass_context=True)
+        async def dispatch_dynamic_schedules(context, timestamp: int) -> None:
             """Recover interrupted jobs and dispatch due dynamic schedules."""
             from asgiref.sync import sync_to_async
             from task.jobs import recover_stalled_jobs
 
-            await recover_stalled_jobs()
+            await recover_stalled_jobs(own_worker_id=context.job.worker_id)
             await sync_to_async(dispatch_schedules)(timestamp)
 
         app.periodic(cron="* * * * *")(dispatch_dynamic_schedules)

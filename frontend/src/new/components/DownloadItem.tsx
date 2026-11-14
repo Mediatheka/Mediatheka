@@ -7,7 +7,7 @@ import updateDownloadQueueStatusById from '../../api/actions/updateDownloadQueue
 import NewRoutes from '../routes';
 import { Button } from '../ui/button';
 import { CollectionImage, CollectionItem } from './Collection';
-import type { DownloadRecord } from '../lib/download';
+import { downloadStatusLabel, type DownloadRecord } from '../lib/download';
 import type { Task } from '../lib/tasks';
 import { TaskProgress } from './TaskNotifications';
 
@@ -72,7 +72,7 @@ export function DownloadItem({
             ) : (
               <span>{download.channel_name}</span>
             )}
-            <span>{ignored ? 'Ignored' : 'Pending'}</span>
+            <span>{downloadStatusLabel(download)}</span>
             <span>{download.vid_type}</span>
             {download.auto_start && <span>Auto</span>}
           </div>

@@ -265,9 +265,15 @@ class PlaylistApiView(ApiBaseView):
 
         json_data = None
         if subscribed is not None:
+            was_subscribed = self.response.get("playlist_subscribed")
             json_data = YoutubePlaylist(playlist_id).change_subscribe(
                 new_subscribe_state=subscribed
             )
+            if subscribed and not was_subscribed:
+                # Queue the whole playlist now, not at the next scan.
+                enqueue_task(
+                    "subscribe_to", playlist_id, expected_type="playlist"
+                )
 
         if sort_order:
             json_data = YoutubePlaylist(playlist_id).change_sort_order(

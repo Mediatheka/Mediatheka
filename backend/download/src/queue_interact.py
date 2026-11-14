@@ -59,6 +59,8 @@ class PendingInteract:
                 item.metadata.pop("message", None)
             else:
                 item.status = new_status
+                # A status set by hand is the user's decision.
+                item.metadata.pop("ignore_reason", None)
             item.save(update_fields=["status", "metadata"])
             if item.status == "pending" and "message" not in item.metadata:
                 self.queue.add(item.pk)
@@ -76,6 +78,8 @@ class PendingInteract:
             item.metadata.pop("message", None)
         else:
             item.status = self.status
+            # A status set by hand is the user's decision.
+            item.metadata.pop("ignore_reason", None)
         item.save(update_fields=["status", "metadata"])
         if item.status == "pending" and "message" not in item.metadata:
             self.queue.add(item.pk)

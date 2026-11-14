@@ -15,6 +15,15 @@ VIDEO = {
 }
 
 
+def assert_title_filter_ignore(update):
+    update.assert_called_once()
+    kwargs = update.call_args.kwargs
+    assert kwargs["status"] == "ignore"
+    assert kwargs["metadata"].source_expressions[1].value == {
+        "ignore_reason": "title_filter"
+    }
+
+
 @pytest.mark.parametrize(
     "pattern,title,expected",
     [
@@ -45,9 +54,7 @@ def test_auto_ignore_matches(pattern, title, expected):
         channel.return_value.get_from_db.assert_called_once_with()
         if expected:
             download.assert_called_once_with(pk=VIDEO["youtube_id"])
-            download.return_value.update.assert_called_once_with(
-                status="ignore"
-            )
+            assert_title_filter_ignore(download.return_value.update)
         else:
             download.assert_not_called()
 
@@ -110,7 +117,7 @@ def test_ignored_video_is_skipped_without_failing_queue(
         assert downloader.run_queue(auto_only=auto_only) == (1, 0)
         assert downloader.pending_queue.ack.call_count == 2
         download.assert_called_once_with(pk=VIDEO["youtube_id"])
-        download.return_value.update.assert_called_once_with(status="ignore")
+        assert_title_filter_ignore(download.return_value.update)
         postprocess.return_value.run.assert_called_once_with()
         downloader._dl_single_vid.assert_called_once_with(
             "regular-id", "other-id"

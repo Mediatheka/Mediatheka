@@ -95,6 +95,7 @@ function mount(initialValue) {
     cursor = 0;
     return exports.ChannelConfiguration({
       scope: 'channel',
+      channelName: 'Example Channel',
       values: { rolling_window_size: initialValue },
       applyPreset: async choice => {
         applied.push(choice);
@@ -164,10 +165,12 @@ test('validates positive whole numbers without sending invalid requests', async 
   const ui = mount();
   assert.equal(ui.text().includes('inputMode'), false);
   ui.preset('keep_latest');
-  assert.equal(ui.value(), '');
-  assert.match(ui.text(), /not a full-channel scan/);
-  assert.match(ui.text(), /Pending downloads and failed or empty/);
-  assert.match(ui.text(), /Deleted videos stay ignored until/);
+  // literal default, not a placeholder; the result line follows the draft
+  assert.equal(ui.value(), '30');
+  assert.equal(ui.text().includes('placeholder'), false);
+  assert.match(ui.text(), /Keeps the .*"30".* latest regular videos of .*Example Channel/);
+  assert.match(ui.text(), /Videos in subscribed playlists are kept/);
+  assert.equal(ui.text().includes('Warning: permanent deletion'), false);
   for (const value of [
     '0',
     '-1',
@@ -184,6 +187,7 @@ test('validates positive whole numbers without sending invalid requests', async 
     assert.equal(ui.calls.length, 0, value);
   }
   ui.input('12');
+  assert.match(ui.text(), /Keeps the .*"12".* latest/);
   await ui.submit();
   assert.deepEqual(ui.calls[0], ['channel-id', 'rolling_window_size', 12]);
   assert.equal(ui.hasRole('status'), true);
@@ -194,7 +198,7 @@ test('validates positive whole numbers without sending invalid requests', async 
   assert.equal(ui.hasRole('status'), true);
 });
 
-test('blank and reset save null; failures preserve saved state and allow retry', async () => {
+test('blank Keep latest saves the default, reset saves null; failures preserve saved state', async () => {
   const ui = mount(8);
   assert.equal(ui.value(), '8');
   ui.input('4');
@@ -213,7 +217,8 @@ test('blank and reset save null; failures preserve saved state and allow retry',
   ui.response({ status: 200 });
   ui.input('');
   await ui.submit();
-  assert.equal(ui.calls.at(-1)[2], null);
+  assert.equal(ui.calls.at(-1)[2], 30);
+  assert.equal(ui.value(), '30');
   assert.equal(ui.hasRole('status'), true);
   ui.input('7');
   await ui.submit();
@@ -264,4 +269,18 @@ test('Keep latest, then Archive all, then Custom shows Disabled with an empty dr
   ui.preset('custom');
   assert.match(ui.text(), /Persisted policy: ","Disabled"/);
   assert.equal(ui.value(), '');
+});
+
+test('untouched Keep latest saves 30; Custom keeps blank as no window', async () => {
+  const ui = mount();
+  ui.preset('keep_latest');
+  await ui.submit();
+  assert.deepEqual(ui.calls, [['channel-id', 'rolling_window_size', 30]]);
+  assert.match(ui.text(), /Persisted policy: ","30"/);
+  const custom = mount();
+  custom.preset('custom');
+  assert.equal(custom.value(), '');
+  assert.match(custom.text(), /No rolling window/);
+  await custom.submit();
+  assert.equal(custom.calls.at(-1)[2], null);
 });

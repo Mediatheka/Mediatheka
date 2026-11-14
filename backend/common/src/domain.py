@@ -4,7 +4,7 @@ from datetime import datetime, timezone
 
 from channel.models import Channel
 from django.db import transaction
-from download.models import Download
+from download.models import IGNORE_ROLLING_WINDOW, Download
 from playlist.models import Playlist, PlaylistEntry
 from video.models import Video
 
@@ -16,6 +16,9 @@ def _date(value):
         parsed = value
     elif isinstance(value, (int, float)):
         parsed = datetime.fromtimestamp(value, tz=timezone.utc)
+    elif value.strip().isdigit():
+        # legacy embedded ta metadata stores epoch seconds as strings
+        parsed = datetime.fromtimestamp(int(value), tz=timezone.utc)
     else:
         parsed = datetime.fromisoformat(value)
     return (
@@ -272,7 +275,7 @@ def download_data(download):
 
 
 @transaction.atomic
-def save_download(data):
+def save_download(data, restore_window_ignore=False):
     values = {
         "channel_id": data.get("channel_id", ""),
         "title": data.get("title", ""),
@@ -284,7 +287,15 @@ def save_download(data):
     Download.objects.get_or_create(id=data["youtube_id"], defaults=values)
     obj = Download.objects.select_for_update().get(pk=data["youtube_id"])
     # Lock after insertion too: concurrent discovery must not undo an ignore.
-    if obj.status == "ignore" and values["status"] != "ignore":
+    # Only a subscribed playlist may undo a rolling-window ignore.
+    if (
+        obj.status == "ignore"
+        and values["status"] != "ignore"
+        and not (
+            restore_window_ignore
+            and obj.metadata.get("ignore_reason") == IGNORE_ROLLING_WINDOW
+        )
+    ):
         return obj
     for field, value in values.items():
         setattr(obj, field, value)

@@ -35,10 +35,30 @@ const SIZE_KEYS = [
 ] as const;
 const PRESETS: ChannelPreset[] = ['archive_all', 'keep_latest', 'custom'];
 
+// Plain-language outcome of the window draft; invalid drafts are reported on save.
+function resultText(draft: string, mode: ChannelPreset, channelName?: string) {
+  const name = channelName || 'this channel';
+  const value = draft.trim() || (mode === 'keep_latest' ? String(DEFAULT_KEEP_LATEST) : '');
+  if (!value)
+    return (
+      <>
+        <strong>Result:</strong> No rolling window. Every regular video of {name} is kept.
+      </>
+    );
+  if (!/^[1-9]\d*$/.test(value)) return null;
+  return (
+    <>
+      <strong>Result:</strong> Keeps the <strong>{value}</strong> latest regular videos of {name}{' '}
+      and deletes older ones. Videos in subscribed playlists are kept regardless.
+    </>
+  );
+}
+
 // One configuration form for a channel (`scope="channel"`, values are the channel's overrides)
 // and for new subscriptions (`scope="global"`, values are the application defaults).
 export function ChannelConfiguration({
   scope,
+  channelName,
   values,
   initialPreset,
   initialKeepLatest,
@@ -48,6 +68,7 @@ export function ChannelConfiguration({
   applyPreset,
 }: {
   scope: 'channel' | 'global';
+  channelName?: string;
   values: ConfigValues;
   // global scope: stored default preset; channel scope derives it from the overrides
   initialPreset?: ChannelPreset;
@@ -137,7 +158,11 @@ export function ChannelConfiguration({
               name={`${scope}-preset`}
               value={name}
               checked={mode === name}
-              onChange={() => setMode(name)}
+              onChange={() => {
+                setMode(name);
+                // Keep latest shows its real default, not a placeholder.
+                if (name === 'keep_latest' && !rolling) setRolling(String(DEFAULT_KEEP_LATEST));
+              }}
             />
             {PRESET_LABELS[name]}
           </label>
@@ -187,30 +212,12 @@ export function ChannelConfiguration({
             <p>Persisted policy: {savedRolling || 'Disabled'}</p>
             <Input
               inputMode="numeric"
-              placeholder={String(DEFAULT_KEEP_LATEST)}
               value={rolling}
               disabled={pending}
               onChange={e => setRolling(e.target.value)}
             />
           </label>
-          {!global && (
-            <>
-              <p>
-                <strong>Warning: permanent deletion.</strong> Keeps only latest N regular videos
-                from YouTube's videos tab. Deletes older videos whether watched or unwatched,
-                including existing, manually downloaded and playlist videos from this channel.
-                Shorts and stream recordings stay unchanged.
-              </p>
-              <p>
-                Uses regular-video page size, title ignore filters, subscription schedule and
-                download auto-start settings, not a full-channel scan. Pending downloads and failed
-                or empty scans postpone cleanup. Unavailable or members-only entries can leave fewer
-                videos. Saving does not start downloads or delete immediately. Deleted videos stay
-                ignored until unignored. Leave blank or reset to disable; disabling does not restore
-                deleted videos.
-              </p>
-            </>
-          )}
+          {!global && <p>{resultText(rolling, mode, channelName)}</p>}
           <div className="flex gap-2">
             <Button
               variant="default"
@@ -231,18 +238,21 @@ export function ChannelConfiguration({
                   }
                   return;
                 }
+                // Keep latest never disables: blank means the default. Custom keeps blank
+                // as "no window"; Reset is the explicit way to disable.
+                const draft = value || (mode === 'keep_latest' ? String(DEFAULT_KEEP_LATEST) : '');
                 setConfirming(true);
                 try {
                   if (
-                    !value ||
+                    !draft ||
                     (await confirm({
                       title: 'Save rolling window?',
                       description:
-                        'Future subscription scans may permanently delete older regular videos, including watched, unwatched, manually downloaded and playlist videos.',
+                        'Future subscription scans permanently delete older regular videos of this channel, watched or not. Videos in subscribed playlists are kept.',
                       actionLabel: 'Save rolling window',
                     }))
                   )
-                    await saveNumber('rolling_window_size', value);
+                    await saveNumber('rolling_window_size', draft);
                 } finally {
                   setConfirming(false);
                 }

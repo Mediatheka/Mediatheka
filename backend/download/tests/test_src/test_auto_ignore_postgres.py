@@ -23,6 +23,7 @@ def test_auto_ignore_acks_claim_and_persists_ignore_without_losing_keepalive():
             "youtube_id": identifier,
             "channel_id": channel_id,
             "title": "Podcast episode",
+            "channel_name": "Podcast channel",
             "status": "pending",
             "vid_type": "videos",
         }
@@ -51,7 +52,11 @@ def test_auto_ignore_acks_claim_and_persists_ignore_without_losing_keepalive():
     ) as postprocess:
         assert downloader.run_queue() == (0, 0)
 
-    assert Download.objects.get(pk=identifier).status == "ignore"
+    ignored = Download.objects.get(pk=identifier)
+    assert ignored.status == "ignore"
+    # the reason merges into the existing metadata
+    assert ignored.metadata["ignore_reason"] == "title_filter"
+    assert ignored.metadata["channel_name"] == "Podcast channel"
     assert not QueueEntry.objects.filter(
         queue=queue.key, value=identifier
     ).exists()

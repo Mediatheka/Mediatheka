@@ -242,3 +242,18 @@ def test_migrations_from_previous_main_schema_to_head():
         }
     finally:
         MigrationExecutor(connection).migrate(after)
+
+
+def test_watched_unknown_or_malformed_id_is_client_error(users):
+    # the Jellyfin plugin posts ids of items TA may no longer have
+    alice, _ = users
+    client = client_for(alice)
+    for target in ("zzzzzzzzzzz", "zz"):
+        response = client.post(
+            "/api/watched/",
+            {"id": target, "is_watched": True},
+            format="json",
+        )
+        assert response.status_code == 400
+        assert "error" in response.data
+    assert watched_ids(alice) == set()

@@ -397,6 +397,8 @@ def test_admin_subscribe_endpoints_pass_the_preset(admin):
         "expected_type": "channel",
         "preset": "keep_latest",
         "keep_latest": 8,
+        # the subscribing admin follows what it subscribes (#26)
+        "account_id": admin.pk,
     }
 
 

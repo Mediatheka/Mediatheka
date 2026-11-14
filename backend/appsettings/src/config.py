@@ -21,7 +21,6 @@ class SubscriptionsConfigType(TypedDict):
     channel_size: int
     live_channel_size: int
     shorts_channel_size: int
-    playlist_size: int
     auto_start: bool
     extract_flat: bool
     default_preset: Literal["archive_all", "keep_latest", "custom"]
@@ -70,7 +69,6 @@ class AppConfig:
             "channel_size": 50,
             "live_channel_size": 50,
             "shorts_channel_size": 50,
-            "playlist_size": 50,
             "auto_start": False,
             "extract_flat": False,
             # applied to new subscriptions made without an explicit preset

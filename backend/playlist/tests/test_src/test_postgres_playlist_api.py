@@ -3,7 +3,7 @@
 from datetime import datetime, timezone
 
 import pytest
-from channel.models import Channel
+from channel.models import Channel, ChannelFollow
 from playlist.models import Playlist, PlaylistEntry
 from rest_framework.test import APIClient
 from user.models import Account
@@ -24,6 +24,8 @@ def test_custom_create_and_add_api_accept_null_channel_and_keeps_order(
     )
     account = Account.objects.create_superuser("playlist-writer", "password")
     channel = Channel.objects.create(id="UC" + "a" * 22, name="Channel")
+    # admins browse only followed channels (#26)
+    ChannelFollow.objects.create(account=account, channel=channel)
     older = Video.objects.create(
         id="oldvideo001",
         channel=channel,

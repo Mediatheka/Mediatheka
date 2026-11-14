@@ -22,7 +22,6 @@ const validSettings = {
     channel_size: 50,
     live_channel_size: 0,
     shorts_channel_size: 0,
-    playlist_size: 50,
     auto_start: false,
     extract_flat: false,
     default_preset: 'keep_latest',

@@ -86,13 +86,15 @@ def test_stream_dimension_sort_uses_es_array_extrema_and_missing_last():
         ("stream-c", [{"width": 2560, "height": 1440}]),
         ("stream-d", []),
     ]
+    from channel.models import ChannelFollow
     from rest_framework.test import APIClient
     from user.models import Account
 
+    sorter = Account.objects.create_superuser("sorter", "password")
+    # admins browse only followed channels (#26)
+    ChannelFollow.objects.create(account=sorter, channel=channel)
     client = APIClient()
-    client.force_authenticate(
-        Account.objects.create_superuser("sorter", "password")
-    )
+    client.force_authenticate(sorter)
     for video_id, streams in values:
         streams = [
             {

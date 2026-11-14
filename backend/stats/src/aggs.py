@@ -10,6 +10,7 @@ from common.src.visibility import (
     scope_by_channel,
 )
 from common.src.watched import watched_by
+from common.views_base import check_admin
 from django.db.models import Count, Sum
 from django.db.models.functions import TruncDate
 from django.utils import timezone
@@ -86,7 +87,9 @@ def _boolean_stats(queryset):
 
 class Download(_Scoped):
     def process(self):
-        queue = scope_by_channel(self.user, DownloadModel.objects.all())
+        queue = DownloadModel.objects.all()
+        if not check_admin(self.user):
+            queue = scope_by_channel(self.user, queue)
         rows = queue.values("status").annotate(count=Count("id"))
         result = {row["status"]: row["count"] for row in rows}
         for video_type in ("videos", "shorts", "streams"):

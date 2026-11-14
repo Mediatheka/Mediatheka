@@ -7,6 +7,7 @@ import {
   NavLink,
   Link,
   redirect,
+  useLocation,
   type LoaderFunctionArgs,
 } from 'react-router-dom';
 import loadAuth from '../api/loader/loadAuth';
@@ -88,6 +89,7 @@ function ThemeRoot() {
 
 function App() {
   const canManageApp = useCanManageApp();
+  const location = useLocation();
   const auth = useAuthStore(state => state.auth);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);

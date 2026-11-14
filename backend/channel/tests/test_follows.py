@@ -1,4 +1,5 @@
-"""Regular users see only followed channels; admins see everything."""
+"""Every account, admins included, browses only followed channels; explicit
+routes (channel pages, search, details) and the download queue stay open."""
 
 from pathlib import Path
 
@@ -109,7 +110,9 @@ def bob(library):
 
 @pytest.fixture
 def admin(library):
-    return client_for(Account.objects.create_superuser("boss", "pw"))
+    user = Account.objects.create_superuser("boss", "pw")
+    ChannelFollow.objects.create(account=user, channel_id=CH_A)
+    return client_for(user)
 
 
 def ids(response, key):
@@ -122,7 +125,8 @@ def test_lists_are_disjoint(alice, bob, admin):
     ):
         assert ids(alice.get(path), key) == {mine}
         assert ids(bob.get(path), key) == {theirs}
-    assert ids(admin.get("/api/video/"), "youtube_id") == {VID_A, VID_B}
+    # admins are scoped like users (#26); the channel list is not scoped
+    assert ids(admin.get("/api/video/"), "youtube_id") == {VID_A}
     assert ids(admin.get("/api/channel/"), "channel_id") == {CH_A, CH_B}
 
 
@@ -140,11 +144,10 @@ def test_channel_list_followed_filter_only_returns_follows(alice, bob, admin):
         assert response.data["paginate"]["total_hits"] == 1
         both = client.get("/api/channel/", {"followed": "false"})
         assert len(both.data["data"]) == 2
-    # admin follows nothing: followed filter is empty, default shows all
-    assert (
-        ids(admin.get("/api/channel/", {"followed": "true"}), "channel_id")
-        == set()
-    )
+    # the followed filter works for admins too, default shows all
+    assert ids(
+        admin.get("/api/channel/", {"followed": "true"}), "channel_id"
+    ) == {CH_A}
     assert ids(admin.get("/api/channel/"), "channel_id") == {CH_A, CH_B}
 
 
@@ -172,8 +175,6 @@ def test_playlist_library_follows_owner_or_custom_content(alice, bob, admin):
     }
     assert ids(admin.get("/api/playlist/"), "playlist_id") == {
         PL_A,
-        PL_B,
-        PL_MIX,
         PL_CUSTOM,
     }
 
@@ -193,7 +194,7 @@ def test_playlist_detail_opens_by_id_with_every_entry(alice, bob):
 def test_library_lists_hide_foreign_owned_playlist(alice, admin):
     assert PL_MIX not in ids(alice.get("/api/playlist/"), "playlist_id")
     assert alice.get("/api/stats/playlist/").data["doc_count"] == 2
-    assert admin.get("/api/stats/playlist/").data["doc_count"] == 4
+    assert admin.get("/api/stats/playlist/").data["doc_count"] == 2
     assert ids(alice.get("/api/video/"), "youtube_id") == {VID_A}
 
 
@@ -333,12 +334,14 @@ def test_search_finds_unfollowed_content_including_subtitles(alice, bob):
 
 def test_stats_are_scoped(alice, admin):
     assert alice.get("/api/stats/video/").data["doc_count"] == 1
-    assert admin.get("/api/stats/video/").data["doc_count"] == 2
+    assert admin.get("/api/stats/video/").data["doc_count"] == 1
+    assert admin.get("/api/stats/channel/").data["doc_count"] == 1
     assert alice.get("/api/stats/channel/").data["doc_count"] == 1
     assert alice.get("/api/stats/playlist/").data["doc_count"] == 2
-    assert admin.get("/api/stats/playlist/").data["doc_count"] == 4
+    assert admin.get("/api/stats/playlist/").data["doc_count"] == 2
     assert alice.get("/api/stats/watch/").data["total"]["items"] == 1
     assert alice.get("/api/stats/download/").data["pending"] == 1
+    # the download queue is management: admins see all of it
     assert admin.get("/api/stats/download/").data["pending"] == 2
     names = [
         row["id"]
@@ -546,3 +549,107 @@ def test_pages_of_unfollowed_content_load_every_request(carol):
 
 def test_comment_endpoint_is_gone(alice):
     assert alice.get(f"/api/video/{VID_B}/comment/").status_code == 404
+
+
+def test_admin_without_follows_browses_nothing_but_manages_everything(
+    library,
+):
+    """#26: scoped surfaces start empty; explicit routes stay open."""
+    boss = client_for(Account.objects.create_superuser("boss", "pw"))
+    assert boss.get("/api/video/").data["data"] == []
+    assert boss.get("/api/playlist/").data["data"] == []
+    assert boss.get("/api/stats/video/").data["doc_count"] == 0
+    assert boss.get("/api/stats/channel/").data["doc_count"] == 0
+    assert ids(boss.get("/api/channel/"), "channel_id") == {CH_A, CH_B}
+    assert ids(boss.get("/api/video/", {"channel": CH_B}), "youtube_id") == {
+        VID_B
+    }
+    assert boss.get(f"/api/video/{VID_B}/").status_code == 200
+    assert boss.get(f"/api/channel/{CH_B}/").status_code == 200
+    results = boss.get("/api/search/", {"query": "mango"}).data["results"]
+    assert {i["youtube_id"] for i in results["video_results"]} == {
+        VID_A,
+        VID_B,
+    }
+    assert boss.get("/api/stats/download/").data["pending"] == 2
+
+
+def test_subscribing_makes_the_admin_follow(library):
+    user = Account.objects.create_superuser("boss", "pw")
+    boss = client_for(user)
+
+    def follows():
+        return set(
+            ChannelFollow.objects.filter(account=user).values_list(
+                "channel_id", flat=True
+            )
+        )
+
+    response = boss.post(
+        f"/api/channel/{CH_B}/", {"channel_subscribed": True}, format="json"
+    )
+    assert response.status_code == 200, response.data
+    assert follows() == {CH_B}
+    assert ids(boss.get("/api/video/"), "youtube_id") == {VID_B}
+    # unfollowing sticks; saving an already subscribed channel keeps it off
+    assert boss.delete(f"/api/channel/{CH_B}/follow/").status_code == 200
+    boss.post(
+        f"/api/channel/{CH_B}/", {"channel_subscribed": True}, format="json"
+    )
+    assert follows() == set()
+    # unsubscribing never touches follows
+    boss.post(f"/api/channel/{CH_A}/follow/")
+    boss.post(
+        f"/api/channel/{CH_A}/", {"channel_subscribed": False}, format="json"
+    )
+    assert follows() == {CH_A}
+
+
+def test_subscription_task_makes_only_the_subscribing_admin_follow(library):
+    from unittest.mock import patch
+
+    from download.src.subscriptions import SubscriptionHandler
+
+    boss = Account.objects.create_superuser("boss", "pw")
+    other = Account.objects.create_superuser("other", "pw")
+    Channel.objects.filter(pk=CH_A).update(subscribed=True)
+
+    def subscribe(self, new_subscribe_state):
+        Channel.objects.filter(pk=self.youtube_id).update(
+            subscribed=new_subscribe_state
+        )
+
+    with patch(
+        "download.src.subscriptions.YoutubeChannel.change_subscribe",
+        subscribe,
+    ), patch("download.src.subscriptions.apply_default"):
+        SubscriptionHandler(f"{CH_A} {CH_B}", account_id=boss.pk).subscribe(
+            expected_type="channel"
+        )
+    # CH_A was already subscribed: not a new subscription, no follow
+    assert set(
+        ChannelFollow.objects.values_list("account_id", "channel_id")
+    ) == {(boss.pk, CH_B)}
+    assert not ChannelFollow.objects.filter(account=other).exists()
+
+
+def test_migration_makes_existing_admins_follow_subscribed_channels(library):
+    import importlib
+
+    from django.apps import apps
+    from django.contrib.auth.models import Group
+
+    migration = importlib.import_module(
+        "channel.migrations.0010_admins_follow_subscribed"
+    )
+    Channel.objects.filter(pk=CH_A).update(subscribed=True)
+    staff = Account.objects.create_superuser("boss", "pw")
+    grouped = Account.objects.create_user("lead", "pw")
+    grouped.groups.add(Group.objects.create(name="admin"))
+    regular = Account.objects.create_user("user", "pw")
+    migration.follow_subscribed(apps, None)
+    migration.follow_subscribed(apps, None)  # idempotent
+    assert set(
+        ChannelFollow.objects.values_list("account_id", "channel_id")
+    ) == {(staff.pk, CH_A), (grouped.pk, CH_A)}
+    assert not ChannelFollow.objects.filter(account=regular).exists()

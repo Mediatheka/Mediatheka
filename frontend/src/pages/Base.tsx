@@ -1,4 +1,4 @@
-type TaUpdateType = {
+type UpdateType = {
   version?: string;
   is_breaking?: boolean;
 };
@@ -7,5 +7,6 @@ export type AuthenticationType = {
   response: string;
   user: number;
   version: string;
-  ta_update: TaUpdateType;
+  revision?: string;
+  update: UpdateType;
 };

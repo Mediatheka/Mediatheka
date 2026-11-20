@@ -74,126 +74,127 @@
 }
 
 :root.new-ui {
-  --radius: 1.5rem;
-  --background: oklch(0.97 0.0029 264.542);
-  --foreground: oklch(0.1801 0.0191 255.7673);
+  --background: oklch(1 0 0);
+  --foreground: oklch(0.1448 0 0);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.1801 0.0191 255.7673);
+  --card-foreground: oklch(0.1448 0 0);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.1801 0.0191 255.7673);
-  /* Preserve palette hues; white button labels need contrast even at 90% hover opacity. */
+  --popover-foreground: oklch(0.1448 0 0);
   --primary: oklch(0.525 0.1903 257.9419);
   --primary-foreground: oklch(1 0 0);
-  --secondary: oklch(0.9394 0.0046 258.3251);
-  --secondary-foreground: oklch(0.2786 0.0211 257.2774);
-  --muted: oklch(0.9504 0.0042 236.4983);
-  --muted-foreground: oklch(0.4789 0.0204 256.3497);
-  --accent: oklch(0.9209 0.0294 257.7666);
-  --accent-foreground: oklch(0.3232 0.1376 260.7577);
-  --destructive: oklch(0.565 0.2203 24.8903);
+  --secondary: oklch(0.9612 0 0);
+  --secondary-foreground: oklch(0.1448 0 0);
+  --muted: oklch(0.9612 0 0);
+  --muted-foreground: oklch(0.4495 0 0);
+  --accent: oklch(0.934 0 0);
+  --accent-foreground: oklch(0.1448 0 0);
+  --destructive: oklch(0.583 0.2387 28.4765);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.8994 0.0064 255.4779);
-  --input: oklch(0.9205 0.0052 247.8807);
-  --ring: oklch(0.6007 0.1903 257.9419);
-  --chart-1: oklch(0.6007 0.1903 257.9419);
-  --chart-2: oklch(0.6369 0.1247 171.0112);
-  --chart-3: oklch(0.5495 0.2003 300.1164);
-  --chart-4: oklch(0.6806 0.1901 45.0513);
-  --chart-5: oklch(0.6198 0.2297 5.1656);
-  --sidebar: oklch(0.9504 0.0042 236.4983);
-  --sidebar-foreground: oklch(0.1801 0.0191 255.7673);
-  --sidebar-primary: oklch(0.6007 0.1903 257.9419);
+  --border: oklch(0.9158 0 0);
+  --input: oklch(0.8699 0 0);
+  --ring: oklch(0.525 0.1903 257.9419);
+  --chart-1: oklch(0.525 0.1903 257.9419);
+  --chart-2: oklch(0.6494 0.15 250.0399);
+  --chart-3: oklch(0.7005 0.1506 149.9112);
+  --chart-4: oklch(0.8006 0.15 84.9223);
+  --chart-5: oklch(0.6 0.1993 309.85);
+  --radius: 0.75rem;
+  --sidebar: oklch(1 0 0);
+  --sidebar-foreground: oklch(0.1448 0 0);
+  --sidebar-primary: oklch(0.525 0.1903 257.9419);
   --sidebar-primary-foreground: oklch(1 0 0);
-  --sidebar-accent: oklch(0.9209 0.0294 257.7666);
-  --sidebar-accent-foreground: oklch(0.3232 0.1376 260.7577);
-  --sidebar-border: oklch(0.8994 0.0064 255.4779);
-  --sidebar-ring: oklch(0.6007 0.1903 257.9419);
-  --theme-font-sans: Inter, sans-serif;
+  --sidebar-accent: oklch(0.934 0 0);
+  --sidebar-accent-foreground: oklch(0.1448 0 0);
+  --sidebar-border: oklch(0.9158 0 0);
+  --sidebar-ring: oklch(0.525 0.1903 257.9419);
+  --theme-font-sans: Roboto, Arial, sans-serif;
   --theme-font-serif: Georgia, serif;
-  --theme-font-mono: JetBrains Mono, monospace;
-  --shadow-color: #4e5661;
-  --shadow-opacity: 0.1;
-  --shadow-blur: 28px;
-  --shadow-spread: 0px;
-  --shadow-offset-x: 0px;
-  --shadow-offset-y: 2px;
+  --theme-font-mono: ui-monospace, SFMono-Regular, monospace;
+  --shadow-color: #1f2947;
+  --shadow-opacity: 0.08;
+  --shadow-blur: 8px;
+  --shadow-spread: -1px;
+  --shadow-offset-x: 0;
+  --shadow-offset-y: 1px;
   --letter-spacing: 0em;
   --theme-spacing: 0.25rem;
-  --theme-shadow-2xs: 0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.05);
-  --theme-shadow-xs: 0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.05);
+  --theme-shadow-2xs: 0 1px 8px -1px hsl(225 39.2157% 20% / 0.04);
+  --theme-shadow-xs: 0 1px 8px -1px hsl(225 39.2157% 20% / 0.04);
   --theme-shadow-sm:
-    0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.1),
-    0px 1px 2px -1px hsl(214.7368 10.8571% 34.3137% / 0.1);
+    0 1px 8px -1px hsl(225 39.2157% 20% / 0.08), 0 1px 2px -2px hsl(225 39.2157% 20% / 0.08);
   --theme-shadow:
-    0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.1),
-    0px 1px 2px -1px hsl(214.7368 10.8571% 34.3137% / 0.1);
+    0 1px 8px -1px hsl(225 39.2157% 20% / 0.08), 0 1px 2px -2px hsl(225 39.2157% 20% / 0.08);
   --theme-shadow-md:
-    0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.1),
-    0px 2px 4px -1px hsl(214.7368 10.8571% 34.3137% / 0.1);
+    0 1px 8px -1px hsl(225 39.2157% 20% / 0.08), 0 2px 4px -2px hsl(225 39.2157% 20% / 0.08);
   --theme-shadow-lg:
-    0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.1),
-    0px 4px 6px -1px hsl(214.7368 10.8571% 34.3137% / 0.1);
+    0 1px 8px -1px hsl(225 39.2157% 20% / 0.08), 0 4px 6px -2px hsl(225 39.2157% 20% / 0.08);
   --theme-shadow-xl:
-    0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.1),
-    0px 8px 10px -1px hsl(214.7368 10.8571% 34.3137% / 0.1);
-  --theme-shadow-2xl: 0px 2px 28px 0px hsl(214.7368 10.8571% 34.3137% / 0.25);
+    0 1px 8px -1px hsl(225 39.2157% 20% / 0.08), 0 8px 10px -2px hsl(225 39.2157% 20% / 0.08);
+  --theme-shadow-2xl: 0 1px 8px -1px hsl(225 39.2157% 20% / 0.2);
   --theme-tracking-normal: 0em;
 }
 
 .new-ui.dark {
-  --radius: 1.5rem;
-  --background: oklch(0.1492 0.0093 263.9667);
-  --foreground: oklch(0.9602 0.0034 247.8587);
-  --card: oklch(0.1993 0.0111 260.661);
-  --card-foreground: oklch(0.9602 0.0034 247.8587);
-  --popover: oklch(0.2298 0.0107 260.6838);
-  --popover-foreground: oklch(0.9602 0.0034 247.8587);
-  --primary: oklch(0.6496 0.1885 257.7207);
-  --primary-foreground: oklch(0.1205 0.0097 252.8876);
-  --secondary: oklch(0.2411 0.0097 248.229);
-  --secondary-foreground: oklch(0.9008 0.0105 247.9427);
-  --muted: oklch(0.2207 0.0091 255.6084);
-  --muted-foreground: oklch(0.6806 0.0194 245.5027);
-  --accent: oklch(0.2804 0.0598 257.709);
-  --accent-foreground: oklch(0.8435 0.0803 251.0277);
-  --destructive: oklch(0.58 0.2096 21.9475);
+  --background: oklch(0.173 0 0);
+  --foreground: oklch(0.9851 0 0);
+  --card: oklch(0.2134 0 0);
+  --card-foreground: oklch(0.9851 0 0);
+  --popover: oklch(0.2562 0 0);
+  --popover-foreground: oklch(0.9851 0 0);
+  --primary: oklch(0.525 0.1903 257.9419);
+  --primary-foreground: oklch(1 0 0);
+  --secondary: oklch(0.285 0 0);
+  --secondary-foreground: oklch(0.9851 0 0);
+  --muted: oklch(0.285 0 0);
+  --muted-foreground: oklch(0.7187 0 0);
+  --accent: oklch(0.3211 0 0);
+  --accent-foreground: oklch(0.9851 0 0);
+  --destructive: oklch(0.7022 0.1892 22.2279);
   --destructive-foreground: oklch(1 0 0);
-  --border: oklch(0.28 0.0102 260.7048);
-  --input: oklch(0.28 0.0102 260.7048);
-  --ring: oklch(0.6496 0.1885 257.7207);
-  --chart-1: oklch(0.6496 0.1885 257.7207);
-  --chart-2: oklch(0.6943 0.1346 171.9868);
-  --chart-3: oklch(0.6203 0.1997 300.1454);
-  --chart-4: oklch(0.7171 0.1878 45.3388);
-  --chart-5: oklch(0.6604 0.2297 5.1368);
-  --sidebar: oklch(0.1808 0.0095 255.6419);
-  --sidebar-foreground: oklch(0.9602 0.0034 247.8587);
-  --sidebar-primary: oklch(0.6496 0.1885 257.7207);
-  --sidebar-primary-foreground: oklch(0.1205 0.0097 252.8876);
-  --sidebar-accent: oklch(0.2804 0.0598 257.709);
-  --sidebar-accent-foreground: oklch(0.8435 0.0803 251.0277);
-  --sidebar-border: oklch(0.2594 0.0104 260.6979);
-  --sidebar-ring: oklch(0.6496 0.1885 257.7207);
-  --theme-font-sans:
-    Segoe UI, Helvetica Neue, Helvetica, Lucida Grande, Arial, Ubuntu, Cantarell, Fira Sans,
-    sans-serif;
-  --theme-font-serif: Georgia, serif;
-  --theme-font-mono:
-    SFMono-Regular, Menlo, Monaco, Consolas, Liberation Mono, Courier New, monospace;
-  --shadow-color: #000000;
-  --shadow-opacity: 0.45;
-  --shadow-blur: 40px;
-  --shadow-spread: 0px;
-  --shadow-offset-x: 0px;
-  --shadow-offset-y: 4px;
+  --border: oklch(0.3012 0 0);
+  --input: oklch(0.3211 0 0);
+  --ring: oklch(0.525 0.1903 257.9419);
+  --chart-1: oklch(0.525 0.1903 257.9419);
+  --chart-2: oklch(0.6997 0.1498 249.9296);
+  --chart-3: oklch(0.7499 0.1506 149.9295);
+  --chart-4: oklch(0.819 0.1496 84.9468);
+  --chart-5: oklch(0.6796 0.2001 310.2489);
+  --radius: 0.75rem;
+  --sidebar: oklch(0.173 0 0);
+  --sidebar-foreground: oklch(0.9851 0 0);
+  --sidebar-primary: oklch(0.525 0.1903 257.9419);
+  --sidebar-primary-foreground: oklch(1 0 0);
+  --sidebar-accent: oklch(0.285 0 0);
+  --sidebar-accent-foreground: oklch(0.9851 0 0);
+  --sidebar-border: oklch(0.3012 0 0);
+  --sidebar-ring: oklch(0.525 0.1903 257.9419);
+  --theme-font-sans: Roboto, Arial, sans-serif;
+  --theme-font-serif: ui-serif, Georgia, serif;
+  --theme-font-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --shadow-color: #04050b;
+  --shadow-opacity: 0.35;
+  --shadow-blur: 8px;
+  --shadow-spread: -1px;
+  --shadow-offset-x: 0;
+  --shadow-offset-y: 1px;
   --letter-spacing: 0em;
   --theme-spacing: 0.25rem;
-  --theme-shadow-2xs: 0px 4px 40px 0px hsl(0 0% 0% / 0.23);
-  --theme-shadow-xs: 0px 4px 40px 0px hsl(0 0% 0% / 0.23);
-  --theme-shadow-sm: 0px 4px 40px 0px hsl(0 0% 0% / 0.45), 0px 1px 2px -1px hsl(0 0% 0% / 0.45);
-  --theme-shadow: 0px 4px 40px 0px hsl(0 0% 0% / 0.45), 0px 1px 2px -1px hsl(0 0% 0% / 0.45);
-  --theme-shadow-md: 0px 4px 40px 0px hsl(0 0% 0% / 0.45), 0px 2px 4px -1px hsl(0 0% 0% / 0.45);
-  --theme-shadow-lg: 0px 4px 40px 0px hsl(0 0% 0% / 0.45), 0px 4px 6px -1px hsl(0 0% 0% / 0.45);
-  --theme-shadow-xl: 0px 4px 40px 0px hsl(0 0% 0% / 0.45), 0px 8px 10px -1px hsl(0 0% 0% / 0.45);
-  --theme-shadow-2xl: 0px 4px 40px 0px hsl(0 0% 0% / 1.13);
+  --theme-shadow-2xs: 0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.17);
+  --theme-shadow-xs: 0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.17);
+  --theme-shadow-sm:
+    0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.35),
+    0 1px 2px -2px hsl(231.4286 46.6667% 2.9412% / 0.35);
+  --theme-shadow:
+    0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.35),
+    0 1px 2px -2px hsl(231.4286 46.6667% 2.9412% / 0.35);
+  --theme-shadow-md:
+    0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.35),
+    0 2px 4px -2px hsl(231.4286 46.6667% 2.9412% / 0.35);
+  --theme-shadow-lg:
+    0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.35),
+    0 4px 6px -2px hsl(231.4286 46.6667% 2.9412% / 0.35);
+  --theme-shadow-xl:
+    0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.35),
+    0 8px 10px -2px hsl(231.4286 46.6667% 2.9412% / 0.35);
+  --theme-shadow-2xl: 0 1px 8px -1px hsl(231.4286 46.6667% 2.9412% / 0.88);
 }

@@ -1,4 +1,4 @@
-"""Registered TubeArchivist background task functions."""
+"""Registered YouTube Archivar background task functions."""
 
 from appsettings.src.backup import PostgreSQLBackup
 from appsettings.src.config import ReleaseVersion

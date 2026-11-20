@@ -114,8 +114,9 @@ class Parser:
             item_type = "video"
         elif len_id_str == 24:
             item_type = "channel"
+        # Existing custom playlist IDs remain valid in saved links.
         elif len_id_str in (34, 26, 18, 13) or id_str.startswith(
-            "TA_playlist_"
+            ("playlist_", "TA_playlist_")
         ):
             item_type = "playlist"
         else:

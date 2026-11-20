@@ -50,20 +50,20 @@ class EnvironmentSettings:
 
     DISABLE_STATIC_AUTH: bool = bool(environ.get("DISABLE_STATIC_AUTH"))
     TZ: str = str(environ.get("TZ", "UTC"))
-    TA_PORT: int = int(environ.get("TA_PORT", False))
-    TA_USERNAME: str = str(environ.get("TA_USERNAME"))
-    TA_PASSWORD: str = get_password_from_file("TA_PASSWORD")
+    APP_PORT: int = int(environ.get("APP_PORT", False))
+    APP_USERNAME: str = str(environ.get("APP_USERNAME"))
+    APP_PASSWORD: str = get_password_from_file("APP_PASSWORD")
 
     # Application Paths
-    MEDIA_DIR: str = str(environ.get("TA_MEDIA_DIR", "/youtube"))
-    APP_DIR: str = str(environ.get("TA_APP_DIR", "/app"))
-    CACHE_DIR: str = str(environ.get("TA_CACHE_DIR", "/cache"))
+    MEDIA_DIR: str = str(environ.get("APP_MEDIA_DIR", "/youtube"))
+    APP_DIR: str = str(environ.get("APP_APP_DIR", "/app"))
+    CACHE_DIR: str = str(environ.get("APP_CACHE_DIR", "/cache"))
 
     # PostgreSQL
     POSTGRES_HOST: str = str(environ.get("POSTGRES_HOST", "postgres"))
     POSTGRES_PORT: int = int(environ.get("POSTGRES_PORT", "5432"))
-    POSTGRES_DB: str = str(environ.get("POSTGRES_DB", "ta_app"))
-    POSTGRES_USER: str = str(environ.get("POSTGRES_USER", "ta_app"))
+    POSTGRES_DB: str = str(environ.get("POSTGRES_DB", "youtube_archivar"))
+    POSTGRES_USER: str = str(environ.get("POSTGRES_USER", "app"))
     POSTGRES_PASSWORD: str = get_password_from_file("POSTGRES_PASSWORD")
 
     def get_cache_root(self):
@@ -85,9 +85,9 @@ class EnvironmentSettings:
         print(f"""
             TZ: {self.TZ}
             DISABLE_STATIC_AUTH: {self.DISABLE_STATIC_AUTH}
-            TA_PORT: {self.TA_PORT}
-            TA_USERNAME: {self.TA_USERNAME}
-            TA_PASSWORD: *****""")
+            APP_PORT: {self.APP_PORT}
+            APP_USERNAME: {self.APP_USERNAME}
+            APP_PASSWORD: *****""")
 
     def print_paths(self):
         """debug paths set"""

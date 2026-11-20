@@ -96,6 +96,7 @@ class CookieUpdateSerializer(serializers.Serializer):
     """serialize cookie to update"""
 
     cookie = serializers.CharField()
+    sync = serializers.BooleanField(required=False, default=False)
 
 
 class RescanFileSystemConfig(serializers.Serializer):

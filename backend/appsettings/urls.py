@@ -1,6 +1,6 @@
 """all app settings API urls"""
 
-from appsettings import views, views_mb
+from appsettings import views
 from django.urls import path
 
 urlpatterns = [
@@ -53,20 +53,5 @@ urlpatterns = [
         "manual-import/",
         views.ManualImportView.as_view(),
         name="api-manual-import",
-    ),
-    path(
-        "membership/profile/",
-        views_mb.MembershipProfileView.as_view(),
-        name="api-membership-profile",
-    ),
-    path(
-        "membership/sync/",
-        views_mb.MembershipSubscriptionSync.as_view(),
-        name="api-membership-sync",
-    ),
-    path(
-        "membership/token/",
-        views_mb.MembershipToken.as_view(),
-        name="api-membership-token",
     ),
 ]

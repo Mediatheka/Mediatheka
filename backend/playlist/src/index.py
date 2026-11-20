@@ -10,13 +10,13 @@ from common.src.index_generic import YouTubeItem
 from download.src.thumbnails import ThumbManager
 from playlist.models import PlaylistEntry
 from video.models import Video, VideoWatch
-from video.src import index as ta_video
+from video.src import index as video_index
 
 
 class YoutubePlaylist(YouTubeItem):
     """represents a single youtube playlist"""
 
-    index_name = "ta_playlist"
+    index_name = "playlist"
     yt_obs = {
         "extract_flat": True,
         "allow_playlist_files": True,
@@ -253,7 +253,7 @@ class YoutubePlaylist(YouTubeItem):
         i = 0
         while i < len(playlist):
             video_id = playlist[i]["youtube_id"]
-            video = ta_video.YoutubeVideo(video_id)
+            video = video_index.YoutubeVideo(video_id)
             video.get_from_db()
             if (
                 channel_id is None
@@ -276,7 +276,7 @@ class YoutubePlaylist(YouTubeItem):
             if i["downloaded"]
         ]
         for youtube_id in all_youtube_id:
-            ta_video.YoutubeVideo(youtube_id).delete_media_file()
+            video_index.YoutubeVideo(youtube_id).delete_media_file()
 
         self.delete_metadata()
 
@@ -421,7 +421,7 @@ class YoutubePlaylist(YouTubeItem):
         self.get_playlist_art()
 
     def get_video_metadata(self, video_id):
-        video = ta_video.YoutubeVideo(video_id)
+        video = video_index.YoutubeVideo(video_id)
         video.get_from_db()
         video_json_data = {
             "youtube_id": video.json_data["youtube_id"],

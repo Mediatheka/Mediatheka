@@ -10,7 +10,7 @@ pytestmark = pytest.mark.django_db
 
 def test_backup_list_and_head_download_contract(tmp_path, monkeypatch):
     monkeypatch.setattr(PostgreSQLBackup, "BACKUP_DIR", tmp_path)
-    filename = "ta_backup-20261026T120000Z-manual.dump"
+    filename = "backup-20261026T120000Z-manual.dump"
     (tmp_path / filename).write_bytes(b"PGDMP-native")
     client = APIClient()
     url = f"/api/appsettings/backup/{filename}/download/"

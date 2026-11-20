@@ -1,4 +1,4 @@
-# TubeArchivist Frontend React
+# YouTube Archivar Frontend React
 
 `index.html` builds modern UI from `src/new/main.tsx`. Classic UI is removed;
 `/old` and `/old/*` return 404. `/new/*` bookmarks redirect to root routes.

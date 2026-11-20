@@ -14,7 +14,7 @@ def test_backend_start_disables_access_logs(monkeypatch, debug, level):
     run = Mock()
     monkeypatch.setitem(sys.modules, "uvicorn", SimpleNamespace(run=run))
     monkeypatch.setenv("DJANGO_DEBUG", debug)
-    monkeypatch.setenv("TA_PORT", "8123")
+    monkeypatch.setenv("APP_PORT", "8123")
     startup = (
         Path(__file__).resolve().parents[3] / "docker_assets/backend_start.py"
     )

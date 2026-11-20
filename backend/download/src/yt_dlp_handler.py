@@ -6,6 +6,7 @@ functionality:
 - move to archive
 """
 
+import logging
 import os
 import re
 import shutil
@@ -23,11 +24,13 @@ from common.src.helper import (
 from common.src.runtime import RuntimeQueue
 from django.db.models import F
 from download.models import IGNORE_TITLE_FILTER, Download, JSONMerge
-from download.src.yt_dlp_base import YtWrap
+from download.src.yt_dlp_base import YtWrap, safe_video_id
 from playlist.models import PlaylistEntry
 from playlist.src.index import YoutubePlaylist
 from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo, index_new_video
+
+logger = logging.getLogger(__name__)
 
 
 class DownloaderBase:
@@ -58,6 +61,7 @@ class VideoDownloader(DownloaderBase):
 
     def run_queue(self, auto_only=False) -> tuple[int, int]:
         """Process leased downloads until no queue items remain."""
+        logger.info("Download queue started: auto_only=%s", auto_only)
         downloaded = 0
         failed = 0
         self._clear_retry_errors()
@@ -99,15 +103,26 @@ class VideoDownloader(DownloaderBase):
         if not failed and not (self.task and self.task.is_stopped()):
             DownloadPostProcess(self.task).run()
 
+        logger.info(
+            "Download queue finished: downloaded=%s failed=%s",
+            downloaded,
+            failed,
+        )
         return downloaded, failed
 
     def _process_queued_video(self, video_data) -> bool:
         """Download, index, and archive one leased queue item."""
         youtube_id = video_data["youtube_id"]
         channel_id = video_data["channel_id"]
-        print(f"{youtube_id}: Downloading video")
+        logger.info(
+            "Video download started: video_id=%s", safe_video_id(youtube_id)
+        )
         self._notify(video_data, "Validate download format")
         if not self._dl_single_vid(youtube_id, channel_id):
+            logger.warning(
+                "Video download failed; queue item retained: video_id=%s",
+                safe_video_id(youtube_id),
+            )
             return False
 
         self._notify(video_data, "Add video metadata to index", progress=1)
@@ -122,6 +137,10 @@ class VideoDownloader(DownloaderBase):
             video.json_data = vid_dict
             video.embed_metadata(from_download=True)
         self._delete_from_pending(youtube_id)
+        logger.info(
+            "Video download archived and indexed: video_id=%s",
+            safe_video_id(youtube_id),
+        )
         return True
 
     def _auto_ignore(self, video_data) -> bool:

@@ -39,7 +39,10 @@ class Notifications:
                 message = f"Invalid notification URL format: {url}"
                 return success, message
 
-            title = f"[TA] {self.task_name} process ended with SUCCESS"
+            title = (
+                f"[YouTube Archivar] {self.task_name} process ended with "
+                "SUCCESS"
+            )
             body = "This is a test notification. Task completed successfully."
 
             result = apobj.notify(body=body, title=title)
@@ -67,7 +70,9 @@ class Notifications:
         """build message to send notification"""
         task = TaskManager().get_task(task_id)
         status = task.get("status")
-        title: str = f"[TA] {task_title} process ended with {status}"
+        title: str = (
+            f"[YouTube Archivar] {task_title} process ended with {status}"
+        )
         body: str | None = task.get("result")
 
         return title, body

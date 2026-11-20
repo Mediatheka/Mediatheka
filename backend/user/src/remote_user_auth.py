@@ -7,4 +7,4 @@ class HttpRemoteUserMiddleware(PersistentRemoteUserMiddleware):
     example by certain SSO applications.
     """
 
-    header = settings.TA_AUTH_PROXY_USERNAME_HEADER
+    header = settings.APP_AUTH_PROXY_USERNAME_HEADER

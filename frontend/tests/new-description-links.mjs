@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { createServer } from 'vite';
 
 test('description renderer', async t => {
-  const cacheDir = await mkdtemp(join(tmpdir(), 'ta-description-links-'));
+  const cacheDir = await mkdtemp(join(tmpdir(), 'description-links-'));
   let server;
   try {
     server = await createServer({

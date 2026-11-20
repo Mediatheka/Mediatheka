@@ -51,6 +51,7 @@ def test_custom_create_and_add_api_accept_null_channel_and_keeps_order(
     )
     assert created.status_code == 200, created.data
     playlist_id = created.data["playlist_id"]
+    assert playlist_id.startswith("playlist_")
     assert created.data["playlist_channel"] == ""
     assert created.data["playlist_channel_id"] == ""
 

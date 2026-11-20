@@ -215,6 +215,7 @@ class SubscriptionHandler:
             playlist = YoutubePlaylist(item["url"])
             playlist.change_subscribe(new_subscribe_state=True)
             self.playlists.append(item["url"])
+            self._follow_owner(playlist)
             return
 
         if item["type"] == "video":
@@ -234,6 +235,19 @@ class SubscriptionHandler:
             )
 
         self._subscribe(channel_id)
+
+    def _follow_owner(self, playlist):
+        """Admins see playlists of followed channels only: the subscribing
+        admin follows the playlist's owner channel when it is indexed."""
+        owner = (playlist.json_data or {}).get("playlist_channel_id")
+        if (
+            self.account_id
+            and owner
+            and Channel.objects.filter(pk=owner).exists()
+        ):
+            ChannelFollow.objects.get_or_create(
+                account_id=self.account_id, channel_id=owner
+            )
 
     def _subscribe(self, channel_id):
         """subscribe to channel"""

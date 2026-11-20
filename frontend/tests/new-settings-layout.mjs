@@ -136,7 +136,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
         return {
           useAuthStore: selector =>
             selector({
-              auth: { version: '0.5.1', ta_update: { version: '0.5.2', is_breaking: true } },
+              auth: { version: '0.5.1', update: { version: '0.5.2', is_breaking: true } },
             }),
         };
       if (path === './lib/theme') return { readTheme: () => 'system', applyTheme() {} };
@@ -155,10 +155,12 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   };
   walk(shell);
   assert.ok(
-    nodes.some(node => node.props?.to === '/dashboard/' && node.props.children === 'Dashboard'),
+    nodes.some(
+      node => node.props?.to === '/dashboard/' && node.props.children.includes('Dashboard'),
+    ),
   );
   assert.ok(
-    nodes.some(node => node.props?.to === '/settings/' && node.props.children === 'Settings'),
+    nodes.some(node => node.props?.to === '/settings/' && node.props.children.includes('Settings')),
   );
   assert.ok(!nodes.some(node => node.props?.to === '/about/'));
   const footer = nodes.find(node => node.type === 'footer');
@@ -168,7 +170,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   footerNodes.push(...nodes.slice(oldLength));
   assert.ok(!footerNodes.some(node => node.type === 'a' || node.props?.href || node.props?.to));
   assert.ok(
-    footerNodes.some(node => node.type === 'span' && node.props.children.includes('0.5.2')),
+    footerNodes.some(node => node.type === 'span' && node.props.children.flat().includes('0.5.1')),
   );
   const paths = app.children.map(route => route.path);
   assert.ok(paths.includes('dashboard'));

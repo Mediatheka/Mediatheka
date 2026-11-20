@@ -1,4 +1,4 @@
-"""Persist and validate dynamic three-field TubeArchivist cron schedules."""
+"""Persist and validate dynamic three-field YouTube Archivar cron schedules."""
 
 from django.utils import timezone
 from task.models import CustomPeriodicTask
@@ -13,7 +13,6 @@ class ScheduleBuilder:
         "check_reindex": "0 12 *",
         "thumbnail_check": "0 17 *",
         "run_backup": "0 18 0",
-        "version_check": "0 11 *",
     }
 
     def update_schedule(

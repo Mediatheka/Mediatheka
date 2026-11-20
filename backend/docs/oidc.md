@@ -1,6 +1,6 @@
 # Authentik OIDC and admin role
 
-OIDC is opt-in. Without `TA_OIDC_ISSUER` local, LDAP and forward-auth selection
+OIDC is opt-in. Without `APP_OIDC_ISSUER` local, LDAP and forward-auth selection
 is unchanged. With it, password login is disabled everywhere and there is no
 standing local account:
 
@@ -9,12 +9,12 @@ standing local account:
 - `POST /api/user/login/` returns 403 without authenticating.
 - `/admin/login/` takes no password: anonymous visitors go to `/login/`, signed-in
   staff go to `/admin/`, POST returns 403. Other `/admin/` pages need a staff session.
-- `ta_envcheck` does not create the `TA_USERNAME` superuser and `TA_USERNAME` is
-  optional. `TA_PASSWORD` stays required: it is the Django `SECRET_KEY` source
+- `envcheck` does not create the `APP_USERNAME` superuser and `APP_USERNAME` is
+  optional. `APP_PASSWORD` stays required: it is the Django `SECRET_KEY` source
   (changing it invalidates sessions).
 - API token authentication is unchanged.
 
-Admins come only from `TA_OIDC_ADMIN_GROUP`. OIDC accounts have unusable passwords
+Admins come only from `APP_OIDC_ADMIN_GROUP`. OIDC accounts have unusable passwords
 and `is_staff` only, never `is_superuser`.
 
 ## Emergency access
@@ -25,21 +25,21 @@ refused. Working paths, run in the container:
 1. Grant an existing OIDC account admin until its next login (the group claim
    resets it, so fix the Authentik group too):
    `python manage.py shell -c "from user.models import Account; Account.objects.filter(name='oidc-…').update(is_staff=True)"`
-2. Or restart once with `TA_OIDC_ISSUER` unset, run
+2. Or restart once with `APP_OIDC_ISSUER` unset, run
    `python manage.py createsuperuser`, sign in, then restore the issuer and
-   remove that account. `ta_envcheck` and the login form behave as without OIDC
+   remove that account. `envcheck` and the login form behave as without OIDC
    during that window.
 
 ## Environment contract
 
 | Variable | Value |
 | --- | --- |
-| `TA_OIDC_ISSUER` | Exact issuer from reviewed provider discovery; no guessed slug or origin |
-| `TA_OIDC_CLIENT_ID` | `example-client` |
-| `TA_OIDC_CLIENT_SECRET_FILE` | Dedicated mounted client-secret file |
-| `TA_OIDC_CLIENT_SECRET` | Optional direct-secret alternative; takes precedence over `_FILE` |
-| `TA_OIDC_REDIRECT_URI` | `https://example.com/api/user/oidc/callback/` |
-| `TA_OIDC_ADMIN_GROUP` | Optional Authentik group name; members become admins. Empty = no OIDC admins |
+| `APP_OIDC_ISSUER` | Exact issuer from reviewed provider discovery; no guessed slug or origin |
+| `APP_OIDC_CLIENT_ID` | `example-client` |
+| `APP_OIDC_CLIENT_SECRET_FILE` | Dedicated mounted client-secret file |
+| `APP_OIDC_CLIENT_SECRET` | Optional direct-secret alternative; takes precedence over `_FILE` |
+| `APP_OIDC_REDIRECT_URI` | `https://example.com/api/user/oidc/callback/` |
+| `APP_OIDC_ADMIN_GROUP` | Optional Authentik group name; members become admins. Empty = no OIDC admins |
 
 Issuer absent disables OIDC. Partial configuration cannot authenticate.
 Issuer,
@@ -121,9 +121,9 @@ resolves handles over the network; when the task has created the channel, every
 requester gets a follow (once, so later unfollows stick).
 
 Media is served by Django (no nginx). `DISABLE_STATIC_AUTH`
-makes media public, so startup fails when it is combined with `TA_OIDC_ISSUER`.
+makes media public, so startup fails when it is combined with `APP_OIDC_ISSUER`.
 
-On every OIDC login `is_staff` is set to whether `TA_OIDC_ADMIN_GROUP` is in the
+On every OIDC login `is_staff` is set to whether `APP_OIDC_ADMIN_GROUP` is in the
 ID-token `groups` claim. A missing, empty or malformed claim (not a list of strings)
 or an unset setting demotes. `is_superuser` is never set; local, LDAP and proxy
 accounts are untouched. The account API exposes `can_manage_app` and

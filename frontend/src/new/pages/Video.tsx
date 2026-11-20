@@ -136,7 +136,7 @@ export default function Video() {
       {!current && !errors.video && <p role="status">Loading video…</p>}
       {current && (
         <>
-          <title>{`TA | ${current.title}`}</title>
+          <title>{`YouTube Archivar | ${current.title}`}</title>
           <VideoPlayer
             video={current}
             seekToTimestamp={seek}

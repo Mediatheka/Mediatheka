@@ -1,9 +1,12 @@
 """PostgreSQL queue and pending-domain integration."""
 
+from unittest.mock import patch
+
 import pytest
 from common.src.domain import download_data, save_download
 from common.src.runtime import QueueEntry, RuntimeQueue
 from download.models import Download
+from download.src.queue import PendingList
 from download.src.queue_interact import PendingInteract
 from download.src.yt_dlp_handler import VideoDownloader
 
@@ -79,6 +82,38 @@ def test_explicit_unignore_requeues_and_user_delete_discards_claimed_entry():
         queue=queue.key, value=identifier
     ).exists()
     assert not Download.objects.filter(pk=identifier).exists()
+
+
+def test_manually_queued_sparse_members_ignore_reaches_download():
+    identifier = "sparse00001"
+    Download.objects.create(
+        pk=identifier,
+        status="ignore",
+        metadata={"ignore_reason": "members_only"},
+    )
+    PendingInteract(identifier, "pending").update_status()
+    pending = PendingList(youtube_ids=[])
+    pending.get_download()
+    pending.get_channels()
+    assert pending.video_overwrites == {}
+
+    def fail_download(video_id):
+        assert video_id == identifier
+        assert QueueEntry.objects.get(
+            queue="download:pending", value=identifier
+        ).claimed_by
+        return False, "Still members-only"
+
+    with patch(
+        "download.src.yt_dlp_handler.YtWrap.download",
+        side_effect=fail_download,
+    ) as download:
+        assert VideoDownloader().run_queue() == (0, 1)
+
+    download.assert_called_once_with(identifier)
+    row = Download.objects.get(pk=identifier)
+    assert row.status == "pending"
+    assert row.metadata == {"message": "Still members-only"}
 
 
 def test_single_ignore_discards_queue_entry():

@@ -12,7 +12,11 @@ const source = ts.transpileModule(
 function render(
   options,
   query = 'next=/video/test/',
-  { anonymous = false, effects = [], window = { location: { origin: 'https://ta.example' } } } = {},
+  {
+    anonymous = false,
+    effects = [],
+    window = { location: { origin: 'https://example.com' } },
+  } = {},
 ) {
   let stateIndex = 0;
   const exports = {};
@@ -84,7 +88,7 @@ function silentTarget(query, options, anonymous = true) {
   const effects = [];
   const locations = [];
   const window = {
-    location: { replace: url => locations.push(url), origin: 'https://ta.example' },
+    location: { replace: url => locations.push(url), origin: 'https://example.com' },
   };
   render(options, query, { anonymous, effects, window });
   // Last effect is the silent redirect; earlier ones load data.

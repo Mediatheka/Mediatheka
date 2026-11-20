@@ -1,9 +1,9 @@
 # Development compose only; production deployment must use the release image workflow.
 services:
-  tubearchivist:
-    container_name: tubearchivist
+  youtube-archivar:
+    container_name: youtube-archivar
     restart: unless-stopped
-    image: tubearchivist-postgres-dev
+    image: youtube-archivar-dev
     build: .
     pull_policy: never
     ports:
@@ -12,14 +12,14 @@ services:
       - media:/youtube
       - cache:/cache
     environment:
-      - POSTGRES_HOST=archivist-postgres
+      - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
-      - POSTGRES_DB=tubearchivist
-      - POSTGRES_USER=tubearchivist
+      - POSTGRES_DB=youtube_archivar
+      - POSTGRES_USER=app
       - POSTGRES_PASSWORD=app-secret-change-me
-      - TA_HOST=http://tubearchivist.local:8000
-      - TA_USERNAME=tubearchivist
-      - TA_PASSWORD=verysecret
+      - APP_HOST=http://youtube-archivar.local:8000
+      - APP_USERNAME=admin
+      - APP_PASSWORD=verysecret
       - TZ=America/New_York
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health/"]
@@ -28,22 +28,22 @@ services:
       retries: 3
       start_period: 30s
     depends_on:
-      archivist-postgres:
+      postgres:
         condition: service_healthy
-  archivist-postgres:
+  postgres:
     image: postgres:18.6-trixie
-    container_name: archivist-postgres
+    container_name: postgres
     restart: unless-stopped
     environment:
       POSTGRES_DB: postgres
-      POSTGRES_USER: ta_bootstrap
+      POSTGRES_USER: bootstrap
       POSTGRES_PASSWORD: bootstrap-secret-change-me
       POSTGRES_APP_PASSWORD: app-secret-change-me
     volumes:
       - postgres:/var/lib/postgresql
       - ./docker_assets/postgres-init:/docker-entrypoint-initdb.d:ro
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ta_bootstrap -d postgres"]
+      test: ["CMD-SHELL", "pg_isready -U bootstrap -d postgres"]
       interval: 5s
       timeout: 5s
       retries: 12

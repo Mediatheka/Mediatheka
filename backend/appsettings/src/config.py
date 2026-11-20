@@ -4,11 +4,8 @@ Functionality:
 - persist application configuration in PostgreSQL
 """
 
-from random import randint
-from time import sleep
 from typing import Literal, TypedDict
 
-import requests
 from appsettings.models import ApplicationSettings
 from common.src.runtime import RuntimeStore
 from django.conf import settings
@@ -199,76 +196,14 @@ class AppConfig:
 
 
 class ReleaseVersion:
-    """compare local version with remote version"""
-
-    REMOTE_URL = "https://www.tubearchivist.com/api/release/latest/"
-    NEW_KEY = "versioncheck:new"
-
-    def __init__(self) -> None:
-        self.local_version: str = settings.TA_VERSION
-        self.is_unstable: bool = settings.TA_VERSION.endswith("-unstable")
-        self.remote_version: str = ""
-        self.is_breaking: bool = False
-
-    def check(self) -> None:
-        """check version"""
-        print(f"[{self.local_version}]: look for updates")
-        self.get_remote_version()
-        new_version = self._has_update()
-        if new_version:
-            message = {
-                "status": True,
-                "version": new_version,
-                "is_breaking": self.is_breaking,
-            }
-            RuntimeStore().set_message(self.NEW_KEY, message)
-            print(f"[{self.local_version}]: found new version {new_version}")
+    """Embedded fork build identity; updates are delivered through edge CI."""
 
     def get_local_version(self) -> str:
-        """read version from local"""
-        return self.local_version
+        return settings.APP_VERSION
 
-    def get_remote_version(self) -> None:
-        """read version from remote"""
-        sleep(randint(0, 60))
-        response = requests.get(self.REMOTE_URL, timeout=20).json()
-        self.remote_version = response["release_version"]
-        self.is_breaking = response["breaking_changes"]
+    def get_update(self):
+        return None
 
-    def _has_update(self) -> str | bool:
-        """check if there is an update"""
-        remote_parsed = self._parse_version(self.remote_version)
-        local_parsed = self._parse_version(self.local_version)
-        if remote_parsed > local_parsed:
-            return self.remote_version
-
-        if self.is_unstable and local_parsed == remote_parsed:
-            return self.remote_version
-
-        return False
-
-    @staticmethod
-    def _parse_version(version) -> tuple[int, ...]:
-        """return version parts"""
-        clean = version.rstrip("-unstable").lstrip("v")
-        return tuple((int(i) for i in clean.split(".")))
-
-    def is_updated(self) -> str | bool:
-        """check if update happened in the mean time"""
-        message = self.get_update()
-        if not message:
-            return False
-
-        local_parsed = self._parse_version(self.local_version)
-        message_parsed = self._parse_version(message.get("version"))
-
-        if local_parsed >= message_parsed:
-            RuntimeStore().del_message(self.NEW_KEY)
-            return settings.TA_VERSION
-
-        return False
-
-    def get_update(self) -> dict | None:
-        """return new version dict if available"""
-        message = RuntimeStore().get_message_dict(self.NEW_KEY)
-        return message or None
+    def check(self):
+        # Drain old queued jobs without contacting upstream.
+        return None

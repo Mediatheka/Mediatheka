@@ -1,4 +1,21 @@
-import { StrictMode, useEffect, useState } from 'react';
+import { StrictMode, useEffect, useState, type ReactElement } from 'react';
+import '@fontsource/roboto/400.css';
+import '@fontsource/roboto/500.css';
+import '@fontsource/roboto/700.css';
+import {
+  House,
+  Tv,
+  ListVideo,
+  Download as DownloadIcon,
+  Search as SearchIcon,
+  LayoutDashboard,
+  Settings as SettingsIcon,
+  Monitor,
+  Sun,
+  Moon,
+  LogOut,
+} from 'lucide-react';
+import { Tooltip } from 'radix-ui';
 import { createRoot } from 'react-dom/client';
 import {
   createBrowserRouter,
@@ -23,7 +40,7 @@ import useCanManageApp from '../functions/useCanManageApp';
 import type { AuthenticationType } from '../pages/Base';
 import NewRoutes from './routes';
 import { loginHref } from './lib/navigation';
-import { applyTheme, readTheme } from './lib/theme';
+import { applyTheme, readTheme, saveTheme } from './lib/theme';
 import { startTaskPolling } from './lib/tasks';
 import { TaskIndicator } from './components/TaskNotifications';
 import { Button } from './ui/button';
@@ -87,6 +104,24 @@ function ThemeRoot() {
   return <Outlet />;
 }
 
+function HeaderAction({ label, children }: { label: string; children: ReactElement }) {
+  return (
+    <Tooltip.Root>
+      <Tooltip.Trigger asChild className="focus-visible:ring-foreground">
+        {children}
+      </Tooltip.Trigger>
+      <Tooltip.Portal>
+        <Tooltip.Content
+          sideOffset={6}
+          className="z-50 rounded-md border bg-popover px-2 py-1 text-sm text-popover-foreground shadow-md"
+        >
+          {label}
+        </Tooltip.Content>
+      </Tooltip.Portal>
+    </Tooltip.Root>
+  );
+}
+
 function App() {
   const canManageApp = useCanManageApp();
   const location = useLocation();
@@ -96,25 +131,31 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const [theme, setTheme] = useState(readTheme);
   useEffect(() => (canManageApp ? startTaskPolling() : undefined), [canManageApp]);
+  const nextTheme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
+  const ThemeIcon = { system: Monitor, light: Sun, dark: Moon }[theme];
+  const themeLabel = `Theme: ${theme}. Switch to ${nextTheme}`;
   const links = [
-    ['Home', NewRoutes.Home],
-    ['Channels', NewRoutes.Channels],
-    ['Playlists', NewRoutes.Playlists],
-    ...(canManageApp ? [['Downloads', NewRoutes.Downloads]] : []),
-    ['Search', NewRoutes.Search],
-    ['Dashboard', NewRoutes.Dashboard],
-    ['Settings', NewRoutes.Settings],
+    { label: 'Home', href: NewRoutes.Home, icon: House },
+    { label: 'Channels', href: NewRoutes.Channels, icon: Tv },
+    { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
+    ...(canManageApp
+      ? [{ label: 'Downloads', href: NewRoutes.Downloads, icon: DownloadIcon }]
+      : []),
+    { label: 'Search', href: NewRoutes.Search, icon: SearchIcon },
+    { label: 'Dashboard', href: NewRoutes.Dashboard, icon: LayoutDashboard },
+    { label: 'Settings', href: NewRoutes.Settings, icon: SettingsIcon },
   ];
-  const navigation = links.map(([label, href]) => (
+  const navigation = links.map(({ label, href, icon: Icon }) => (
     <NavLink
       key={href}
       to={href}
       end={href === NewRoutes.Home}
       onClick={() => setMenuOpen(false)}
       className={({ isActive }) =>
-        `inline-flex items-center rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive ? 'bg-secondary text-secondary-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`
+        `inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive ? 'bg-secondary text-secondary-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`
       }
     >
+      <Icon className="size-4" aria-hidden="true" />
       {label}
     </NavLink>
   ));
@@ -140,8 +181,12 @@ function App() {
       </a>
       <header className="border-b">
         <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-4 py-2">
-          <Link to={NewRoutes.Home} className="mr-2 font-semibold tracking-tight">
-            TubeArchivist
+          <Link
+            to={NewRoutes.Home}
+            className="mr-2 inline-flex items-center gap-2 font-semibold tracking-tight"
+          >
+            <img src="/favicon/logo.svg" alt="" width="28" height="28" />
+            YouTube Archivar
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
             {navigation}
@@ -155,7 +200,7 @@ function App() {
               </SheetTrigger>
               <SheetContent side="left">
                 <SheetHeader>
-                  <SheetTitle>TubeArchivist</SheetTitle>
+                  <SheetTitle>YouTube Archivar</SheetTitle>
                   <SheetDescription>Browse your archive.</SheetDescription>
                 </SheetHeader>
                 <nav aria-label="Mobile" className="flex flex-col items-stretch gap-1 p-4">
@@ -166,26 +211,33 @@ function App() {
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1">
             {canManageApp && <TaskIndicator />}
-            <Button
-              variant="ghost"
-              size="sm"
-              onClick={() => {
-                const next = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
-                setTheme(next);
-                applyTheme(next);
-                try {
-                  localStorage.setItem('ta-new-theme', next);
-                } catch {
-                  /* Storage may be disabled. */
-                }
-              }}
-              aria-label={`Theme: ${theme}. Switch to ${theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system'}`}
-            >
-              {theme === 'system' ? 'System' : theme === 'dark' ? 'Dark' : 'Light'}
-            </Button>
-            <Button variant="ghost" size="sm" disabled={loggingOut} onClick={logout}>
-              Logout
-            </Button>
+            <Tooltip.Provider>
+              <HeaderAction label={themeLabel}>
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label={themeLabel}
+                  onClick={() => {
+                    setTheme(nextTheme);
+                    applyTheme(nextTheme);
+                    saveTheme(nextTheme);
+                  }}
+                >
+                  <ThemeIcon aria-hidden="true" />
+                </Button>
+              </HeaderAction>
+              <HeaderAction label="Log out">
+                <Button
+                  variant="ghost"
+                  size="icon-sm"
+                  aria-label="Log out"
+                  disabled={loggingOut}
+                  onClick={logout}
+                >
+                  <LogOut aria-hidden="true" />
+                </Button>
+              </HeaderAction>
+            </Tooltip.Provider>
           </div>
         </div>
       </header>
@@ -194,13 +246,9 @@ function App() {
         <Outlet />
       </main>
       <footer className="mx-auto flex max-w-screen-2xl flex-wrap gap-3 border-t p-4 text-sm">
-        <span>TubeArchivist {auth?.version}</span>
-        {auth?.ta_update?.version && (
-          <span>
-            {auth.ta_update.version} available
-            {auth.ta_update.is_breaking ? ' — Breaking changes' : ''}
-          </span>
-        )}
+        <span>
+          YouTube Archivar {auth?.version} — {auth?.revision || 'unknown revision'}
+        </span>
       </footer>
     </>
   );
@@ -212,7 +260,7 @@ const router = createBrowserRouter([
     errorElement: <ErrorPage />,
     hydrateFallbackElement: (
       <p role="status" className="p-6">
-        Loading TubeArchivist…
+        Loading YouTube Archivar…
       </p>
     ),
     children: [

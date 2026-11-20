@@ -221,17 +221,17 @@ def get_duration_str(seconds: int | float) -> str:
     return " ".join(duration_parts)
 
 
-def ta_host_parser(ta_host: str) -> tuple[list[str], list[str]]:
-    """parse ta_host env var for ALLOWED_HOSTS and CSRF_TRUSTED_ORIGINS"""
+def parse_app_hosts(app_host: str) -> tuple[list[str], list[str]]:
+    """parse app_host env var for ALLOWED_HOSTS and CSRF_TRUSTED_ORIGINS"""
     allowed_hosts: list[str] = [
         "localhost",
-        "tubearchivist",
+        "youtube-archivar",
     ]
     csrf_trusted_origins: list[str] = [
         "http://localhost",
-        "http://tubearchivist",
+        "http://youtube-archivar",
     ]
-    for host in ta_host.split():
+    for host in app_host.split():
         host_clean = host.strip()
         if not host_clean.startswith("http"):
             host_clean = f"http://{host_clean}"
@@ -271,7 +271,7 @@ def check_stylesheet(stylesheet: str):
 
 def is_missing(
     to_check: str | list[str],
-    index_name: str = "ta_video,ta_download",
+    index_name: str = "video,download",
     on_key: str = "youtube_id",
 ) -> list[str]:
     """id or list of ids that are missing from index_name"""

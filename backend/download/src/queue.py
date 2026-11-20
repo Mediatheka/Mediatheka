@@ -1,16 +1,21 @@
 """
 Functionality:
 - handle download queue
-- linked with ta_dowload index
+- linked with download index
 """
 
 from datetime import datetime
+from time import time
 from zoneinfo import ZoneInfo
 
 from appsettings.src.config import AppConfig
 from channel.src.index import YoutubeChannel
 from channel.src.remote_query import get_last_channel_videos
-from common.src.domain import download_data, save_download
+from common.src.domain import (
+    download_data,
+    restore_members_only_download,
+    save_download,
+)
 from common.src.domain import video_data as video_domain_data
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import (
@@ -19,16 +24,28 @@ from common.src.helper import (
     is_shorts,
     rand_sleep,
 )
-from common.src.runtime import RuntimeQueue
+from common.src.runtime import RuntimeQueue, RuntimeStore
 from common.src.urlparser import ParsedURLType
-from download.models import IGNORE_ROLLING_WINDOW, Download
+from django.db import transaction
+from download.models import (
+    IGNORE_MEMBERS_ONLY,
+    IGNORE_ROLLING_WINDOW,
+    Download,
+)
 from download.serializers import DownloadItemSerializer
 from download.src.queue_interact import PendingInteract
 from download.src.thumbnails import ThumbManager
+from download.src.yt_dlp_base import (
+    INVALID_COOKIE_FILE,
+    CookieHandler,
+    diagnostic_reason,
+)
 from playlist.src.index import YoutubePlaylist
 from video.models import Video
 from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo
+
+MEMBERS_RECHECK_SECONDS = 7 * 24 * 60 * 60
 
 
 def delete_and_ignore(videos):
@@ -73,6 +90,7 @@ class PendingIndex:
     def __init__(self):
         self.all_pending = False
         self.all_ignored = False
+        self.members_rechecks = {}
         self.all_videos = False
         self.all_channels = False
         self.channel_overwrites = False
@@ -80,7 +98,7 @@ class PendingIndex:
         self.to_skip = False
 
     def get_download(self):
-        """get a list of all pending videos in ta_download"""
+        """get a list of all pending videos in download"""
         all_results = [
             download_data(item)
             for item in Download.objects.order_by("timestamp", "id")
@@ -88,19 +106,36 @@ class PendingIndex:
 
         self.all_pending = []
         self.all_ignored = []
+        self.members_rechecks = {}
         self.to_skip = []
 
+        imported_at = RuntimeStore().get_message_dict(
+            CookieHandler.IMPORTED_AT
+        )
+        recheck_before = max(
+            time() - MEMBERS_RECHECK_SECONDS, imported_at.get("timestamp", 0)
+        )
         for result in all_results:
-            if not (
-                self.restore_window_ignores
-                and result["status"] == "ignore"
-                and result.get("ignore_reason") == IGNORE_ROLLING_WINDOW
-            ):
-                self.to_skip.append(result["youtube_id"])
             if result["status"] == "pending":
                 self.all_pending.append(result)
             elif result["status"] == "ignore":
                 self.all_ignored.append(result)
+                reason = result.get("ignore_reason")
+                checked_at = result.get("members_checked_at")
+                can_restore_window = (
+                    self.restore_window_ignores
+                    and reason == IGNORE_ROLLING_WINDOW
+                )
+                if reason == IGNORE_MEMBERS_ONLY or (
+                    can_restore_window and checked_at is not None
+                ):
+                    # A flat entry cannot confirm that access has changed.
+                    self.members_rechecks[result["youtube_id"]] = reason
+                    if checked_at is None or checked_at < recheck_before:
+                        continue
+                elif can_restore_window:
+                    continue
+            self.to_skip.append(result["youtube_id"])
 
     def get_indexed(self):
         """get a list of all videos indexed"""
@@ -164,6 +199,7 @@ class PendingList(PendingIndex):
         self.auto_start = auto_start
         self.flat = flat
         self.force = force
+        self.target_status = "pending"
         # Subscribed playlists bring back what the rolling window pruned;
         # user and title-filter ignores stay skipped.
         self.restore_window_ignores = restore_window_ignores
@@ -173,6 +209,7 @@ class PendingList(PendingIndex):
 
     def parse_url_list(self, status="pending") -> int:
         """extract youtube ids from list"""
+        self.target_status = status
         self.get_download()
         self.get_indexed()
         self.get_channels()
@@ -193,7 +230,8 @@ class PendingList(PendingIndex):
             if self.task and self.task.is_stopped():
                 break
 
-            rand_sleep(self.config)
+            if entry["type"] != "video":
+                rand_sleep(self.config)
 
         return self.added
 
@@ -225,7 +263,11 @@ class PendingList(PendingIndex):
             return None
 
         if not self.force and (
-            url in self.missing_videos or url in self.to_skip
+            url in self.missing_videos
+            or (
+                url in self.to_skip
+                and self.members_rechecks.get(url) != IGNORE_MEMBERS_ONLY
+            )
         ):
             print(f"{url}: skipped adding already indexed video to download.")
             return None
@@ -296,7 +338,7 @@ class PendingList(PendingIndex):
         channel_name = channel_json["channel_name"]
         channel_id = channel_json["channel_id"]
 
-        if self.flat:
+        if self.flat and video_id not in self.members_rechecks:
             if not video_data.get("channel"):
                 video_data["channel"] = channel_name
 
@@ -308,7 +350,12 @@ class PendingList(PendingIndex):
                 video_data=video_data,
             )
         else:
-            to_add = self._parse_video(video_id, vid_type)
+            to_add = self._parse_video(
+                video_id,
+                vid_type,
+                entry=video_data
+                | {"channel_id": channel_id, "channel": channel_name},
+            )
 
         return to_add
 
@@ -333,7 +380,7 @@ class PendingList(PendingIndex):
             if self.task and self.task.is_stopped():
                 break
 
-            if self.flat:
+            if self.flat and video_id not in self.members_rechecks:
                 if not video_data.get("channel"):
                     video_data["channel"] = playlist.youtube_meta["channel"]
 
@@ -343,7 +390,9 @@ class PendingList(PendingIndex):
 
                 to_add = self._parse_entry(video_id, video_data)
             else:
-                to_add = self._parse_video(video_id, vid_type=None)
+                to_add = self._parse_video(
+                    video_id, vid_type=None, entry=video_data
+                )
 
             if not to_add:
                 continue
@@ -356,12 +405,20 @@ class PendingList(PendingIndex):
                 total=total,
             )
 
-    def _parse_video(self, url: str, vid_type) -> dict | None:
+    def _parse_video(self, url: str, vid_type, *, entry=None) -> dict | None:
         """parse video when not flat, fetch from YT"""
         video = YoutubeVideo(youtube_id=url)
+        # Imports during the lookup must still allow a fresh retry.
+        checked_at = time()
         video.get_from_youtube()
+        if video.error != INVALID_COOKIE_FILE:
+            rand_sleep(self.config)
 
         if not video.youtube_meta:
+            if diagnostic_reason(video.error) == "members":
+                self._ignore_members_video(
+                    url, vid_type, entry or {}, checked_at
+                )
             print(f"{url}: video metadata extraction failed, skipping")
             if self.task:
                 self.task.send_progress(
@@ -395,9 +452,75 @@ class PendingList(PendingIndex):
             return None
 
         ThumbManager(item_id=url).download_video_thumb(to_add["vid_thumb_url"])
-        rand_sleep(self.config)
+        if url in self.members_rechecks:
+            self.to_skip.append(url)
 
         return to_add
+
+    @transaction.atomic
+    def _ignore_members_video(self, video_id, vid_type, entry, checked_at):
+        """Record a failed lookup while preserving other queue decisions."""
+        fields = {
+            field: entry[field]
+            for field in ("channel_id", "title")
+            if entry.get(field)
+        }
+        user_ignore = self.target_status == "ignore"
+        metadata = (
+            {}
+            if user_ignore
+            else {
+                "ignore_reason": IGNORE_MEMBERS_ONLY,
+                "members_checked_at": checked_at,
+            }
+        )
+        if fields.get("channel_id"):
+            metadata["channel_indexed"] = (
+                fields["channel_id"] in self.all_channels
+            )
+        if entry.get("channel"):
+            metadata["channel_name"] = entry["channel"]
+        row, created = Download.objects.select_for_update().get_or_create(
+            pk=video_id,
+            defaults={
+                "title": video_id,
+                **fields,
+                "status": "ignore",
+                "video_type": vid_type or VideoTypeEnum.VIDEOS.value,
+                "timestamp": int(checked_at),
+                "metadata": {
+                    "channel_name": "",
+                    "channel_indexed": False,
+                    "duration": get_duration_str(0),
+                    "published": None,
+                    "vid_thumb_url": None,
+                    **metadata,
+                },
+            },
+        )
+        self.to_skip.append(video_id)
+        if created or row.status != "ignore":
+            return
+
+        reason = row.metadata.get("ignore_reason")
+        if user_ignore:
+            if reason in {IGNORE_MEMBERS_ONLY, IGNORE_ROLLING_WINDOW}:
+                row.title = fields.get("title") or row.title or video_id
+                row.metadata.pop("ignore_reason")
+                row.metadata.pop("members_checked_at", None)
+                row.save(update_fields=["title", "metadata"])
+        elif checked_at > (row.metadata.get("members_checked_at") or 0):
+            if reason == IGNORE_MEMBERS_ONLY:
+                fields["title"] = fields.get("title") or row.title or video_id
+                for field, value in fields.items():
+                    setattr(row, field, value)
+                row.metadata.update(metadata)
+                row.save(update_fields=["metadata", *fields])
+            elif (
+                self.restore_window_ignores and reason == IGNORE_ROLLING_WINDOW
+            ):
+                row.metadata["members_checked_at"] = checked_at
+                row.save(update_fields=["metadata"])
 
     def _parse_entry(
         self,
@@ -512,18 +635,29 @@ class PendingList(PendingIndex):
             return 0
 
         self._notify_start(total)
+        added = 0
         for video_entry in self.missing_videos:
             video_entry.update(
                 {"status": status, "auto_start": self.auto_start}
             )
-            save_download(
-                video_entry,
-                restore_window_ignore=self.restore_window_ignores,
-            )
-            RuntimeQueue("download:pending").add(video_entry["youtube_id"])
-        self._notify_done(total)
+            video_id = video_entry["youtube_id"]
+            with transaction.atomic():
+                if self.members_rechecks.get(video_id) == IGNORE_MEMBERS_ONLY:
+                    if not restore_members_only_download(video_entry):
+                        continue
+                else:
+                    saved = save_download(
+                        video_entry,
+                        restore_window_ignore=self.restore_window_ignores,
+                    )
+                    if saved.status != status:
+                        continue
+                RuntimeQueue("download:pending").add(video_id)
+                self.members_rechecks.pop(video_id, None)
+                added += 1
+        self._notify_done(added)
 
-        return len(self.missing_videos)
+        return added
 
     def _notify_add(
         self, item_type: str, name: str, idx: int, total: int

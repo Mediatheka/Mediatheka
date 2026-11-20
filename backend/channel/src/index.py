@@ -22,7 +22,7 @@ from video.src.constants import VideoTypeEnum
 class YoutubeChannel(YouTubeItem):
     """represents a single youtube channel"""
 
-    index_name = "ta_channel"
+    index_name = "channel"
     yt_base = "https://www.youtube.com/channel/"
     yt_obs = {
         "playlist_items": "0,0",
@@ -287,7 +287,7 @@ class YoutubeChannel(YouTubeItem):
 class ChannelDelete(YouTubeItem):
     """delete and cleanup"""
 
-    index_name = "ta_channel"
+    index_name = "channel"
 
     def __init__(self, json_data):
         super().__init__(youtube_id=json_data["channel_id"])

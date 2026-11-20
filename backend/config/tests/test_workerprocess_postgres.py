@@ -5,9 +5,11 @@ import signal
 import subprocess
 import sys
 import time
+from importlib import import_module
 
 import pytest
 from django.conf import settings
+from django.db import connection
 from procrastinate.contrib.django.models import ProcrastinateJob
 from task.jobs import enqueue_task
 from task.models import CustomPeriodicTask, JobState
@@ -99,7 +101,7 @@ def start_command():
         "PYTHONPATH": str(settings.BASE_DIR),
     }
     return subprocess.Popen(
-        [sys.executable, "manage.py", "ta_worker"],
+        [sys.executable, "manage.py", "worker"],
         cwd=settings.BASE_DIR,
         env=env,
         stdout=subprocess.DEVNULL,
@@ -114,11 +116,39 @@ def dispatch_job():
 
 
 def test_management_command_starts_and_stops_exact_process():
+    # Rows deferred by the previous command, before the worker was renamed.
+    from procrastinate.contrib.django import app
+
+    migration = import_module("task.migrations.0005_worker_task_names")
+    jobs = {}
+    with connection.cursor() as cursor:
+        for name in ("dispatch_dynamic_schedules", "cleanup_task_history"):
+            old = f"config.management.commands.ta_worker.{name}"
+            jobs[name] = app.configure_task(old).defer(timestamp=1)
+            cursor.execute(
+                "INSERT INTO procrastinate_periodic_defers "
+                "(task_name, defer_timestamp, job_id) VALUES (%s, 1, %s)",
+                [old, jobs[name]],
+            )
+    with connection.schema_editor() as editor:
+        migration.Migration.operations[0].database_forwards(
+            "task", editor, None, None
+        )
+    with connection.cursor() as cursor:
+        cursor.execute(
+            "SELECT task_name, job_id FROM procrastinate_periodic_defers "
+            "WHERE defer_timestamp = 1"
+        )
+        assert dict(cursor.fetchall()) == jobs
     process = start_command()
     try:
-        wait_for(lambda: process.poll() is None, process)
-        time.sleep(1)
-        assert process.poll() is None
+        wait_for(
+            lambda: ProcrastinateJob.objects.filter(
+                pk__in=jobs.values(), status="succeeded"
+            ).count()
+            == len(jobs),
+            process,
+        )
     finally:
         stop_worker(process)
     assert process.poll() == -signal.SIGKILL

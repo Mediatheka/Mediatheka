@@ -12,9 +12,11 @@ from unittest.mock import patch
 import pytest
 from appsettings.src.filesystem import Scanner
 from channel.models import Channel, ChannelFollow
+from common.src.domain import video_data
 from common.src.env_settings import EnvironmentSettings
 from download.models import Download
 from mutagen.mp4 import MP4
+from playlist.models import Playlist
 from video.models import Video
 from video.src.meta_embed import IndexFromEmbed
 
@@ -74,12 +76,19 @@ def _embedded(video_id):
     }
 
 
-def _mp4(path, embed=None):
+def _mp4(path, embed=None, *, previous_format=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(_box(b"ftyp", b"isom\0\0\0\0isom") + _box(b"moov"))
     if embed:
         tags = MP4(path)
-        tags["----:com.tubearchivist:ta"] = [json.dumps(embed).encode()]
+        # Fixture from a file embedded before the rename.
+        namespace, key = (
+            ("com.tubearchivist", "ta")
+            if previous_format
+            else ("media.archive", "metadata")
+        )
+        tags[f"----:{namespace}:{key}"] = [json.dumps(embed).encode()]
+        tags[f"----:{namespace}:channel_banner"] = [b"embedded artwork"]
         tags.save()
 
 
@@ -194,6 +203,53 @@ def test_embed_only_needs_no_youtube(media):
     _assert_no_side_effects(guards)
 
 
+def test_saved_index_names_and_playlist_artwork_on_rescan(media):
+    root, _ = media
+    path = root / CHANNEL / f"{EMBED_ID}.mp4"
+    embedded = _embedded(EMBED_ID)
+    # Previous files could include search index names in serialized metadata.
+    embedded["video"]["_index"] = "ta_video"
+    embedded["video"]["channel"]["_index"] = "ta_channel"
+    ids = ["PL" + "a" * 32, "folder/nested"]
+    embedded["video"]["playlist"] = ids
+    embedded["playlists"] = [
+        {
+            "playlist_id": pk,
+            "playlist_active": True,
+            "playlist_channel": "Channel",
+            "playlist_channel_id": CHANNEL,
+            "playlist_entries": [],
+            "playlist_last_refresh": "1",
+            "playlist_name": "Saved list",
+            "playlist_sort_order": "top",
+            "playlist_subscribed": False,
+            "playlist_thumbnail": "https://example.com/cover.jpg",
+            "playlist_type": "regular",
+            "_index": "ta_playlist",
+        }
+        for pk in ids
+    ]
+    _mp4(path, embedded)
+    tags = MP4(path)
+    for pk in ids:
+        tags[f"----:com.tubearchivist:playlist_{pk}"] = [b"cover"]
+    tags.save()
+
+    assert _rescan(prefer_local=True, ignore_error=True).failed == []
+    cache = root.parent / "cache" / "playlists"
+    assert list(cache.iterdir()) == [cache / f"{ids[0]}.jpg"]
+    assert (cache / f"{ids[0]}.jpg").read_bytes() == b"cover"
+    assert Playlist.objects.get(pk=ids[0]).metadata["_index"] == "playlist"
+    assert not Playlist.objects.filter(pk=ids[1]).exists()
+    video = Video.objects.get(pk=EMBED_ID)
+    assert video.metadata["_index"] == "video"
+    assert video.channel.metadata["_index"] == "channel"
+    # A database upgraded in place can still hold the previous wire value.
+    video.metadata["_index"] = "ta_video"
+    video.save(update_fields=["metadata"])
+    assert video_data(Video.objects.get(pk=video.pk))["_index"] == "video"
+
+
 def test_remote_fallback_when_no_embed(media):
     root, guards = media
     path = root / CHANNEL / f"{REMOTE_ID}.mp4"
@@ -271,3 +327,15 @@ def test_clean_run_reports_nothing_failed(media):
     scanner = _rescan(prefer_local=True, ignore_error=True)
 
     assert scanner.build_message() == "All files indexed."
+
+
+@pytest.mark.parametrize("previous_format", [True, False])
+def test_reads_embedded_metadata_and_artwork(tmp_path, previous_format):
+    path = tmp_path / "video.mp4"
+    embedded = _embedded(EMBED_ID)
+    _mp4(path, embedded, previous_format=previous_format)
+    reader = IndexFromEmbed(str(path))
+    assert reader._get_embedded() == embedded
+    artwork = tmp_path / "banner.jpg"
+    reader._restore_art_item(MP4(path), "channel_banner", str(artwork))
+    assert artwork.read_bytes() == b"embedded artwork"

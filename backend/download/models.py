@@ -5,6 +5,7 @@ from django.db import models
 # Download.metadata["ignore_reason"] records why a row is ignored. A row
 # without it is a user ignore (and every row from before reasons existed).
 IGNORE_ROLLING_WINDOW = "rolling_window"
+IGNORE_MEMBERS_ONLY = "members_only"
 IGNORE_TITLE_FILTER = "title_filter"
 
 

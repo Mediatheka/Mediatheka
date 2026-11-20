@@ -35,7 +35,7 @@ LOGGER = logging.getLogger(__name__)
 
 
 def enabled():
-    return bool(settings.TA_OIDC_ISSUER)
+    return bool(settings.APP_OIDC_ISSUER)
 
 
 def https_url(value):
@@ -65,22 +65,22 @@ class ProviderSession(OAuth2Session):
 
 
 def client():
-    issuer = settings.TA_OIDC_ISSUER
+    issuer = settings.APP_OIDC_ISSUER
     issuer_url = https_url(issuer)
     if len(issuer) > 512:
         raise ValueError("Invalid issuer")
-    callback = https_url(settings.TA_OIDC_REDIRECT_URI)
+    callback = https_url(settings.APP_OIDC_REDIRECT_URI)
     if (
         callback.path != CALLBACK_PATH
-        or not settings.TA_OIDC_CLIENT_ID
-        or not settings.TA_OIDC_CLIENT_SECRET
+        or not settings.APP_OIDC_CLIENT_ID
+        or not settings.APP_OIDC_CLIENT_SECRET
     ):
         raise ValueError("Invalid OIDC configuration")
     oauth = OAuth()
     remote = oauth.register(
         "authentik",
-        client_id=settings.TA_OIDC_CLIENT_ID,
-        client_secret=settings.TA_OIDC_CLIENT_SECRET,
+        client_id=settings.APP_OIDC_CLIENT_ID,
+        client_secret=settings.APP_OIDC_CLIENT_SECRET,
         server_metadata_url=issuer.rstrip("/")
         + "/.well-known/openid-configuration",
         client_kwargs={
@@ -225,7 +225,7 @@ def start(request):
         extra = silent_request(request, state)
         response = remote.authorize_redirect(
             request,
-            settings.TA_OIDC_REDIRECT_URI,
+            settings.APP_OIDC_REDIRECT_URI,
             state=state,
             **extra,
         )
@@ -266,7 +266,7 @@ def resolve_account(issuer, subject):
 
 def sync_admin(account, claims):
     """Admin role mirrors the IdP group on every login; malformed means no."""
-    group = settings.TA_OIDC_ADMIN_GROUP
+    group = settings.APP_OIDC_ADMIN_GROUP
     groups = claims.get("groups")
     is_admin = bool(
         group
@@ -333,17 +333,17 @@ def callback(request):
             request,
             leeway=0,
             claims_options={
-                "iss": {"essential": True, "value": settings.TA_OIDC_ISSUER},
+                "iss": {"essential": True, "value": settings.APP_OIDC_ISSUER},
                 "aud": {
                     "essential": True,
-                    "value": settings.TA_OIDC_CLIENT_ID,
+                    "value": settings.APP_OIDC_CLIENT_ID,
                 },
             },
         )
         claims = token.get("userinfo")
-        if not claims or claims.get("iss") != settings.TA_OIDC_ISSUER:
+        if not claims or claims.get("iss") != settings.APP_OIDC_ISSUER:
             raise ValueError("Invalid ID token")
-        account = resolve_account(settings.TA_OIDC_ISSUER, claims["sub"])
+        account = resolve_account(settings.APP_OIDC_ISSUER, claims["sub"])
         sync_admin(account, claims)
         target = safe_next(request.session.pop("oidc_next", "/"))
         # Provider errors skip Authlib cleanup; remove abandoned transactions
@@ -369,18 +369,18 @@ def logout_url():
     try:
         remote = client()
         metadata = remote.load_server_metadata()
-        issuer_url = https_url(settings.TA_OIDC_ISSUER)
+        issuer_url = https_url(settings.APP_OIDC_ISSUER)
         endpoint = https_url(metadata.get("end_session_endpoint", ""))
         if (endpoint.hostname, endpoint.port) != (
             issuer_url.hostname,
             issuer_url.port,
         ):
             raise ValueError("Provider endpoint origin mismatch")
-        callback = https_url(settings.TA_OIDC_REDIRECT_URI)
+        callback = https_url(settings.APP_OIDC_REDIRECT_URI)
         # No id_token_hint: provider tokens are never persisted.
         query = urlencode(
             {
-                "client_id": settings.TA_OIDC_CLIENT_ID,
+                "client_id": settings.APP_OIDC_CLIENT_ID,
                 "post_logout_redirect_uri": f"{callback.scheme}://"
                 f"{callback.netloc}/login/?logged_out=1",
             }

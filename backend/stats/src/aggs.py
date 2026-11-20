@@ -91,7 +91,8 @@ class Download(_Scoped):
         if not check_admin(self.user):
             queue = scope_by_channel(self.user, queue)
         rows = queue.values("status").annotate(count=Count("id"))
-        result = {row["status"]: row["count"] for row in rows}
+        result = {"pending": 0, "ignore": 0}
+        result.update({row["status"]: row["count"] for row in rows})
         for video_type in ("videos", "shorts", "streams"):
             result[f"pending_{video_type}"] = queue.filter(
                 status="pending", video_type=video_type
@@ -152,15 +153,18 @@ class DownloadHist(_Scoped):
 
 
 class BiggestChannel(_Scoped):
-    def __init__(self, user, order):
+    def __init__(self, user, order, direction="desc", page=None):
         super().__init__(user)
         self.order = order
+        self.direction = direction
+        self.page = page
 
     def process(self):
         ordering = {
-            "doc_count": "-count",
-            "duration": "-duration",
-            "media_size": "-size",
+            "name": "channel__name",
+            "doc_count": "count",
+            "duration": "duration",
+            "media_size": "size",
         }[self.order]
         rows = (
             self.videos()
@@ -170,12 +174,22 @@ class BiggestChannel(_Scoped):
                 duration=Sum("duration"),
                 size=Sum("media_size"),
             )
-            .order_by(ordering, "channel_id")[:30]
+            .order_by(
+                ("-" if self.direction == "desc" else "") + ordering,
+                "channel_id",
+            )
         )
-        return [
+        total = rows.count()
+        if self.page is not None:
+            start = (self.page - 1) * 30
+            end = start + 30
+            rows = rows[start:end]
+        else:
+            rows = rows[:30]
+        items = [
             {
                 "id": row["channel_id"],
-                "name": row["channel__name"].title(),
+                "name": row["channel__name"],
                 "doc_count": row["count"],
                 "duration": row["duration"] or 0,
                 "duration_str": get_duration_str(row["duration"] or 0),
@@ -183,3 +197,8 @@ class BiggestChannel(_Scoped):
             }
             for row in rows
         ]
+        return (
+            {"data": items, "total": total, "page_size": 30}
+            if self.page is not None
+            else items
+        )

@@ -20,6 +20,8 @@ export default defineConfig({
     sourcemap: true,
     outDir: 'dist',
     assetsDir: 'assets',
+    // Keep bundled fonts compatible with font-src 'self'.
+    assetsInlineLimit: file => (/\.woff2?$/.test(file) ? false : undefined),
     manifest: true,
     rollupOptions: {
       input: 'index.html',

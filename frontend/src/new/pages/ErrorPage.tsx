@@ -7,9 +7,9 @@ export default function ErrorPage() {
   const forbidden = isRouteErrorResponse(error) && error.status === 403;
   return (
     <main className="mx-auto max-w-xl space-y-4 p-6">
-      <title>TA | Unable to load</title>
+      <title>YouTube Archivar | Unable to load</title>
       <h1 className="text-2xl font-semibold">
-        {forbidden ? 'Access denied' : 'Unable to load TubeArchivist'}
+        {forbidden ? 'Access denied' : 'Unable to load YouTube Archivar'}
       </h1>
       <p role="alert">
         {forbidden

@@ -95,7 +95,14 @@ class BiggestChannelQuerySerializer(serializers.Serializer):
     """serialize biggest channel query"""
 
     order = serializers.ChoiceField(
-        choices=["doc_count", "duration", "media_size"], default="doc_count"
+        choices=["name", "doc_count", "duration", "media_size"],
+        default="doc_count",
+    )
+    direction = serializers.ChoiceField(
+        choices=["asc", "desc"], default="desc"
+    )
+    page = serializers.IntegerField(
+        min_value=1, max_value=2147483647, required=False
     )
 
 

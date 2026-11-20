@@ -39,7 +39,7 @@ test('channel density cohort stays opt-in and bounded', async () => {
 });
 
 test('channel directory renders distinct compact saved views', async t => {
-  const cacheDir = await mkdtemp(join(tmpdir(), 'ta-channel-layouts-'));
+  const cacheDir = await mkdtemp(join(tmpdir(), 'channel-layouts-'));
   let server;
   const originalWindow = globalThis.window;
   globalThis.window = { location: { origin: 'http://localhost' } };

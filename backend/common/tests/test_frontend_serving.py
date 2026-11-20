@@ -33,7 +33,7 @@ def client():
     with override_settings(
         ROOT_URLCONF="config.urls",
         MIDDLEWARE=[],
-        TA_START="test",
+        APP_START="test",
     ):
         yield Client()
 

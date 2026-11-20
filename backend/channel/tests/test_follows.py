@@ -491,7 +491,7 @@ def test_settings_refuse_public_media_with_oidc():
     import pytest as _pytest
     from django.core.exceptions import ImproperlyConfigured
 
-    env = {"TA_OIDC_ISSUER": "https://idp.example.com/"}
+    env = {"APP_OIDC_ISSUER": "https://idp.example.com/"}
     try:
         EnvironmentSettings.DISABLE_STATIC_AUTH = True
         with _pytest.MonkeyPatch.context() as mp:
@@ -653,3 +653,94 @@ def test_migration_makes_existing_admins_follow_subscribed_channels(library):
         ChannelFollow.objects.values_list("account_id", "channel_id")
     ) == {(staff.pk, CH_A), (grouped.pk, CH_A)}
     assert not ChannelFollow.objects.filter(account=regular).exists()
+
+
+def test_subscribing_a_playlist_follows_its_owner(library):
+    """A subscribed playlist of an unsubscribed channel stays visible."""
+    from unittest.mock import patch
+
+    from download.src.subscriptions import SubscriptionHandler
+
+    user = Account.objects.create_superuser("boss", "pw")
+    boss = client_for(user)
+    assert PL_B not in ids(boss.get("/api/playlist/"), "playlist_id")
+
+    class Fake:
+        def __init__(self, youtube_id):
+            self.json_data = {"playlist_channel_id": CH_B}
+
+        def change_subscribe(self, new_subscribe_state):
+            Playlist.objects.filter(pk=PL_B).update(subscribed=True)
+
+    with patch("download.src.subscriptions.YoutubePlaylist", Fake), patch(
+        "download.src.subscriptions.PlaylistSubscription.queue",
+        return_value=0,
+    ):
+        SubscriptionHandler(PL_B, account_id=user.pk).subscribe("playlist")
+    assert not Channel.objects.get(pk=CH_B).subscribed
+    assert PL_B in ids(boss.get("/api/playlist/"), "playlist_id")
+
+
+def test_migration_makes_admins_follow_subscribed_playlist_owners(library):
+    import importlib
+
+    from django.apps import apps
+
+    migration = importlib.import_module(
+        "channel.migrations.0011_admins_follow_playlist_owners"
+    )
+    Playlist.objects.filter(pk__in=[PL_B, PL_CUSTOM]).update(subscribed=True)
+    staff = Account.objects.create_superuser("boss", "pw")
+    regular = Account.objects.create_user("user", "pw")
+    migration.follow_owners(apps, None)
+    assert set(
+        ChannelFollow.objects.values_list("account_id", "channel_id")
+    ) == {(staff.pk, CH_B)}
+    assert not ChannelFollow.objects.filter(account=regular).exists()
+
+
+def test_dashboard_channels_sort_globally_before_pagination(alice):
+    user = Account.objects.get(name="alice")
+    for index in range(35):
+        channel = Channel.objects.create(
+            id=f"UC{index:022d}", name=f"Channel {index:02d}"
+        )
+        ChannelFollow.objects.create(account=user, channel=channel)
+        Video.objects.create(
+            id=f"{index:011d}",
+            channel=channel,
+            title="Example",
+            duration=index + 1,
+            media_size=(35 - index) * 100,
+        )
+    path = "/api/stats/biggestchannels/"
+    for order in ("name", "doc_count", "duration", "media_size"):
+        for direction in ("asc", "desc"):
+            pages = [
+                alice.get(
+                    path,
+                    {"page": page, "order": order, "direction": direction},
+                )
+                for page in (1, 2)
+            ]
+            assert all(response.status_code == 200 for response in pages)
+            rows = [row for response in pages for row in response.data["data"]]
+            assert pages[0].data["total"] == 36
+            assert len({row["id"] for row in rows}) == 36
+            values = [row[order] for row in rows]
+            assert values == sorted(values, reverse=direction == "desc")
+            assert CH_B not in {row["id"] for row in rows}
+    assert (
+        alice.get(
+            path, {"page": 1, "order": "duration", "direction": "asc"}
+        ).data["data"][0]["duration"]
+        == 1
+    )
+    for query in (
+        {"page": 0},
+        {"page": "bad"},
+        {"order": "id"},
+        {"direction": "bad"},
+    ):
+        assert alice.get(path, query).status_code == 400
+    assert alice.get(path, {"page": 999}).data["data"] == []

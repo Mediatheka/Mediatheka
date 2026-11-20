@@ -5,7 +5,7 @@ from django.utils import timezone
 
 
 class JobState(models.Model):
-    """TubeArchivist task lifecycle details not stored by Procrastinate."""
+    """YouTube Archivar task lifecycle details not stored by Procrastinate."""
 
     task_id = models.CharField(max_length=64, unique=True)
     name = models.CharField(max_length=128)

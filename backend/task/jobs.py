@@ -1,5 +1,6 @@
 """Procrastinate task registry and database-backed lifecycle reporting."""
 
+import logging
 import traceback as traceback_module
 from types import SimpleNamespace
 
@@ -11,6 +12,8 @@ from procrastinate.manager import JobManager
 from procrastinate.retry import RetryStrategy
 from task.models import JobState
 from task.src.task_config import TASK_CONFIG
+
+logger = logging.getLogger(__name__)
 
 SINGLETON_TASKS = {
     "update_subscribed",
@@ -33,7 +36,7 @@ SINGLETON_TASKS = {
     retry=RetryStrategy(max_attempts=3, wait=60, retry_exceptions=(JobRetry,)),
 )
 def execute(context, task_name: str, args: list, kwargs: dict) -> None:
-    """Run one allowlisted task and update TubeArchivist task state."""
+    """Run one allowlisted task and update YouTube Archivar task state."""
     from task.tasks import TASKS
 
     if (
@@ -47,6 +50,9 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
         defaults={"name": task_name, "status": "STARTED"},
     )
     if state.command == "STOP":
+        logger.info(
+            "Task %s id=%s stopped before execution", task_name, state.task_id
+        )
         state.set_status("REVOKED", result="Task stopped before execution")
         from task.src.notify import Notifications
 
@@ -57,12 +63,16 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
     state.status = "STARTED"
     state.save(update_fields=["status"])
     task = TaskContext(task_name, str(context.job.id), context)
+    logger.info("Task %s id=%s started", task_name, state.task_id)
     try:
         result = TASKS[task_name](task, *args, **kwargs)
     except Exception as error:
         from procrastinate.exceptions import JobAborted, JobRetry
 
         if isinstance(error, JobRetry):
+            logger.warning(
+                "Task %s id=%s retry requested", task_name, state.task_id
+            )
             if context.job.attempts < 3:
                 state.status = "RETRY"
                 state.save(update_fields=["status"])
@@ -70,6 +80,7 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
                 state.set_status("FAILURE", result="Retry limit reached")
             raise
         if isinstance(error, JobAborted):
+            logger.info("Task %s id=%s cancelled", task_name, state.task_id)
             state.set_status("REVOKED", result="Task cancelled")
             return
         if JobState.objects.filter(
@@ -77,6 +88,18 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
         ).exists():
             state.set_status("REVOKED", result="Task stopped")
             return
+        # Exceptions can contain cookies, credentials and signed URLs.
+        logger.log(
+            (
+                logging.WARNING
+                if isinstance(error, ConnectionError)
+                else logging.ERROR
+            ),
+            "Task %s id=%s failed (%s)",
+            task_name,
+            state.task_id,
+            type(error).__name__,
+        )
         state.set_status(
             "FAILURE",
             result=str(error),
@@ -93,6 +116,9 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
         state.set_status("REVOKED", result="Task stopped")
     else:
         state.set_status("SUCCESS", result=result)
+    logger.info(
+        "Task %s id=%s finished: %s", task_name, state.task_id, state.status
+    )
     from task.src.notify import Notifications
 
     Notifications(task_name).send(
@@ -251,4 +277,5 @@ def enqueue_task(task_name: str, *args, **kwargs) -> int:
     JobState.objects.create(
         task_id=str(job_id), name=task_name, status="PENDING"
     )
+    logger.info("Task %s id=%s enqueued", task_name, job_id)
     return job_id

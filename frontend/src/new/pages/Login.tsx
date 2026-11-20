@@ -116,8 +116,7 @@ export default function Login() {
                 Retry connection
               </Button>
               <p className="text-sm text-muted-foreground">
-                Verify TA_HOST matches {window.location.origin} and PostgreSQL is reachable. See
-                installation guide.
+                Verify APP_HOST matches {window.location.origin} and PostgreSQL is reachable.
               </p>
             </>
           )}
@@ -128,16 +127,19 @@ export default function Login() {
   );
   return (
     <main className="mx-auto max-w-md space-y-4 p-6">
-      <title>TA | Welcome</title>
+      <title>YouTube Archivar | Welcome</title>
       <Card>
         <CardHeader>
-          <CardTitle>TubeArchivist</CardTitle>
+          <CardTitle className="flex items-center gap-2">
+            <img src="/favicon/logo.svg" alt="" width="28" height="28" />
+            YouTube Archivar
+          </CardTitle>
           <CardDescription>Your Self Hosted YouTube Media Server</CardDescription>
         </CardHeader>
         <CardContent>
           {authOptions?.oidc_enabled && authOptions.oidc_login_url === '/api/user/oidc/login/' && (
             <a
-              className="mb-4 inline-flex rounded-md border px-4 py-2 underline focus-visible:outline-none focus-visible:ring-2"
+              className="mb-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               href={`${authOptions.oidc_login_url}?next=${encodeURIComponent(returnTo)}`}
             >
               Sign in with Authentik
@@ -187,21 +189,6 @@ export default function Login() {
           )}
         </CardContent>
       </Card>
-      <nav aria-label="Login links" className="flex flex-wrap gap-4 text-sm underline">
-        <a href="https://github.com/tubearchivist/tubearchivist" target="_blank" rel="noreferrer">
-          GitHub
-        </a>
-        <a
-          href="https://github.com/tubearchivist/tubearchivist#donate"
-          target="_blank"
-          rel="noreferrer"
-        >
-          Donate
-        </a>
-        <a href="https://docs.tubearchivist.com/installation/" target="_blank" rel="noreferrer">
-          Installation guide
-        </a>
-      </nav>
     </main>
   );
 }

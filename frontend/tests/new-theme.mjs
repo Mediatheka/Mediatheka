@@ -19,12 +19,35 @@ test('only modern entry builds CSS and runtime variable bridges', () => {
   assert.equal(existsSync(new URL('../dist/old/index.html', import.meta.url)), false);
   const css = read(`../dist/${modern.css[0]}`);
   assert.match(css, /--primary:oklch\((?:0?\.525|52\.5%)/);
-  assert.match(css, /--primary:oklch\((?:0?\.6496|64\.96%)/);
+  assert.equal([...css.matchAll(/--primary:oklch\((?:0?\.525|52\.5%)/g)].length, 2);
+  assert.match(css, /font-family:Roboto/);
+  assert.match(css, /roboto-latin-400-normal\.[\w-]+\.woff2/);
+  assert.doesNotMatch(css, /data:font\//);
+  assert.match(css, /--radius:\.75rem/);
   assert.match(css, /font-family:var\(--theme-font-sans\)/);
   assert.match(css, /var\(--theme-shadow-sm\)/);
   assert.match(css, /var\(--theme-spacing\)/);
   assert.match(css, /border-radius:calc\(var\(--radius\)/);
   assert.doesNotMatch(css, /@import\s+url\(/);
+});
+test('saved theme uses the current key and reads pre-rename preferences', () => {
+  const exports = {};
+  // Fixture from browsers that saved a theme before the storage key changed.
+  const values = new Map([['ta-new-theme', 'dark']]);
+  const source = ts.transpileModule(read('../src/new/lib/theme.ts'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText;
+  runInNewContext(source, {
+    exports,
+    localStorage: {
+      getItem: key => values.get(key) ?? null,
+      setItem: (key, value) => values.set(key, value),
+    },
+  });
+  assert.equal(exports.readTheme(), 'dark');
+  exports.saveTheme('system');
+  assert.equal(values.get('theme'), 'system');
+  assert.equal(exports.readTheme(), 'system');
 });
 test('stock Progress announces known value through Radix', () => {
   const exports = {};

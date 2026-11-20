@@ -35,19 +35,19 @@ class YouTubeItem:
     def __init__(self, youtube_id):
         self.youtube_id = youtube_id
         self.model = {
-            "ta_channel": Channel,
-            "ta_video": Video,
-            "ta_playlist": Playlist,
+            "channel": Channel,
+            "video": Video,
+            "playlist": Playlist,
         }[self.index_name]
         self.to_data = {
-            "ta_channel": channel_data,
-            "ta_video": video_data,
-            "ta_playlist": playlist_data,
+            "channel": channel_data,
+            "video": video_data,
+            "playlist": playlist_data,
         }[self.index_name]
         self.save_data = {
-            "ta_channel": save_channel,
-            "ta_video": save_video,
-            "ta_playlist": save_playlist,
+            "channel": save_channel,
+            "video": save_video,
+            "playlist": save_playlist,
         }[self.index_name]
         self.config = AppConfig().config
         self.error = None

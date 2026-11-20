@@ -27,7 +27,7 @@ for user in ("admin", "postgres"):
         os.environ.clear()
         os.environ.update(previous)
     expected = before.copy()
-    expected[4] = "ta_app"
+    expected[4] = "app"
     expected[6] = "isolated_fixture"
     assert sql == expected, (sql, expected)
 print("Backup command hostname/database and username collision checks passed")

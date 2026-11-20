@@ -69,7 +69,7 @@ def test_sync_command_fixes_only_stale_rows(tmp_path, monkeypatch, capsys):
             }
         )
 
-    call_command("ta_sync_media_size")
+    call_command("sync_media_size")
 
     assert capsys.readouterr().out.strip() == "checked 4, fixed 1, missing 2"
     sizes = dict(Video.objects.values_list("id", "media_size"))

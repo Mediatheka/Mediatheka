@@ -11,5 +11,5 @@ class StartTimeMiddleware:
 
     def __call__(self, request):
         response = self.get_response(request)
-        response["X-Start-Timestamp"] = settings.TA_START
+        response["X-Start-Timestamp"] = settings.APP_START
         return response

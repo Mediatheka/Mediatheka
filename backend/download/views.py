@@ -1,5 +1,7 @@
 """all download API views"""
 
+import logging
+
 from common.serializers import (
     AsyncTaskResponseSerializer,
     ErrorResponseSerializer,
@@ -23,6 +25,8 @@ from download.src.queue_interact import PendingInteract
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.response import Response
 from task.jobs import enqueue_task
+
+logger = logging.getLogger(__name__)
 
 
 class DownloadApiListView(ApiBaseView):
@@ -104,12 +108,19 @@ class DownloadApiListView(ApiBaseView):
         auto_start = validated_query.get("autostart")
         flat = validated_query.get("flat", False)
         force = validated_query.get("force", False)
-        print(f"auto_start: {auto_start}, flat: {flat}, force: {force}")
+        logger.debug(
+            "Queue request: auto_start=%s flat=%s force=%s",
+            auto_start,
+            flat,
+            force,
+        )
         to_add = validated_data["data"]
 
         pending = [i["youtube_id"] for i in to_add if i["status"] == "pending"]
         url_str = " ".join(pending)
-        print(f"url_str: {url_str}")
+        logger.info(
+            "Download queue addition requested: items=%s", len(pending)
+        )
         task_id = str(
             enqueue_task(
                 "extract_download",
@@ -325,7 +336,7 @@ class DownloadAggsApiView(ApiBaseView):
 
         from django.db.models import Count
 
-        rows = Download.objects.all()
+        rows = Download.objects.exclude(channel_id="")
         if filter_view:
             rows = rows.filter(status=filter_view)
         grouped = (

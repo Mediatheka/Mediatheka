@@ -264,13 +264,13 @@ function Actions() {
               cannot restore PostgreSQL.
             </li>
             <li>
-              Stop all TubeArchivist web replicas, Procrastinate workers and scheduler. Ensure no
+              Stop all YouTube Archivar web replicas, Procrastinate workers and scheduler. Ensure no
               other database clients remain connected.
             </li>
             <li>
               With PostgreSQL 18 server and client, run{' '}
               <code>
-                python manage.py ta_restore_backup &lt;filename&gt; --target-database
+                python manage.py restore_backup &lt;filename&gt; --target-database
                 &lt;configured-database&gt; --quiesced
               </code>{' '}
               in the application maintenance environment.

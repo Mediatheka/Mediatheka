@@ -92,6 +92,7 @@ def test_fulltext_api_preserves_render_contract():
     response = client.get("/api/search/", {"query": "full:mango lang:en"})
     assert response.status_code == 200
     item = response.data["results"]["fulltext_results"][0]
+    assert item["_index"] == "subtitle"
     assert item["subtitle_fragment_id"] == "search-exact-en-0"
     assert item["title"] == "Mango Orchard"
     assert item["subtitle_channel"] == "Search Channel"

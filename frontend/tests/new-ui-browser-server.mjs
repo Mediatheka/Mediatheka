@@ -16,7 +16,9 @@ const mime = {
   '.jpg': 'image/jpeg',
   '.webp': 'image/webp',
   '.ico': 'image/x-icon',
+  '.woff': 'font/woff',
   '.woff2': 'font/woff2',
+  '.webmanifest': 'application/manifest+json',
   '.vtt': 'text/vtt',
 };
 const routes = [
@@ -61,11 +63,6 @@ const routes = [
   ['backup-download', /^\/api\/appsettings\/backup\/([\w.-]+)\/download\/$/, ['GET', 'HEAD']],
   ['backup-item', /^\/api\/appsettings\/backup\/([\w.-]+)\/$/, ['POST', 'DELETE']],
   ['maintenance', /^\/api\/appsettings\/(manual-import|rescan-filesystem)\/$/, ['POST']],
-  [
-    'membership',
-    /^\/api\/appsettings\/membership\/(token|profile|sync)\/$/,
-    ['GET', 'POST', 'DELETE'],
-  ],
 ];
 
 async function bodyOf(request) {
@@ -405,7 +402,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               'download',
               'stats',
               'task',
-              'membership',
               'ping',
               'account',
               'me',
@@ -466,7 +462,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
           'backup-item',
           'backup-download',
           'maintenance',
-          'membership',
         ];
         const ordinaryWrite = ['login', 'logout', 'user', 'watched', 'video-extra'];
         if (
@@ -502,9 +497,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             method: request.method,
             path,
             query: query.toString(),
-            payload: ['login', 'cookie', 'token', 'membership', 'apprise', 'apprise-test'].includes(
-              name,
-            )
+            payload: ['login', 'cookie', 'token', 'apprise', 'apprise-test'].includes(name)
               ? {}
               : safePayload(body),
           });
@@ -555,7 +548,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               response: 'pong',
               user: 1,
               version: 'LOCAL FIXTURE',
-              ta_update: false,
+              update: false,
             });
           case 'login':
             if (
@@ -877,7 +870,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
                         subtitle_lang: 'en',
                         subtitle_source: 'user',
                         vid_thumb_url: '/__preview__/image.svg',
-                        _index: 'ta_subtitle',
+                        _index: 'subtitle',
                         _score: 1,
                       },
                     ],
@@ -888,8 +881,41 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               if ([v.youtube_id, ids.channel, ids.playlist, ids.custom].includes(body.id))
                 v.player.watched = Boolean(body.is_watched);
             return ok();
-          case 'stats':
-            return send(200, data.stats[match[1]]);
+          case 'stats': {
+            const raw = data.stats[match[1]];
+            const zero = value =>
+              Array.isArray(value)
+                ? []
+                : value && typeof value === 'object'
+                  ? Object.fromEntries(
+                      Object.entries(value).map(([key, item]) => [key, zero(item)]),
+                    )
+                  : typeof value === 'number'
+                    ? 0
+                    : value;
+            const result = empty ? zero(raw) : raw;
+            if (match[1] !== 'biggestchannels' || !url.searchParams.has('page'))
+              return send(200, result);
+            const key = url.searchParams.get('order') || 'doc_count';
+            const direction = url.searchParams.get('direction') === 'asc' ? 1 : -1;
+            const page = Number(url.searchParams.get('page'));
+            if (
+              !['name', 'doc_count', 'duration', 'media_size'].includes(key) ||
+              !Number.isSafeInteger(page) ||
+              page < 1
+            )
+              return send(400, { detail: 'Invalid sort/page' });
+            const sorted = [...result].sort(
+              (a, b) =>
+                (typeof a[key] === 'number' ? a[key] - b[key] : a[key].localeCompare(b[key])) *
+                  direction || a.id.localeCompare(b.id),
+            );
+            return send(200, {
+              data: sorted.slice((page - 1) * 30, page * 30),
+              total: sorted.length,
+              page_size: 30,
+            });
+          }
           case 'notification':
             return send(
               200,
@@ -994,29 +1020,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               return send(404, { error: 'file not found' });
             data.backups = data.backups.filter(item => item.filename !== match[1]);
             return send(204);
-          case 'membership':
-            if (match[1] === 'token') {
-              if (request.method === 'POST')
-                data.membershipToken = 'LOCAL_FIXTURE_MEMBERSHIP_SAVED';
-              if (request.method === 'DELETE') data.membershipToken = '';
-              return send(200, { token: data.membershipToken });
-            }
-            if (match[1] === 'profile' && !write)
-              return send(200, {
-                id: 1,
-                user: { id: 1, username: 'local-member' },
-                sponsor_tier: {
-                  tier_id: 1,
-                  name: 'Local fixture',
-                  description: 'Not real membership',
-                  max_subs: 10,
-                },
-                subscription_count: 1,
-                subscription_is_max: false,
-                is_connected: false,
-              });
-            if (match[1] === 'sync' && request.method === 'POST') return ok();
-            return send(501, { error: 'Unhandled local API method' });
           case 'snapshot-item':
           case 'maintenance':
             return ok();

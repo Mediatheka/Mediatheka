@@ -33,7 +33,7 @@ def _search_videos(kind, terms, filters, fuzzy):
         terms,
         ("title", "description"),
         fuzzy,
-        "ta_video",
+        "video",
         video_data,
     )
 
@@ -47,7 +47,7 @@ def _search_channels(kind, terms, filters, fuzzy):
         terms,
         ("name", "description"),
         fuzzy,
-        "ta_channel",
+        "channel",
         channel_data,
     )
 
@@ -61,7 +61,7 @@ def _search_playlists(kind, terms, filters, fuzzy):
         terms,
         ("name", "description"),
         fuzzy,
-        "ta_playlist",
+        "playlist",
         playlist_data,
     )
 
@@ -139,7 +139,7 @@ def _subtitle_result(row, terms):
         "title": row.video.title,
         "subtitle_channel": row.video.channel.name,
         "subtitle_channel_id": row.video.channel_id,
-        "_index": "ta_subtitle",
+        "_index": "subtitle",
         "_score": float(getattr(row, "_rank", 1) or 1),
     }
 
@@ -167,11 +167,7 @@ class SearchForm:
         processed = SearchProcess(results).process()
         apply_watched(
             user.pk,
-            [
-                i
-                for i in processed
-                if i.get("_index", "").startswith("ta_video")
-            ],
+            [i for i in processed if i.get("_index", "").startswith("video")],
         )
         return {
             "results": self.build_results(processed),
@@ -190,13 +186,13 @@ class SearchForm:
             index = item.get("_index", "")
             key = (
                 "video_results"
-                if index.startswith("ta_video")
+                if index.startswith("video")
                 else (
                     "channel_results"
-                    if index.startswith("ta_channel")
+                    if index.startswith("channel")
                     else (
                         "playlist_results"
-                        if index.startswith("ta_playlist")
+                        if index.startswith("playlist")
                         else "fulltext_results"
                     )
                 )

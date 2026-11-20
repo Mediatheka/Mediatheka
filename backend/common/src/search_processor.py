@@ -60,13 +60,13 @@ class SearchProcess:
     def _process_result(self, result):
         wire = result.get("_source", result).copy()
         index = result.get("_index", self._infer_index(wire))
-        if index.startswith("ta_video"):
+        if index.startswith("video"):
             processed = self._process_video(wire)
-        elif index.startswith("ta_channel"):
+        elif index.startswith("channel"):
             processed = self._process_channel(wire)
-        elif index.startswith("ta_playlist"):
+        elif index.startswith("playlist"):
             processed = self._process_playlist(wire)
-        elif index.startswith("ta_subtitle"):
+        elif index.startswith("subtitle"):
             processed = self._process_subtitle(wire, result.get("highlight"))
         else:
             processed = wire
@@ -82,14 +82,14 @@ class SearchProcess:
     @staticmethod
     def _infer_index(data):
         if "youtube_id" in data and "status" in data:
-            return "ta_download"
+            return "download"
         if "youtube_id" in data:
-            return "ta_video"
+            return "video"
         if "channel_id" in data:
-            return "ta_channel"
+            return "channel"
         if "playlist_id" in data:
-            return "ta_playlist"
-        return "ta_subtitle"
+            return "playlist"
+        return "subtitle"
 
     @staticmethod
     def _process_channel(data):

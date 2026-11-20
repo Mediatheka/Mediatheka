@@ -1,6 +1,6 @@
-# Migrate from upstream TubeArchivist (Elasticsearch)
+# Import an existing media library
 
-The fork never reads the upstream database. Migration indexes the media files again through the filesystem rescan.
+Migration rebuilds the library from media files through the filesystem rescan.
 
 ## Supported layout
 
@@ -12,7 +12,7 @@ This is the upstream layout. Other files are ignored: `.mp4` files only, hidden 
 
 Per file, in this order (with `prefer_local`; without it the two steps swap):
 
-1. Embedded `ta` metadata written by upstream *Embed metadata* (`add_metadata` full mode). Channel, video, subtitles, artwork and playlist entries are restored. Embedded user state is ignored.
+1. Embedded archive metadata written by *Embed metadata* (`add_metadata` full mode). Channel, video, subtitles, artwork and playlist entries are restored. Embedded user state is ignored.
 2. Otherwise YouTube, via yt-dlp. Needs the video to still exist.
 
 Files that satisfy neither are left untouched and listed in the report.
@@ -33,7 +33,7 @@ Imported channels are **unsubscribed**, have **no overwrites and no rolling wind
 ## Steps
 
 1. Back up media and the upstream database. Keep upstream stopped, or mount the media read-write only into the fork.
-2. Start a fresh fork instance (PostgreSQL 18, own database and cache volume). Mount the media directory as `TA_MEDIA_DIR` (`/youtube`). Never reuse the upstream cache or database.
+2. Start a fresh fork instance (PostgreSQL 18, own database and cache volume). Mount the media directory as `APP_MEDIA_DIR` (`/youtube`). Never reuse the upstream cache or database.
 3. Sign in as admin. Optionally set `sleep_interval` in settings; every remote lookup waits that long.
 4. Start the rescan with `prefer_local` and `ignore_error` (below).
 5. Watch *Settings → Actions* / the task log. The run ends with `N files could not be indexed, untouched.` plus one line per file with its reason (`no embedded metadata`, `unreadable embedded metadata`, `not available on YouTube`). The same text is in the server log, prefixed `[scanner]`.
@@ -44,7 +44,7 @@ Imported channels are **unsubscribed**, have **no overwrites and no rolling wind
 Admin only. Token from `GET /api/appsettings/token/` (or the session cookie in the UI):
 
 ```sh
-curl -X POST "$TA_HOST/api/appsettings/rescan-filesystem/" \
+curl -X POST "$APP_HOST/api/appsettings/rescan-filesystem/" \
   -H "Authorization: Token $TOKEN" -H "Content-Type: application/json" \
   -d '{"ignore_error": true, "prefer_local": true}'
 ```

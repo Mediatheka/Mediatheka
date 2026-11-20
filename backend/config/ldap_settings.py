@@ -3,11 +3,11 @@ from os import environ
 import ldap
 from django_auth_ldap.config import LDAPSearch
 
-AUTH_LDAP_SERVER_URI = environ.get("TA_LDAP_SERVER_URI")
+AUTH_LDAP_SERVER_URI = environ.get("APP_LDAP_SERVER_URI")
 
-AUTH_LDAP_BIND_DN = environ.get("TA_LDAP_BIND_DN")
+AUTH_LDAP_BIND_DN = environ.get("APP_LDAP_BIND_DN")
 
-AUTH_LDAP_BIND_PASSWORD = environ.get("TA_LDAP_BIND_PASSWORD")
+AUTH_LDAP_BIND_PASSWORD = environ.get("APP_LDAP_BIND_PASSWORD")
 
 """
 Given Names are *_technically_* different from Personal names, as people
@@ -21,34 +21,34 @@ to include names that people will guess, hence using first/last as well.
 """
 
 AUTH_LDAP_USER_ATTR_MAP_USERNAME = (
-    environ.get("TA_LDAP_USER_ATTR_MAP_USERNAME")
-    or environ.get("TA_LDAP_USER_ATTR_MAP_UID")
+    environ.get("APP_LDAP_USER_ATTR_MAP_USERNAME")
+    or environ.get("APP_LDAP_USER_ATTR_MAP_UID")
     or "uid"
 )
 
 AUTH_LDAP_USER_ATTR_MAP_PERSONALNAME = (
-    environ.get("TA_LDAP_USER_ATTR_MAP_PERSONALNAME")
-    or environ.get("TA_LDAP_USER_ATTR_MAP_FIRSTNAME")
-    or environ.get("TA_LDAP_USER_ATTR_MAP_GIVENNAME")
+    environ.get("APP_LDAP_USER_ATTR_MAP_PERSONALNAME")
+    or environ.get("APP_LDAP_USER_ATTR_MAP_FIRSTNAME")
+    or environ.get("APP_LDAP_USER_ATTR_MAP_GIVENNAME")
     or "givenName"
 )
 
 AUTH_LDAP_USER_ATTR_MAP_SURNAME = (
-    environ.get("TA_LDAP_USER_ATTR_MAP_SURNAME")
-    or environ.get("TA_LDAP_USER_ATTR_MAP_LASTNAME")
-    or environ.get("TA_LDAP_USER_ATTR_MAP_FAMILYNAME")
+    environ.get("APP_LDAP_USER_ATTR_MAP_SURNAME")
+    or environ.get("APP_LDAP_USER_ATTR_MAP_LASTNAME")
+    or environ.get("APP_LDAP_USER_ATTR_MAP_FAMILYNAME")
     or "sn"
 )
 
 AUTH_LDAP_USER_ATTR_MAP_EMAIL = (
-    environ.get("TA_LDAP_USER_ATTR_MAP_EMAIL")
-    or environ.get("TA_LDAP_USER_ATTR_MAP_MAIL")
+    environ.get("APP_LDAP_USER_ATTR_MAP_EMAIL")
+    or environ.get("APP_LDAP_USER_ATTR_MAP_MAIL")
     or "mail"
 )
 
-AUTH_LDAP_USER_BASE = environ.get("TA_LDAP_USER_BASE")
+AUTH_LDAP_USER_BASE = environ.get("APP_LDAP_USER_BASE")
 
-AUTH_LDAP_USER_FILTER = environ.get("TA_LDAP_USER_FILTER")
+AUTH_LDAP_USER_FILTER = environ.get("APP_LDAP_USER_FILTER")
 
 # pylint: disable=no-member
 AUTH_LDAP_USER_SEARCH = LDAPSearch(
@@ -68,7 +68,7 @@ AUTH_LDAP_USER_ATTR_MAP = {
     "email": AUTH_LDAP_USER_ATTR_MAP_EMAIL,
 }
 
-if bool(environ.get("TA_LDAP_DISABLE_CERT_CHECK")):
+if bool(environ.get("APP_LDAP_DISABLE_CERT_CHECK")):
     # pylint: disable=global-at-module-level
     global AUTH_LDAP_GLOBAL_OPTIONS
     AUTH_LDAP_GLOBAL_OPTIONS = {
@@ -77,7 +77,7 @@ if bool(environ.get("TA_LDAP_DISABLE_CERT_CHECK")):
 
 # Promote specific usernames to staff or superuser permission levels
 _ldap_superuser_username_config = (
-    environ.get("TA_LDAP_PROMOTE_USERNAMES_TO_SUPERUSER") or ""
+    environ.get("APP_LDAP_PROMOTE_USERNAMES_TO_SUPERUSER") or ""
 )
 _ldap_superuser_usernames = []
 if _ldap_superuser_username_config:
@@ -86,7 +86,7 @@ if _ldap_superuser_username_config:
     ]
 
 _ldap_staff_username_config = (
-    environ.get("TA_LDAP_PROMOTE_USERNAMES_TO_STAFF") or ""
+    environ.get("APP_LDAP_PROMOTE_USERNAMES_TO_STAFF") or ""
 )
 _ldap_staff_usernames = []
 if _ldap_staff_username_config:

@@ -47,7 +47,7 @@ class CsrfLoggingSessionAuthentication(SessionAuthentication):
             if settings.DEBUG:
                 DRF_LOGGER.warning(
                     "CSRF validation failed for path %r: %r. "
-                    "Set TA_HOST to browser origin; trusted origins: %r",
+                    "Set APP_HOST to browser origin; trusted origins: %r",
                     request.path,
                     str(err.detail),
                     settings.CSRF_TRUSTED_ORIGINS,

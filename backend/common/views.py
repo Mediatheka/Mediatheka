@@ -18,6 +18,7 @@ from common.src.runtime import RuntimeStore
 from common.src.searching import SearchForm
 from common.src.watched import WatchState
 from common.views_base import AdminOnly, ApiBaseView, check_admin
+from django.conf import settings
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -39,7 +40,8 @@ class PingView(ApiBaseView):
             "response": "pong",
             "user": request.user.id,
             "version": ReleaseVersion().get_local_version(),
-            "ta_update": ReleaseVersion().get_update(),
+            "update": None,
+            "revision": settings.APP_REVISION,
         }
         serializer = PingSerializer(data)
         return Response(serializer.data)
@@ -155,7 +157,7 @@ class WatchedView(ApiBaseView):
             WatchState(youtube_id, is_watched, request.user.id).change()
         except ValueError as err:
             # unknown or malformed id; clients like the Jellyfin plugin sync
-            # items TA no longer has and must get a 4xx, not a 500
+            # items the archive no longer has and must get a 4xx, not a 500
             error = ErrorResponseSerializer({"error": str(err)})
             return Response(error.data, status=400)
 

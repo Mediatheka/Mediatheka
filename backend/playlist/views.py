@@ -96,7 +96,12 @@ class PlaylistApiListView(ApiBaseView):
 
         url_str = " ".join(pending)
         task_id = str(
-            enqueue_task("subscribe_to", url_str, expected_type="playlist")
+            enqueue_task(
+                "subscribe_to",
+                url_str,
+                expected_type="playlist",
+                account_id=request.user.pk,
+            )
         )
 
         message = {
@@ -134,7 +139,7 @@ class PlaylistCustomApiListView(ApiBaseView):
         validated_data = serializer.validated_data
 
         custom_name = validated_data["playlist_name"]
-        playlist_id = f"TA_playlist_{uuid.uuid4()}"
+        playlist_id = f"playlist_{uuid.uuid4()}"
         custom_playlist = YoutubePlaylist(playlist_id)
         custom_playlist.create(custom_name)
 
@@ -272,7 +277,10 @@ class PlaylistApiView(ApiBaseView):
             if subscribed and not was_subscribed:
                 # Queue the whole playlist now, not at the next scan.
                 enqueue_task(
-                    "subscribe_to", playlist_id, expected_type="playlist"
+                    "subscribe_to",
+                    playlist_id,
+                    expected_type="playlist",
+                    account_id=request.user.pk,
                 )
 
         if sort_order:

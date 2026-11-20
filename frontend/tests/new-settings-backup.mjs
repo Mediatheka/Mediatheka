@@ -54,6 +54,9 @@ runInNewContext(transpile('../src/new/lib/settingsBackup.ts'), {
 test('native backup contract rejects malformed lists, dates, sizes and legacy ZIPs', () => {
   const files = previewData().backups;
   assert.equal(backup.validateBackups(files), files);
+  // Native dumps created before the filename prefix changed are still listed.
+  const mixed = [...files, { ...files[0], filename: `ta_${files[0].filename}` }];
+  assert.equal(backup.validateBackups(mixed), mixed);
   for (const value of [
     {},
     [{ ...files[0], filename: '../escape.dump' }],

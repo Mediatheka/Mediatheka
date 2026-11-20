@@ -3,10 +3,10 @@
 Run with a disposable PostgreSQL 18 server and PostgreSQL 18 pg_dump,
 pg_restore and psql first on PATH (the app refuses other pg_dump majors).
 The admin role needs CREATEDB and, unless PG_ADMIN_PASSWORD is set, a password
-equal to POSTGRES_PASSWORD; ta_app must exist as a restricted role:
-POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=55438 POSTGRES_USER=ta_app \
-POSTGRES_PASSWORD=dev TA_PASSWORD=dev TA_USERNAME=dev \
-PG_ADMIN_USER=ta_dev_admin PG_ADMIN_DB=postgres \
+equal to POSTGRES_PASSWORD; app must exist as a restricted role:
+POSTGRES_HOST=127.0.0.1 POSTGRES_PORT=55438 POSTGRES_USER=app \
+POSTGRES_PASSWORD=dev APP_PASSWORD=dev APP_USERNAME=dev \
+PG_ADMIN_USER=dev_admin PG_ADMIN_DB=postgres \
 .venv/bin/python -m pytest \
   appsettings/tests/test_postgres_backup_integration.py -v
 """
@@ -27,7 +27,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
         pytest.skip("disposable PostgreSQL admin configuration required")
     from common.src.env_settings import EnvironmentSettings
 
-    db = f"ta_backup_review_{uuid.uuid4().hex[:12]}"
+    db = f"backup_review_{uuid.uuid4().hex[:12]}"
     admin = [
         "psql",
         "--no-psqlrc",
@@ -50,7 +50,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
     )
     try:
         subprocess.run(
-            admin + [f'CREATE DATABASE "{db}" OWNER ta_app'],
+            admin + [f'CREATE DATABASE "{db}" OWNER app'],
             env=env,
             check=True,
             capture_output=True,
@@ -74,7 +74,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
         )
         app_env = env | {
             "POSTGRES_DB": db,
-            "TA_CACHE_DIR": str(tmp_path),
+            "APP_CACHE_DIR": str(tmp_path),
             "PGPASSWORD": EnvironmentSettings.POSTGRES_PASSWORD,
         }
         repo = Path(__file__).resolve().parents[2]
@@ -89,7 +89,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             timeout=120,
         )
         sql = admin[:]
-        sql[sql.index("--username") + 1] = "ta_app"
+        sql[sql.index("--username") + 1] = "app"
         sql[sql.index("--dbname") + 1] = db
         sql_env = app_env.copy()
         sql_env["PGPASSWORD"] = EnvironmentSettings.POSTGRES_PASSWORD
@@ -124,6 +124,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             .splitlines()[-1]
         )
         dump = Path(created)
+        assert dump.name.startswith("backup-")
         assert dump.is_file() and dump.read_bytes()[:5] == b"PGDMP"
         subprocess.run(
             sql + ["UPDATE backup_fixture SET value='after'"],
@@ -150,7 +151,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
         failed_restore = subprocess.run(
             manage
             + [
-                "ta_restore_backup",
+                "restore_backup",
                 dump.name,
                 "--target-database",
                 db,
@@ -185,11 +186,15 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             text=True,
             timeout=20,
         )
+        # The offline CLI also accepts a native dump named before the rename.
+        renamed = dump.with_name(f"ta_{dump.name}")
+        dump.rename(renamed)
+        dump = renamed
         # CLI validates quiescence and invokes native pg_restore.
         subprocess.run(
             manage
             + [
-                "ta_restore_backup",
+                "restore_backup",
                 dump.name,
                 "--target-database",
                 db,
@@ -227,7 +232,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             active_client = subprocess.run(
                 manage
                 + [
-                    "ta_restore_backup",
+                    "restore_backup",
                     dump.name,
                     "--target-database",
                     db,
@@ -248,17 +253,17 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             ),
             (
                 [
-                    "ta_backup-20200101.zip",
+                    "backup-20200101.zip",
                     "--target-database",
                     db,
                     "--quiesced",
                 ],
                 "unsupported",
             ),
-            ([dump.name, "--target-database", db], "Stop TubeArchivist"),
+            ([dump.name, "--target-database", db], "Stop YouTube Archivar"),
         ):
             result = subprocess.run(
-                manage + ["ta_restore_backup"] + args,
+                manage + ["restore_backup"] + args,
                 cwd=repo,
                 env=app_env,
                 capture_output=True,

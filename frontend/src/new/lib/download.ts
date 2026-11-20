@@ -1,7 +1,8 @@
 // Why an ignored row is ignored; absent means the user ignored it.
-export type IgnoreReason = 'rolling_window' | 'title_filter';
+export type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter';
 const IGNORE_LABELS: Record<IgnoreReason, string> = {
   rolling_window: 'Ignored by rolling window',
+  members_only: 'Members-only',
   title_filter: 'Ignored by title filter',
 };
 export function downloadStatusLabel(record: Pick<DownloadRecord, 'status' | 'ignore_reason'>) {

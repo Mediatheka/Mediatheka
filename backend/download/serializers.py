@@ -3,7 +3,11 @@
 # pylint: disable=abstract-method
 
 from common.serializers import PaginationSerializer, ValidateUnknownFieldsMixin
-from download.models import IGNORE_ROLLING_WINDOW, IGNORE_TITLE_FILTER
+from download.models import (
+    IGNORE_MEMBERS_ONLY,
+    IGNORE_ROLLING_WINDOW,
+    IGNORE_TITLE_FILTER,
+)
 from rest_framework import serializers
 from video.src.constants import VideoTypeEnum
 
@@ -18,7 +22,12 @@ class DownloadItemSerializer(serializers.Serializer):
     duration = serializers.CharField()
     message = serializers.CharField(required=False)
     ignore_reason = serializers.ChoiceField(
-        choices=[IGNORE_ROLLING_WINDOW, IGNORE_TITLE_FILTER], required=False
+        choices=[
+            IGNORE_ROLLING_WINDOW,
+            IGNORE_MEMBERS_ONLY,
+            IGNORE_TITLE_FILTER,
+        ],
+        required=False,
     )
     published = serializers.CharField(allow_null=True)
     status = serializers.ChoiceField(

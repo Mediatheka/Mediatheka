@@ -115,5 +115,9 @@ test('ignored downloads name the reason, rows without one are user ignores', asy
     assertDownloadResponse(response('rolling_window')).data[0].ignore_reason,
     'rolling_window',
   );
+  assert.equal(
+    downloadStatusLabel(assertDownloadResponse(response('members_only')).data[0]),
+    'Members-only',
+  );
   assert.throws(() => assertDownloadResponse(response('mystery')), /Invalid download queue item/);
 });

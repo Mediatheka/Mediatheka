@@ -95,7 +95,8 @@ class PingSerializer(serializers.Serializer):
     response = serializers.ChoiceField(choices=["pong"])
     user = serializers.IntegerField()
     version = serializers.CharField()
-    ta_update = PingUpdateSerializer(required=False)
+    update = PingUpdateSerializer(required=False, allow_null=True)
+    revision = serializers.CharField()
 
 
 class WatchedDataSerializer(serializers.Serializer):

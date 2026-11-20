@@ -13,7 +13,7 @@ from appsettings.models import ApplicationSettings  # noqa: E402
 from common.models import RuntimeValue  # noqa: E402
 from common.src.env_settings import EnvironmentSettings  # noqa: E402
 from common.src.runtime import RuntimeQueue  # noqa: E402
-from config.management.commands.ta_startup import Command  # noqa: E402
+from config.management.commands.startup import Command  # noqa: E402
 from task.models import CustomPeriodicTask  # noqa: E402
 
 
@@ -59,7 +59,6 @@ def test_startup_is_repeat_safe_and_preserves_runtime_and_user_configuration(
         "run_backup",
         "check_reindex",
         "thumbnail_check",
-        "version_check",
     }
     reindex = CustomPeriodicTask.objects.get(name="check_reindex")
     thumbnail = CustomPeriodicTask.objects.get(name="thumbnail_check")
@@ -74,3 +73,17 @@ def test_startup_is_repeat_safe_and_preserves_runtime_and_user_configuration(
     command.handle()
     assert not CustomPeriodicTask.objects.filter(name="version_check").exists()
     assert not CustomPeriodicTask.objects.filter(name="check_reindex").exists()
+
+
+@pytest.mark.django_db
+def test_retired_update_state_is_removed_without_touching_other_state():
+    CustomPeriodicTask.objects.create(name="version_check", schedule="0 11 *")
+    RuntimeValue.objects.create(
+        key="versioncheck:new", value='{"version":"v9"}'
+    )
+    RuntimeValue.objects.create(key="STARTUP_SCHEDULES_INITIALIZED", value="1")
+    RuntimeValue.objects.create(key="keep", value="unchanged")
+    Command._create_default_schedules()
+    assert not CustomPeriodicTask.objects.filter(name="version_check").exists()
+    assert not RuntimeValue.objects.filter(key="versioncheck:new").exists()
+    assert RuntimeValue.objects.get(key="keep").value == "unchanged"

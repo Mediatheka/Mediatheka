@@ -107,7 +107,7 @@ export default function TaskNotifications() {
 }
 
 export function TaskIndicator() {
-  const { tasks, error: loadError, advanced } = useTaskStore();
+  const { tasks, error: loadError, advanced, youtubeWarning } = useTaskStore();
   const { error, controls } = useTaskStop();
   const [open, setOpen] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -143,10 +143,10 @@ export function TaskIndicator() {
       current = false;
     };
   }, [open, key]);
-  const failed = !!loadError || tasks.some(task => task.level === 'error');
+  const failed = !!youtubeWarning || !!loadError || tasks.some(task => task.level === 'error');
   const active = tasks.find(task => task.youtube_id);
   const label = failed
-    ? 'Background tasks: error'
+    ? (youtubeWarning?.title ?? 'Background tasks: error')
     : tasks.length
       ? `Background tasks: ${tasks.length} running`
       : 'Background tasks: idle';
@@ -171,6 +171,13 @@ export function TaskIndicator() {
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3 p-3">
+        {youtubeWarning && (
+          <Alert variant="destructive">
+            <CircleAlert />
+            <AlertTitle>{youtubeWarning.title}</AlertTitle>
+            <AlertDescription>{youtubeWarning.messages.join(' ')}</AlertDescription>
+          </Alert>
+        )}
         <section aria-label="Running tasks" className="space-y-2">
           {(loadError || error) && (
             <p role="alert" className="text-sm text-destructive">

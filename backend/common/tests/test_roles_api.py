@@ -35,7 +35,6 @@ MANAGEMENT = [
     ("get", "/api/appsettings/cookie/"),
     ("post", "/api/appsettings/config/"),
     ("post", "/api/appsettings/rescan-filesystem/"),
-    ("post", "/api/appsettings/membership/sync/"),
     ("get", "/api/task/by-name/"),
     ("post", "/api/task/by-name/update_subscribed/"),
     ("get", "/api/task/by-name/run_backup/"),

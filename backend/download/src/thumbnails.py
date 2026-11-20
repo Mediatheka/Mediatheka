@@ -283,7 +283,7 @@ class ThumbManager(ThumbManagerBase):
         with open(art_path, "rb") as f:
             art_data = f.read()
 
-        video[f"----:com.tubearchivist:{key}"] = [
+        video[f"----:media.archive:{key}"] = [
             MP4Cover(art_data, imageformat=MP4Cover.FORMAT_JPEG)
         ]
 
@@ -325,11 +325,11 @@ class ValidatorCallback:
     def run(self):
         """run the task for page"""
         print(f"{self.index_name}: validate artwork")
-        if self.index_name in ["ta_video", "ta_download"]:
+        if self.index_name in ["video", "download"]:
             self._validate_videos()
-        elif self.index_name == "ta_channel":
+        elif self.index_name == "channel":
             self._validate_channels()
-        elif self.index_name == "ta_playlist":
+        elif self.index_name == "playlist":
             self._validate_playlists()
 
     def _validate_videos(self):
@@ -367,7 +367,7 @@ class ThumbValidator:
                 "query": {"term": {"active": {"value": True}}},
                 "_source": ["vid_thumb_url", "youtube_id"],
             },
-            "name": "ta_video",
+            "name": "video",
         },
         {
             "data": {
@@ -376,21 +376,21 @@ class ThumbValidator:
                     "excludes": ["channel_description", "channel_overwrites"]
                 },
             },
-            "name": "ta_channel",
+            "name": "channel",
         },
         {
             "data": {
                 "query": {"term": {"playlist_active": {"value": True}}},
                 "_source": ["playlist_id", "playlist_thumbnail"],
             },
-            "name": "ta_playlist",
+            "name": "playlist",
         },
         {
             "data": {
                 "query": {"term": {"status": {"value": "pending"}}},
                 "_source": ["youtube_id", "vid_thumb_url"],
             },
-            "name": "ta_download",
+            "name": "download",
         },
     ]
 
@@ -525,7 +525,7 @@ class ThumbValidator:
 class ThumbFilesystem:
     """sync thumbnail files to media files"""
 
-    INDEX_NAME = "ta_video"
+    INDEX_NAME = "video"
 
     def __init__(self, task=False):
         self.task = task

@@ -1,5 +1,5 @@
 #!/bin/bash
-# startup script inside the container for tubearchivist
+# Start the application and its workers.
 
 set -e
 
@@ -10,11 +10,11 @@ else
 fi
 
 # update yt-dlp if needed
-YTDLP_UPDATE_DIR=/tmp/ta-yt-dlp
-if [[ "${TA_AUTO_UPDATE_YTDLP,,}" =~ ^(release|nightly)$ ]]; then
+YTDLP_UPDATE_DIR=/tmp/yt-dlp
+if [[ "${APP_AUTO_UPDATE_YTDLP,,}" =~ ^(release|nightly)$ ]]; then
   echo "Updating yt-dlp..."
   preflag=""
-  if [[ "${TA_AUTO_UPDATE_YTDLP,,}" == "nightly" ]]; then
+  if [[ "${APP_AUTO_UPDATE_YTDLP,,}" == "nightly" ]]; then
     preflag="--pre"
   fi
 
@@ -32,15 +32,15 @@ if [[ "${TA_AUTO_UPDATE_YTDLP,,}" =~ ^(release|nightly)$ ]]; then
 fi
 
 # Wait for PostgreSQL before migrations or database-dependent startup commands.
-python manage.py ta_connection
+python manage.py connection
 python manage.py migrate
-python manage.py ta_envcheck
+python manage.py envcheck
 
-# ta setup
-python manage.py ta_startup
+# Apply application startup settings.
+python manage.py startup
 
 # Keep web and worker in same container failure domain.
-python manage.py ta_worker &
+python manage.py worker &
 worker_pid=$!
 python backend_start.py &
 web_pid=$!

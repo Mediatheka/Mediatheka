@@ -9,14 +9,14 @@ import os
 from datetime import datetime
 
 import requests
-from channel.src import index as ta_channel
+from channel.src import index as channel_index
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import get_duration_sec, get_duration_str, randomizor
 from common.src.index_generic import YouTubeItem
 from django.conf import settings
 from download.src.thumbnails import ThumbManager
 from mutagen.mp4 import MP4, MP4MetadataError
-from playlist.src import index as ta_playlist
+from playlist.src import index as playlist_index
 from ryd_client import ryd_client
 from user.src.user_config import UserConfig
 from video.src.constants import VideoTypeEnum
@@ -31,7 +31,7 @@ class SponsorBlock:
 
     def __init__(self, user_id=False):
         self.user_id = user_id
-        self.user_agent = f"{settings.TA_UPSTREAM} {settings.TA_VERSION}"
+        self.user_agent = f"YouTube Archivar/{settings.APP_VERSION}"
         self.last_refresh = int(datetime.now().timestamp())
 
     def get_sb_id(self) -> str:
@@ -147,7 +147,7 @@ class SponsorBlock:
 class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
     """represents a single youtube video"""
 
-    index_name = "ta_video"
+    index_name = "video"
     yt_base = "https://www.youtube.com/watch?v="
 
     def __init__(self, youtube_id, video_type=VideoTypeEnum.VIDEOS):
@@ -261,7 +261,7 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
 
     def _add_channel(self):
         """add channel dict to video json_data"""
-        channel = ta_channel.YoutubeChannel(self.channel_id)
+        channel = channel_index.YoutubeChannel(self.channel_id)
         channel.build_json(upload=True, fallback=self.youtube_meta)
         self.json_data.update({"channel": channel.json_data})
 
@@ -353,7 +353,7 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
 
         for playlist_id in all_playlists:
             print(f"{playlist_id}: delete video {self.youtube_id}")
-            playlist = ta_playlist.YoutubePlaylist(playlist_id)
+            playlist = playlist_index.YoutubePlaylist(playlist_id)
             playlist.get_from_db()
             entries = playlist.json_data["playlist_entries"]
             for idx, entry in enumerate(entries):
@@ -492,7 +492,7 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
 
         if not simple:
             to_embed = self._get_to_embed()
-            video["----:com.tubearchivist:ta"] = [to_embed.encode("utf-8")]
+            video["----:media.archive:metadata"] = [to_embed.encode("utf-8")]
         video.save()
 
     def _get_to_embed(self) -> str:
@@ -505,7 +505,7 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
         if self.json_data.get("playlist"):
             playlists = []
             for playlist_id in self.json_data["playlist"]:
-                playlist = ta_playlist.YoutubePlaylist(playlist_id)
+                playlist = playlist_index.YoutubePlaylist(playlist_id)
                 playlist.get_from_db()
                 playlists.append(playlist.json_data)
 
@@ -514,7 +514,7 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
                 "video": self.json_data,
                 "subtitles": subtitles,
                 "playlists": playlists,
-                "version": settings.TA_VERSION,
+                "version": settings.APP_VERSION,
             }
         )
 

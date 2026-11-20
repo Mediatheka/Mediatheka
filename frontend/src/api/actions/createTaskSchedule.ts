@@ -11,8 +11,7 @@ export type TaskScheduleNameType =
   | 'rescan_filesystem'
   | 'thumbnail_check'
   | 'index_playlists'
-  | 'subscribe_to'
-  | 'version_check';
+  | 'subscribe_to';
 
 type ScheduleConfigType = {
   schedule?: string;

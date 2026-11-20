@@ -115,7 +115,7 @@ class BackupApiView(ApiBaseView):
             {
                 "error": (
                     "Online restore is disabled. Stop app and workers, "
-                    "then run python manage.py ta_restore_backup <filename> "
+                    "then run python manage.py restore_backup <filename> "
                     "--quiesced --target-database <database>. "
                     "See backend/docs/postgresql-backup.md."
                 )
@@ -280,6 +280,9 @@ class CookieView(ApiBaseView):
 
         config = AppConfig().config
         handler = CookieHandler(config)
+        if validated_data.get("sync"):
+            return self._sync(handler, config, cookie)
+
         handler.set_cookie(cookie)
         validated = handler.validate()
         if not validated:
@@ -305,6 +308,24 @@ class CookieView(ApiBaseView):
         handler = CookieHandler(config)
         handler.revoke()
         return Response(status=204)
+
+    def _sync(self, handler, config, cookie):
+        """Follow a browser rotation of the already imported session."""
+        message, status = None, 400
+        if not config["downloads"]["cookie_import"]:
+            # A revoked cookie stays revoked until someone imports by hand.
+            message, status = "[cookie]: sync needs an imported cookie", 409
+        elif handler.login_session(cookie) is None:
+            message = "[cookie]: sync without a login session"
+        elif not handler.sync_cookie(cookie):
+            message = "[cookie]: sync offered another, invalid session"
+        if message:
+            error = ErrorResponseSerializer({"error": message})
+            return Response(error.data, status=status)
+
+        serializer = CookieValidationSerializer(self._get_cookie_validation())
+
+        return Response(serializer.data)
 
     @staticmethod
     def _get_cookie_validation():

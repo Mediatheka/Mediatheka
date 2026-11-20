@@ -37,7 +37,7 @@ def test_service_exit_stops_peers_and_fails_container(
         "from pathlib import Path\n"
         f"state = Path({str(tmp_path)!r})\n"
         "args = ' '.join(sys.argv[1:])\n"
-        "if 'ta_worker' in args:\n"
+        "if 'worker' in args:\n"
         "    service = 'worker'\n"
         "elif 'backend_start.py' in args:\n"
         "    service = 'web'\n"
@@ -56,7 +56,7 @@ def test_service_exit_stops_peers_and_fails_container(
     env = os.environ.copy()
     env.update(
         PATH=f"{fake_bin}:{env['PATH']}",
-        TA_AUTO_UPDATE_YTDLP="",
+        APP_AUTO_UPDATE_YTDLP="",
         DJANGO_DEBUG="",
     )
     pid_files = [

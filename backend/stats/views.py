@@ -129,7 +129,17 @@ class StatBiggestChannel(ApiBaseView):
         validated_query = query_serializer.validated_data
         order = validated_query["order"]
 
-        channel_items = BiggestChannel(request.user, order).process()
+        channel_items = BiggestChannel(
+            request.user,
+            order,
+            validated_query["direction"],
+            validated_query.get("page"),
+        ).process()
+        if "page" in validated_query:
+            channel_items["data"] = BiggestChannelItemSerializer(
+                channel_items["data"], many=True
+            ).data
+            return Response(channel_items)
         serializer = BiggestChannelItemSerializer(channel_items, many=True)
 
         return Response(serializer.data)

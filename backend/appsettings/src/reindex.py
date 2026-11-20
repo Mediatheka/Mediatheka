@@ -38,20 +38,20 @@ class ReindexBase:
 
     REINDEX_CONFIG: dict[str, ReindexConfigType] = {
         "video": {
-            "index_name": "ta_video",
-            "queue_name": "reindex:ta_video",
+            "index_name": "video",
+            "queue_name": "reindex:video",
             "active_key": "active",
             "refresh_key": "vid_last_refresh",
         },
         "channel": {
-            "index_name": "ta_channel",
-            "queue_name": "reindex:ta_channel",
+            "index_name": "channel",
+            "queue_name": "reindex:channel",
             "active_key": "channel_active",
             "refresh_key": "channel_last_refresh",
         },
         "playlist": {
-            "index_name": "ta_playlist",
-            "queue_name": "reindex:ta_playlist",
+            "index_name": "playlist",
+            "queue_name": "reindex:playlist",
             "active_key": "playlist_active",
             "refresh_key": "playlist_last_refresh",
         },
@@ -120,7 +120,7 @@ class ReindexPopulate(ReindexBase):
             "video": Video,
             "channel": Channel,
             "playlist": Playlist,
-        }[reindex_config["index_name"].removeprefix("ta_")]
+        }[reindex_config["index_name"]]
         return model.objects.filter(active=True).count()
 
     def _get_daily_should(self, total_hits: int) -> int:
@@ -139,7 +139,7 @@ class ReindexPopulate(ReindexBase):
             "video": Video,
             "channel": Channel,
             "playlist": Playlist,
-        }[reindex_config["index_name"].removeprefix("ta_")]
+        }[reindex_config["index_name"]]
         refresh_field = {
             "vid_last_refresh": "last_refresh",
             "channel_last_refresh": "last_refresh",
@@ -187,11 +187,11 @@ class ReindexManual(ReindexBase):
     ) -> None:
         """process values per index"""
         index_name = index_config["index_name"]
-        if index_name == "ta_video":
+        if index_name == "video":
             self._add_videos(values)
-        elif index_name == "ta_channel":
+        elif index_name == "channel":
             self._add_channels(values)
-        elif index_name == "ta_playlist":
+        elif index_name == "playlist":
             self._add_playlists(values)
 
     def _add_videos(self, values: list[str]) -> None:
@@ -278,13 +278,13 @@ class Reindex(ReindexBase):
             with queue.keepalive(youtube_id):
                 self._mark_active(youtube_id, queue_name=queue.key)
                 index_name = index_config["index_name"]
-                if index_name == "ta_video":
+                if index_name == "video":
                     video = self.reindex_single_video(youtube_id)
                     if video:
                         self._reindex_video_related(video)
-                elif index_name == "ta_channel":
+                elif index_name == "channel":
                     self._reindex_single_channel(channel_id=youtube_id)
-                elif index_name == "ta_playlist":
+                elif index_name == "playlist":
                     self._reindex_single_playlist(playlist_id=youtube_id)
 
             queue.ack(youtube_id)

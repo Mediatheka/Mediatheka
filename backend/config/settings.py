@@ -11,12 +11,13 @@ https://docs.djangoproject.com/en/3.2/ref/settings/
 """
 
 import hashlib
+import json
 from os import environ
 from pathlib import Path
 from time import time
 
 from common.src.env_settings import EnvironmentSettings, get_password_from_file
-from common.src.helper import ta_host_parser
+from common.src.helper import parse_app_hosts
 from corsheaders.defaults import default_headers
 from django.core.exceptions import ImproperlyConfigured
 
@@ -35,14 +36,14 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 # Quick-start development settings - unsuitable for production
 # See https://docs.djangoproject.com/en/3.2/howto/deployment/checklist/
 
-PW_HASH = hashlib.sha256(EnvironmentSettings.TA_PASSWORD.encode())
+PW_HASH = hashlib.sha256(EnvironmentSettings.APP_PASSWORD.encode())
 SECRET_KEY = PW_HASH.hexdigest()
 
 # SECURITY WARNING: don't run with debug turned on in production!
 DEBUG = bool(environ.get("DJANGO_DEBUG"))
 
-ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS = ta_host_parser(
-    environ.get("TA_HOST", "localhost")
+ALLOWED_HOSTS, CSRF_TRUSTED_ORIGINS = parse_app_hosts(
+    environ.get("APP_HOST", "localhost")
 )
 CORS_ALLOWED_ORIGINS = CSRF_TRUSTED_ORIGINS
 
@@ -143,7 +144,7 @@ AUTH_PASSWORD_VALIDATORS = [
 AUTH_USER_MODEL = "user.Account"
 
 # Configure Authentication Backend Combinations
-_login_auth_mode = (environ.get("TA_LOGIN_AUTH_MODE") or "single").casefold()
+_login_auth_mode = (environ.get("APP_LOGIN_AUTH_MODE") or "single").casefold()
 if _login_auth_mode == "local":
     AUTHENTICATION_BACKENDS: tuple = (
         "django.contrib.auth.backends.ModelBackend",
@@ -167,10 +168,10 @@ elif _login_auth_mode == "ldap_local":
 else:
     # If none of these cases match, AUTHENTICATION_BACKENDS is unset, which
     # means the ModelBackend should be used by default
-    if bool(environ.get("TA_LDAP")):
+    if bool(environ.get("APP_LDAP")):
         AUTHENTICATION_BACKENDS = ("django_auth_ldap.backend.LDAPBackend",)
         from .ldap_settings import *  # noqa: F403 F401
-    if bool(environ.get("TA_ENABLE_AUTH_PROXY")):
+    if bool(environ.get("APP_ENABLE_AUTH_PROXY")):
         from .fwd_auth_settings import *  # noqa: F403 F401
 
         AUTHENTICATION_BACKENDS = (
@@ -179,23 +180,23 @@ else:
         MIDDLEWARE.append("user.src.remote_user_auth.HttpRemoteUserMiddleware")
 
 # OIDC is opt-in and independent from existing password authentication modes.
-TA_OIDC_ISSUER = environ.get("TA_OIDC_ISSUER", "")
-TA_OIDC_CLIENT_ID = environ.get("TA_OIDC_CLIENT_ID", "")
-TA_OIDC_REDIRECT_URI = environ.get("TA_OIDC_REDIRECT_URI", "")
+APP_OIDC_ISSUER = environ.get("APP_OIDC_ISSUER", "")
+APP_OIDC_CLIENT_ID = environ.get("APP_OIDC_CLIENT_ID", "")
+APP_OIDC_REDIRECT_URI = environ.get("APP_OIDC_REDIRECT_URI", "")
 # Members of this IdP group become admins on every OIDC login; empty = none.
-TA_OIDC_ADMIN_GROUP = environ.get("TA_OIDC_ADMIN_GROUP", "").strip()
-if TA_OIDC_ISSUER and EnvironmentSettings.DISABLE_STATIC_AUTH:
+APP_OIDC_ADMIN_GROUP = environ.get("APP_OIDC_ADMIN_GROUP", "").strip()
+if APP_OIDC_ISSUER and EnvironmentSettings.DISABLE_STATIC_AUTH:
     # public media would bypass per-user library scoping
     raise ImproperlyConfigured(
-        "DISABLE_STATIC_AUTH cannot be combined with TA_OIDC_ISSUER: "
+        "DISABLE_STATIC_AUTH cannot be combined with APP_OIDC_ISSUER: "
         "public media bypasses per-user library isolation"
     )
-if TA_OIDC_ISSUER:
+if APP_OIDC_ISSUER:
     SESSION_COOKIE_SECURE = True
     CSRF_COOKIE_SECURE = True
-TA_OIDC_CLIENT_SECRET = (
-    get_password_from_file("TA_OIDC_CLIENT_SECRET")
-    if TA_OIDC_ISSUER or TA_OIDC_CLIENT_ID or TA_OIDC_REDIRECT_URI
+APP_OIDC_CLIENT_SECRET = (
+    get_password_from_file("APP_OIDC_CLIENT_SECRET")
+    if APP_OIDC_ISSUER or APP_OIDC_CLIENT_ID or APP_OIDC_REDIRECT_URI
     else ""
 )
 
@@ -246,15 +247,20 @@ CORS_EXPOSE_HEADERS = ["X-Start-Timestamp"]
 CACHES = {
     "default": {
         "BACKEND": "django.core.cache.backends.locmem.LocMemCache",
-        "LOCATION": "tubearchivist-process-cache",
+        "LOCATION": "youtube-archivar-process-cache",
     }
 }
 
 
-# TA application settings
-TA_UPSTREAM = "https://github.com/tubearchivist/tubearchivist"
-TA_VERSION = "v0.6.0-unstable"
-TA_START = str(int(time() // 10 * 10))
+# Application build identity
+# Image builds embed identity in a file, not mutable runtime environment.
+_build_file = BASE_DIR / "build-identity.json"
+_build_identity = (
+    json.loads(_build_file.read_text()) if _build_file.exists() else {}
+)
+APP_VERSION = _build_identity.get("version", "local")
+APP_REVISION = _build_identity.get("revision", "unknown")
+APP_START = str(int(time() // 10 * 10))
 
 # API
 REST_FRAMEWORK = {
@@ -262,9 +268,9 @@ REST_FRAMEWORK = {
 }
 
 SPECTACULAR_SETTINGS = {
-    "TITLE": "Tube Archivist API",
-    "DESCRIPTION": "API documentation for Tube Archivist backend.",
-    "VERSION": TA_VERSION,
+    "TITLE": "YouTube Archivar API",
+    "DESCRIPTION": "API documentation for YouTube Archivar backend.",
+    "VERSION": APP_VERSION,
     "SERVE_INCLUDE_SCHEMA": False,
     "SERVE_PERMISSIONS": ["rest_framework.permissions.IsAuthenticated"],
 }
@@ -273,16 +279,30 @@ SPECTACULAR_SETTINGS = {
 LOGGING = {
     "version": 1,
     "disable_existing_loggers": False,
+    "formatters": {
+        "standard": {"format": "%(levelname)s %(name)s: %(message)s"},
+    },
     "handlers": {
         "console": {
             "class": "logging.StreamHandler",
+            "formatter": "standard",
         },
     },
     "loggers": {
+        "download": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
+        "task": {
+            "handlers": ["console"],
+            "level": "INFO",
+            "propagate": False,
+        },
         "apprise": {
             "handlers": ["console"],
             "level": "DEBUG",
-            "propagate": True,
+            "propagate": False,
         },
     },
 }

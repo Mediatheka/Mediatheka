@@ -1,4 +1,4 @@
-# multi stage to build tube archivist
+# Build and package YouTube Archivar
 # build python wheel, download and extract ffmpeg, copy into final image
 
 FROM --platform=$BUILDPLATFORM node:24.21.0-alpine AS npm-builder
@@ -35,8 +35,12 @@ COPY ./backend/requirements.txt /requirements.txt
 ENV VIRTUAL_ENV=/opt/venv \
     PATH="/opt/venv/bin:$PATH"
 
+# Empty for reproducible pinned builds; edge CI supplies an exact stable release.
+ARG YT_DLP_VERSION=""
 RUN python -m venv "$VIRTUAL_ENV" \
-    && pip install --no-cache-dir -r /requirements.txt
+    && pip install --no-cache-dir -r /requirements.txt \
+    && if [ -n "$YT_DLP_VERSION" ]; then pip install --no-cache-dir "yt-dlp[default]==$YT_DLP_VERSION"; fi \
+    && pip check
 
 # build ffmpeg
 FROM python:3.14.7-slim-trixie AS ffmpeg-builder
@@ -47,7 +51,15 @@ COPY docker_assets/ffmpeg_download.py ffmpeg_download.py
 RUN python ffmpeg_download.py $TARGETPLATFORM
 
 # build final image
-FROM python:3.14.7-slim-trixie AS tubearchivist
+FROM python:3.14.7-slim-trixie AS runtime
+
+ARG APP_BUILD_VERSION="local"
+ARG APP_BUILD_REVISION="unknown"
+LABEL org.opencontainers.image.version="$APP_BUILD_VERSION" \
+    org.opencontainers.image.revision="$APP_BUILD_REVISION"
+RUN python -c 'import json,os; os.makedirs("/app",exist_ok=True); json.dump({"version": os.environ["APP_BUILD_VERSION"], "revision": os.environ["APP_BUILD_REVISION"]}, open("/app/build-identity.json", "w"))'
+ARG YT_DLP_VERSION=""
+LABEL yt-dlp.requested-version="$YT_DLP_VERSION"
 
 ENV PYTHONUNBUFFERED=1 \
     VIRTUAL_ENV=/opt/venv \

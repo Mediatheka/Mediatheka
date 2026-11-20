@@ -10,7 +10,7 @@ import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
 
 test('channel request form is labelled and bounded; actions hit the admin routes', async () => {
-  const cacheDir = await mkdtemp(join(tmpdir(), 'ta-channel-requests-'));
+  const cacheDir = await mkdtemp(join(tmpdir(), 'channel-requests-'));
   const originalWindow = globalThis.window;
   const originalDocument = globalThis.document;
   globalThis.window = { location: { origin: 'http://localhost' } };

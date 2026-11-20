@@ -89,7 +89,7 @@ export function previewData() {
     playlist_subscribed: true,
     playlist_thumbnail: image,
     playlist_type: 'regular',
-    _index: 'ta_playlist',
+    _index: 'playlist',
     _score: 1,
   };
   const custom = {
@@ -113,7 +113,7 @@ export function previewData() {
       auto_start: false,
       vid_thumb_url: image,
       vid_type: 'videos',
-      _index: 'ta_download',
+      _index: 'download',
       _score: 1,
     },
     {
@@ -130,7 +130,7 @@ export function previewData() {
       vid_thumb_url: image,
       vid_type: 'shorts',
       message: 'Synthetic download failure',
-      _index: 'ta_download',
+      _index: 'download',
       _score: 1,
     },
     {
@@ -146,7 +146,7 @@ export function previewData() {
       auto_start: false,
       vid_thumb_url: image,
       vid_type: 'streams',
-      _index: 'ta_download',
+      _index: 'download',
       _score: 1,
     },
   ];
@@ -228,11 +228,10 @@ export function previewData() {
     notifications: {},
     cookie: { cookie_enabled: false, status: false },
     token: 'LOCAL_FIXTURE_TOKEN_NOT_VALID',
-    membershipToken: 'LOCAL_FIXTURE_MEMBERSHIP_NOT_VALID',
     backups: [
       {
-        filename: 'ta_backup-20260112T100000Z-manual.dump',
-        file_path: '/local-fixture/ta_backup-20260112T100000Z-manual.dump',
+        filename: 'backup-20260112T100000Z-manual.dump',
+        file_path: '/local-fixture/backup-20260112T100000Z-manual.dump',
         file_size: 4096,
         timestamp: '20260112T100000Z',
         reason: 'manual',
@@ -247,16 +246,38 @@ export function previewData() {
         active_true: total,
         active_false: { ...total, doc_count: 0 },
       },
-      channel: { doc_count: 1, active_true: 1, subscribed_true: 1 },
-      playlist: { doc_count: 2, active_true: 2, active_false: 0, subscribed_true: 1 },
-      download: { pending: 2, pending_videos: 1, pending_shorts: 1, pending_streams: 0 },
+      channel: {
+        doc_count: 1,
+        active_true: 1,
+        active_false: 0,
+        subscribed_true: 1,
+        subscribed_false: 0,
+      },
+      playlist: {
+        doc_count: 2,
+        active_true: 2,
+        active_false: 0,
+        subscribed_true: 1,
+        subscribed_false: 1,
+      },
+      download: { ignore: 0, pending: 2, pending_videos: 1, pending_shorts: 1, pending_streams: 0 },
       watch: {
         total: { duration: 120, duration_str: '00:02:00', items: 1 },
         watched: { duration: 30, duration_str: '00:00:30', progress: 0.25, items: 0 },
         unwatched: { duration: 90, duration_str: '00:01:30', progress: 0.75, items: 1 },
       },
       downloadhist: [{ date: '2026-01-12', count: 1, media_size: 4096 }],
-      biggestchannels: [{ id: ids.channel, name: channel.channel_name, ...total }],
+      biggestchannels: Array.from({ length: 36 }, (_, i) => ({
+        id: `UC${String(i).padStart(22, '0')}`,
+        name:
+          i === 35
+            ? 'A very long channel name '.repeat(12)
+            : `Channel ${String(i).padStart(2, '0')}`,
+        doc_count: 36 - i,
+        duration: i * 70,
+        duration_str: `${i}:00`,
+        media_size: (i + 1) * 900,
+      })),
     },
   };
 }

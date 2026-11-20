@@ -181,3 +181,20 @@ def test_download_status_queryset_and_wire_representation():
         download_data(Download.objects.get(pk="ignored-id"))["status"]
         == "ignore"
     )
+
+
+def test_download_channel_aggregation_omits_unknown_channels():
+    Download.objects.create(pk="unknown-id", status="ignore")
+    Download.objects.create(
+        pk="known-id",
+        channel_id="known-channel",
+        status="ignore",
+        metadata={"channel_name": "Known channel"},
+    )
+    client = APIClient()
+    client.force_authenticate(Account.objects.create_superuser("boss", "pw"))
+    response = client.get("/api/download/aggs/?filter=ignore")
+    assert response.status_code == 200
+    assert [bucket["key"] for bucket in response.data["buckets"]] == [
+        ["Known channel", "known-channel"]
+    ]

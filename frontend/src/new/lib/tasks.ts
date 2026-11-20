@@ -9,6 +9,7 @@ export type Task = NotificationResponseType[number];
 // finished/advanced are counters; subscribers add them to fetch keys to reload on change.
 export const useTaskStore = create<{
   tasks: Task[];
+  youtubeWarning?: Task;
   error: string;
   finished: number;
   advanced: number;
@@ -22,11 +23,14 @@ export function startTaskPolling(): () => void {
         throw new Error(response.error?.error ?? `Request failed (${response.status})`);
       return assertTaskNotifications(response.data);
     },
-    tasks => {
+    notifications => {
+      const youtubeWarning = notifications.find(item => item.id === 'youtube-access');
+      const tasks = notifications.filter(item => item.id !== 'youtube-access');
       const state = useTaskStore.getState();
       const { finished, advanced } = taskTransition(state.tasks, tasks);
       useTaskStore.setState({
         tasks,
+        youtubeWarning,
         error: '',
         finished: state.finished + Number(finished),
         advanced: state.advanced + Number(advanced),

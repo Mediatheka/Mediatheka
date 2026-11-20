@@ -28,7 +28,7 @@ from video.src.subtitle import SubtitleParser, YoutubeSubtitle
 class MetadataEmbed:
     """sync metadata to videos in bulk"""
 
-    INDEX_NAME = "ta_video"
+    INDEX_NAME = "video"
 
     def __init__(self, task=False):
         self.task = task
@@ -98,14 +98,14 @@ class IndexFromEmbed:
     def _get_embedded(self) -> dict | None:
         """get embedded metadata"""
         video_mutagen = MP4(self.file_path)
-        ta_data = video_mutagen.get("----:com.tubearchivist:ta")
-        if not ta_data:
+        metadata = self._read_archive_tag(video_mutagen, "metadata")
+        if not metadata:
             return None
 
-        if not isinstance(ta_data, list):
+        if not isinstance(metadata, list):
             raise ValueError(f"[{self.file_path}] unexpected embedded data")
 
-        to_decode = ta_data[0]
+        to_decode = metadata[0]
 
         if not isinstance(to_decode, MP4FreeForm):
             raise ValueError(f"[{self.file_path}] unexpected embedded data")
@@ -121,6 +121,15 @@ class IndexFromEmbed:
             raise ValueError(err)
 
         return json_embed
+
+    @staticmethod
+    def _read_archive_tag(tags, key):
+        value = tags.get(f"----:media.archive:{key}")
+        if value is not None:
+            return value
+        # Read metadata and artwork from MP4s embedded before the rename.
+        legacy_key = "ta" if key == "metadata" else key
+        return tags.get(f"----:com.tubearchivist:{legacy_key}")
 
     def index_channel(self, json_embed):
         """index channel"""
@@ -218,7 +227,11 @@ class IndexFromEmbed:
 
         for playlist_data in serializer.data:
             playlist_id = playlist_data["playlist_id"]
-            if playlist_id not in expected:
+            # The embedded ID also supplies the artwork filename.
+            if (
+                playlist_id not in expected
+                or os.path.basename(playlist_id) != playlist_id
+            ):
                 continue
 
             json_data = self._process_embedded_playlist(playlist_data)
@@ -230,7 +243,7 @@ class IndexFromEmbed:
             )
             self._restore_art_item(
                 video_mutagen,
-                "----:com.tubearchivist:playlist_{plalyist_id}",
+                f"playlist_{playlist_id}",
                 playlist_art,
             )
 
@@ -268,23 +281,17 @@ class IndexFromEmbed:
         banner_path = os.path.join(
             self.CACHE_DIR, "channels", f"{channel_id}_banner.jpg"
         )
-        self._restore_art_item(
-            video_mutagen, "----:com.tubearchivist:channel_banner", banner_path
-        )
+        self._restore_art_item(video_mutagen, "channel_banner", banner_path)
 
         channel_icon = os.path.join(
             self.CACHE_DIR, "channels", f"{channel_id}_thumb.jpg"
         )
-        self._restore_art_item(
-            video_mutagen, "----:com.tubearchivist:channel_icon", channel_icon
-        )
+        self._restore_art_item(video_mutagen, "channel_icon", channel_icon)
 
         tv_art_path = os.path.join(
             self.CACHE_DIR, "channels", f"{channel_id}_tvart.jpg"
         )
-        self._restore_art_item(
-            video_mutagen, "----:com.tubearchivist:channel_tv", tv_art_path
-        )
+        self._restore_art_item(video_mutagen, "channel_tv", tv_art_path)
 
     def _restore_art_item(
         self, video_mutagen, mutagen_key: str, target_path: str
@@ -294,8 +301,12 @@ class IndexFromEmbed:
             # don't overwrite
             return
 
-        art_item = video_mutagen.get(mutagen_key)
-        if not art_item and not isinstance(art_item, list):
+        art_item = (
+            video_mutagen.get(mutagen_key)
+            if mutagen_key == "covr"
+            else self._read_archive_tag(video_mutagen, mutagen_key)
+        )
+        if not isinstance(art_item, list) or not art_item:
             # is not embedded
             return
 

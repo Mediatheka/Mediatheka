@@ -9,7 +9,7 @@ import { ids } from './fixtures/preview-data.mjs';
 
 // HTTP fixture checks, not DOM/feature-parity checks. Mounted browser uses actual dist separately.
 test('local preview HTTP boundary, modes, permissions and in-memory writes', async () => {
-  const directory = await mkdtemp(join(tmpdir(), 'ta-preview-'));
+  const directory = await mkdtemp(join(tmpdir(), 'preview-'));
   await mkdir(join(directory, 'old'));
   await mkdir(join(directory, 'assets'));
   await writeFile(
@@ -192,7 +192,6 @@ test('local preview HTTP boundary, modes, permissions and in-memory writes', asy
       (await call('/api/search/')).data.results.fulltext_results[0].subtitle_line,
       /<span class="settings-current">Synthetic<\/span>/,
     );
-    await call('/api/appsettings/membership/token/', { token: 'DO_NOT_LOG_RAW_TOKEN' });
     await call('/api/appsettings/cookie/', { cookie: 'DO_NOT_LOG_RAW_COOKIE' }, 'PUT');
     const log = (await call('/__preview__/state')).data.actions;
     assert(

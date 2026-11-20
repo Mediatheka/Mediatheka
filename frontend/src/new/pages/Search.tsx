@@ -114,14 +114,6 @@ export default function Search() {
             </Button>
           ))}
         </div>
-        <a
-          className="mt-2 block underline"
-          href="https://docs.tubearchivist.com/search/"
-          target="_blank"
-          rel="noopener noreferrer"
-        >
-          Search documentation
-        </a>
       </details>
       {query.trim() && !current && <p role="status">Searching…</p>}
       {current?.error && (

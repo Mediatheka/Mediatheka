@@ -20,7 +20,8 @@ export function validateBackups(value: unknown): BackupListType {
       item =>
         item &&
         typeof item.filename === 'string' &&
-        /^ta_backup-\d{8}T\d{6}Z-(auto|manual|update)\.dump$/.test(item.filename) &&
+        // The server also lists native dumps created before the prefix changed.
+        /^(?:ta_)?backup-\d{8}T\d{6}Z-(auto|manual|update)\.dump$/.test(item.filename) &&
         typeof item.timestamp === 'string' &&
         backupDate(item.timestamp) !== 'Unknown date' &&
         ['auto', 'manual', 'update'].includes(item.reason) &&

@@ -21,10 +21,10 @@ CALLBACK = "/api/user/oidc/callback/"
 
 @pytest.fixture
 def provider(settings, monkeypatch):
-    settings.TA_OIDC_ISSUER = ISSUER
-    settings.TA_OIDC_CLIENT_ID = "tube-client"
-    settings.TA_OIDC_CLIENT_SECRET = "test-secret"
-    settings.TA_OIDC_REDIRECT_URI = "https://testserver" + CALLBACK
+    settings.APP_OIDC_ISSUER = ISSUER
+    settings.APP_OIDC_CLIENT_ID = "tube-client"
+    settings.APP_OIDC_CLIENT_SECRET = "test-secret"
+    settings.APP_OIDC_REDIRECT_URI = "https://testserver" + CALLBACK
     key = RSAKey.generate_key(2048, parameters={"kid": "test"})
     config = {"changes": {}, "key": key, "nonce": "", "exchanges": 0}
 
@@ -222,7 +222,7 @@ def test_return_path(provider, target):
     ],
 )
 def test_invalid_configuration(provider, settings, value):
-    settings.TA_OIDC_ISSUER = value
+    settings.APP_OIDC_ISSUER = value
     response = Client().get("/api/user/oidc/login/")
     assert response.url == "/login/?oidc_error=1"
     assert "secret" not in response.url
@@ -292,7 +292,7 @@ def test_new_login_supersedes_old(provider):
 
 
 def test_unconfigured_local_recovery_and_logout(settings):
-    settings.TA_OIDC_ISSUER = ""
+    settings.APP_OIDC_ISSUER = ""
     browser = Client(enforce_csrf_checks=True)
     assert (
         browser.get("/api/user/auth-options/").json()["oidc_enabled"] is False
@@ -450,8 +450,8 @@ def test_silent_login_success_signs_in(provider):
     assert "_auth_user_id" in browser.session
 
 
-def login_with(provider, settings, groups, group="tubearchivist-admin"):
-    settings.TA_OIDC_ADMIN_GROUP = group
+def login_with(provider, settings, groups, group="archive-admin"):
+    settings.APP_OIDC_ADMIN_GROUP = group
     provider["changes"] = {} if groups is None else {"groups": groups}
     browser = Client()
     response = finish(browser, begin(browser, provider))
@@ -460,12 +460,12 @@ def login_with(provider, settings, groups, group="tubearchivist-admin"):
 
 
 def test_admin_group_promotes_and_demotes(provider, settings):
-    account = login_with(provider, settings, ["a", "tubearchivist-admin"])
+    account = login_with(provider, settings, ["a", "archive-admin"])
     assert account.is_staff and not account.is_superuser
     account = login_with(provider, settings, ["a"])
     assert not account.is_staff
     assert Account.objects.filter(is_staff=True).count() == 0
-    account = login_with(provider, settings, ["tubearchivist-admin"])
+    account = login_with(provider, settings, ["archive-admin"])
     assert account.is_staff and not account.is_superuser
 
 
@@ -473,21 +473,21 @@ def test_admin_group_promotes_and_demotes(provider, settings):
     "groups",
     [
         None,
-        "tubearchivist-admin",
-        {"tubearchivist-admin": True},
-        ["tubearchivist-admin", 1],
-        [["tubearchivist-admin"]],
+        "archive-admin",
+        {"archive-admin": True},
+        ["archive-admin", 1],
+        [["archive-admin"]],
         [],
     ],
 )
 def test_malformed_groups_claim_is_not_admin(provider, settings, groups):
-    login_with(provider, settings, ["tubearchivist-admin"])
+    login_with(provider, settings, ["archive-admin"])
     account = login_with(provider, settings, groups)
     assert not account.is_staff
 
 
 def test_no_admin_group_configured_means_no_admins(provider, settings):
-    account = login_with(provider, settings, ["tubearchivist-admin"], group="")
+    account = login_with(provider, settings, ["archive-admin"], group="")
     assert not account.is_staff
 
 

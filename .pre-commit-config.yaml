@@ -51,8 +51,8 @@ repos:
         entry: npm run --prefix ./frontend format
         pass_filenames: false
       - id: check-pushed-version
-        name: Check pushed TA version
-        entry: ./.github/check_pushed_version.py
+        name: Check pushed app version
+        entry: python scripts/check-pushed-version.py
         language: python
         pass_filenames: false
         always_run: true

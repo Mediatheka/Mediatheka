@@ -4,7 +4,11 @@ from datetime import datetime, timezone
 
 from channel.models import Channel
 from django.db import transaction
-from download.models import IGNORE_ROLLING_WINDOW, Download
+from download.models import (
+    IGNORE_MEMBERS_ONLY,
+    IGNORE_ROLLING_WINDOW,
+    Download,
+)
 from playlist.models import Playlist, PlaylistEntry
 from video.models import Video
 
@@ -17,7 +21,7 @@ def _date(value):
     elif isinstance(value, (int, float)):
         parsed = datetime.fromtimestamp(value, tz=timezone.utc)
     elif value.strip().isdigit():
-        # legacy embedded ta metadata stores epoch seconds as strings
+        # legacy embedded archive metadata stores epoch seconds as strings
         parsed = datetime.fromtimestamp(int(value), tz=timezone.utc)
     else:
         parsed = datetime.fromisoformat(value)
@@ -30,6 +34,11 @@ def _date(value):
 
 def _extra(data, fields):
     return {key: value for key, value in data.items() if key not in fields}
+
+
+def _index_metadata(metadata, index):
+    # Imported MP4s and stored PostgreSQL rows can carry an old index name.
+    return metadata | {"_index": index} if "_index" in metadata else metadata
 
 
 CHANNEL_FIELDS = {
@@ -45,7 +54,7 @@ CHANNEL_FIELDS = {
 
 def channel_data(channel):
     return {
-        **channel.metadata,
+        **_index_metadata(channel.metadata, "channel"),
         "channel_id": channel.pk,
         "channel_name": channel.name,
         "channel_description": channel.description,
@@ -66,7 +75,9 @@ def save_channel(data):
             "subscribed": data.get("channel_subscribed", False),
             "last_refresh": data.get("channel_last_refresh", 0),
             "overrides": data.get("channel_overwrites") or {},
-            "metadata": _extra(data, CHANNEL_FIELDS),
+            "metadata": _index_metadata(
+                _extra(data, CHANNEL_FIELDS), "channel"
+            ),
         },
     )
     return obj
@@ -105,7 +116,7 @@ def video_data(video):
         "dislike_count": video.dislike_count,
     }
     result = {
-        **video.metadata,
+        **_index_metadata(video.metadata, "video"),
         "youtube_id": video.pk,
         "channel": channel_data(video.channel),
         "title": video.title,
@@ -140,7 +151,7 @@ def save_video(data):
     channel = Channel.objects.get(pk=data["channel"]["channel_id"])
     player = data.get("player", {})
     stats = data.get("stats", {})
-    metadata = _extra(data, VIDEO_FIELDS)
+    metadata = _index_metadata(_extra(data, VIDEO_FIELDS), "video")
     metadata["player"] = _extra(
         player, {"duration", "watched", "watched_date"}
     )
@@ -194,7 +205,7 @@ def playlist_data(playlist):
         ).values_list("pk", flat=True)
     )
     return {
-        **playlist.metadata,
+        **_index_metadata(playlist.metadata, "playlist"),
         "playlist_id": playlist.pk,
         "playlist_name": playlist.name,
         "playlist_description": playlist.description,
@@ -232,7 +243,9 @@ def save_playlist(data):
             "sort_order": data.get("playlist_sort_order", "top"),
             "playlist_type": data.get("playlist_type", "regular"),
             "last_refresh": data.get("playlist_last_refresh", 0),
-            "metadata": _extra(data, PLAYLIST_FIELDS),
+            "metadata": _index_metadata(
+                _extra(data, PLAYLIST_FIELDS), "playlist"
+            ),
         },
     )
     if "playlist_entries" in data:
@@ -264,7 +277,7 @@ DOWNLOAD_FIELDS = {
 
 def download_data(download):
     return {
-        **download.metadata,
+        **_index_metadata(download.metadata, "download"),
         "youtube_id": download.pk,
         "channel_id": download.channel_id,
         "title": download.title,
@@ -274,16 +287,29 @@ def download_data(download):
     }
 
 
-@transaction.atomic
-def save_download(data, restore_window_ignore=False):
-    values = {
+def _download_values(data):
+    return {
         "channel_id": data.get("channel_id", ""),
         "title": data.get("title", ""),
         "status": data.get("status", "pending"),
         "video_type": data.get("vid_type", "videos"),
         "timestamp": data.get("timestamp", 0),
-        "metadata": _extra(data, DOWNLOAD_FIELDS),
+        "metadata": _index_metadata(_extra(data, DOWNLOAD_FIELDS), "download"),
     }
+
+
+def restore_members_only_download(data):
+    """Replace a members-only ignore only while it still exists."""
+    return Download.objects.filter(
+        pk=data["youtube_id"],
+        status="ignore",
+        metadata__ignore_reason=IGNORE_MEMBERS_ONLY,
+    ).update(**_download_values(data))
+
+
+@transaction.atomic
+def save_download(data, restore_window_ignore=False):
+    values = _download_values(data)
     Download.objects.get_or_create(id=data["youtube_id"], defaults=values)
     obj = Download.objects.select_for_update().get(pk=data["youtube_id"])
     # Lock after insertion too: concurrent discovery must not undo an ignore.

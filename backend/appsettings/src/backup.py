@@ -14,8 +14,9 @@ class PostgreSQLBackup:
     """Create native custom-format PostgreSQL backups."""
 
     BACKUP_DIR = Path(EnvironmentSettings.CACHE_DIR) / "backup"
+    # Recognize native dumps created before the backup prefix changed.
     FILENAME = re.compile(
-        r"^ta_backup-[0-9]{8}T[0-9]{6}Z-(auto|manual|update)\.dump$"
+        r"(?:ta_)?backup-([0-9]{8}T[0-9]{6}Z)-(auto|manual|update)\.dump"
     )
 
     def __init__(self, reason=False, task=False):
@@ -49,7 +50,7 @@ class PostgreSQLBackup:
             delete=False,
         ) as temporary:
             temp_path = Path(temporary.name)
-        target = self.BACKUP_DIR / f"ta_backup-{stamp}-{self.reason}.dump"
+        target = self.BACKUP_DIR / f"backup-{stamp}-{self.reason}.dump"
         env = os.environ.copy()
         env["PGPASSWORD"] = EnvironmentSettings.POSTGRES_PASSWORD
         command = [
@@ -86,25 +87,28 @@ class PostgreSQLBackup:
 
     def get_all_backup_files(self):
         self.BACKUP_DIR.mkdir(parents=True, exist_ok=True)
-        return [
-            data
-            for path in sorted(self.BACKUP_DIR.iterdir(), reverse=True)
-            if (data := self.build_backup_file_data(path.name))
-        ]
+        return sorted(
+            (
+                data
+                for path in self.BACKUP_DIR.iterdir()
+                if (data := self.build_backup_file_data(path.name))
+            ),
+            key=lambda info: (info["timestamp"], info["filename"]),
+            reverse=True,
+        )
 
     def build_backup_file_data(self, filename):
-        if not isinstance(filename, str) or not self.FILENAME.fullmatch(
-            filename
-        ):
+        match = (
+            self.FILENAME.fullmatch(filename)
+            if isinstance(filename, str)
+            else None
+        )
+        if not match:
             return False
         path = self.BACKUP_DIR / filename
         if not path.is_file() or path.is_symlink():
             return False
-        stamp, reason = (
-            filename.removeprefix("ta_backup-")
-            .removesuffix(".dump")
-            .rsplit("-", 1)
-        )
+        stamp, reason = match.groups()
         return {
             "filename": filename,
             "file_path": str(path),
@@ -133,15 +137,11 @@ class PostgreSQLBackup:
             or rotate < 1
         ):
             return
-        automatic = sorted(
-            (
-                info
-                for info in self.get_all_backup_files()
-                if info["reason"] == "auto"
-            ),
-            key=lambda info: info["filename"],
-            reverse=True,
-        )
+        automatic = [
+            info
+            for info in self.get_all_backup_files()
+            if info["reason"] == "auto"
+        ]
         for info in automatic[rotate:]:
             self.delete_file(info["filename"])
 
@@ -161,8 +161,8 @@ class PostgreSQLBackup:
                 ".dump backup"
             )
         command = (
-            "docker compose run --rm --no-deps tubearchivist "
-            "python manage.py ta_restore_backup "
+            "docker compose run --rm --no-deps youtube-archivar "
+            "python manage.py restore_backup "
             f"{filename} --target-database "
             f"{EnvironmentSettings.POSTGRES_DB} --quiesced"
         )

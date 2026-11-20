@@ -138,6 +138,7 @@ const luminance = rgb =>
   rgb.reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
 test('primary and destructive button text meets 4.5:1 on page/card/popover, normal and hover, both themes', () => {
   const css = read('style.css');
+  assert.match(read('ui/button.tsx'), /text-destructive-foreground.*dark:text-background/);
   for (const [theme, block] of [
     ['light', css.split(':root.new-ui {')[1].split('}')[0]],
     ['dark', css.split('.new-ui.dark {')[1].split('}')[0]],
@@ -149,10 +150,12 @@ test('primary and destructive button text meets 4.5:1 on page/card/popover, norm
       ]),
     );
     for (const variant of ['primary', 'destructive']) {
-      const foreground = variant === 'destructive' ? [1, 1, 1] : colors['primary-foreground'];
+      const foreground =
+        variant === 'destructive' && theme === 'dark'
+          ? colors.background
+          : colors[`${variant}-foreground`];
       for (const state of ['normal', 'hover']) {
-        const alpha =
-          state === 'hover' ? 0.9 : variant === 'destructive' && theme === 'dark' ? 0.6 : 1;
+        const alpha = state === 'hover' ? 0.9 : 1;
         const ratios = ['background', 'card', 'popover'].map(surface => {
           const background = colors[variant].map((v, i) =>
             linear(encoded(v) * alpha + encoded(colors[surface][i]) * (1 - alpha)),

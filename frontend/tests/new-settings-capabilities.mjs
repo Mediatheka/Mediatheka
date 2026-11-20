@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 import { createServer } from 'vite';
 import { previewData } from './fixtures/preview-data.mjs';
 test('validated application saves update shared capabilities only on success', async () => {
-  const cacheDir = await mkdtemp(join(tmpdir(), 'ta-settings-capabilities-'));
+  const cacheDir = await mkdtemp(join(tmpdir(), 'settings-capabilities-'));
   const original = {
     window: globalThis.window,
     document: globalThis.document,

@@ -11,7 +11,7 @@ CREDENTIALS = {"username": "someone", "password": "password"}
 
 @pytest.fixture
 def oidc_on(settings):
-    settings.TA_OIDC_ISSUER = "https://identity.example/application/o/tube/"
+    settings.APP_OIDC_ISSUER = "https://identity.example/application/o/tube/"
 
 
 @pytest.fixture
@@ -26,7 +26,7 @@ def test_auth_options_disable_local_login(oidc_on):
 
 
 def test_auth_options_enable_local_login_without_oidc(settings):
-    settings.TA_OIDC_ISSUER = ""
+    settings.APP_OIDC_ISSUER = ""
     options = Client().get("/api/user/auth-options/").json()
     assert options["local_login_enabled"] is True
 
@@ -70,6 +70,6 @@ def test_api_token_auth_unaffected(oidc_on, account):
 
 
 def test_admin_site_login_page_unchanged_without_oidc(settings):
-    settings.TA_OIDC_ISSUER = ""
+    settings.APP_OIDC_ISSUER = ""
     response = Client().get("/admin/login/")
     assert response.status_code == 200

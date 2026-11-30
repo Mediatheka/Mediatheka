@@ -36,7 +36,7 @@ Imported channels are **unsubscribed**, have **no overwrites and no rolling wind
 2. Start a fresh fork instance (PostgreSQL 18, own database and cache volume). Mount the media directory as `APP_MEDIA_DIR` (`/youtube`). Never reuse the upstream cache or database.
 3. Sign in as admin. Optionally set `sleep_interval` in settings; every remote lookup waits that long.
 4. Start the rescan with `prefer_local` and `ignore_error` (below).
-5. Watch *Settings → Actions* / the task log. The run ends with `N files could not be indexed, untouched.` plus one line per file with its reason (`no embedded metadata`, `unreadable embedded metadata`, `not available on YouTube`). The same text is in the server log, prefixed `[scanner]`.
+5. Watch the task log. The run ends with `N files could not be indexed, untouched.` plus one line per file with its reason (`no embedded metadata`, `unreadable embedded metadata`, `not available on YouTube`). The same text is in the server log, prefixed `[scanner]`.
 6. Fix the listed files (re-embed or restore from backup) or accept the loss, then rescan again: already indexed files are skipped.
 
 ## Trigger
@@ -49,7 +49,7 @@ curl -X POST "$APP_HOST/api/appsettings/rescan-filesystem/" \
   -d '{"ignore_error": true, "prefer_local": true}'
 ```
 
-Returns `{"task_id": ..., "status": "PENDING", "task_name": "rescan_filesystem"}`. Both fields are required. The UI button does the same (*Settings → Actions → Rescan filesystem*).
+Returns `{"task_id": ..., "status": "PENDING", "task_name": "rescan_filesystem"}`. Both fields are required. The UI button does the same (*Settings → System → Rescan filesystem*).
 
 Without the API, inside the container (runs synchronously in the shell, no task log, output on stdout):
 

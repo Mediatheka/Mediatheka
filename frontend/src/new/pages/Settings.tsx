@@ -1,61 +1,49 @@
-import { useEffect } from 'react';
-import { useLocation } from 'react-router-dom';
+import { Navigate, useLocation, useParams } from 'react-router-dom';
 import useCanManageApp from '../../functions/useCanManageApp';
-import SettingsFrame from '../components/SettingsFrame';
-import SettingsUser from './SettingsUser';
-import SettingsApplication from './SettingsApplication';
-import SettingsScheduling from './SettingsScheduling';
-import SettingsActions from './SettingsActions';
+import {
+  defaultSettingsPath,
+  legacySettingsPath,
+  settingsTopics,
+  type SettingsTopic,
+} from '../lib/settingsTopics';
+import { useSettingsNotice } from '../lib/settingsRow';
+import { Button } from '../ui/button';
+import SettingsDownloads from './SettingsDownloads';
+import SettingsSystem from './SettingsSystem';
+
+const pages: Record<SettingsTopic, () => React.ReactNode> = {
+  downloads: SettingsDownloads,
+  system: SettingsSystem,
+};
 
 export default function Settings() {
   const canManageApp = useCanManageApp();
+  const { topic = '' } = useParams();
   const { hash } = useLocation();
-  useEffect(() => {
-    const target = ['#user', '#application', '#scheduling', '#actions'].includes(hash)
-      ? document.getElementById(hash.slice(1))
-      : null;
-    target?.scrollIntoView();
-  }, [hash]);
+  const notice = useSettingsNotice(state => state.message);
+  const legacy = topic ? undefined : legacySettingsPath(hash.slice(1));
+  if (legacy) return <Navigate to={legacy} replace />;
+  const current = settingsTopics.find(item => item.slug === topic);
+  if (!current || (current.manage && !canManageApp))
+    return <Navigate to={defaultSettingsPath(Boolean(canManageApp))} replace />;
+  const Page = pages[current.slug];
   return (
-    <SettingsFrame title="Settings" admin={false}>
-      <section id="user" aria-labelledby="user-heading" className="space-y-4 scroll-mt-4">
-        <h2 id="user-heading" className="text-xl font-semibold">
-          User
-        </h2>
-        <SettingsUser />
-      </section>
-      {canManageApp && (
-        <section
-          id="application"
-          aria-labelledby="application-heading"
-          className="space-y-4 scroll-mt-4"
-        >
-          <h2 id="application-heading" className="text-xl font-semibold">
-            Application
-          </h2>
-          <SettingsApplication />
-        </section>
-      )}
-      {canManageApp && (
-        <>
-          <section
-            id="scheduling"
-            aria-labelledby="scheduling-heading"
-            className="space-y-4 scroll-mt-4"
+    <section className="space-y-4">
+      <title>{`YouTube Archivar | Settings: ${current.label}`}</title>
+      <h1 className="sr-only">Settings: {current.label}</h1>
+      {notice && (
+        <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
+          <span>{notice}</span>
+          <Button
+            variant="outline"
+            size="sm"
+            onClick={() => useSettingsNotice.setState({ message: '' })}
           >
-            <h2 id="scheduling-heading" className="text-xl font-semibold">
-              Scheduling
-            </h2>
-            <SettingsScheduling />
-          </section>
-          <section id="actions" aria-labelledby="actions-heading" className="space-y-4 scroll-mt-4">
-            <h2 id="actions-heading" className="text-xl font-semibold">
-              Actions
-            </h2>
-            <SettingsActions />
-          </section>
-        </>
+            Dismiss
+          </Button>
+        </div>
       )}
-    </SettingsFrame>
+      <Page key={current.slug} />
+    </section>
   );
 }

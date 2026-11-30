@@ -1,5 +1,6 @@
 """all task API views"""
 
+from channel.src.check_schedule import CHANNEL_CHECKS
 from common.serializers import (
     AsyncTaskResponseSerializer,
     ErrorResponseSerializer,
@@ -196,7 +197,7 @@ class ScheduleListView(ApiBaseView):
     )
     def get(self, request):
         """get all schedules"""
-        tasks = CustomPeriodicTask.objects.all()
+        tasks = CustomPeriodicTask.objects.exclude(name=CHANNEL_CHECKS)
         serializer = CustomPeriodicTaskSerializer(tasks, many=True)
         return Response(serializer.data)
 
@@ -220,7 +221,10 @@ class ScheduleView(ApiBaseView):
     )
     def get(self, request, task_name):
         """get single schedule by task_name"""
-        task = get_object_or_404(CustomPeriodicTask, name=task_name)
+        task = get_object_or_404(
+            CustomPeriodicTask.objects.exclude(name=CHANNEL_CHECKS),
+            name=task_name,
+        )
         serializer = CustomPeriodicTaskSerializer(task)
         return Response(serializer.data)
 
@@ -247,8 +251,15 @@ class ScheduleView(ApiBaseView):
             )
             return Response(error.data, status=400)
 
-        if task_name not in TASK_CONFIG:
+        if task_name == CHANNEL_CHECKS or task_name not in TASK_CONFIG:
             return Response({"error": "task name not found"}, status=404)
+        if (
+            cron_schedule == "auto"
+            and task_name not in ScheduleBuilder.SCHEDULES
+        ):
+            return Response(
+                {"error": "task has no default schedule"}, status=400
+            )
         if (
             cron_schedule is None
             and not CustomPeriodicTask.objects.filter(name=task_name).exists()
@@ -257,7 +268,7 @@ class ScheduleView(ApiBaseView):
 
         try:
             validator = CrontabValidator()
-            validator.validate_cron(cron_schedule)
+            validator.validate_cron(cron_schedule, policy=True)
             validator.validate_config(task_name, schedule_config)
         except ValueError as err:
             error = ErrorResponseSerializer({"error": str(err)})
@@ -285,7 +296,10 @@ class ScheduleView(ApiBaseView):
     )
     def delete(self, request, task_name):
         """delete schedule by task_name"""
-        task = get_object_or_404(CustomPeriodicTask, name=task_name)
+        task = get_object_or_404(
+            CustomPeriodicTask.objects.exclude(name=CHANNEL_CHECKS),
+            name=task_name,
+        )
         _ = task.delete()
 
         return Response(status=204)

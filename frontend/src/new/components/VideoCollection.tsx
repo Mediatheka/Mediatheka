@@ -9,7 +9,6 @@ import updateDownloadQueue from '../../api/actions/updateDownloadQueue';
 import queueReindex from '../../api/actions/queueReindex';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
 import humanFileSize from '../../functions/humanFileSize';
-import { FileSizeUnits } from '../../api/actions/updateUserConfig';
 import VideoCard from './VideoCard';
 import { Collection } from './Collection';
 import { togglePageSelection } from './BulkSelection';
@@ -123,7 +122,6 @@ export function VideoCollection({
       setPending(false);
     }
   };
-  const useSi = userConfig.file_size_unit === FileSizeUnits.Metric;
   return (
     <div className="space-y-3">
       {dialog}
@@ -230,11 +228,11 @@ export function VideoCollection({
                     {[
                       video.vid_type,
                       `${videoStream?.width || '-'}×${videoStream?.height || '-'}`,
-                      humanFileSize(video.media_size, useSi),
+                      humanFileSize(video.media_size),
                       videoStream?.codec || '-',
-                      `${humanFileSize((videoStream?.bitrate || 0) / 8, useSi)}/s`,
+                      `${humanFileSize((videoStream?.bitrate || 0) / 8)}/s`,
                       audioStream?.codec || '-',
-                      `${humanFileSize((audioStream?.bitrate || 0) / 8, useSi)}/s`,
+                      `${humanFileSize((audioStream?.bitrate || 0) / 8)}/s`,
                     ].map((value, index) => (
                       <TableCell key={index} className="whitespace-nowrap p-2">
                         {value}

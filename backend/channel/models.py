@@ -15,6 +15,10 @@ class Channel(models.Model):
     last_refresh = models.BigIntegerField(default=0)
     overrides = models.JSONField(default=dict)
     metadata = models.JSONField(default=dict)
+    check_policy = models.CharField(max_length=128, default="inherit")
+    check_generation = models.PositiveBigIntegerField(default=0)
+    next_subscription_check = models.DateTimeField(null=True, db_index=True)
+    subscription_schedule = models.JSONField(default=dict)
 
     class Meta:
         ordering = ["name", "id"]

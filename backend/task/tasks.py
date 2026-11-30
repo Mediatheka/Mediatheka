@@ -15,11 +15,11 @@ from task.src.task_manager import TaskManager
 from video.src.meta_embed import MetadataEmbed
 
 
-def update_subscribed(self):
+def update_subscribed(self, *, automatic=None):
     manager = TaskManager()
     manager.init(self)
     handler = SubscriptionScanner(task=self)
-    added = handler.scan()
+    added = handler.scan(automatic=automatic)
     if added and handler.auto_start:
         from task.jobs import enqueue_task
 
@@ -27,11 +27,11 @@ def update_subscribed(self):
     return f"Found {added} videos to add to the queue." if added else None
 
 
-def download_pending(self, auto_only=False):
+def download_pending(self, auto_only=False, *, reconcile_retention=True):
     manager = TaskManager()
     manager.init(self)
     downloaded, failed = VideoDownloader(task=self).run_queue(
-        auto_only=auto_only
+        auto_only=auto_only, reconcile_retention=reconcile_retention
     )
     if failed and not self.is_stopped():
         from procrastinate import RetryDecision, exceptions
@@ -70,7 +70,7 @@ def extrac_dl(
     return f"added {added} Videos to Queue" if added else None
 
 
-def check_reindex(self, data=False, extract_videos=False):
+def check_reindex(self, data=False, extract_videos=False, *, scheduled=False):
     if data:
         self.send_progress(["Add items to the reindex Queue."])
         ReindexManual(extract_videos=extract_videos).extract_data(data)
@@ -82,7 +82,7 @@ def check_reindex(self, data=False, extract_videos=False):
         populate.add_recent()
         populate.add_outdated()
     handler = Reindex(task=self)
-    handler.reindex_all()
+    handler.reindex_all(recheck_inactive=scheduled and not data)
     return handler.build_message()
 
 

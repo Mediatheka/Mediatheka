@@ -17,11 +17,6 @@ export const ColourConstant = {
   Custom: 'custom.css',
 };
 
-export const FileSizeUnits = {
-  Binary: 'binary',
-  Metric: 'metric',
-};
-
 export type UserConfigType = {
   stylesheet: ColourVariants;
   page_size: number;
@@ -36,12 +31,10 @@ export type UserConfigType = {
   hide_watched: boolean | null;
   hide_watched_channel: boolean | null;
   hide_watched_playlist: boolean | null;
-  file_size_unit: 'binary' | 'metric';
   show_ignored_only: boolean;
   show_subed_only: boolean | null;
   show_followed_only: boolean;
   show_subed_only_playlists: boolean | null;
-  show_help_text: boolean;
 };
 
 const updateUserConfig = async (config: Partial<UserConfigType>) => {

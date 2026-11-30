@@ -24,9 +24,7 @@ export function checkedUserConfig(response: Response): UserConfigType {
     !['dark.css', 'light.css', 'matrix.css', 'midnight.css', 'custom.css'].includes(
       data.stylesheet,
     ) ||
-    !Number.isFinite(data.page_size) ||
-    typeof data.show_help_text !== 'boolean' ||
-    !['binary', 'metric'].includes(data.file_size_unit)
+    !Number.isFinite(data.page_size)
   )
     throw new Error('User preferences response invalid');
   return data;

@@ -23,7 +23,6 @@ const validSettings = {
     live_channel_size: 0,
     shorts_channel_size: 0,
     auto_start: false,
-    extract_flat: false,
     default_preset: 'keep_latest',
     default_keep_latest: 30,
   },

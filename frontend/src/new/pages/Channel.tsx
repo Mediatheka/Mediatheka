@@ -36,6 +36,7 @@ import { errorMessage, isoDate } from '../videoMetadata';
 import { useFilterBarTempConf } from '../../stores/FilterbarTempConf';
 import VideoFilters from '../components/VideoFilters';
 import { ChannelConfiguration } from '../components/ChannelConfiguration';
+import { ChannelCheckSchedule } from '../components/ChannelCheckSchedule';
 import { PresetMenu } from '../components/PresetMenu';
 
 type ChannelResponse = Awaited<ReturnType<typeof loadChannelById>>;
@@ -499,16 +500,22 @@ export default function Channel() {
         />
       )}
       {tab === 'configuration' && admin && (
-        <ChannelConfiguration
-          key={channelId}
-          scope="channel"
-          channelName={channel.channel_name}
-          values={channel.channel_overwrites ?? {}}
-          pending={pending}
-          error={error}
-          overwrite={overwrite}
-          applyPreset={choice => mutate(() => applyChannelPreset(channelId, choice))}
-        />
+        <>
+          <ChannelCheckSchedule
+            key={`schedule-${channelId}`}
+            channelId={channelId}
+            revision={count}
+          />
+          <ChannelConfiguration
+            key={channelId}
+            channelName={channel.channel_name}
+            values={channel.channel_overwrites ?? {}}
+            pending={pending}
+            error={error}
+            overwrite={overwrite}
+            applyPreset={choice => mutate(() => applyChannelPreset(channelId, choice))}
+          />
+        </>
       )}
     </main>
   );

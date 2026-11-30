@@ -77,10 +77,12 @@ def test_filter_is_reloaded_and_missing_channels_are_allowed():
         assert channel.return_value.get_from_db.call_count == 3
 
 
-@pytest.mark.parametrize("auto_only", [False, True])
+@pytest.mark.parametrize(
+    "auto_only,reconcile", [(False, True), (True, True), (True, False)]
+)
 @pytest.mark.parametrize("add_metadata", [False, True, "simple"])
 def test_ignored_video_is_skipped_without_failing_queue(
-    auto_only, add_metadata
+    auto_only, reconcile, add_metadata
 ):
     downloader = object.__new__(VideoDownloader)
     downloader.config = {"downloads": {"add_metadata": add_metadata}}
@@ -108,19 +110,22 @@ def test_ignored_video_is_skipped_without_failing_queue(
         patch(f"{MODULE}.YoutubeVideo") as video,
         patch(f"{MODULE}.RuntimeQueue"),
         patch(f"{MODULE}.DownloadPostProcess") as postprocess,
-        patch("download.src.rolling_window.reconcile_windows"),
+        patch("download.src.rolling_window.reconcile_windows") as retention,
     ):
         channel.return_value.get_overwrites.side_effect = [
             {"auto_ignore_filter": TITLE},
             {},
         ]
-        assert downloader.run_queue(auto_only=auto_only) == (1, 0)
+        assert downloader.run_queue(
+            auto_only=auto_only, reconcile_retention=reconcile
+        ) == (1, 0)
+        assert retention.call_count == int(reconcile and not auto_only)
         assert downloader.pending_queue.ack.call_count == 2
         download.assert_called_once_with(pk=VIDEO["youtube_id"])
         assert_title_filter_ignore(download.return_value.update)
         postprocess.return_value.run.assert_called_once_with()
         downloader._dl_single_vid.assert_called_once_with(
-            "regular-id", "other-id"
+            "regular-id", "other-id", False
         )
         downloader._delete_from_pending.assert_called_once_with("regular-id")
         downloader.move_to_archive.assert_called_once_with(index.return_value)
@@ -153,7 +158,7 @@ def test_failed_or_stopped_download_releases_after_keepalive(stopped, success):
             state["inside"] = False
 
     downloader.pending_queue.keepalive.return_value = Keepalive()
-    downloader._get_next = Mock(return_value=VIDEO)
+    downloader._get_next = Mock(side_effect=[VIDEO, False])
     downloader._auto_ignore = Mock(return_value=False)
     downloader._dl_single_vid = Mock(return_value=success)
     downloader._notify = Mock()

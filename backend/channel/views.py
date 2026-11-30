@@ -19,6 +19,12 @@ from channel.serializers import (
     ChannelSerializer,
     ChannelUpdateSerializer,
 )
+from channel.src.check_schedule import (
+    describe_policy,
+    effective_policy_expression,
+    save_policy,
+    validate_policy,
+)
 from channel.src.index import YoutubeChannel, channel_overwrites
 from channel.src.nav import ChannelNav
 from channel.src.presets import apply_default, apply_preset
@@ -36,6 +42,7 @@ from common.views_base import AdminOnly, AdminWriteOnly, ApiBaseView
 from django.db import transaction
 from django.db.models import Count, Sum
 from django.http import Http404
+from django.shortcuts import get_object_or_404
 from drf_spectacular.utils import (
     OpenApiParameter,
     OpenApiResponse,
@@ -247,6 +254,41 @@ class ChannelApiView(ApiBaseView):
 
         error = ErrorResponseSerializer({"error": "channel not found"})
         return Response(error.data, status=404)
+
+
+class ChannelCheckScheduleView(ApiBaseView):
+    """Manage global channel checks or an individual override."""
+
+    permission_classes = [AdminOnly]
+
+    def get(self, request, channel_id=None):
+        channel = (
+            get_object_or_404(
+                Channel.objects.annotate(
+                    effective_check_policy=effective_policy_expression()
+                ),
+                pk=channel_id,
+            )
+            if channel_id
+            else None
+        )
+        return Response(describe_policy(channel))
+
+    def post(self, request, channel_id=None):
+        try:
+            value = (
+                request.data.get("schedule")
+                if hasattr(request.data, "get")
+                else None
+            )
+            policy = validate_policy(value, channel=bool(channel_id))
+        except ValueError as err:
+            return Response({"error": str(err)}, status=400)
+        try:
+            save_policy(policy, channel_id)
+        except Channel.DoesNotExist:
+            raise Http404 from None
+        return self.get(request, channel_id)
 
 
 class ChannelAggsApiView(ApiBaseView):

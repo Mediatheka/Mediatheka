@@ -26,12 +26,10 @@ class UserConfigType(TypedDict, total=False):
     hide_watched: bool | None
     hide_watched_channel: bool | None
     hide_watched_playlist: bool | None
-    file_size_unit: str
     show_ignored_only: bool
     show_subed_only: bool | None
     show_followed_only: bool
     show_subed_only_playlists: bool | None
-    show_help_text: bool
 
 
 class UserConfig:
@@ -54,12 +52,10 @@ class UserConfig:
         hide_watched=False,
         hide_watched_channel=None,
         hide_watched_playlist=None,
-        file_size_unit="binary",
         show_ignored_only=False,
         show_subed_only=None,
         show_followed_only=False,
         show_subed_only_playlists=None,
-        show_help_text=True,
     )
 
     def __init__(self, user_id: str):

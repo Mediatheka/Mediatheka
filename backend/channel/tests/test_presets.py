@@ -114,15 +114,13 @@ def test_archive_all_clears_window_and_queues_only_regular_videos(
     ]
 
 
-def test_archive_all_respects_auto_start_and_flat(fake_youtube):
-    AppConfig().update_config(
-        {"subscriptions": {"auto_start": True, "extract_flat": True}}
-    )
+def test_archive_all_respects_auto_start(fake_youtube):
+    AppConfig().update_config({"subscriptions": {"auto_start": True}})
     SubscriptionHandler(CH, preset="archive_all").subscribe(
         expected_type="channel"
     )
     (job,) = queued_extracts()
-    assert job["kwargs"] == {"auto_start": True, "flat": True}
+    assert job["kwargs"] == {"auto_start": True}
 
 
 def test_custom_preset_changes_nothing(fake_youtube):

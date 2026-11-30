@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import humanFileSize from '../../functions/humanFileSize';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
 import SettingsFrame from '../components/SettingsFrame';
 import NewRoutes from '../routes';
 import { requestJson, settingsError } from '../lib/settings';
@@ -27,13 +26,11 @@ const collections: Column[] = [
 function Table({
   rows,
   columns,
-  metric,
   sort,
   onSort,
 }: {
   rows: StatRecord[];
   columns: Column[];
-  metric: boolean;
   sort?: [string, boolean];
   onSort?: (key: string) => void;
 }) {
@@ -93,7 +90,7 @@ function Table({
                   ) : field === 'duration' ? (
                     String(row.duration_str || '0:00')
                   ) : field === 'media_size' && typeof row[field] === 'number' ? (
-                    humanFileSize(row[field], metric)
+                    humanFileSize(row[field])
                   ) : typeof row[field] === 'number' ? (
                     row[field].toLocaleString()
                   ) : (
@@ -234,13 +231,10 @@ function Group({
   );
 }
 export default function SettingsDashboard() {
-  const metric = useUserConfigStore(state => state.userConfig.file_size_unit === 'metric');
   const [revision, setRevision] = useState(0);
   const [sort, setSort] = useState<[string, boolean]>(['doc_count', true]);
   const [page, setPage] = useState(1);
-  const table = (rows: StatRecord[], columns: Column[]) => (
-    <Table rows={rows} columns={columns} metric={metric} />
-  );
+  const table = (rows: StatRecord[], columns: Column[]) => <Table rows={rows} columns={columns} />;
   return (
     <SettingsFrame title="Your archive" admin={false}>
       <Button variant="outline" onClick={() => setRevision(value => value + 1)}>
@@ -264,7 +258,7 @@ export default function SettingsDashboard() {
                       <dt>{label}</dt>
                       <dd className="font-semibold">
                         {key === 'media_size'
-                          ? humanFileSize(Number(data[key]), metric)
+                          ? humanFileSize(Number(data[key]))
                           : String(data[key])}
                       </dd>
                     </div>
@@ -311,7 +305,6 @@ export default function SettingsDashboard() {
                     key,
                     key === 'name' ? 'Channel' : key === 'doc_count' ? 'Videos' : label,
                   ])}
-                  metric={metric}
                   sort={sort}
                   onSort={key => {
                     setSort([key, key === sort[0] ? !sort[1] : false]);
@@ -390,7 +383,6 @@ export default function SettingsDashboard() {
                 ['count', 'Downloads'],
                 ['media_size', 'Media size'],
               ]}
-              metric={metric}
             />
           )}
         </Group>

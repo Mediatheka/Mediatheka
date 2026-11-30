@@ -14,7 +14,7 @@ import hashlib
 import json
 from os import environ
 from pathlib import Path
-from time import time
+from uuid import uuid4
 
 from common.src.env_settings import EnvironmentSettings, get_password_from_file
 from common.src.helper import parse_app_hosts
@@ -260,7 +260,9 @@ _build_identity = (
 )
 APP_VERSION = _build_identity.get("version", "local")
 APP_REVISION = _build_identity.get("revision", "unknown")
-APP_START = str(int(time() // 10 * 10))
+# ponytail: direct single-process development needs no launcher; use
+# backend_start.py for any multi-worker server.
+APP_START = environ.get("APP_START") or uuid4().hex
 
 # API
 REST_FRAMEWORK = {

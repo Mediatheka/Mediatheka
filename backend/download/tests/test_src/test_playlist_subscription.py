@@ -3,7 +3,6 @@
 from unittest.mock import patch
 
 import pytest
-from appsettings.src.config import AppConfig
 from channel.models import Channel
 from download.models import Download
 from download.src.subscriptions import (
@@ -22,6 +21,25 @@ PL = "PL" + "x" * 32
 CH = "UC" + "p" * 22
 # More entries than the removed playlist_size default of 50.
 ENTRIES = [f"vid{index:08d}" for index in range(63)]
+
+
+class FakeVideo:
+    """Full YouTube video lookup without network access."""
+
+    error = None
+
+    def __init__(self, youtube_id):
+        self.youtube_meta = {
+            "id": youtube_id,
+            "title": f"Part {youtube_id}",
+            "channel": "Guide Channel",
+            "channel_id": CH,
+            "duration": 60,
+            "upload_date": "20260101",
+        }
+
+    def get_from_youtube(self):
+        """metadata is already complete"""
 
 
 class FakePlaylist:
@@ -57,10 +75,13 @@ class FakePlaylist:
 
 @pytest.fixture
 def fake_youtube():
-    AppConfig().update_config({"subscriptions": {"extract_flat": True}})
     with patch("download.src.queue.YoutubePlaylist", FakePlaylist), patch(
         "download.src.subscriptions.YoutubePlaylist", FakePlaylist
     ), patch("download.src.queue.rand_sleep"), patch(
+        "download.src.queue.YoutubeVideo", FakeVideo
+    ), patch(
+        "download.src.queue.ThumbManager"
+    ), patch(
         "download.src.queue.is_shorts", return_value=False
     ):
         yield
@@ -173,7 +194,7 @@ def test_restored_entry_survives_the_window(fake_youtube, monkeypatch):
     )
     Download.objects.filter(channel_id=CH).delete()
     monkeypatch.setattr(
-        "download.src.queue.YoutubeVideo.delete_media_file",
+        "video.src.index.YoutubeVideo.delete_media_file",
         lambda self: pytest.fail("pruned a subscribed playlist entry"),
     )
     with patch(

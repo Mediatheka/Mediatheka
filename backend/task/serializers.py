@@ -67,7 +67,7 @@ class TaskIDDataSerializer(serializers.Serializer):
 class TaskCreateDataSerializer(serializers.Serializer):
     """serialize task create data"""
 
-    schedule = serializers.CharField(required=False)
+    schedule = serializers.CharField(required=False, max_length=128)
     config = serializers.DictField(required=False)
 
 

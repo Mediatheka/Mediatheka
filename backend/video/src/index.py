@@ -6,6 +6,7 @@ functionality:
 
 import json
 import os
+import re
 from datetime import datetime
 
 import requests
@@ -185,6 +186,28 @@ class YoutubeVideo(YouTubeItem, YoutubeSubtitle):
             self._get_sponsorblock()
 
         return
+
+    def is_confirmed_unavailable(self) -> bool:
+        """Accept only explicit playability reasons for this YouTube video."""
+        prefix = f"[youtube] {self.youtube_id}: "
+        error = (self.error or "").removeprefix("ERROR: ")
+        reason = error.removeprefix(prefix)
+        if reason == error:
+            return False
+
+        reason = " ".join(reason.lower().split())
+        reason = reason.removeprefix("video unavailable. ")
+        return bool(
+            re.match(
+                r"(?:private video|this video is private|"
+                r"this video has been (?:removed|deleted)|"
+                r"this video is no longer available due to a copyright claim|"
+                r"this video is no longer available because the youtube "
+                r"account associated with this video has been terminated)"
+                r"(?:[.!]|$| (?:by |for |due to ))",
+                reason,
+            )
+        )
 
     def _check_get_sb(self):
         """check if need to run sponsor block"""

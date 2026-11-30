@@ -13,13 +13,55 @@ function load(path, imports = {}) {
   );
   return exports;
 }
-const { schedulePayload, scheduleConfig, scheduleTimestamp } = load(
+const application = load('../src/new/lib/settingsApplication.ts');
+const { schedulePayload, scheduleConfig, scheduleSummary, scheduleTimestamp } = load(
   '../src/new/lib/settingsSchedule.ts',
+  { './settingsApplication': application },
 );
-test('schedule timestamps use ISO and 24-hour UTC', () => {
-  assert.equal(scheduleTimestamp('2026-10-18T15:30:00+02:00'), '2026-10-18 13:30 UTC');
+test('schedule timestamps use the same ISO local time as backups', () => {
+  const value = '2026-10-18T15:30:00+02:00';
+  assert.equal(scheduleTimestamp(value), application.isoDateTime(value));
+  assert.match(scheduleTimestamp(value), /^2026-10-1[789] \d{2}:\d{2}$/);
   assert.equal(scheduleTimestamp(null), 'Never');
-  assert.equal(scheduleTimestamp('10/18/2026'), 'Unknown time');
+  assert.equal(scheduleTimestamp('10/18/2026'), 'Unknown');
+});
+test('schedule summary names mode, weekday and 24-hour time', () => {
+  for (const [schedule, summary] of [
+    ['off', 'Off'],
+    ['auto', 'Auto'],
+    ['0 6 *', 'Daily 06:00'],
+    ['30 3 0', 'Sunday 03:30'],
+    ['30 3 7', 'Sunday 03:30'],
+    ['5 23 1', 'Monday 23:05'],
+    ['custom:0 */6 *', 'Custom 0 */6 *'],
+  ])
+    assert.equal(scheduleSummary(schedule), summary);
+});
+const values = load('../src/new/lib/settingsValues.ts');
+test('setting drafts parse to stored values; rates keep kB precision', () => {
+  assert.equal(values.optionalText('  '), null);
+  assert.equal(values.optionalText(' en '), 'en');
+  assert.equal(values.optionalWhole(''), null);
+  assert.equal(values.optionalWhole('0'), 0);
+  assert.equal(values.whole('30', 1), 30);
+  for (const invalid of ['', '-1', '1.5', '1e2', 'abc', '2147483648'])
+    assert.throws(() => values.whole(invalid, 0), /whole number/);
+  assert.throws(() => values.whole('0', 1), /at least 1/);
+  assert.equal(values.optionalMegabytes(''), null);
+  assert.equal(values.optionalMegabytes('0.1'), 100);
+  assert.equal(values.optionalMegabytes('2,5'), 2500);
+  assert.equal(values.optionalMegabytes('0.001'), 1);
+  for (const invalid of ['-1', '0.0001', '1e2', 'abc', '9999999'])
+    assert.throws(() => values.optionalMegabytes(invalid), /three decimals/);
+  assert.equal(values.megabytesText(null), '');
+  assert.equal(values.megabytesText(1500), '1.5');
+});
+test('sizes always use SI units', () => {
+  const size = load('../src/functions/humanFileSize.ts').default;
+  assert.equal(size(999), '999 B');
+  assert.equal(size(1000), '1.0 kB');
+  assert.equal(size(1024 * 1024), '1.0 MB');
+  assert.equal(size(2_500_000_000), '2.5 GB');
 });
 const { validateStats, statsProgress } = load('../src/new/lib/settingsStats.ts');
 test('watch progress ratio formats as percent', () => {

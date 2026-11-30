@@ -103,3 +103,51 @@ def test_missing_task_cannot_be_cancelled():
         ).status_code
         == 404
     )
+
+
+def test_existing_non_ui_schedule_remains_manageable_after_upgrade():
+    from task.models import CustomPeriodicTask
+
+    client = APIClient()
+    client.force_authenticate(
+        Account.objects.create_superuser("admin", "test")
+    )
+    legacy = CustomPeriodicTask.objects.create(
+        name="resync_metadata", schedule="5 7,18 1-5"
+    )
+    global_url = "/api/task/channel-checks/"
+    assert client.post(global_url, {"schedule": "off"}).status_code == 200
+    assert [
+        item["name"] for item in client.get("/api/task/schedule/").data
+    ] == [legacy.name]
+    url = f"/api/task/schedule/{legacy.name}/"
+    assert client.get(url).data["schedule"] == legacy.schedule
+    assert (
+        client.post(url, {"schedule": "10 9 *"}).data["schedule"] == "10 9 *"
+    )
+    assert client.delete(url).status_code == 204
+    reserved = "/api/task/schedule/channel_checks/"
+    assert client.get(reserved).status_code == 404
+    assert client.post(reserved, {"schedule": "0 8 *"}).status_code == 404
+    assert client.delete(reserved).status_code == 404
+    assert client.get(global_url).data["schedule"] == "off"
+
+
+def test_regular_users_cannot_read_or_change_channel_check_policy():
+    from channel.models import Channel
+    from task.models import CustomPeriodicTask
+
+    client = APIClient()
+    client.force_authenticate(Account.objects.create_user("reader", "test"))
+    channel = Channel.objects.create(pk="test-channel", subscribed=True)
+    for url in (
+        "/api/task/channel-checks/",
+        "/api/channel/test-channel/schedule/",
+    ):
+        assert client.get(url).status_code == 403
+        assert client.post(url, {"schedule": "off"}).status_code == 403
+    channel.refresh_from_db()
+    assert channel.check_policy == "inherit"
+    assert not CustomPeriodicTask.objects.filter(
+        name="channel_checks"
+    ).exists()

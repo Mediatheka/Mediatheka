@@ -136,6 +136,7 @@ class TaskContext:
             retries=getattr(getattr(context, "job", None), "attempts", 0),
         )
         self._context = context
+        self._stopped = False
 
     def is_stopped(self) -> bool:
         from django.utils import timezone
@@ -143,12 +144,17 @@ class TaskContext:
 
         if self._context.should_abort():
             raise JobAborted
+        # A stop noticed once stays: setting REVOKED below must not make the
+        # next check answer that the task may go on.
+        if self._stopped:
+            return True
         stopped = JobState.objects.filter(
             task_id=self.request.id,
             command="STOP",
             status__in=["PENDING", "STARTED"],
         ).exists()
         if stopped:
+            self._stopped = True
             JobState.objects.filter(task_id=self.request.id).update(
                 status="REVOKED", date_done=timezone.now()
             )

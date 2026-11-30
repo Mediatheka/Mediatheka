@@ -66,3 +66,19 @@ def test_invalid_crontab(invalid_value):
     validator = CrontabValidator()
     with pytest.raises(ValueError, match="invalid crontab"):
         validator.validate_cron(invalid_value)
+
+
+@pytest.mark.parametrize(
+    "policy", ["off", "0 8 *", "15 20 1", "custom:15 2,4 mon-fri"]
+)
+def test_schedule_policies_validate(policy):
+    CrontabValidator().validate_cron(policy, policy=True)
+
+
+@pytest.mark.parametrize(
+    "policy",
+    ["inherit", "custom:", "custom:auto", "custom:0 5/2 *", "² 5 *", "0 5 8"],
+)
+def test_invalid_schedule_policies(policy):
+    with pytest.raises(ValueError):
+        CrontabValidator().validate_cron(policy, policy=True)

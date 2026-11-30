@@ -20,6 +20,7 @@ class Video(models.Model):
         max_length=16, default="videos", db_index=True
     )
     active = models.BooleanField(default=True, db_index=True)
+    availability_checked_at = models.DateTimeField(null=True)
     duration = models.FloatField(default=0)
     media_url = models.TextField(default="")
     media_size = models.BigIntegerField(default=0)

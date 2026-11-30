@@ -6,7 +6,6 @@ export type AppSettingsConfigType = {
     live_channel_size: number | null;
     shorts_channel_size: number | null;
     auto_start: boolean;
-    extract_flat: boolean;
     default_preset: 'archive_all' | 'keep_latest' | 'custom';
     default_keep_latest: number;
   };

@@ -1,5 +1,6 @@
 """Persist and validate dynamic three-field YouTube Archivar cron schedules."""
 
+from django.db import transaction
 from django.utils import timezone
 from task.models import CustomPeriodicTask
 
@@ -15,20 +16,26 @@ class ScheduleBuilder:
         "run_backup": "0 18 0",
     }
 
+    @transaction.atomic
     def update_schedule(
         self, task_name: str, cron_schedule: str, schedule_conf: dict | None
     ) -> CustomPeriodicTask:
         if cron_schedule == "auto":
             cron_schedule = self.SCHEDULES[task_name]
-        task, _ = CustomPeriodicTask.objects.get_or_create(
+        (
+            task,
+            created,
+        ) = CustomPeriodicTask.objects.select_for_update().get_or_create(
             name=task_name,
-            defaults={"schedule": cron_schedule, "task_config": {}},
+            defaults={"schedule": cron_schedule or "off", "task_config": {}},
         )
-        if cron_schedule is not None:
+        if cron_schedule is not None and (
+            created or task.schedule != cron_schedule
+        ):
             task.schedule = cron_schedule
+            task.last_run_at = timezone.now()
         if schedule_conf:
             task.task_config.update(schedule_conf)
-        task.last_run_at = timezone.now()
         task.save()
         return task
 
@@ -68,7 +75,7 @@ class CrontabValidator:
 
     @staticmethod
     def validate_minute(minute_field: str) -> None:
-        if not minute_field.isdigit():
+        if not minute_field.isascii() or not minute_field.isdecimal():
             raise ValueError("Invalid value for minutes. Must be an integer.")
         if not 0 <= int(minute_field) <= 59:
             raise ValueError("Invalid minutes. Must be between 0 and 59.")
@@ -84,10 +91,16 @@ class CrontabValidator:
         except (ImportError, ValueError) as err:
             raise ValueError(f"invalid crontab: {err}") from err
 
-    def validate_cron(self, cron_expression):
+    def validate_cron(self, cron_expression, *, policy=False):
         if not cron_expression or cron_expression == "auto":
             return
-        cron_fields = cron_expression.split()
+        if policy and cron_expression == "off":
+            return
+        cron_fields = (
+            cron_expression.removeprefix("custom:")
+            if policy
+            else cron_expression
+        ).split()
         self.validate_fields(cron_fields)
         minute, hour, day_of_week = cron_fields
         self.validate_minute(minute)

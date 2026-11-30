@@ -96,3 +96,46 @@ def test_schedule_cron_uses_configured_timezone_across_dst(monkeypatch):
         )
         assert JobState.objects.get(task_id=str(job_id)).status == "PENDING"
         schedule.delete()
+
+
+@pytest.mark.django_db
+def test_fixed_custom_and_off_dispatch_independently_of_channel_policy():
+    from procrastinate.contrib.django.models import ProcrastinateJob
+
+    CustomPeriodicTask.objects.bulk_create(
+        [
+            CustomPeriodicTask(name="channel_checks", schedule="0 11 *"),
+            CustomPeriodicTask(
+                name="update_subscribed", schedule="custom:0 11,15 *"
+            ),
+            CustomPeriodicTask(
+                name="check_reindex", schedule="off", task_config={"days": 30}
+            ),
+        ]
+    )
+    timestamp = int(datetime(2026, 1, 5, 11, tzinfo=timezone.utc).timestamp())
+    dispatch_schedules(timestamp)
+    dispatch_schedules(timestamp)
+    assert list(JobState.objects.values_list("name", flat=True)) == [
+        "update_subscribed"
+    ]
+    assert ProcrastinateJob.objects.get().args["kwargs"] == {
+        "automatic": "playlists"
+    }
+    assert CustomPeriodicTask.objects.get(
+        name="check_reindex"
+    ).task_config == {"days": 30}
+
+
+@pytest.mark.django_db
+def test_dispatch_marks_the_due_reindex_job_as_scheduled():
+    from procrastinate.contrib.django.models import ProcrastinateJob
+
+    schedule = CustomPeriodicTask.objects.create(
+        name="check_reindex", schedule="0 11 *"
+    )
+    timestamp = int(datetime(2026, 1, 5, 11, tzinfo=timezone.utc).timestamp())
+    dispatch_schedules(timestamp)
+
+    assert JobState.objects.get().name == schedule.name
+    assert ProcrastinateJob.objects.get().args["kwargs"] == {"scheduled": True}

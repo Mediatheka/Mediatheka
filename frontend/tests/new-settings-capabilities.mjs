@@ -44,7 +44,7 @@ test('validated application saves update shared capabilities only on success', a
       assert.equal(useAppSettingsStore.getState().appSettingsConfig, saved);
     }
     // Retired snapshot endpoint must never be requested.
-    const { loadApplicationSettings } = await server.ssrLoadModule(
+    const { loadApplicationSettings, loadApiToken, loadCookieState } = await server.ssrLoadModule(
       '/src/new/lib/settingsApplication.ts',
     );
     const fixture = previewData();
@@ -60,7 +60,29 @@ test('validated application saves update shared capabilities only on success', a
     };
     const loaded = await loadApplicationSettings();
     assert.equal(loaded.snapshots, undefined);
-    assert.equal(loaded.token, 'fixture-token');
+    assert.equal(loaded.token, undefined);
+    assert.equal(useAppSettingsStore.getState().appSettingsConfig.application.enable_cast, false);
+    assert.equal(await loadApiToken(), 'fixture-token');
+    assert.equal((await loadCookieState()).cookie_enabled, false);
+    // A later save waits for an earlier one, so an older response never replaces newer values.
+    const started = [];
+    let finish;
+    globalThis.fetch = async (_url, options) => {
+      started.push(JSON.parse(options.body));
+      const call = started.length;
+      if (call === 1) await new Promise(resolve => (finish = resolve));
+      const next = previewData().config;
+      next.application.enable_cast = call === 2;
+      return new Response(JSON.stringify(next), { status: 200 });
+    };
+    const first = saveApplicationSetting('application', 'enable_cast', false);
+    const second = saveApplicationSetting('application', 'enable_cast', true);
+    await new Promise(resolve => setTimeout(resolve, 20));
+    assert.equal(started.length, 1);
+    finish();
+    await Promise.all([first, second]);
+    assert.equal(started.length, 2);
+    assert.equal(useAppSettingsStore.getState().appSettingsConfig.application.enable_cast, true);
   } finally {
     // Vite close cancels optimization without waiting for its cache writes.
     const optimizer = server?.environments.client.depsOptimizer;

@@ -19,8 +19,6 @@ test('accepts valid user configuration and rejects failed or malformed responses
   const config = {
     stylesheet: 'dark.css',
     page_size: 12,
-    show_help_text: true,
-    file_size_unit: 'binary',
   };
   assert.equal(checkedUserConfig({ status: 200, data: config }), config);
   assert.throws(() => checkedUserConfig({ status: 500 }), /request failed/);

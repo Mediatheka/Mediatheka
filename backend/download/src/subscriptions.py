@@ -4,18 +4,112 @@ Functionality:
 - handle playlist subscriptions
 """
 
+from datetime import date, datetime
+from datetime import timezone as utc_timezone
+from uuid import uuid4
+
 from appsettings.src.config import AppConfig
 from channel.models import Channel, ChannelFollow
+from channel.src.check_schedule import effective_policy_expression, next_check
 from channel.src.index import YoutubeChannel
 from channel.src.presets import apply_default, apply_preset
 from channel.src.remote_query import VideoQueryBuilder
 from channel.src.request import fulfil_requests
+from common.src.domain import channel_data
 from common.src.helper import get_channels, get_playlists
+from common.src.runtime import RuntimeStore
 from common.src.urlparser import ParsedURLType, Parser
+from django.db import transaction
+from django.db.models import Q
+from django.utils import timezone
+from download.src.channel_schedule import schedule
 from download.src.queue import PendingList
 from playlist.src.index import YoutubePlaylist
+from video.models import Video
 from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo
+
+
+def due_channels(at):
+    # Null is immediately due only in Auto. Fixed plans are seeded on
+    # changes and on subscription; Off never enters the candidate set.
+    return (
+        Channel.objects.filter(subscribed=True)
+        .annotate(
+            effective_check_policy=effective_policy_expression(),
+        )
+        .exclude(effective_check_policy="off")
+        .filter(
+            Q(next_subscription_check__lte=at)
+            | Q(
+                next_subscription_check__isnull=True,
+                effective_check_policy="auto",
+            )
+        )
+    )
+
+
+def _archived_publication(published):
+    utc = published.astimezone(utc_timezone.utc)
+    # save_video maps YYYY-MM-DD to UTC midnight. At midnight the archived
+    # value no longer distinguishes a real timestamp from a date-only input.
+    return (
+        utc.isoformat()
+        if utc.time() != datetime.min.time()
+        else utc.date().isoformat()
+    )
+
+
+def _publication(entry):
+    timestamp = entry.get("release_timestamp") or entry.get("timestamp")
+    if type(timestamp) in (int, float):
+        try:
+            return datetime.fromtimestamp(
+                timestamp, utc_timezone.utc
+            ).isoformat()
+        except (ValueError, OSError, OverflowError):
+            pass
+    upload_date = entry.get("upload_date")
+    if (
+        isinstance(upload_date, str)
+        and len(upload_date) == 8
+        and upload_date.isascii()
+        and upload_date.isdecimal()
+    ):
+        try:
+            return date.fromisoformat(upload_date).isoformat()
+        except ValueError:
+            pass
+    return None
+
+
+def _observe_auto_check(checked_at, last_check, discovered):
+    # ponytail: expiring rows; aggregate in SQL if volume grows.
+    delays = []
+    unknown = date_only = unusable = 0
+    for published in discovered.values():
+        if not published:
+            unknown += 1
+        elif len(published) == 10:
+            date_only += 1
+        else:
+            delay = checked_at - datetime.fromisoformat(published).timestamp()
+            if delay < 0:
+                unusable += 1
+            else:
+                delays.append(delay)
+    RuntimeStore().set_message(
+        f"channel-check-observation:{uuid4().hex}",
+        {
+            "checked_at": checked_at,
+            **last_check,
+            "delay_seconds": delays,
+            "date_only": date_only,
+            "unknown": unknown,
+            "unusable_exact": unusable,
+        },
+        expire=8 * 24 * 3600,
+    )
 
 
 class ChannelSubscription:
@@ -46,7 +140,6 @@ class ChannelSubscription:
             youtube_ids=all_channel_urls,
             task=self.task,
             auto_start=self.config["subscriptions"].get("auto_start", False),
-            flat=self.config["subscriptions"].get("extract_flat", False),
         )
         added = pending_handler.parse_url_list()
         from download.src.rolling_window import reconcile_windows
@@ -54,6 +147,137 @@ class ChannelSubscription:
         if not self.task or not self.task.is_stopped():
             reconcile_windows(self.config, self.task)
         return added
+
+    def find_due(self):
+        """Check subscribed channels whose persisted plan is due."""
+        from download.src.rolling_window import RollingWindow
+
+        added = 0
+        due = due_channels(timezone.now()).order_by(
+            "next_subscription_check", "pk"
+        )
+        for channel_id in due.values_list("pk", flat=True).iterator():
+            if self.task and self.task.is_stopped():
+                break
+            checked_at = timezone.now()
+            channel = due_channels(checked_at).filter(pk=channel_id).first()
+            if channel is None:
+                continue
+            pending = PendingList(
+                youtube_ids=self._process_channel_urls(
+                    [channel_data(channel)]
+                ),
+                task=self.task,
+                auto_start=self.config["subscriptions"].get(
+                    "auto_start", False
+                ),
+                observe_channel=True,
+            )
+            if pending.youtube_ids:
+                pending.parse_url_list()
+                added += pending.added
+            if self.task and self.task.is_stopped():
+                break
+            if not pending.youtube_ids:
+                last_check = {
+                    "outcome": "skipped",
+                    "reason": "no_enabled_video_types",
+                }
+            elif pending.channel_failure:
+                last_check = {"outcome": "failed", **pending.channel_failure}
+            else:
+                last_check = {
+                    "outcome": (
+                        "success"
+                        if any(pending.channel_entries.values())
+                        else "empty"
+                    )
+                }
+            if channel.effective_check_policy == "auto":
+                self._record_check(channel, pending, checked_at, last_check)
+            else:
+                self._current_plan(channel).update(
+                    next_subscription_check=next_check(
+                        channel.effective_check_policy, timezone.now()
+                    ),
+                    subscription_schedule={
+                        "checked_at": int(checked_at.timestamp()),
+                        "last_check": last_check,
+                    },
+                )
+            entries = pending.channel_entries.get(VideoTypeEnum.VIDEOS)
+            if entries is not None and not pending.channel_failure:
+                limit = next(
+                    url["limit"]
+                    for url in pending.youtube_ids
+                    if url["vid_type"] == VideoTypeEnum.VIDEOS
+                )
+                RollingWindow(channel.pk, self.config, self.task).reconcile(
+                    entries, fetched_limit=limit
+                )
+        return added
+
+    @staticmethod
+    def _record_check(channel, pending, checked_at, last_check):
+        state = channel.subscription_schedule
+        history = state.get("history", {})
+        if not history:
+            history = {
+                pk: _archived_publication(published)
+                for pk, published in Video.objects.filter(
+                    channel=channel, published__isnull=False
+                )
+                .order_by("-published")
+                .values_list("pk", "published")[:32]
+            }
+        observed = {
+            entry["id"]: _publication(entry)
+            for entries in pending.channel_entries.values()
+            for entry in entries
+            if entry.get("live_status") not in {"is_upcoming", "is_live"}
+        }
+        discovered = {
+            pk: published
+            for pk, published in observed.items()
+            if pk in pending.channel_discovered and pk not in history
+        }
+        for pk, published in observed.items():
+            previous = history.get(pk)
+            if not previous or (published and len(published) >= len(previous)):
+                history[pk] = published
+        # ponytail: last check only; add audit history if operators need it.
+        history = dict(
+            sorted(history.items(), key=lambda item: item[1] or "")[-128:]
+        )
+        record = schedule(
+            int(checked_at.timestamp()),
+            history,
+            discovered,
+            state.get("next_prediction"),
+            bool(pending.channel_failure),
+            skipped=not pending.youtube_ids,
+            channel_id=channel.pk,
+        )
+        with transaction.atomic():
+            if ChannelSubscription._current_plan(channel).update(
+                next_subscription_check=datetime.fromtimestamp(
+                    record["next_at"], utc_timezone.utc
+                ),
+                subscription_schedule=record
+                | {"history": history, "last_check": last_check},
+            ):
+                _observe_auto_check(
+                    record["checked_at"], last_check, discovered
+                )
+
+    @staticmethod
+    def _current_plan(channel):
+        return Channel.objects.filter(
+            pk=channel.pk,
+            subscribed=True,
+            check_generation=channel.check_generation,
+            next_subscription_check=channel.next_subscription_check,
+        )
 
     def _process_channel_urls(self, all_channels: list[dict]):
         """process channels, build queries"""
@@ -123,7 +347,6 @@ class PlaylistSubscription:
             youtube_ids=playlist_urls,
             task=self.task,
             auto_start=self.config["subscriptions"].get("auto_start", False),
-            flat=self.config["subscriptions"].get("extract_flat", False),
             restore_window_ignores=True,
         )
         return pending_handler.parse_url_list()
@@ -137,13 +360,17 @@ class SubscriptionScanner:
         self.missing_videos = False
         self.auto_start = AppConfig().config["subscriptions"].get("auto_start")
 
-    def scan(self):
-        """scan channels and playlists"""
+    def scan(self, *, automatic=None):
+        """Manual scans do both; automatic scans are independent."""
         if self.task:
             self.task.send_progress(["Rescanning channels and playlists."])
 
+        if automatic == "channels":
+            return ChannelSubscription(task=self.task).find_due()
+
         added = 0
-        added += ChannelSubscription(task=self.task).find_missing()
+        if automatic is None:
+            added += ChannelSubscription(task=self.task).find_missing()
         if self.task and not self.task.is_stopped():
             added += PlaylistSubscription(task=self.task).find_missing()
 

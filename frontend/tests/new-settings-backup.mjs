@@ -110,7 +110,7 @@ test('database backup page supports download/delete, no restore; failed list sur
       if (fail) throw new Error('Backup list failed (503)');
       return options.method ? undefined : previewData().backups;
     };
-    runInNewContext(transpile('../src/new/pages/SettingsActions.tsx'), {
+    runInNewContext(transpile('../src/new/components/SettingsBackups.tsx'), {
       exports,
       AbortController,
       require: name => {
@@ -131,8 +131,7 @@ test('database backup page supports download/delete, no restore; failed list sur
               effects.push(effect);
             },
           };
-        if (name.endsWith('/useIsAdmin')) return { default: () => true };
-        if (name.endsWith('/useCanManageApp')) return { default: () => true };
+        if (name.endsWith('/humanFileSize')) return { default: String };
         if (name.endsWith('/useConfirm'))
           return { useConfirm: () => ({ confirm: async () => true }) };
         if (name.endsWith('/settings')) return { requestJson, settingsError: e => e.message };
@@ -142,8 +141,7 @@ test('database backup page supports download/delete, no restore; failed list sur
     });
     function render() {
       cursor = 0;
-      const root = exports.default();
-      return root.type(root.props);
+      return exports.SettingsBackups();
     }
     const nodes = node =>
       !node || typeof node !== 'object'
@@ -161,7 +159,7 @@ test('database backup page supports download/delete, no restore; failed list sur
           node => node.props?.role === 'alert' && node.props.children.includes('503'),
         ),
       );
-      assert.ok(!nodes(page).some(node => node.props?.children === 'Loading backups…'));
+      assert.doesNotMatch(JSON.stringify(page), /Loading backups/);
     } else {
       status = 403;
       await nodes(page)

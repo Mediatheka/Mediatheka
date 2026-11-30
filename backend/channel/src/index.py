@@ -8,10 +8,14 @@ import os
 from datetime import datetime
 
 from channel.models import Channel
+from channel.src.check_schedule import lock_global_policy, next_check
 from channel.src.remote_query import get_last_channel_videos
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import rand_sleep
 from common.src.index_generic import YouTubeItem
+from django.db import transaction
+from django.db.models import F
+from django.utils import timezone
 from download.src.thumbnails import ThumbManager
 from download.src.yt_dlp_base import YtWrap
 from playlist.models import Playlist
@@ -167,8 +171,26 @@ class YoutubeChannel(YouTubeItem):
         if not self.json_data:
             self.build_json()
 
-        self.json_data["channel_subscribed"] = new_subscribe_state
-        self.save_to_db()
+        with transaction.atomic():
+            default = lock_global_policy() if new_subscribe_state else None
+            row = Channel.objects.filter(pk=self.youtube_id)
+            channel = row.select_for_update().first()
+            self.json_data["channel_subscribed"] = new_subscribe_state
+            self.save_to_db()
+            if not new_subscribe_state:
+                row.update(
+                    next_subscription_check=None,
+                    subscription_schedule={},
+                    check_generation=F("check_generation") + 1,
+                )
+            elif not channel or not channel.subscribed:
+                policy = channel.check_policy if channel else "inherit"
+                row.update(
+                    next_subscription_check=next_check(
+                        default.schedule if policy == "inherit" else policy,
+                        timezone.now(),
+                    )
+                )
         self.sync_to_videos()
         return self.json_data
 

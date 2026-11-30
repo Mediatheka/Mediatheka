@@ -5,7 +5,7 @@ functionality:
 """
 
 import os
-from datetime import datetime
+from datetime import datetime, timedelta
 from typing import Literal, TypedDict
 
 from appsettings.src.config import AppConfig
@@ -15,6 +15,8 @@ from channel.src.remote_query import get_last_channel_videos
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import rand_sleep
 from common.src.runtime import RuntimeQueue, RuntimeStore
+from django.db.models import F, Q
+from django.utils import timezone
 from download.src.thumbnails import ThumbManager
 from download.src.yt_dlp_base import CookieHandler
 from playlist.models import Playlist, PlaylistEntry
@@ -242,6 +244,9 @@ class ReindexManual(ReindexBase):
 class Reindex(ReindexBase):
     """reindex all documents from leased PostgreSQL queue"""
 
+    INACTIVE_BATCH_SIZE = 10
+    INACTIVE_RECHECK_INTERVAL = timedelta(days=90)
+
     def __init__(self, task=False):
         super().__init__()
         self.task = task
@@ -251,7 +256,7 @@ class Reindex(ReindexBase):
             "playlists": 0,
         }
 
-    def reindex_all(self) -> None:
+    def reindex_all(self, *, recheck_inactive=False) -> None:
         """reindex all in queue"""
         if not self.cookie_is_valid():
             print("[reindex] cookie invalid, exiting...")
@@ -262,6 +267,44 @@ class Reindex(ReindexBase):
                 continue
 
             self.reindex_type(name, index_config)
+
+        if recheck_inactive:
+            self._recheck_inactive_videos()
+
+    def _recheck_inactive_videos(self) -> None:
+        """Drain legacy inactive rows first, then retry checked rows slowly."""
+        cutoff = timezone.now() - self.INACTIVE_RECHECK_INTERVAL
+        inactive = Video.objects.filter(active=False)
+        due = inactive.filter(
+            Q(availability_checked_at__isnull=True)
+            | Q(availability_checked_at__lte=cutoff)
+        ).order_by(F("availability_checked_at").asc(nulls_first=True), "pk")
+        batch = list(
+            due.values_list("pk", "availability_checked_at")[
+                : self.INACTIVE_BATCH_SIZE
+            ]
+        )
+        interval = self.config["downloads"].get("sleep_interval") or 0
+        # rand_sleep starts at half the interval. Keep at least 1 s between
+        # inactive lookups even when the download delay is disabled.
+        pacing = {"downloads": {"sleep_interval": max(2, interval)}}
+        for youtube_id, last_check in batch:
+            if self.task and self.task.is_stopped():
+                break
+            video = YoutubeVideo(youtube_id)
+            video.get_from_youtube()
+            metadata = video.youtube_meta
+            changes = {"availability_checked_at": timezone.now()}
+            if (
+                isinstance(metadata, dict)
+                and metadata.get("id") == youtube_id
+                and metadata.get("_type", "video") == "video"
+            ):
+                changes["active"] = True
+            inactive.filter(
+                pk=youtube_id, availability_checked_at=last_check
+            ).update(**changes)
+            rand_sleep(pacing)
 
     def reindex_type(self, name: str, index_config: ReindexConfigType) -> None:
         """reindex all of a single index"""
@@ -333,7 +376,10 @@ class Reindex(ReindexBase):
 
         video.build_json(media_path=media_url)
         if not video.youtube_meta:
-            video.deactivate()
+            if video.is_confirmed_unavailable():
+                Video.objects.filter(pk=youtube_id).update(
+                    active=False, availability_checked_at=timezone.now()
+                )
             return None
 
         video.check_subtitles()

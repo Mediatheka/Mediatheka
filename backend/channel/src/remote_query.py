@@ -1,7 +1,9 @@
 """build queries for video extraction from channel subscriptions"""
 
+from collections.abc import Mapping
+
 from appsettings.src.config import AppConfigType
-from download.src.yt_dlp_base import YtWrap
+from download.src.yt_dlp_base import YtWrap, diagnostic_reason
 from video.src.constants import VideoTypeEnum
 
 
@@ -91,11 +93,17 @@ class VideoQueryBuilder:
         return (vid_type, None)
 
 
+class ChannelListingError(ConnectionError):
+    """A strict listing failed; only a sanitized category is carried."""
+
+
 def get_last_channel_videos(
     channel_id: str,
     config: AppConfigType,
     limit: None | bool | int = None,
     query_filter: VideoTypeEnum | list[VideoTypeEnum] | None = None,
+    *,
+    strict: bool = False,
 ) -> list[dict]:
     """get a list of last videos from channel"""
 
@@ -128,11 +136,27 @@ def get_last_channel_videos(
 
         url = f"https://www.youtube.com/channel/{channel_id}/{vid_type}"
         channel_query, error = YtWrap(obs, config).extract(url)
-        if error or not channel_query:
-            continue
-
-        for entry in channel_query["entries"]:
+        for entry in _tab_entries(channel_query, error, strict):
             entry["vid_type"] = vid_type
             last_videos.append(entry)
 
     return last_videos
+
+
+def _tab_entries(result, error, strict):
+    if not strict:
+        return [] if error or not result else result["entries"]
+    if error or result is None:
+        raise ChannelListingError(
+            diagnostic_reason(error) if error else "unavailable"
+        )
+    entries = result.get("entries") if isinstance(result, Mapping) else None
+    if isinstance(entries, (str, bytes, bytearray, Mapping)):
+        raise ChannelListingError("incomplete")
+    try:
+        entries = list(entries)
+    except TypeError:
+        raise ChannelListingError("incomplete") from None
+    if any(not isinstance(e, dict) or not e.get("id") for e in entries):
+        raise ChannelListingError("incomplete")
+    return entries

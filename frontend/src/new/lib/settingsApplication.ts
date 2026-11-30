@@ -29,8 +29,8 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
   const application = record(root.application, 'application');
   for (const key of ['channel_size', 'live_channel_size', 'shorts_channel_size'])
     if (!nullableNumber(subscriptions[key])) throw new Error(`Invalid subscriptions.${key}.`);
-  for (const key of ['auto_start', 'extract_flat'])
-    if (typeof subscriptions[key] !== 'boolean') throw new Error(`Invalid subscriptions.${key}.`);
+  if (typeof subscriptions.auto_start !== 'boolean')
+    throw new Error('Invalid subscriptions.auto_start.');
   if (!['archive_all', 'keep_latest', 'custom'].includes(String(subscriptions.default_preset)))
     throw new Error('Invalid subscriptions.default_preset.');
   if (
@@ -83,30 +83,45 @@ export function isoDateTime(value: string | number): string {
   if (!Number.isFinite(date.getTime())) return 'Unknown';
   return `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
 }
-export async function loadApplicationSettings() {
-  const [settings, token, cookie] = await Promise.all([
-    APIClient<unknown>('/api/appsettings/config/'),
-    APIClient<unknown>('/api/appsettings/token/'),
-    APIClient<unknown>('/api/appsettings/cookie/'),
-  ]);
-  const tokenData = record(requireData(token, 'API token'), 'API token');
+type SettingsGroupName = 'subscriptions' | 'downloads' | 'application';
+let settingsQueue: Promise<unknown> = Promise.resolve();
+// Every response carries the whole configuration. One request at a time keeps an older
+// response from replacing a newer value in the store.
+function inOrder<T>(action: () => Promise<T>): Promise<T> {
+  const result = settingsQueue.then(action, action);
+  settingsQueue = result.catch(() => undefined);
+  return result;
+}
+export function loadApplicationSettings(): Promise<AppSettingsConfigType> {
+  return inOrder(async () => {
+    const response = await APIClient<unknown>('/api/appsettings/config/');
+    const config = validateAppSettings(requireData(response, 'Application settings'));
+    useAppSettingsStore.getState().setAppSettingsConfig(config);
+    return config;
+  });
+}
+export async function loadApiToken(): Promise<string> {
+  const response = await APIClient<unknown>('/api/appsettings/token/');
+  const tokenData = record(requireData(response, 'API token'), 'API token');
   if (typeof tokenData.token !== 'string' || tokenData.token.length === 0)
     throw new Error('Invalid API token response.');
-  return {
-    settings: validateAppSettings(requireData(settings, 'Application settings')),
-    token: tokenData.token,
-    cookie: validateCookie(requireData(cookie, 'Cookie status')),
-  };
+  return tokenData.token;
 }
-export async function saveApplicationSetting(
-  group: 'subscriptions' | 'downloads' | 'application',
+export async function loadCookieState(): Promise<CookieStateType> {
+  const response = await APIClient<unknown>('/api/appsettings/cookie/');
+  return validateCookie(requireData(response, 'Cookie status'));
+}
+export function saveApplicationSetting(
+  group: SettingsGroupName,
   key: string,
   value: string | boolean | number | null,
-) {
-  const response = await APIClient('/api/appsettings/config/', {
-    method: 'POST',
-    body: { [group]: { [key]: value } },
+): Promise<void> {
+  return inOrder(async () => {
+    const response = await APIClient('/api/appsettings/config/', {
+      method: 'POST',
+      body: { [group]: { [key]: value } },
+    });
+    const config = validateAppSettings(requireData(response, 'Save'));
+    useAppSettingsStore.getState().setAppSettingsConfig(config);
   });
-  const config = validateAppSettings(requireData(response, 'Save'));
-  useAppSettingsStore.getState().setAppSettingsConfig(config);
 }

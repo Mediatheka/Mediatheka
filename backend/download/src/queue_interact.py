@@ -6,6 +6,17 @@ from django.db import transaction
 from download.models import Download
 
 
+def clear_failure(item):
+    """Forget a failed download; a retry by hand starts over."""
+    for key in (
+        "message",
+        "retry_task_id",
+        "first_failed_at",
+        "last_failed_at",
+    ):
+        item.metadata.pop(key, None)
+
+
 class PendingInteract:
     """Update pending download rows and their leased queue entries."""
 
@@ -54,9 +65,9 @@ class PendingInteract:
             if new_status == "priority":
                 item.status = "pending"
                 item.metadata["auto_start"] = True
-                item.metadata.pop("message", None)
+                clear_failure(item)
             elif new_status == "clear_error":
-                item.metadata.pop("message", None)
+                clear_failure(item)
             else:
                 item.status = new_status
                 # A status set by hand is the user's decision.
@@ -75,7 +86,7 @@ class PendingInteract:
         if self.status == "priority":
             item.status = "pending"
             item.metadata["auto_start"] = True
-            item.metadata.pop("message", None)
+            clear_failure(item)
         else:
             item.status = self.status
             # A status set by hand is the user's decision.

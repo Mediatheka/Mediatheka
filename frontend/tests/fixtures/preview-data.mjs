@@ -164,12 +164,10 @@ export function previewData() {
     hide_watched: null,
     hide_watched_channel: null,
     hide_watched_playlist: null,
-    file_size_unit: 'metric',
     show_ignored_only: false,
     show_subed_only: null,
     show_followed_only: false,
     show_subed_only_playlists: null,
-    show_help_text: true,
   };
   const config = {
     subscriptions: {
@@ -177,7 +175,6 @@ export function previewData() {
       live_channel_size: 0,
       shorts_channel_size: 0,
       auto_start: false,
-      extract_flat: false,
       default_preset: 'keep_latest',
       default_keep_latest: 30,
     },
@@ -225,6 +222,7 @@ export function previewData() {
         config: {},
       },
     ],
+    channelChecks: 'auto',
     notifications: {},
     cookie: { cookie_enabled: false, status: false },
     token: 'LOCAL_FIXTURE_TOKEN_NOT_VALID',

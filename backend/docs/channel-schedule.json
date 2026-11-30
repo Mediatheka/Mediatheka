@@ -1,0 +1,37 @@
+[
+  {
+    "name": "regular weekly hit, next window retained behind the 48-hour cap",
+    "input": {"checked_at":1767611700,"history":{"a":"2025-12-15T10:00:00Z","b":"2025-12-22T10:00:00Z","c":"2025-12-29T10:00:00Z","d":"2026-01-05T10:00:00Z"},"discovered":{"d":"2026-01-05T10:00:00Z"},"prediction":[1767603600,1767610800,false]},
+    "output": {"checked_at":1767611700,"prediction":[1767603600,1767610800,false],"discovered":{"d":"2026-01-05T10:00:00Z"},"outcome":"hit","next_at":1767784500,"next_prediction":[1768208400,1768215600,false],"reason":"checkpoint"}
+  },
+  {
+    "name": "irregular and already-known releases are not a hit",
+    "input": {"checked_at":1767611700,"history":{"a":"2025-12-15T10:00:00Z","b":"2025-12-22T10:00:00Z","c":"2026-01-02T14:00:00Z","d":"2026-01-05T10:00:00Z"},"discovered":{}},
+    "output": {"checked_at":1767611700,"prediction":null,"discovered":{},"outcome":"quiet","next_at":1767617400,"next_prediction":null,"reason":"fallback"}
+  },
+  {
+    "name": "date-only observations predict a whole UTC day",
+    "input": {"checked_at":1767441600,"history":{"a":"2025-12-27","b":"2025-12-29","c":"2025-12-31","d":"2026-01-02"},"discovered":{}},
+    "output": {"checked_at":1767441600,"prediction":null,"discovered":{},"outcome":"quiet","next_at":1767572100,"next_prediction":[1767484800,1767571200,false],"reason":"window"}
+  },
+  {
+    "name": "empty predicted window retries in an hour",
+    "input": {"checked_at":1767611700,"history":{},"discovered":{},"prediction":[1767603600,1767610800,false]},
+    "output": {"checked_at":1767611700,"prediction":[1767603600,1767610800,false],"discovered":{},"outcome":"miss","next_at":1767615300,"next_prediction":[1767603600,1767610800,true],"reason":"empty_retry"}
+  },
+  {
+    "name": "request error retries without counting a miss",
+    "input": {"checked_at":1767611700,"history":{},"discovered":{},"prediction":[1767603600,1767610800,false],"failed":true},
+    "output": {"checked_at":1767611700,"prediction":[1767603600,1767610800,false],"discovered":{},"outcome":"error","next_at":1767615300,"next_prediction":[1767603600,1767610800,false],"reason":"error_retry"}
+  },
+  {
+    "name": "surprise date-only is not evidence of an hourly hit",
+    "input": {"checked_at":1767611700,"history":{"a":"2026-01-05"},"discovered":{"a":"2026-01-05"},"prediction":[1767603600,1767610800,false]},
+    "output": {"checked_at":1767611700,"prediction":[1767603600,1767610800,false],"discovered":{"a":"2026-01-05"},"outcome":"surprise","next_at":1767615300,"next_prediction":[1767603600,1767610800,true],"reason":"empty_retry"}
+  },
+  {
+    "name": "late wake without evidence is not a miss",
+    "input": {"checked_at":1767625200,"history":{},"discovered":{},"prediction":[1767603600,1767610800,false]},
+    "output": {"checked_at":1767625200,"prediction":[1767603600,1767610800,false],"discovered":{},"outcome":"late","next_at":1767639000,"next_prediction":null,"reason":"fallback"}
+  }
+]

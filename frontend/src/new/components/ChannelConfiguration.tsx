@@ -16,7 +16,6 @@ import {
 } from '../lib/channelPresets';
 
 export type ConfigValue = string | boolean | number | null;
-// Per-channel override names; the global scope maps the same names onto application settings.
 export type ConfigValues = {
   rolling_window_size?: number | null;
   download_format?: string | null;
@@ -54,42 +53,31 @@ function resultText(draft: string, mode: ChannelPreset, channelName?: string) {
   );
 }
 
-// One configuration form for a channel (`scope="channel"`, values are the channel's overrides)
-// and for new subscriptions (`scope="global"`, values are the application defaults).
+// Values are the channel's overrides; blank ones fall back to the application settings.
 export function ChannelConfiguration({
-  scope,
   channelName,
   values,
-  initialPreset,
-  initialKeepLatest,
   pending: operationPending,
   error,
   overwrite,
   applyPreset,
 }: {
-  scope: 'channel' | 'global';
   channelName?: string;
   values: ConfigValues;
-  // global scope: stored default preset; channel scope derives it from the overrides
-  initialPreset?: ChannelPreset;
-  initialKeepLatest?: number | null;
   pending: boolean;
   error: string;
   overwrite: (field: string, value: ConfigValue) => Promise<boolean>;
   applyPreset: (choice: PresetChoice) => Promise<boolean>;
 }) {
-  const global = scope === 'global';
   const derived = derivePreset(values as Record<string, unknown>);
-  const startPreset = initialPreset ?? derived.preset;
   const { confirm, dialog } = useConfirm();
   const [confirming, setConfirming] = useState(false);
   const pending = operationPending || confirming;
-  const [mode, setMode] = useState<ChannelPreset>(startPreset);
+  const [mode, setMode] = useState<ChannelPreset>(derived.preset);
   const [format, setFormat] = useState(values.download_format ?? '');
   const [sizes, setSizes] = useState(SIZE_KEYS.map(key => values[key]?.toString() ?? ''));
   const [filter, setFilter] = useState(values.auto_ignore_filter ?? '');
-  const startWindow = global ? initialKeepLatest : values.rolling_window_size;
-  const [rolling, setRolling] = useState(startWindow?.toString() ?? '');
+  const [rolling, setRolling] = useState(values.rolling_window_size?.toString() ?? '');
   const [savedRolling, setSavedRolling] = useState(rolling);
   const [saveMessage, setSaveMessage] = useState('');
   const [sponsor, setSponsor] = useState<boolean | null>(values.integrate_sponsorblock ?? null);
@@ -131,7 +119,7 @@ export function ChannelConfiguration({
     if (!(await applyPreset(choice))) return;
     // Archive all clears the stored window; drop the draft and saved copy of it so Custom
     // neither shows nor re-saves the old value.
-    if (!global && choice.preset === 'archive_all') {
+    if (choice.preset === 'archive_all') {
       setRolling('');
       setSavedRolling('');
     }
@@ -141,13 +129,9 @@ export function ChannelConfiguration({
   return (
     <Card className="space-y-3 p-4">
       {dialog}
-      <h2 className="font-semibold">
-        {global ? 'Default for new subscriptions' : 'Configuration'}
-      </h2>
+      <h2 className="font-semibold">Configuration</h2>
       <p className="text-sm text-muted-foreground">
-        {global
-          ? 'New subscriptions without an explicit choice get this preset. The fields below are the global values every channel falls back to.'
-          : 'Blank numeric and format fields reset to global settings.'}
+        Blank numeric and format fields reset to global settings.
       </p>
       <fieldset className="space-y-2" disabled={pending}>
         <legend className="font-medium">Preset</legend>
@@ -155,7 +139,7 @@ export function ChannelConfiguration({
           <label key={name} className="flex items-center gap-2">
             <input
               type="radio"
-              name={`${scope}-preset`}
+              name="channel-preset"
               value={name}
               checked={mode === name}
               onChange={() => {
@@ -171,41 +155,30 @@ export function ChannelConfiguration({
       {mode === 'archive_all' && (
         <>
           <p className="text-sm">
-            Keeps every regular video: no rolling window. Shorts and streams stay under their own
-            page sizes. Subscription scans keep picking up new uploads
-            {global ? '.' : ', and all existing regular videos are queued once.'}
+            Keeps every regular video: no rolling window. Shorts and live streams follow their own
+            settings. Subscription scans keep picking up new uploads, and all existing regular
+            videos are queued once.
           </p>
           <Button
             variant="default"
             disabled={pending}
             onClick={() =>
-              void (global
-                ? apply({ preset: 'archive_all' })
-                : guarded(
-                    'Archive all videos?',
-                    'Disables the rolling window and queues every regular video of this channel once. Ignored videos stay skipped; downloads start automatically only if autostart is on.',
-                    'Archive all',
-                    () => apply({ preset: 'archive_all' }),
-                  ))
+              void guarded(
+                'Archive all videos?',
+                'Disables the rolling window and queues every regular video of this channel once. Ignored videos stay skipped; downloads start automatically only if autostart is on.',
+                'Archive all',
+                () => apply({ preset: 'archive_all' }),
+              )
             }
           >
-            {global ? 'Save default preset' : 'Apply Archive all'}
+            Apply Archive all
           </Button>
         </>
       )}
-      {mode === 'custom' && global && (
-        <Button
-          variant="default"
-          disabled={pending}
-          onClick={() => void apply({ preset: 'custom' })}
-        >
-          Save default preset
-        </Button>
-      )}
-      {mode === 'custom' && !global && (
+      {mode === 'custom' && (
         <p className="text-sm">Custom keeps the fields below exactly as saved.</p>
       )}
-      {(mode === 'keep_latest' || (mode === 'custom' && !global)) && (
+      {mode !== 'archive_all' && (
         <>
           <label>
             Rolling window (regular videos to keep)
@@ -217,7 +190,7 @@ export function ChannelConfiguration({
               onChange={e => setRolling(e.target.value)}
             />
           </label>
-          {!global && <p>{resultText(rolling, mode, channelName)}</p>}
+          <p>{resultText(rolling, mode, channelName)}</p>
           <div className="flex gap-2">
             <Button
               variant="default"
@@ -225,19 +198,6 @@ export function ChannelConfiguration({
               onClick={async () => {
                 if (pending) return;
                 const value = rolling;
-                if (global) {
-                  try {
-                    const n = channelNumber(value, 1) ?? DEFAULT_KEEP_LATEST;
-                    setValidationError('');
-                    setSaveMessage('');
-                    await apply({ preset: 'keep_latest', keep_latest: n });
-                    setRolling(String(n));
-                    setSavedRolling(String(n));
-                  } catch (caught) {
-                    setValidationError(errorMessage(caught, 'Invalid number'));
-                  }
-                  return;
-                }
                 // Keep latest never disables: blank means the default. Custom keeps blank
                 // as "no window"; Reset is the explicit way to disable.
                 const draft = value || (mode === 'keep_latest' ? String(DEFAULT_KEEP_LATEST) : '');
@@ -258,26 +218,25 @@ export function ChannelConfiguration({
                 }
               }}
             >
-              {global ? 'Save default preset' : 'Save rolling window'}
+              Save rolling window
             </Button>
-            {!global && (
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  void saveNumber('rolling_window_size', '');
-                }}
-              >
-                Reset (disable)
-              </Button>
-            )}
+
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => {
+                void saveNumber('rolling_window_size', '');
+              }}
+            >
+              Reset (disable)
+            </Button>
             <Button variant="outline" disabled={pending} onClick={() => setRolling(savedRolling)}>
               Cancel
             </Button>
           </div>
         </>
       )}
-      {(mode === 'custom' || global) && (
+      {mode === 'custom' && (
         <>
           <label>
             Download format
@@ -310,27 +269,26 @@ export function ChannelConfiguration({
               </Button>
             </div>
           </label>
-          {!global && (
-            <>
-              <label className="flex gap-2">
-                Index playlists
-                <Checkbox
-                  checked={values.index_playlists ?? false}
-                  disabled={pending}
-                  onCheckedChange={checked => void overwrite('index_playlists', checked === true)}
-                />
-              </label>
-              <Button
-                variant="outline"
+
+          <>
+            <label className="flex gap-2">
+              Index playlists
+              <Checkbox
+                checked={values.index_playlists ?? false}
                 disabled={pending}
-                onClick={() => void overwrite('index_playlists', null)}
-              >
-                Reset playlist indexing
-              </Button>
-            </>
-          )}
+                onCheckedChange={checked => void overwrite('index_playlists', checked === true)}
+              />
+            </label>
+            <Button
+              variant="outline"
+              disabled={pending}
+              onClick={() => void overwrite('index_playlists', null)}
+            >
+              Reset playlist indexing
+            </Button>
+          </>
           <label>
-            SponsorBlock{global ? '' : ' override'}
+            SponsorBlock override
             <NativeSelect
               disabled={pending}
               value={sponsor === null ? '' : String(sponsor)}
@@ -340,13 +298,13 @@ export function ChannelConfiguration({
                 void overwrite('integrate_sponsorblock', value);
               }}
             >
-              {!global && <option value="">Use global setting</option>}
+              <option value="">Use global setting</option>
               <option value="true">Enabled</option>
               <option value="false">Disabled</option>
             </NativeSelect>
           </label>
           <h3 className="font-medium">
-            Page Size {global ? 'Defaults' : 'Overrides'} (0 disables type)
+            Newest uploads per check (blank uses the global setting, 0 is off)
           </h3>
           {['Videos', 'Shorts', 'Live streams'].map((name, i) => (
             <label key={name}>
@@ -366,19 +324,18 @@ export function ChannelConfiguration({
                 >
                   Save
                 </Button>
-                {!global && (
-                  <Button
-                    variant="outline"
-                    disabled={pending}
-                    onClick={() => {
-                      void overwrite(SIZE_KEYS[i], null).then(ok => {
-                        if (ok) setSizes(list => list.map((v, n) => (n === i ? '' : v)));
-                      });
-                    }}
-                  >
-                    Reset
-                  </Button>
-                )}
+
+                <Button
+                  variant="outline"
+                  disabled={pending}
+                  onClick={() => {
+                    void overwrite(SIZE_KEYS[i], null).then(ok => {
+                      if (ok) setSizes(list => list.map((v, n) => (n === i ? '' : v)));
+                    });
+                  }}
+                >
+                  Reset
+                </Button>
                 <Button
                   variant="outline"
                   disabled={pending}
@@ -393,58 +350,57 @@ export function ChannelConfiguration({
               </div>
             </label>
           ))}
-          {!global && (
-            <>
-              <label>
-                Title auto-ignore filter
-                <Textarea
-                  className="w-full rounded border bg-transparent p-2"
-                  rows={4}
-                  value={filter}
-                  disabled={pending}
-                  onChange={e => setFilter(e.target.value)}
-                />
-              </label>
-              <p>
-                Matching titles ignored before download. Use a{' '}
-                <a
-                  className="underline"
-                  href="https://docs.python.org/3/library/re.html"
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  Python regular expression
-                </a>
-                . Leave blank to disable. Already downloaded videos stay unchanged.
-              </p>
-              <div className="flex gap-2">
-                <Button
-                  variant="default"
-                  disabled={pending}
-                  onClick={() => void overwrite('auto_ignore_filter', filter || null)}
-                >
-                  Save title filter
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => {
-                    setFilter('');
-                    void overwrite('auto_ignore_filter', null);
-                  }}
-                >
-                  Disable title filter
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() => setFilter(values.auto_ignore_filter ?? '')}
-                >
-                  Cancel
-                </Button>
-              </div>
-            </>
-          )}
+
+          <>
+            <label>
+              Title auto-ignore filter
+              <Textarea
+                className="w-full rounded border bg-transparent p-2"
+                rows={4}
+                value={filter}
+                disabled={pending}
+                onChange={e => setFilter(e.target.value)}
+              />
+            </label>
+            <p>
+              Matching titles ignored before download. Use a{' '}
+              <a
+                className="underline"
+                href="https://docs.python.org/3/library/re.html"
+                target="_blank"
+                rel="noopener noreferrer"
+              >
+                Python regular expression
+              </a>
+              . Leave blank to disable. Already downloaded videos stay unchanged.
+            </p>
+            <div className="flex gap-2">
+              <Button
+                variant="default"
+                disabled={pending}
+                onClick={() => void overwrite('auto_ignore_filter', filter || null)}
+              >
+                Save title filter
+              </Button>
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => {
+                  setFilter('');
+                  void overwrite('auto_ignore_filter', null);
+                }}
+              >
+                Disable title filter
+              </Button>
+              <Button
+                variant="outline"
+                disabled={pending}
+                onClick={() => setFilter(values.auto_ignore_filter ?? '')}
+              >
+                Cancel
+              </Button>
+            </div>
+          </>
         </>
       )}
       {saveMessage && <p role="status">{saveMessage}</p>}

@@ -10,7 +10,10 @@ from zoneinfo import ZoneInfo
 
 from appsettings.src.config import AppConfig
 from channel.src.index import YoutubeChannel
-from channel.src.remote_query import get_last_channel_videos
+from channel.src.remote_query import (
+    ChannelListingError,
+    get_last_channel_videos,
+)
 from common.src.domain import (
     download_data,
     restore_members_only_download,
@@ -46,6 +49,10 @@ from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo
 
 MEMBERS_RECHECK_SECONDS = 7 * 24 * 60 * 60
+
+
+class ChannelVideoConnectionError(ConnectionError):
+    """Abort the channel after a video extraction connection failure."""
 
 
 def delete_and_ignore(videos):
@@ -191,6 +198,7 @@ class PendingList(PendingIndex):
         flat=False,
         force=False,
         restore_window_ignores=False,
+        observe_channel=False,
     ):
         super().__init__()
         self.config = AppConfig().config
@@ -206,6 +214,15 @@ class PendingList(PendingIndex):
         self.to_skip = False
         self.missing_videos: list[dict] = []
         self.added = 0
+        self.observe_channel = observe_channel
+        self.channel_entries = {}
+        self.channel_failure = None
+        self.channel_discovered = set()
+
+    def _record_channel_failure(self, stage, reason):
+        # ponytail: keep one failure per check, preferring rate limits.
+        if self.channel_failure is None or reason == "rate_limit":
+            self.channel_failure = {"stage": stage, "reason": reason}
 
     def parse_url_list(self, status="pending") -> int:
         """extract youtube ids from list"""
@@ -213,6 +230,13 @@ class PendingList(PendingIndex):
         self.get_download()
         self.get_indexed()
         self.get_channels()
+        if self.observe_channel:
+            self.channel_known = {
+                row["youtube_id"]
+                for row in self.all_videos
+                + self.all_pending
+                + self.all_ignored
+            }
         total = len(self.youtube_ids)
         for idx, entry in enumerate(self.youtube_ids, start=1):
             if self.task:
@@ -221,7 +245,10 @@ class PendingList(PendingIndex):
                     progress=idx / total,
                 )
 
-            self._process_entry(entry, idx, total)
+            try:
+                self._process_entry(entry, idx, total)
+            except ChannelVideoConnectionError:
+                break
 
             if self.missing_videos:
                 self.added += self.add_to_pending(status)
@@ -290,20 +317,32 @@ class PendingList(PendingIndex):
             # lookup enum
             vid_type = getattr(VideoTypeEnum, vid_type.upper())
 
-        limit = entry.get("limit")
-        video_results = get_last_channel_videos(
-            channel_id=url,
-            config=self.config,
-            limit=limit,
-            query_filter=vid_type,
+        video_results = self._channel_results(
+            url, vid_type, entry.get("limit")
         )
         if not video_results:
             print(f"{url}: no videos to add from channel, skipping")
             return
 
         channel_handler = YoutubeChannel(url)
-        channel_handler.build_json(upload=False)
+        try:
+            channel_handler.build_json(upload=False)
+        except (
+            ConnectionError,
+            ValueError,
+            KeyError,
+            TypeError,
+            OSError,
+        ) as error:
+            if not self.observe_channel:
+                raise
+            reason = diagnostic_reason(
+                getattr(channel_handler, "error", None) or error
+            )
+            self._record_channel_failure("channel_details", reason)
+            return
         if not channel_handler.json_data:
+            self._record_channel_failure("channel_details", "unavailable")
             print(f"{url}: channel metadata extraction failed, skipping")
             return
 
@@ -325,6 +364,34 @@ class PendingList(PendingIndex):
                 idx=idx,
                 total=total,
             )
+
+    def _channel_results(self, url, vid_type, limit):
+        try:
+            video_results = get_last_channel_videos(
+                channel_id=url,
+                config=self.config,
+                limit=limit,
+                query_filter=vid_type,
+                **({"strict": True} if self.observe_channel else {}),
+            )
+        except ConnectionError as error:
+            if not self.observe_channel:
+                raise
+            reason = (
+                str(error)
+                if isinstance(error, ChannelListingError)
+                else diagnostic_reason(error)
+            )
+            self._record_channel_failure("listing", reason)
+            return
+        if self.observe_channel:
+            self.channel_entries[vid_type] = video_results
+            self.channel_discovered.update(
+                entry["id"]
+                for entry in video_results
+                if entry["id"] not in self.channel_known
+            )
+        return video_results
 
     def _parse_channel_video(
         self, video_data, vid_type, channel_json
@@ -350,12 +417,8 @@ class PendingList(PendingIndex):
                 video_data=video_data,
             )
         else:
-            to_add = self._parse_video(
-                video_id,
-                vid_type,
-                entry=video_data
-                | {"channel_id": channel_id, "channel": channel_name},
-            )
+            video_data.update(channel_id=channel_id, channel=channel_name)
+            to_add = self._parse_video(video_id, vid_type, entry=video_data)
 
         return to_add
 
@@ -410,28 +473,15 @@ class PendingList(PendingIndex):
         video = YoutubeVideo(youtube_id=url)
         # Imports during the lookup must still allow a fresh retry.
         checked_at = time()
-        video.get_from_youtube()
-        if video.error != INVALID_COOKIE_FILE:
-            rand_sleep(self.config)
+        self._fetch_video_details(video)
 
         if not video.youtube_meta:
-            if diagnostic_reason(video.error) == "members":
-                self._ignore_members_video(
-                    url, vid_type, entry or {}, checked_at
-                )
-            print(f"{url}: video metadata extraction failed, skipping")
-            if self.task:
-                self.task.send_progress(
-                    message_lines=[
-                        "Video extraction failed.",
-                        f"{video.error}",
-                    ],
-                    level="error",
-                )
+            self._report_video_failure(video, url, vid_type, entry, checked_at)
             return None
 
         expected_keys = {"id", "title", "channel", "channel_id"}
         if not set(video.youtube_meta.keys()).issuperset(expected_keys):
+            self._record_channel_failure("video_details", "incomplete")
             print(f"{url}: video metadata extraction incomplete, skipping")
             if self.task:
                 self.task.send_progress(
@@ -443,6 +493,7 @@ class PendingList(PendingIndex):
                 )
             return None
 
+        self._observe_video(entry, video.youtube_meta)
         video.youtube_meta["vid_type"] = vid_type
         to_add = self._parse_entry(
             youtube_id=url,
@@ -456,6 +507,46 @@ class PendingList(PendingIndex):
             self.to_skip.append(url)
 
         return to_add
+
+    def _fetch_video_details(self, video):
+        try:
+            video.get_from_youtube()
+        except ConnectionError as error:
+            if not self.observe_channel:
+                raise
+            self._record_channel_failure(
+                "video_details", diagnostic_reason(error)
+            )
+            raise ChannelVideoConnectionError from None
+        if video.error != INVALID_COOKIE_FILE:
+            rand_sleep(self.config)
+
+    def _report_video_failure(self, video, url, vid_type, entry, checked_at):
+        reason = diagnostic_reason(video.error)
+        if reason == "members":
+            self._ignore_members_video(url, vid_type, entry or {}, checked_at)
+        elif self.observe_channel and reason != "private":
+            self._record_channel_failure("video_details", reason)
+        print(f"{url}: video metadata extraction failed, skipping")
+        if self.task:
+            self.task.send_progress(
+                message_lines=[
+                    "Video extraction failed.",
+                    f"Reason: {reason}",
+                ],
+                level="error",
+            )
+
+    def _observe_video(self, entry, metadata):
+        if self.observe_channel and entry is not None:
+            for key in (
+                "timestamp",
+                "release_timestamp",
+                "upload_date",
+                "live_status",
+            ):
+                if key in metadata:
+                    entry[key] = metadata[key]
 
     @transaction.atomic
     def _ignore_members_video(self, video_id, vid_type, entry, checked_at):

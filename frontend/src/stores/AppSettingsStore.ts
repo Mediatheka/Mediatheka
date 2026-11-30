@@ -13,7 +13,6 @@ export const useAppSettingsStore = create<AppSettingsState>(set => ({
       live_channel_size: null,
       shorts_channel_size: null,
       auto_start: false,
-      extract_flat: false,
       default_preset: 'keep_latest',
       default_keep_latest: 30,
     },

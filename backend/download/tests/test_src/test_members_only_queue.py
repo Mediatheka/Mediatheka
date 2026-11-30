@@ -1,5 +1,6 @@
 """Members-only ignores are retried by subscription scans and manual adds."""
 
+from functools import partial
 from unittest.mock import patch
 
 import pytest
@@ -36,6 +37,19 @@ AVAILABLE = (
     None,
 )
 DAY = 24 * 60 * 60
+
+
+@pytest.fixture
+def flat_scans(monkeypatch):
+    """Flat adding, as the Downloads page offers it, for a scan's entries."""
+
+    def enable():
+        monkeypatch.setattr(
+            "download.src.subscriptions.PendingList",
+            partial(PendingList, flat=True),
+        )
+
+    return enable
 
 
 @pytest.fixture
@@ -111,10 +125,12 @@ def test_scan_rechecks_members_only_video_and_refreshes_check_time(
     assert lookup.call_count == 2
 
 
-def test_recovered_video_becomes_pending_once_even_on_flat_scan(lookup):
+def test_recovered_video_becomes_pending_once_even_on_flat_scan(
+    lookup, flat_scans
+):
     assert ChannelSubscription().find_missing() == 0
     config = AppConfig()
-    config.update_config({"subscriptions": {"extract_flat": True}})
+    flat_scans()
     assert ChannelSubscription().find_missing() == 0
     CookieHandler(config.config).set_cookie("# Netscape HTTP Cookie File\n")
     lookup.return_value = AVAILABLE
@@ -143,11 +159,11 @@ def test_revoked_cookie_does_not_trigger_retry(lookup):
 
 
 def test_flat_playlist_distinguishes_rolling_window_and_members_ignores(
-    lookup,
+    lookup, flat_scans
 ):
     assert ChannelSubscription().find_missing() == 0
     config = AppConfig()
-    config.update_config({"subscriptions": {"extract_flat": True}})
+    flat_scans()
     rolling_id = "rolling0001"
     Download.objects.create(
         id=rolling_id,
@@ -277,7 +293,7 @@ def test_stale_members_recovery_does_not_touch_a_changed_row(
 
 @pytest.mark.parametrize("trigger", ["age", "cookie"])
 def test_playlist_uses_members_cooldown_for_rolling_window_ignores(
-    lookup, monkeypatch, trigger
+    lookup, monkeypatch, trigger, flat_scans
 ):
     now = 2_000_000_000
     monkeypatch.setattr("download.src.queue.time", lambda: now)
@@ -301,7 +317,7 @@ def test_playlist_uses_members_cooldown_for_rolling_window_ignores(
 
         now += 1
         config = AppConfig()
-        config.update_config({"subscriptions": {"extract_flat": True}})
+        flat_scans()
         if trigger == "cookie":
             CookieHandler(config.config).set_cookie(
                 "# Netscape HTTP Cookie File\n"

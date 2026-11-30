@@ -94,7 +94,6 @@ function mount(initialValue) {
   function render() {
     cursor = 0;
     return exports.ChannelConfiguration({
-      scope: 'channel',
       channelName: 'Example Channel',
       values: { rolling_window_size: initialValue },
       applyPreset: async choice => {

@@ -31,7 +31,6 @@ class AppConfigSubSerializer(
         required=False, allow_null=True
     )
     auto_start = serializers.BooleanField(required=False)
-    extract_flat = serializers.BooleanField(required=False)
     default_preset = serializers.ChoiceField(choices=PRESETS, required=False)
     default_keep_latest = RollingWindowSizeField(required=False)
 

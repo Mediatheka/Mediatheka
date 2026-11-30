@@ -4,6 +4,7 @@ Videos in subscribed or custom playlists are exempt."""
 from channel.models import Channel
 from channel.src.remote_query import get_last_channel_videos
 from common.src.domain import video_data
+from django.db import transaction
 from django.db.models import Q
 from download.models import Download
 from download.src.queue import delete_and_ignore
@@ -25,7 +26,7 @@ def window_size(overwrites):
 
 
 def reconcile_windows(config, task=None):
-    """Existing scans and downloads share one cleanup boundary."""
+    """Manual scans and downloads may fetch rolling windows on demand."""
     from common.src.helper import get_channels
 
     for channel in get_channels(subscribed_only=False):
@@ -62,7 +63,7 @@ class RollingWindow:
             depth = self.config["subscriptions"]["channel_size"]
         return depth != 0
 
-    def reconcile(self):
+    def reconcile(self, entries=None, *, fetched_limit=None):
         """Require bounded fetch success and finished downloads to prune."""
         settings = self.settings()
         if not self.enabled(settings):
@@ -72,19 +73,15 @@ class RollingWindow:
             self._log("skipped, stopped")
             return
         size = window_size(settings)
-        try:
-            entries = get_last_channel_videos(
-                self.channel_id,
-                self.config,
-                limit=size,
-                query_filter=VideoTypeEnum.VIDEOS,
-            )
-        except (ValueError, KeyError, TypeError, OSError) as err:
-            self._log(f"skipped, fetch failed: {err}")
+        entries_reused = entries is not None
+        if entries_reused and fetched_limit != size:
+            self._log("skipped, stale fetch limit")
             return
-        if not entries or any(
-            not entry or not entry.get("id") for entry in entries
-        ):
+        if entries is None:
+            entries = self._fetch(size)
+            if entries is None:
+                return
+        if not self._valid_entries(entries):
             self._log("skipped, empty or invalid fetch")
             return
         targets = {entry["id"] for entry in entries}
@@ -110,17 +107,57 @@ class RollingWindow:
             for v in archived
             if v.pk not in targets and v.pk not in pinned
         ]
-        delete_and_ignore(stale)
+        deleted = self._prune(stale, size, entries_reused)
         self._log(
             f"size={size} fetched={len(entries)} archived={len(archived)} "
-            f"pinned={len(kept)} deleted={len(stale)}"
+            f"pinned={len(kept)} deleted={deleted}"
             + (f" errored={errored}" if errored else "")
         )
 
+    @staticmethod
+    def _valid_entries(entries):
+        return entries and all(entry and entry.get("id") for entry in entries)
+
+    def _fetch(self, size):
+        try:
+            return get_last_channel_videos(
+                self.channel_id,
+                self.config,
+                limit=size,
+                query_filter=VideoTypeEnum.VIDEOS,
+            )
+        except (ValueError, KeyError, TypeError, OSError) as err:
+            self._log(f"skipped, fetch failed: {err}")
+            return None
+
+    def _prune(self, stale, size, reused):
+        if reused:
+            return self._prune_reused(stale, size)
+        delete_and_ignore(stale)
+        return len(stale)
+
+    @transaction.atomic
+    def _prune_reused(self, stale, size):
+        # Policy writes must not race the final check and destructive pruning.
+        channel = (
+            Channel.objects.select_for_update()
+            .filter(pk=self.channel_id)
+            .first()
+        )
+        if (
+            not channel
+            or not self.enabled(channel.overrides)
+            or window_size(channel.overrides) != size
+        ):
+            self._log("skipped, retention policy changed")
+            return 0
+        delete_and_ignore(stale)
+        return len(stale)
+
     def pending_downloads(self):
         """Regular downloads the queue will still process, and the count of
-        failed ones it skips. A failed row (metadata.message) stays pending
-        until handled by hand, so it must not postpone pruning."""
+        failed ones. A failed row (metadata.message) can stay pending for
+        good, so it must not postpone pruning."""
         downloadable, errored = set(), 0
         for pk, metadata in Download.objects.filter(
             channel_id=self.channel_id,

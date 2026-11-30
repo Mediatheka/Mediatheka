@@ -71,7 +71,12 @@ def diagnostic_reason(message):
         ),
         "format": ("requested format", "no video formats", "formats missing"),
         "unavailable": ("unavailable", "removed", "not available"),
-        "http": ("http error", "http status", "403 forbidden", "429"),
+        "rate_limit": (
+            "http error 429",
+            "http status 429",
+            "too many requests",
+        ),
+        "http": ("http error", "http status", "403 forbidden"),
         "network": ("timed out", "name resolution", "connection", "network"),
         "js-runtime": ("javascript runtime", "js runtime"),
         "signature": ("signature", "nsig", "n challenge"),

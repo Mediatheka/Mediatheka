@@ -68,7 +68,6 @@ def queue_all_videos(channel_id: str, config) -> None:
             }
         ],
         auto_start=subs.get("auto_start", False),
-        flat=subs.get("extract_flat", False),
     )
 
 

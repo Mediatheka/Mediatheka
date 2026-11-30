@@ -64,7 +64,7 @@ test('constructive actions are primary; utilities and destructive consent stay d
   );
   assert.equal(button('pages/Login.tsx', "{busy ? 'Signing in…' : 'Login'}").variant, '"default"');
   assert.equal(
-    button('pages/SettingsScheduling.tsx', "{pending ? 'Saving…' : 'Save schedule'}").variant,
+    button('components/ScheduleRow.tsx', "{pending ? 'Saving…' : 'Save schedule'}").variant,
     '"default"',
   );
   const toggle = button(
@@ -88,11 +88,13 @@ test('constructive actions are primary; utilities and destructive consent stay d
 
 test('database backup deletion stays destructive; download stays utility', () => {
   assert.equal(
-    button('pages/SettingsActions.tsx', "{pending === backup.filename ? 'Working…' : 'Delete'}")
-      .variant,
+    button(
+      'components/SettingsBackups.tsx',
+      "{pending === backup.filename ? 'Working…' : 'Delete'}",
+    ).variant,
     '"destructive"',
   );
-  assert.equal(button('pages/SettingsActions.tsx', 'Download').variant, '"outline"');
+  assert.equal(button('components/SettingsBackups.tsx', 'Download').variant, '"outline"');
 });
 
 test('stock button renders semantic variant, pressed state, and native disabled guard', () => {

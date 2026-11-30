@@ -50,6 +50,7 @@ const routes = [
     /^\/api\/stats\/(video|channel|playlist|download|watch|downloadhist|biggestchannels)\/$/,
     ['GET'],
   ],
+  ['channel-checks', /^\/api\/task\/channel-checks\/$/, ['GET', 'POST']],
   ['schedule', /^\/api\/task\/schedule\/$/, ['GET']],
   ['schedule-item', /^\/api\/task\/schedule\/([\w-]+)\/$/, ['POST', 'DELETE']],
   ['apprise', /^\/api\/task\/notification\/$/, ['GET', 'POST', 'DELETE']],
@@ -448,6 +449,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
           'queue',
           'queue-aggs',
           'queue-item',
+          'channel-checks',
           'schedule',
           'schedule-item',
           'apprise',
@@ -568,6 +570,8 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               id: 1,
               name: state.account === 'admin' ? 'Local admin' : 'Local ordinary user',
               is_staff: state.account === 'admin',
+              can_manage_app: state.account === 'admin',
+              can_administer: state.account === 'admin',
               is_superuser: false,
               groups: [],
               user_permissions: [],
@@ -941,6 +945,9 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             );
           case 'refresh':
             return write ? ok() : send(200, { state: 'idle' });
+          case 'channel-checks':
+            if (write) data.channelChecks = body.schedule;
+            return send(200, { schedule: data.channelChecks, timezone: 'Europe/Berlin' });
           case 'schedule':
             return send(200, empty ? [] : data.schedules);
           case 'schedule-item':
@@ -951,7 +958,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
                 schedule: body.schedule,
                 schedule_human: body.schedule,
                 config: body.config || {},
-                last_run_at: '',
+                last_run_at: null,
               });
             return ok();
           case 'apprise':

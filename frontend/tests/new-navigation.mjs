@@ -42,7 +42,17 @@ test('known routes preserve query and hash', () => {
     const path = `/settings/?tab=advanced#${section}`;
     assert.equal(safeReturnTo(path), path);
   }
-  for (const section of ['user', 'application', 'scheduling', 'actions']) {
+  assert.equal(routes.SettingsTopic('system'), '/settings/system/');
+  for (const section of [
+    'subscriptions',
+    'downloads',
+    'library',
+    'system',
+    'user',
+    'application',
+    'scheduling',
+    'actions',
+  ]) {
     const path = `/settings/${section}/?tab=advanced#legacy`;
     assert.equal(safeReturnTo(path), path);
   }

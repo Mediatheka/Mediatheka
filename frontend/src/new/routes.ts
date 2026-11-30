@@ -18,10 +18,7 @@ const NewRoutes = {
   Search: '/search/',
   Dashboard: '/dashboard/',
   Settings: '/settings/',
-  SettingsUser: '/settings/#user',
-  SettingsApplication: '/settings/#application',
-  SettingsScheduling: '/settings/#scheduling',
-  SettingsActions: '/settings/#actions',
+  SettingsTopic: (slug: string) => `/settings/${segment(slug)}/`,
   Login: '/login/',
   Video: (id: string) => `/video/${segment(id)}`,
   VideoAtTimestamp: (id: string, timestamp: string) =>

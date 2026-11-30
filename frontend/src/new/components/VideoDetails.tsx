@@ -5,8 +5,6 @@ import type { ChannelType } from '../../pages/Channels';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
-import { FileSizeUnits } from '../../api/actions/updateUserConfig';
 import formatNumbers from '../../functions/formatNumbers';
 import humanFileSize from '../../functions/humanFileSize';
 import bitsToBytes from '../../functions/bitsToBytes';
@@ -30,12 +28,10 @@ export default function VideoDetails({
   onRefresh: () => void;
 }) {
   const isAdmin = useCanManageApp();
-  const { userConfig } = useUserConfigStore();
   const [expanded, setExpanded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const channel = video.channel as ChannelType;
-  const metric = userConfig.file_size_unit === FileSizeUnits.Metric;
   const run = async (operation: () => Promise<{ status: number; error?: { error: string } }>) => {
     setBusy(true);
     setError('');
@@ -143,14 +139,14 @@ export default function VideoDetails({
             {video.media_size != null && (
               <>
                 <dt>File size</dt>
-                <dd>{humanFileSize(video.media_size, metric)}</dd>
+                <dd>{humanFileSize(video.media_size)}</dd>
               </>
             )}
           </dl>
           {video.streams?.map(stream => (
             <p key={stream.index} className="text-sm">
               {capitalizeFirstLetter(stream.type)}: {stream.codec}{' '}
-              {humanFileSize(bitsToBytes(stream.bitrate), metric)}/s
+              {humanFileSize(bitsToBytes(stream.bitrate))}/s
               {stream.width ? ` · ${stream.width}×${stream.height}` : ''}
             </p>
           ))}

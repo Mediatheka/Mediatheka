@@ -10,6 +10,7 @@ import logging
 import os
 import re
 import shutil
+import time
 
 from appsettings.src.config import AppConfig
 from channel.src.index import YoutubeChannel
@@ -22,7 +23,7 @@ from common.src.helper import (
     rand_sleep,
 )
 from common.src.runtime import RuntimeQueue
-from django.db.models import F
+from django.db.models import F, Q
 from download.models import IGNORE_TITLE_FILTER, Download, JSONMerge
 from download.src.yt_dlp_base import YtWrap, safe_video_id
 from playlist.models import PlaylistEntry
@@ -31,6 +32,13 @@ from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo, index_new_video
 
 logger = logging.getLogger(__name__)
+
+# A catch-up run retries a failed video once a day. The gap is below 24 h so
+# a failure some minutes into one run is due again when the next one starts.
+RETRY_GAP_SECONDS = 20 * 60 * 60
+RETRY_PERIOD_SECONDS = 7 * 24 * 60 * 60
+# This many new failures in a row look like an outage, not broken videos.
+MAX_CONSECUTIVE_FAILURES = 3
 
 
 class DownloaderBase:
@@ -59,12 +67,18 @@ class VideoDownloader(DownloaderBase):
         self.active_lease = None
         self._build_obs()
 
-    def run_queue(self, auto_only=False) -> tuple[int, int]:
-        """Process leased downloads until no queue items remain."""
+    def run_queue(
+        self, auto_only=False, *, reconcile_retention=True
+    ) -> tuple[int, int]:
+        """Process leased downloads until no queue items remain.
+
+        A failed daily retry is not counted as failed: it must not repeat the
+        whole job nor withhold cleanup."""
         logger.info("Download queue started: auto_only=%s", auto_only)
         downloaded = 0
         failed = 0
-        self._clear_retry_errors()
+        consecutive = 0
+        self.attempted = set()
         while True:
             video_data = self._get_next(auto_only)
             if not video_data:
@@ -77,38 +91,46 @@ class VideoDownloader(DownloaderBase):
                 elif self._auto_ignore(video_data):
                     success, ignored = False, True
                 else:
-                    if downloaded > 0:
+                    if self.attempted:
                         rand_sleep(self.config)
+                    self.attempted.add(youtube_id)
                     success = self._process_queued_video(video_data)
                     ignored = False
-                    failed += not success
-            if stopped or not success and not ignored:
-                self.pending_queue.release(youtube_id)
-                self.active_lease = None
-                break
-            self.pending_queue.ack(youtube_id)
             self.active_lease = None
-            downloaded += success
+            if success or ignored:
+                self.pending_queue.ack(youtube_id)
+                downloaded += success
+                consecutive = 0
+                continue
+            self.pending_queue.release(youtube_id)
+            new_failure = not stopped and not video_data.get("daily_retry")
+            failed += new_failure
+            consecutive += new_failure
+            if stopped or consecutive >= MAX_CONSECUTIVE_FAILURES:
+                break
 
-        # Failed or stopped batches cannot grant destructive reconciliation.
-        if (
-            not failed
-            and not (self.task and self.task.is_stopped())
-            and downloaded
-        ):
-            from download.src.rolling_window import reconcile_windows
-
-            reconcile_windows(self.config, self.task)
-        # Postprocessing can prune media; run only after a clean queue pass.
         if not failed and not (self.task and self.task.is_stopped()):
-            DownloadPostProcess(self.task).run()
-
+            self._finish_run(auto_only, reconcile_retention, downloaded)
         logger.info(
             "Download queue finished: downloaded=%s failed=%s",
             downloaded,
             failed,
         )
         return downloaded, failed
+
+    def _finish_run(self, auto_only, reconcile_retention, downloaded):
+        """Clean up after a clean queue pass."""
+        # ponytail: automatic checks reconcile from their own fetched entries.
+        # Persist bounded scan evidence if cleanup must run after auto-download
+        # rather than at the next due check; never fetch a channel here for it.
+        # Failed or stopped batches cannot grant destructive reconciliation.
+        if reconcile_retention and not auto_only and downloaded:
+            from download.src.rolling_window import reconcile_windows
+
+            reconcile_windows(self.config, self.task)
+        # Reconciliation is stoppable; postprocessing can prune media.
+        if not (self.task and self.task.is_stopped()):
+            DownloadPostProcess(self.task).run()
 
     def _process_queued_video(self, video_data) -> bool:
         """Download, index, and archive one leased queue item."""
@@ -118,7 +140,9 @@ class VideoDownloader(DownloaderBase):
             "Video download started: video_id=%s", safe_video_id(youtube_id)
         )
         self._notify(video_data, "Validate download format")
-        if not self._dl_single_vid(youtube_id, channel_id):
+        if not self._dl_single_vid(
+            youtube_id, channel_id, video_data.get("daily_retry", False)
+        ):
             logger.warning(
                 "Video download failed; queue item retained: video_id=%s",
                 safe_video_id(youtube_id),
@@ -186,38 +210,48 @@ class VideoDownloader(DownloaderBase):
             youtube_id=video_data.get("youtube_id"),
         )
 
-    def _clear_retry_errors(self):
-        """Clear only errors recorded by earlier attempts of this task."""
-        retries = getattr(getattr(self.task, "request", None), "retries", 0)
-        task_id = getattr(getattr(self.task, "request", None), "id", None)
-        if not retries or not task_id:
-            return
-        errors = Download.objects.filter(
-            status="pending", metadata__retry_task_id=task_id
-        )
-        for item in errors:
-            item.metadata.pop("message", None)
-            item.metadata.pop("retry_task_id", None)
-            item.save(update_fields=["metadata"])
-
     def _get_next(self, auto_only):
-        """Lease next pending item."""
-        eligible = Download.objects.filter(status="pending").exclude(
-            metadata__has_key="message"
+        """Lease the next item: untried ones, retries of this job, then, in
+        catch-up runs, failures of earlier days."""
+        pending = Download.objects.filter(status="pending").exclude(
+            pk__in=self.attempted
         )
         if auto_only:
-            eligible = eligible.filter(metadata__auto_start=True)
-        item_id, _ = self.pending_queue.get_next(
-            eligible=eligible.values("pk")
+            pending = pending.filter(metadata__auto_start=True)
+        failed = pending.filter(metadata__has_key="message")
+        passes = [(pending.exclude(metadata__has_key="message"), False)]
+        request = getattr(self.task, "request", None)
+        if getattr(request, "retries", 0):
+            passes.append(
+                (failed.filter(metadata__retry_task_id=request.id), False)
+            )
+        if not auto_only:
+            passes.append((self._due_daily(failed), True))
+        for eligible, daily_retry in passes:
+            item_id, _ = self.pending_queue.get_next(
+                eligible=eligible.values("pk")
+            )
+            if not item_id:
+                continue
+            item = eligible.filter(pk=item_id).first()
+            if not item:
+                self.pending_queue.release(item_id)
+                return False
+            self.active_lease = item_id
+            return {**download_data(item), "daily_retry": daily_retry}
+        return False
+
+    @staticmethod
+    def _due_daily(failed):
+        """Failures not tried today, up to a week after the first one. Rows
+        from before failures were dated start their week now."""
+        now = int(time.time())
+        undated = ~Q(metadata__has_key="first_failed_at")
+        due = Q(
+            metadata__first_failed_at__gt=now - RETRY_PERIOD_SECONDS,
+            metadata__last_failed_at__lte=now - RETRY_GAP_SECONDS,
         )
-        if not item_id:
-            return False
-        item = eligible.filter(pk=item_id).first()
-        if not item:
-            self.pending_queue.release(item_id)
-            return False
-        self.active_lease = item_id
-        return download_data(item)
+        return failed.filter(undated | due)
 
     def _progress_hook(self, response):
         """Process progress and honor task cancellation."""
@@ -276,14 +310,15 @@ class VideoDownloader(DownloaderBase):
             format_sort = self.config["downloads"]["format_sort"]
             format_sort_list = [i.strip() for i in format_sort.split(",")]
             self.obs["format_sort"] = format_sort_list
+        # rates are stored in kB/s
         if self.config["downloads"]["limit_speed"]:
             self.obs["ratelimit"] = (
-                self.config["downloads"]["limit_speed"] * 1024
+                self.config["downloads"]["limit_speed"] * 1000
             )
 
         throttle = self.config["downloads"]["throttledratelimit"]
         if throttle:
-            self.obs["throttledratelimit"] = throttle * 1024
+            self.obs["throttledratelimit"] = throttle * 1000
 
     def _build_obs_postprocessors(self):
         """add postprocessor to obs"""
@@ -306,7 +341,9 @@ class VideoDownloader(DownloaderBase):
         if overwrites and overwrites.get("download_format"):
             obs["format"] = overwrites.get("download_format")
 
-    def _dl_single_vid(self, youtube_id: str, channel_id: str) -> bool:
+    def _dl_single_vid(
+        self, youtube_id: str, channel_id: str, daily_retry: bool = False
+    ) -> bool:
         """download single video"""
         obs = self.obs.copy()
         self._set_overwrites(obs, channel_id)
@@ -317,7 +354,13 @@ class VideoDownloader(DownloaderBase):
             self._handle_error(
                 youtube_id,
                 message,
-                getattr(getattr(self.task, "request", None), "id", None),
+                (
+                    None
+                    if daily_retry
+                    else getattr(
+                        getattr(self.task, "request", None), "id", None
+                    )
+                ),
             )
 
         if self.obs["writethumbnail"]:
@@ -332,10 +375,14 @@ class VideoDownloader(DownloaderBase):
 
     @staticmethod
     def _handle_error(youtube_id, message, task_id=None):
-        """Store error message and task identity for safe retries."""
+        """Store the error, its dates and the task that may retry it."""
         item = Download.objects.filter(pk=youtube_id).first()
         if item:
+            now = int(time.time())
             item.metadata["message"] = message
+            item.metadata.setdefault("first_failed_at", now)
+            item.metadata["last_failed_at"] = now
+            item.metadata.pop("retry_task_id", None)
             if task_id:
                 item.metadata["retry_task_id"] = task_id
             item.save(update_fields=["metadata"])

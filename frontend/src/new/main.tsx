@@ -40,9 +40,12 @@ import useCanManageApp from '../functions/useCanManageApp';
 import type { AuthenticationType } from '../pages/Base';
 import NewRoutes from './routes';
 import { loginHref } from './lib/navigation';
-import { applyTheme, readTheme, saveTheme } from './lib/theme';
+import { applyTheme, readTheme } from './lib/theme';
+import { chooseTheme, useThemeStore } from './lib/themeStore';
+import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
 import { TaskIndicator } from './components/TaskNotifications';
+import SettingsNav from './components/SettingsNav';
 import { Button } from './ui/button';
 import {
   Sheet,
@@ -129,7 +132,7 @@ function App() {
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
-  const [theme, setTheme] = useState(readTheme);
+  const theme = useThemeStore(state => state.theme);
   useEffect(() => (canManageApp ? startTaskPolling() : undefined), [canManageApp]);
   const nextTheme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
   const ThemeIcon = { system: Monitor, light: Sun, dark: Moon }[theme];
@@ -217,11 +220,7 @@ function App() {
                   variant="ghost"
                   size="icon-sm"
                   aria-label={themeLabel}
-                  onClick={() => {
-                    setTheme(nextTheme);
-                    applyTheme(nextTheme);
-                    saveTheme(nextTheme);
-                  }}
+                  onClick={() => chooseTheme(nextTheme)}
                 >
                   <ThemeIcon aria-hidden="true" />
                 </Button>
@@ -241,6 +240,7 @@ function App() {
           </div>
         </div>
       </header>
+      {location.pathname.startsWith(NewRoutes.Settings) && <SettingsNav />}
       <main id="main" className="mx-auto max-w-screen-2xl space-y-4 p-4">
         {error && <p role="alert">{error}</p>}
         <Outlet />
@@ -286,10 +286,13 @@ const router = createBrowserRouter([
           { path: 'downloads', element: <Download /> },
           { path: 'dashboard', element: <SettingsDashboard /> },
           { path: 'settings', element: <Settings /> },
-          { path: 'settings/user', loader: () => redirect('/settings/#user') },
-          { path: 'settings/application', loader: () => redirect('/settings/#application') },
-          { path: 'settings/scheduling', loader: () => redirect('/settings/#scheduling') },
-          { path: 'settings/actions', loader: () => redirect('/settings/#actions') },
+          { path: 'settings/:topic', element: <Settings /> },
+          ...['user', 'application', 'scheduling', 'actions', 'subscriptions', 'library'].map(
+            section => ({
+              path: `settings/${section}`,
+              loader: () => redirect(legacySettingsPath(section)!),
+            }),
+          ),
           { path: '*', element: <NotFound /> },
         ],
       },

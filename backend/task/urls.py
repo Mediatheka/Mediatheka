@@ -1,9 +1,15 @@
 """all task API URLs"""
 
+from channel.views import ChannelCheckScheduleView
 from django.urls import path
 from task import views
 
 urlpatterns = [
+    path(
+        "channel-checks/",
+        ChannelCheckScheduleView.as_view(),
+        name="api-channel-checks",
+    ),
     path("by-name/", views.TaskListView.as_view(), name="api-task-list"),
     path(
         "by-name/<slug:task_name>/",

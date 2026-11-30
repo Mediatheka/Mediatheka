@@ -50,6 +50,11 @@ urlpatterns = [
         name="api-channel",
     ),
     path(
+        "<slug:channel_id>/schedule/",
+        views.ChannelCheckScheduleView.as_view(),
+        name="api-channel-check-schedule",
+    ),
+    path(
         "<slug:channel_id>/aggs/",
         views.ChannelAggsApiView.as_view(),
         name="api-channel-aggs",

@@ -34,7 +34,6 @@ export function ActionRow({
 }) {
   const row = useRowSave(label);
   const [open, setOpen] = useState(false);
-  const [preferLocal, setPreferLocal] = useState(false);
   const [ignoreErrors, setIgnoreErrors] = useState(false);
   const variant = danger ? 'destructive' : 'default';
   return (
@@ -43,7 +42,6 @@ export function ActionRow({
         open={open}
         onOpenChange={next => {
           if (next) {
-            setPreferLocal(false);
             setIgnoreErrors(false);
           }
           setOpen(next);
@@ -61,13 +59,6 @@ export function ActionRow({
           </AlertDialogHeader>
           {options && (
             <div className="space-y-2 text-sm">
-              <label className="flex items-center gap-2">
-                <Checkbox
-                  checked={preferLocal}
-                  onCheckedChange={value => setPreferLocal(value === true)}
-                />
-                Prefer embedded metadata
-              </label>
               <label className="flex items-center gap-2">
                 <Checkbox
                   checked={ignoreErrors}
@@ -92,7 +83,6 @@ export function ActionRow({
                       body: options
                         ? JSON.stringify({
                             ignore_error: ignoreErrors,
-                            prefer_local: preferLocal,
                           })
                         : undefined,
                     }),

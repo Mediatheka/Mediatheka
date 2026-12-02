@@ -1,7 +1,7 @@
 import NewRoutes from '../routes';
 
 const knownPath =
-  /^\/(?:$|channel\/(?:[\w-]+(?:\/(?:streams\/|shorts\/|playlist\/|about\/)?)?)?$|playlist\/(?:[\w-]+\/?)?$|video\/[\w-]+\/?$|(?:downloads|search|dashboard)\/?$|debug\/issues\/?$|settings\/(?:(?:subscriptions|downloads|library|system|user|application|scheduling|actions)\/)?$)/;
+  /^\/(?:$|channel\/(?:[\w-]+(?:\/(?:streams\/|shorts\/|podcasts\/|playlist\/|about\/)?)?)?$|playlist\/(?:[\w-]+\/?)?$|video\/[\w-]+\/?$|(?:downloads|search|dashboard)\/?$|debug\/issues\/?$|settings\/(?:(?:subscriptions|downloads|library|system|user|application|scheduling|actions)\/)?$)/;
 
 /** Accept known new UI routes only, never protocols, traversal or encoded separators. */
 export function safeReturnTo(value: string | null): string {

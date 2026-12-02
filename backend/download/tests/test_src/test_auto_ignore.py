@@ -80,6 +80,7 @@ def test_filter_is_reloaded_and_missing_channels_are_allowed():
 @pytest.mark.parametrize(
     "auto_only,reconcile", [(False, True), (True, True), (True, False)]
 )
+@pytest.mark.django_db
 @pytest.mark.parametrize("add_metadata", [False, True, "simple"])
 def test_ignored_video_is_skipped_without_failing_queue(
     auto_only, reconcile, add_metadata
@@ -97,7 +98,7 @@ def test_ignored_video_is_skipped_without_failing_queue(
         return_value=False
     )
     downloader._notify = Mock()
-    downloader._dl_single_vid = Mock(return_value=True)
+    downloader._dl_single_vid = Mock(return_value={"id": "regular-id"})
     downloader.move_to_archive = Mock()
     downloader._delete_from_pending = Mock()
     regular = {**VIDEO, "youtube_id": "regular-id", "channel_id": "other-id"}
@@ -107,7 +108,6 @@ def test_ignored_video_is_skipped_without_failing_queue(
         patch(f"{MODULE}.YoutubeChannel") as channel,
         patch(f"{MODULE}.Download.objects.filter") as download,
         patch(f"{MODULE}.index_new_video") as index,
-        patch(f"{MODULE}.YoutubeVideo") as video,
         patch(f"{MODULE}.RuntimeQueue"),
         patch(f"{MODULE}.DownloadPostProcess") as postprocess,
         patch("download.src.rolling_window.reconcile_windows") as retention,
@@ -129,18 +129,13 @@ def test_ignored_video_is_skipped_without_failing_queue(
         )
         downloader._delete_from_pending.assert_called_once_with("regular-id")
         downloader.move_to_archive.assert_called_once_with(index.return_value)
-        if add_metadata == "simple":
-            video.assert_called_once_with("regular-id")
-            assert video.return_value.json_data is index.return_value
-            video.return_value.embed_metadata.assert_called_once_with(
-                from_download=True
-            )
-        else:
-            video.assert_not_called()
+        assert index.call_args.kwargs["download_metadata"] == {
+            "id": "regular-id"
+        }
 
 
-@pytest.mark.parametrize("stopped,success", [(True, False), (False, False)])
-def test_failed_or_stopped_download_releases_after_keepalive(stopped, success):
+@pytest.mark.parametrize("stopped", [True, False])
+def test_failed_or_stopped_download_releases_after_keepalive(stopped):
     downloader = object.__new__(VideoDownloader)
     downloader.config = {"downloads": {"add_metadata": False}}
     downloader.task = Mock()
@@ -160,7 +155,7 @@ def test_failed_or_stopped_download_releases_after_keepalive(stopped, success):
     downloader.pending_queue.keepalive.return_value = Keepalive()
     downloader._get_next = Mock(side_effect=[VIDEO, False])
     downloader._auto_ignore = Mock(return_value=False)
-    downloader._dl_single_vid = Mock(return_value=success)
+    downloader._dl_single_vid = Mock(return_value=None)
     downloader._notify = Mock()
     downloader._reset_auto = Mock()
 

@@ -91,7 +91,6 @@ class ChannelSerializer(serializers.Serializer):
     channel_last_refresh = serializers.CharField()
     channel_name = serializers.CharField()
     channel_overwrites = ChannelOverwriteSerializer(required=False)
-    channel_subs = serializers.IntegerField()
     channel_subscribed = serializers.BooleanField()
     channel_followed = serializers.BooleanField(required=False)
     channel_tags = serializers.ListField(
@@ -152,6 +151,7 @@ class ChannelNavSerializer(serializers.Serializer):
     has_videos = serializers.BooleanField()
     has_streams = serializers.BooleanField()
     has_shorts = serializers.BooleanField()
+    has_podcasts = serializers.BooleanField()
 
 
 class ChannelSearchQuerySerializer(serializers.Serializer):
@@ -181,6 +181,21 @@ class ChannelFollowSerializer(serializers.Serializer):
 
     channel_id = serializers.CharField()
     channel_followed = serializers.BooleanField()
+
+
+class ChannelFollowAllSerializer(serializers.Serializer):
+    """serialize how many channels a follow of all covers"""
+
+    count = serializers.IntegerField()
+
+
+class ChannelSubscribeAllSerializer(serializers.Serializer):
+    """serialize what a subscription to all covers; `with_window` counts
+    the channels whose stored window deletes older videos again"""
+
+    count = serializers.IntegerField()
+    with_window = serializers.IntegerField()
+    default_preset = serializers.ChoiceField(choices=PRESETS)
 
 
 class ChannelRequestCreateSerializer(

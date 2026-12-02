@@ -31,7 +31,7 @@ class PlaylistSerializer(serializers.Serializer):
     playlist_name = serializers.CharField()
     playlist_subscribed = serializers.BooleanField()
     playlist_sort_order = serializers.ChoiceField(choices=["top", "bottom"])
-    playlist_thumbnail = serializers.CharField()
+    playlist_thumbnail = serializers.CharField(allow_blank=True)
     playlist_type = serializers.ChoiceField(choices=["regular", "custom"])
     _index = serializers.CharField(required=False)
     _score = serializers.IntegerField(required=False)

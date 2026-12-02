@@ -62,7 +62,6 @@ def run(monkeypatch):
     monkeypatch.setattr(f"{MODULE}.rand_sleep", Mock())
     monkeypatch.setattr(f"{MODULE}.index_new_video", Mock())
     monkeypatch.setattr(VideoDownloader, "move_to_archive", Mock())
-    monkeypatch.setattr(f"{MODULE}.YoutubeVideo", Mock())
     monkeypatch.setattr(
         "download.src.rolling_window.reconcile_windows", Mock()
     )
@@ -75,7 +74,7 @@ def run(monkeypatch):
             run_queue.on_download(identifier)
         if identifier in broken:
             return False, "broken"
-        return True, True
+        return True, {"id": identifier}
 
     monkeypatch.setattr(f"{MODULE}.YtWrap.download", download)
 

@@ -4,7 +4,6 @@ import type { VideoResponseType } from '../../api/loader/loadVideoById';
 import type { PlaylistType } from '../../api/loader/loadPlaylistById';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import updateWatchedState from '../../api/actions/updateWatchedState';
-import queueReindex from '../../api/actions/queueReindex';
 import deleteVideo from '../../api/actions/deleteVideo';
 import updateDownloadQueueStatusById from '../../api/actions/updateDownloadQueueStatusById';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
@@ -41,7 +40,6 @@ export default function VideoActions({
   const isAdmin = useCanManageApp();
   const navigate = useNavigate();
   const [deleted, setDeleted] = useState(false);
-  const [reindexed, setReindexed] = useState(false);
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
@@ -143,20 +141,6 @@ export default function VideoActions({
             onClick={loadPlaylists}
           >
             Playlists
-          </Button>
-        )}
-        {isAdmin && (
-          <Button
-            variant="default"
-            disabled={pending || reindexed}
-            onClick={() =>
-              run(async () => {
-                check(await queueReindex([video.youtube_id], 'video'));
-                setReindexed(true);
-              }, false)
-            }
-          >
-            {reindexed ? 'Reindex scheduled' : 'Reindex'}
           </Button>
         )}
         {isAdmin && (

@@ -52,9 +52,15 @@ CHANNEL_FIELDS = {
 }
 
 
+RETIRED_CHANNEL_METADATA = {"channel_subs"}
+
+
 def channel_data(channel):
     return {
-        **_index_metadata(channel.metadata, "channel"),
+        **_index_metadata(
+            _extra(channel.metadata, RETIRED_CHANNEL_METADATA | {"podcasts"}),
+            "channel",
+        ),
         "channel_id": channel.pk,
         "channel_name": channel.name,
         "channel_description": channel.description,
@@ -65,21 +71,32 @@ def channel_data(channel):
     }
 
 
+@transaction.atomic
 def save_channel(data):
-    obj, _ = Channel.objects.update_or_create(
-        id=data["channel_id"],
-        defaults={
-            "name": data.get("channel_name", ""),
-            "description": data.get("channel_description", ""),
-            "active": data.get("channel_active", True),
-            "subscribed": data.get("channel_subscribed", False),
-            "last_refresh": data.get("channel_last_refresh", 0),
-            "overrides": data.get("channel_overwrites") or {},
-            "metadata": _index_metadata(
-                _extra(data, CHANNEL_FIELDS), "channel"
+    fields = {
+        "name": data.get("channel_name", ""),
+        "description": data.get("channel_description", ""),
+        "active": data.get("channel_active", True),
+        "subscribed": data.get("channel_subscribed", False),
+        "last_refresh": data.get("channel_last_refresh", 0),
+        "overrides": data.get("channel_overwrites") or {},
+        "metadata": _index_metadata(
+            _extra(
+                data, CHANNEL_FIELDS | RETIRED_CHANNEL_METADATA | {"podcasts"}
             ),
-        },
-    )
+            "channel",
+        ),
+    }
+    obj, created = Channel.objects.select_for_update(
+        no_key=True
+    ).get_or_create(id=data["channel_id"], defaults=fields)
+    if not created:
+        # A channel refresh can finish after a podcast lookup has committed.
+        if "podcasts" in obj.metadata:
+            fields["metadata"]["podcasts"] = obj.metadata["podcasts"]
+        for field, value in fields.items():
+            setattr(obj, field, value)
+        obj.save(update_fields=fields)
     return obj
 
 
@@ -96,27 +113,30 @@ VIDEO_FIELDS = {
     "player",
     "media_url",
     "media_size",
-    "stats",
     "tags",
     "playlist",
 }
 
+RETIRED_VIDEO_STATS = {
+    "view_count",
+    "like_count",
+    "dislike_count",
+    "average_rating",
+}
+RETIRED_VIDEO_METADATA = RETIRED_VIDEO_STATS | {"sponsorblock", "stats"}
+
 
 def video_data(video):
     player = {
-        **video.metadata.get("player", {}),
+        **_extra(video.metadata.get("player", {}), RETIRED_VIDEO_STATS),
         "duration": video.duration,
         # per-account state: views overlay it with `apply_watched`
         "watched": False,
     }
-    stats = {
-        **video.metadata.get("stats", {}),
-        "view_count": video.view_count,
-        "like_count": video.like_count,
-        "dislike_count": video.dislike_count,
-    }
     result = {
-        **_index_metadata(video.metadata, "video"),
+        **_index_metadata(
+            _extra(video.metadata, RETIRED_VIDEO_METADATA), "video"
+        ),
         "youtube_id": video.pk,
         "channel": channel_data(video.channel),
         "title": video.title,
@@ -133,7 +153,6 @@ def video_data(video):
         "player": player,
         "media_url": video.media_url,
         "media_size": video.media_size,
-        "stats": stats,
         "tags": video.tags,
     }
     memberships = list(
@@ -148,15 +167,17 @@ def video_data(video):
 
 @transaction.atomic
 def save_video(data):
-    channel = Channel.objects.get(pk=data["channel"]["channel_id"])
-    player = data.get("player", {})
-    stats = data.get("stats", {})
-    metadata = _index_metadata(_extra(data, VIDEO_FIELDS), "video")
-    metadata["player"] = _extra(
-        player, {"duration", "watched", "watched_date"}
+    # Use the same channel lock as the bulk update so indexing cannot apply
+    # old podcast membership after a newer lookup commits.
+    channel = Channel.objects.select_for_update(no_key=True).get(
+        pk=data["channel"]["channel_id"]
     )
-    metadata["stats"] = _extra(
-        stats, {"view_count", "like_count", "dislike_count"}
+    player = data.get("player", {})
+    metadata = _index_metadata(
+        _extra(data, VIDEO_FIELDS | RETIRED_VIDEO_METADATA), "video"
+    )
+    metadata["player"] = _extra(
+        player, RETIRED_VIDEO_STATS | {"duration", "watched", "watched_date"}
     )
     obj, _ = Video.objects.update_or_create(
         id=data["youtube_id"],
@@ -168,13 +189,16 @@ def save_video(data):
             "downloaded_at": _date(data.get("date_downloaded")),
             "last_refresh": data.get("vid_last_refresh", 0),
             "video_type": data.get("vid_type", "videos"),
+            "podcast": any(
+                data["youtube_id"] in playlist["video_ids"]
+                for playlist in channel.metadata.get("podcasts", {}).get(
+                    "playlists", []
+                )
+            ),
             "active": data.get("active", True),
             "duration": player.get("duration", 0),
             "media_url": data.get("media_url", ""),
             "media_size": data.get("media_size", 0),
-            "view_count": stats.get("view_count", 0),
-            "like_count": stats.get("like_count", 0),
-            "dislike_count": stats.get("dislike_count", 0),
             "tags": data.get("tags", []),
             "metadata": metadata,
         },
@@ -274,10 +298,16 @@ DOWNLOAD_FIELDS = {
     "timestamp",
 }
 
+RETIRED_DOWNLOAD_METADATA = (
+    RETIRED_CHANNEL_METADATA | RETIRED_VIDEO_STATS | {"stats"}
+)
+
 
 def download_data(download):
     return {
-        **_index_metadata(download.metadata, "download"),
+        **_index_metadata(
+            _extra(download.metadata, RETIRED_DOWNLOAD_METADATA), "download"
+        ),
         "youtube_id": download.pk,
         "channel_id": download.channel_id,
         "title": download.title,
@@ -294,7 +324,10 @@ def _download_values(data):
         "status": data.get("status", "pending"),
         "video_type": data.get("vid_type", "videos"),
         "timestamp": data.get("timestamp", 0),
-        "metadata": _index_metadata(_extra(data, DOWNLOAD_FIELDS), "download"),
+        "metadata": _index_metadata(
+            _extra(data, DOWNLOAD_FIELDS | RETIRED_DOWNLOAD_METADATA),
+            "download",
+        ),
     }
 
 

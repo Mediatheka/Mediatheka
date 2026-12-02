@@ -5,7 +5,6 @@ import type { ChannelType } from '../../pages/Channels';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
-import formatNumbers from '../../functions/formatNumbers';
 import humanFileSize from '../../functions/humanFileSize';
 import bitsToBytes from '../../functions/bitsToBytes';
 import capitalizeFirstLetter from '../../functions/capitalizeFirstLetter';
@@ -70,11 +69,6 @@ export default function VideoDetails({
             >
               {channel.channel_name}
             </Link>
-            <span>
-              {channel.channel_subs == null
-                ? ''
-                : `${formatNumbers(channel.channel_subs)} subscribers`}
-            </span>
             {!isAdmin && (
               <Button
                 variant={channel.channel_followed ? 'secondary' : 'default'}
@@ -105,8 +99,6 @@ export default function VideoDetails({
           <dl className="grid gap-2 text-sm sm:grid-cols-2">
             <dt>Published</dt>
             <dd>{isoDate(video.published)}</dd>
-            <dt>Last refreshed</dt>
-            <dd>{isoDate(video.vid_last_refresh)}</dd>
             <dt>Watched</dt>
             <dd>{video.player.watched ? 'Yes' : 'No'}</dd>
             <dt>YouTube</dt>
@@ -124,18 +116,12 @@ export default function VideoDetails({
                 'Deactivated'
               )}
             </dd>
-            <dt>Views</dt>
-            <dd>{formatNumbers(video.stats.view_count)}</dd>
-            <dt>Likes</dt>
-            <dd>{formatNumbers(video.stats.like_count)}</dd>
-            {video.stats.dislike_count > 0 && (
+            {!!video.subtitle_failures?.length && (
               <>
-                <dt>Dislikes</dt>
-                <dd>{formatNumbers(video.stats.dislike_count)}</dd>
+                <dt>Subtitles that failed to download</dt>
+                <dd>{video.subtitle_failures.join(', ')}</dd>
               </>
             )}
-            <dt>Rating</dt>
-            <dd>{video.stats.average_rating}</dd>
             {video.media_size != null && (
               <>
                 <dt>File size</dt>

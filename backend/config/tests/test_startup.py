@@ -58,10 +58,16 @@ def test_startup_is_repeat_safe_and_preserves_runtime_and_user_configuration(
     assert seeded == {
         "run_backup",
         "check_reindex",
+        "check_video_availability",
         "thumbnail_check",
     }
     reindex = CustomPeriodicTask.objects.get(name="check_reindex")
     thumbnail = CustomPeriodicTask.objects.get(name="thumbnail_check")
+    availability = CustomPeriodicTask.objects.get(
+        name="check_video_availability"
+    )
+    assert availability.schedule == "0 13 *"
+    assert availability.last_run_at is not None
     assert reindex.task_config == {"days": 90}
     assert reindex.last_run_at is not None
     assert thumbnail.last_run_at is not None

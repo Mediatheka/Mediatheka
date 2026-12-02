@@ -11,6 +11,5 @@ Pillow==12.3.0
 psycopg[binary]==3.3.2
 procrastinate[django]==3.10.0
 requests==2.34.2
-ryd-client==0.0.6
 uvicorn==0.54.0
 yt-dlp[default]==2026.8.19

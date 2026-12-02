@@ -24,6 +24,13 @@ UPDATE_SUBSCRIBED: TaskItemConfig = {
     "api_stop": True,
 }
 
+REFRESH_PODCASTS: TaskItemConfig = {
+    "title": "Refresh podcast labels",
+    "group": "subscription:podcasts",
+    "api_start": False,
+    "api_stop": True,
+}
+
 DOWNLOAD_PENDING: TaskItemConfig = {
     "title": "Downloading",
     "group": "download:run",
@@ -39,8 +46,15 @@ EXTRACT_DOWNLOAD: TaskItemConfig = {
 }
 
 CHECK_REINDEX: TaskItemConfig = {
-    "title": "Reindex Documents",
+    "title": "Refresh channels and playlists",
     "group": "reindex:run",
+    "api_start": False,
+    "api_stop": False,
+}
+
+CHECK_VIDEO_AVAILABILITY: TaskItemConfig = {
+    "title": "Check video availability",
+    "group": "availability:check",
     "api_start": False,
     "api_stop": False,
 }
@@ -80,13 +94,6 @@ THUMBNAIL_CHECK: TaskItemConfig = {
     "api_stop": False,
 }
 
-RESYNC_METADATA: TaskItemConfig = {
-    "title": "Sync Metadata to Media Files",
-    "group": "setting:thumbnailsync",
-    "api_start": True,
-    "api_stop": False,
-}
-
 INDEX_PLAYLISTS: TaskItemConfig = {
     "title": "Index Channel Playlist",
     "group": "channel:indexplaylist",
@@ -110,15 +117,16 @@ VERSION_CHECK: TaskItemConfig = {
 
 TASK_CONFIG: dict[str, TaskItemConfig] = {
     "update_subscribed": UPDATE_SUBSCRIBED,
+    "refresh_podcasts": REFRESH_PODCASTS,
     "download_pending": DOWNLOAD_PENDING,
     "extract_download": EXTRACT_DOWNLOAD,
     "check_reindex": CHECK_REINDEX,
+    "check_video_availability": CHECK_VIDEO_AVAILABILITY,
     "manual_import": MANUAL_IMPORT,
     "run_backup": RUN_BACKUP,
     "restore_backup": RESTORE_BACKUP,
     "rescan_filesystem": RESCAN_FILESYSTEM,
     "thumbnail_check": THUMBNAIL_CHECK,
-    "resync_metadata": RESYNC_METADATA,
     "index_playlists": INDEX_PLAYLISTS,
     "subscribe_to": SUBSCRIBE_TO,
     "version_check": VERSION_CHECK,

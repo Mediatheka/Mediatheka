@@ -6,6 +6,7 @@ from channel.serializers import ChannelSerializer
 from common.serializers import PaginationSerializer
 from rest_framework import serializers
 from video.src.constants import OrderEnum, SortEnum, VideoTypeEnum, WatchedEnum
+from video.src.query_building import VIDEO_LIST_TYPES
 
 
 class PlayerSerializer(serializers.Serializer):
@@ -23,31 +24,17 @@ class PlayerSerializer(serializers.Serializer):
 class SponsorBlockSegmentSerializer(serializers.Serializer):
     """serialize sponsorblock segment"""
 
-    actionType = serializers.CharField()
-    videoDuration = serializers.FloatField()
-    segment = serializers.ListField(child=serializers.FloatField())
-    votes = serializers.IntegerField()
-    category = serializers.CharField()
-    UUID = serializers.CharField()
-    locked = serializers.IntegerField()
+    actionType = serializers.ChoiceField(choices=["skip", "none"])
+    segment = serializers.ListField(
+        child=serializers.FloatField(), min_length=2, max_length=2
+    )
 
 
 class SponsorBlockSerializer(serializers.Serializer):
     """serialize sponsorblock"""
 
-    is_enabled = serializers.BooleanField()
-    last_refresh = serializers.IntegerField()
-    has_unlocked = serializers.BooleanField(required=False)
+    has_unlocked = serializers.BooleanField()
     segments = SponsorBlockSegmentSerializer(many=True)
-
-
-class StatsSerializer(serializers.Serializer):
-    """serialize stats"""
-
-    like_count = serializers.IntegerField()
-    average_rating = serializers.FloatField()
-    view_count = serializers.IntegerField()
-    dislike_count = serializers.IntegerField()
 
 
 class StreamItemSerializer(serializers.Serializer):
@@ -85,7 +72,7 @@ class SubtitleItemSerializer(serializers.Serializer):
     lang = serializers.CharField()
     media_url = serializers.CharField()
     name = serializers.CharField()
-    source = serializers.ChoiceField(choices=["user", "auto"])
+    source = serializers.ChoiceField(choices=["user", "auto", "file"])
     url = serializers.URLField(allow_null=True)
 
 
@@ -95,23 +82,26 @@ class VideoSerializer(serializers.Serializer):
     active = serializers.BooleanField()
     category = serializers.ListField(child=serializers.CharField())
     channel = ChannelSerializer(required=False)
-    date_downloaded = serializers.IntegerField()
-    description = serializers.CharField(allow_null=True, required=False)
+    date_downloaded = serializers.IntegerField(allow_null=True)
+    description = serializers.CharField(
+        allow_null=True, allow_blank=True, required=False
+    )
     media_size = serializers.IntegerField()
     media_url = serializers.CharField()
     player = PlayerSerializer()
     playlist = serializers.ListField(
         child=serializers.CharField(), required=False
     )
-    published = serializers.CharField()
-    sponsorblock = SponsorBlockSerializer(allow_null=True, required=False)
-    stats = StatsSerializer()
+    published = serializers.CharField(allow_null=True)
     streams = StreamItemSerializer(many=True)
+    subtitle_failures = serializers.ListField(
+        child=serializers.CharField(), required=False
+    )
     subtitles = SubtitleItemSerializer(many=True, required=False)
     tags = serializers.ListField(child=serializers.CharField())
     title = serializers.CharField()
     vid_last_refresh = serializers.CharField()
-    vid_thumb_url = serializers.CharField()
+    vid_thumb_url = serializers.CharField(allow_blank=True)
     vid_type = serializers.ChoiceField(choices=VideoTypeEnum.values_known())
     youtube_id = serializers.CharField()
     _index = serializers.CharField(required=False)
@@ -135,9 +125,7 @@ class VideoListQuerySerializer(serializers.Serializer):
     )
     sort = serializers.ChoiceField(choices=SortEnum.names(), required=False)
     order = serializers.ChoiceField(choices=OrderEnum.values(), required=False)
-    type = serializers.ChoiceField(
-        choices=VideoTypeEnum.values_known(), required=False
-    )
+    type = serializers.ChoiceField(choices=VIDEO_LIST_TYPES, required=False)
     page = serializers.IntegerField(required=False)
     height = serializers.IntegerField(required=False)
 

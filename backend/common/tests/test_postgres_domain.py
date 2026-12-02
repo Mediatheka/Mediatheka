@@ -16,6 +16,7 @@ from common.src.domain import (
 )
 from django.db import connection
 from django.db.models.deletion import ProtectedError
+from download.models import Download
 from playlist.models import PlaylistEntry
 from user.models import Account
 from video.models import Video
@@ -156,6 +157,46 @@ def test_refresh_preserves_explicit_watched_state_and_channel_overrides():
     refreshed = save_video(data)
     assert not hasattr(refreshed, "watched")
     assert refreshed.channel.overrides == {"rolling_window_size": 7}
+
+
+def test_save_video_discards_retired_stats_from_legacy_metadata():
+    channel = save_channel({"channel_id": "legacy-stats", "channel_subs": 900})
+    assert "channel_subs" not in channel.metadata
+    video = save_video(
+        {
+            "youtube_id": "legacy-video",
+            "channel": channel_data(channel),
+            "player": {"duration": 60, "average_rating": 4.5, "play_count": 5},
+            "stats": {
+                "view_count": 12,
+                "like_count": 3,
+                "dislike_count": 2,
+                "average_rating": 4.5,
+            },
+        }
+    )
+    video.refresh_from_db()
+    assert "stats" not in video.metadata
+    assert video.metadata["player"] == {"play_count": 5}
+    assert "stats" not in video_data(video)
+
+
+def test_download_queue_discards_upstream_statistics_on_read_and_write():
+    old_metadata = {
+        "stats": {"view_count": 12, "like_count": 3},
+        "channel_subs": 900,
+        "view_count": 12,
+        "auto_start": True,
+    }
+    queued = Download.objects.create(id="legacy-queue", metadata=old_metadata)
+    data = download_data(queued)
+    assert old_metadata.keys() - data.keys() == {
+        "stats",
+        "channel_subs",
+        "view_count",
+    }
+    queued = save_download(data | old_metadata)
+    assert queued.metadata == {"auto_start": True}
 
 
 def test_authentication_uses_postgresql():

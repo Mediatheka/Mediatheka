@@ -6,6 +6,7 @@ export type AppSettingsConfigType = {
     live_channel_size: number | null;
     shorts_channel_size: number | null;
     auto_start: boolean;
+    podcast_detection?: boolean;
     default_preset: 'archive_all' | 'keep_latest' | 'custom';
     default_keep_latest: number;
   };
@@ -14,15 +15,12 @@ export type AppSettingsConfigType = {
     sleep_interval: number | null;
     format: string | null;
     format_sort: string | null;
-    add_metadata: boolean | 'simple';
     subtitle: string | null;
     subtitle_source: string | null;
     subtitle_index: boolean;
     cookie_import: boolean;
     pot_provider_url: string | null;
     throttledratelimit: number | null;
-    extractor_lang: string | null;
-    integrate_ryd: boolean;
     integrate_sponsorblock: boolean;
   };
   application: {

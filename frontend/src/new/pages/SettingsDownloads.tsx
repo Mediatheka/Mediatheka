@@ -30,39 +30,12 @@ function Media({ downloads }: { downloads: Downloads }) {
   return (
     <SettingsGroup title="Media">
       <FormatSettings format={downloads.format} formatSort={downloads.format_sort} />
-      <TextSetting
-        id="extractor-lang"
-        label="Metadata language"
-        help="Two-letter language code. Takes effect when the uploader provides translations."
-        value={downloads.extractor_lang ?? ''}
-        parse={optionalText}
-        placeholder="Default"
-        onSave={save('extractor_lang')}
-      />
-      <SelectSetting
-        id="add-metadata"
-        label="Embed metadata"
-        help="Simple embeds title, artist, description and thumbnail when downloading and leaves existing files untouched. Full also embeds archive data and updates files during refresh."
-        value={String(downloads.add_metadata)}
-        options={[
-          ['false', 'Off'],
-          ['simple', 'Simple'],
-          ['true', 'Full'],
-        ]}
-        onSave={value => save('add_metadata')(value === 'simple' ? value : value === 'true')}
-      />
       <SwitchSetting
         id="sponsorblock"
         label="SponsorBlock"
         help="Channels can override this."
         checked={downloads.integrate_sponsorblock}
         onSave={save('integrate_sponsorblock')}
-      />
-      <SwitchSetting
-        id="ryd"
-        label="Return YouTube Dislike"
-        checked={downloads.integrate_ryd}
-        onSave={save('integrate_ryd')}
       />
     </SettingsGroup>
   );

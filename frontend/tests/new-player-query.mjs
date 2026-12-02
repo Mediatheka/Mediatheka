@@ -14,9 +14,11 @@ const compile = path =>
 const player = {};
 runInNewContext(compile('../src/new/lib/player.ts'), { exports: player, URL });
 
-test('same-video subtitle query changes seek without remounting media or resetting progress queue', () => {
+test('same-video subtitle query changes seek without remounting media or resetting progress queue', async () => {
   const state = [],
-    effects = [];
+    effects = [],
+    cleanups = [],
+    sponsorRequests = [];
   let cursor = 0,
     pending = [],
     query = new URLSearchParams('videoId=local-video&t=00:00:01.250');
@@ -34,13 +36,18 @@ test('same-video subtitle query changes seek without remounting media or resetti
     return { type, props, key };
   };
   const exports = {};
+  let resolveSponsor;
+  const sponsorLookup = new Promise(resolve => {
+    resolveSponsor = resolve;
+  });
   runInNewContext(compile('../src/new/components/VideoPlayer.tsx'), {
     exports,
+    AbortController,
     URL,
     document: {},
     localStorage: { getItem: () => null },
     navigator: {},
-    window: { addEventListener() {}, removeEventListener() {} },
+    window: { addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout },
     require: path => {
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (path === 'react')
@@ -68,13 +75,21 @@ test('same-video subtitle query changes seek without remounting media or resetti
             const i = cursor++;
             if (!effects[i] || deps.some((v, n) => v !== effects[i][n])) {
               effects[i] = deps;
-              pending.push(fn);
+              pending.push(() => {
+                cleanups[i]?.();
+                cleanups[i] = fn();
+              });
             }
           },
         };
       if (path === 'react-router-dom') return { useSearchParams: () => [query] };
       if (path.endsWith('/lib/player')) return player;
       if (path.endsWith('/getApiUrl')) return () => 'http://localhost';
+      if (path.endsWith('/loadVideoSponsorBlock'))
+        return (id, signal) => {
+          sponsorRequests.push({ id, signal });
+          return sponsorLookup;
+        };
       return new Proxy({}, { get: () => () => null });
     },
   });
@@ -169,4 +184,14 @@ test('same-video subtitle query changes seek without remounting media or resetti
   render();
   render();
   assert.equal(media.currentTime, 3.875);
+  assert.deepEqual(
+    sponsorRequests.map(({ id }) => id),
+    ['local-video'],
+  );
+  cleanups.forEach(cleanup => cleanup?.());
+  assert.equal(sponsorRequests[0].signal.aborted, true);
+  const lateResult = { has_unlocked: false, segments: [{ actionType: 'skip', segment: [4, 6] }] };
+  resolveSponsor(lateResult);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(state.includes(lateResult), false);
 });

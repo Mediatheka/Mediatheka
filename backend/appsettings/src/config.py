@@ -19,6 +19,7 @@ class SubscriptionsConfigType(TypedDict):
     live_channel_size: int
     shorts_channel_size: int
     auto_start: bool
+    podcast_detection: bool
     default_preset: Literal["archive_all", "keep_latest", "custom"]
     default_keep_latest: int
 
@@ -30,15 +31,12 @@ class DownloadsConfigType(TypedDict):
     sleep_interval: int | None
     format: str | None
     format_sort: str | None
-    add_metadata: bool | Literal["simple"]
     subtitle: str | None
     subtitle_source: Literal["user", "auto"] | None
     subtitle_index: bool
     cookie_import: bool
     pot_provider_url: str | None
     throttledratelimit: int | None
-    extractor_lang: str | None
-    integrate_ryd: bool
     integrate_sponsorblock: bool
 
 
@@ -66,6 +64,7 @@ class AppConfig:
             "live_channel_size": 50,
             "shorts_channel_size": 50,
             "auto_start": False,
+            "podcast_detection": False,
             # applied to new subscriptions made without an explicit preset
             "default_preset": "keep_latest",
             "default_keep_latest": 30,
@@ -75,15 +74,12 @@ class AppConfig:
             "sleep_interval": 10,
             "format": None,
             "format_sort": None,
-            "add_metadata": False,
             "subtitle": None,
             "subtitle_source": None,
             "subtitle_index": False,
             "cookie_import": False,
             "pot_provider_url": None,
             "throttledratelimit": None,
-            "extractor_lang": None,
-            "integrate_ryd": False,
             "integrate_sponsorblock": False,
         },
         "application": {
@@ -107,6 +103,9 @@ class AppConfig:
         """Merge updates without overwriting concurrent settings changes."""
         row = ApplicationSettings.objects.select_for_update().get(pk=1)
         new_config = row.sections
+        was_detecting = new_config.get("subscriptions", {}).get(
+            "podcast_detection", False
+        )
         for key, value in data.items():
             if (
                 isinstance(value, dict)
@@ -119,6 +118,13 @@ class AppConfig:
 
         row.sections = new_config
         row.save(update_fields=["sections"])
+
+        if not was_detecting and new_config.get("subscriptions", {}).get(
+            "podcast_detection", False
+        ):
+            from task.jobs import enqueue_task
+
+            enqueue_task("refresh_podcasts")
 
         self.config = new_config
 

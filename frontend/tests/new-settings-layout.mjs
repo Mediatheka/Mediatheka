@@ -68,6 +68,19 @@ test('each topic renders one page; navigation and operator topics follow the rol
         assert.match(nav, /aria-current="page"[^>]*href="\/settings\/downloads\/"/);
       }
     }
+    const { SubscriptionSettings } = await server.ssrLoadModule(
+      '/src/new/components/SubscriptionSettings.tsx',
+    );
+    const { useAppSettingsStore } = await server.ssrLoadModule('/src/stores/AppSettingsStore.ts');
+    const defaults = useAppSettingsStore.getInitialState().appSettingsConfig.subscriptions;
+    for (const podcast_detection of [undefined, defaults.podcast_detection, true]) {
+      const subscriptions = { ...defaults, podcast_detection };
+      const html = renderToStaticMarkup(createElement(SubscriptionSettings, { subscriptions }));
+      assert.match(html, /<label[^>]*for="podcast-detection"[^>]*>Podcast detection<\/label>/);
+      const control = html.match(/<button[^>]*id="podcast-detection"[^>]*>/)?.[0] ?? '';
+      assert.match(control, /role="switch"/);
+      assert.ok(control.includes(`aria-checked="${podcast_detection ?? false}"`));
+    }
     const { defaultSettingsPath, legacySettingsPath } = await server.ssrLoadModule(
       '/src/new/lib/settingsTopics.ts',
     );
@@ -175,6 +188,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   assert.ok(paths.includes('settings'));
   assert.ok(paths.includes('settings/:topic'));
   assert.ok(paths.includes('channel/:channelId/about'));
+  assert.ok(paths.includes('channel/:channelId/podcasts'));
   assert.ok(paths.includes('*'));
   assert.ok(!paths.includes('about/'));
   for (const section of [

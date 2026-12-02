@@ -1,5 +1,6 @@
 """Build PostgreSQL video-list querysets and validate legacy query options."""
 
+from appsettings.src.config import AppConfig
 from common.src.runtime import RuntimeStore
 from common.src.watched import watched_by
 from django.db.models import Case, F, IntegerField, When
@@ -7,6 +8,13 @@ from django.db.models.expressions import RawSQL
 from playlist.models import Playlist, PlaylistEntry
 from video.models import Video
 from video.src.constants import OrderEnum, SortEnum, VideoTypeEnum, WatchedEnum
+
+PODCASTS = "podcasts"
+VIDEO_LIST_TYPES = [*VideoTypeEnum.values_known(), PODCASTS]
+
+
+class InvalidVideoType(ValueError):
+    """Unrecognized video list type."""
 
 
 class QueryBuilder:
@@ -70,9 +78,18 @@ class QueryBuilder:
 
     @classmethod
     def _filter_type(cls, queryset, params):
-        if params.get("type"):
-            return queryset.filter(video_type=cls.parse_type(params["type"]))
-        return queryset
+        if not params.get("type"):
+            return queryset
+        detection = (
+            AppConfig().config["subscriptions"].get("podcast_detection", False)
+        )
+        video_type = cls.parse_type(
+            params["type"], podcast_detection=detection
+        )
+        if video_type == PODCASTS:
+            return queryset.filter(podcast=True)
+        queryset = queryset.filter(video_type=video_type)
+        return queryset.filter(podcast=False) if detection else queryset
 
     @staticmethod
     def _filter_height(queryset, params):
@@ -99,8 +116,6 @@ class QueryBuilder:
         lookup = {
             "published": "published",
             "date_downloaded": "downloaded_at",
-            "stats.view_count": "view_count",
-            "stats.like_count": "like_count",
             "player.duration": "duration",
             "media_size": "media_size",
             "streams.width": "metadata__streams__width",
@@ -138,11 +153,14 @@ class QueryBuilder:
         return watch
 
     @staticmethod
-    def parse_type(video_type):
-        if video_type not in VideoTypeEnum.values_known():
-            raise ValueError(
-                f"'{video_type}' not in {VideoTypeEnum.values_known()}"
-            )
+    def parse_type(video_type, *, podcast_detection=False):
+        types = (
+            VIDEO_LIST_TYPES
+            if podcast_detection
+            else VideoTypeEnum.values_known()
+        )
+        if video_type not in types:
+            raise InvalidVideoType(f'"{video_type}" is not a valid choice.')
         return video_type
 
     def parse_sort(self):

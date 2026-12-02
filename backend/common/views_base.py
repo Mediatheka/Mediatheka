@@ -101,8 +101,6 @@ class ApiBaseView(APIView):
             self._apply_watched([self.response])
             self.response.pop("_index", None)
             self.response.pop("_score", None)
-            if "stats" in self.response:
-                self.response["stats"].setdefault("average_rating", 0)
         self.status_code = 200 if obj is not None else 404
 
     def initiate_pagination(self, request):
@@ -129,8 +127,6 @@ class ApiBaseView(APIView):
         for item in self.response["data"]:
             item.pop("_index", None)
             item.pop("_score", None)
-            if "stats" in item:
-                item["stats"].setdefault("average_rating", 0)
         self.status_code = 200 if self.response["data"] else 404
         if pagination:
             self.response["paginate"] = self.pagination_handler.pagination

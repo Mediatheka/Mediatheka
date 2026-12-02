@@ -101,6 +101,10 @@ class UserConfig:
         if not settings_row.values:
             settings_row.values = dict(self._DEFAULT_USER_SETTINGS)
             settings_row.save(update_fields=["values"])
+        elif settings_row.values.get("sort_by") in ("views", "likes"):
+            for key in ("sort_by", "sort_order"):
+                settings_row.values[key] = self._DEFAULT_USER_SETTINGS[key]
+            settings_row.save(update_fields=["values"])
         return self.sync_new_defaults(settings_row.values)
 
     @transaction.atomic

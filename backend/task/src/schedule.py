@@ -79,7 +79,6 @@ def dispatch_schedules(timestamp: int) -> None:
                 kwargs={
                     "update_subscribed": {"automatic": "playlists"},
                     "download_pending": {"reconcile_retention": False},
-                    "check_reindex": {"scheduled": True},
                 }.get(schedule.name, {}),
             )
 

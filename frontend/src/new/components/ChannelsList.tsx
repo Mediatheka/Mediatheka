@@ -37,7 +37,6 @@ export function ChannelsList({
         <TableHeader>
           <TableRow>
             <TableHead>Channel</TableHead>
-            <TableHead className="hidden w-32 sm:table-cell">Subscribers</TableHead>
             <TableHead className="hidden w-36 sm:table-cell">Last refreshed</TableHead>
             <TableHead className={admin ? 'w-56' : 'w-28'}>
               <span className="sr-only">{admin ? 'Follow and subscription' : 'Follow'}</span>
@@ -83,7 +82,6 @@ function ChannelCard({
       setPending(false);
     }
   };
-  const subscribers = new Intl.NumberFormat().format(channel.channel_subs);
   const refreshed = isoDate(channel.channel_last_refresh);
   const identity = (
     <Link
@@ -100,9 +98,7 @@ function ChannelCard({
       <div className="min-w-0 flex-1">
         <h2 className="truncate text-sm font-semibold">{channel.channel_name}</h2>
         <p className={`text-xs text-muted-foreground ${view === 'table' ? 'sm:hidden' : ''}`}>
-          <span>Subscribers: {subscribers}</span>
-          {' · '}
-          <span>Last refreshed: {refreshed}</span>
+          Last refreshed: {refreshed}
         </p>
       </div>
     </Link>
@@ -167,7 +163,6 @@ function ChannelCard({
     return (
       <TableRow>
         <TableCell className="whitespace-normal">{identity}</TableCell>
-        <TableCell className="hidden sm:table-cell">{subscribers}</TableCell>
         <TableCell className="hidden sm:table-cell">{refreshed}</TableCell>
         <TableCell className="text-right">{action}</TableCell>
       </TableRow>
@@ -189,12 +184,7 @@ function ChannelCard({
           {channel.channel_name}
         </Link>
       }
-      metadata={
-        <>
-          <span>Subscribers: {subscribers}</span>
-          <span>Last refreshed: {refreshed}</span>
-        </>
-      }
+      metadata={<span>Last refreshed: {refreshed}</span>}
       actions={action}
     />
   );

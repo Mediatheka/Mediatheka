@@ -107,6 +107,7 @@ export function SubscriptionSettings({
 }: {
   subscriptions: AppSettingsConfigType['subscriptions'];
 }) {
+  const podcastDetection = useRowSave('Podcast detection');
   return (
     <>
       <SettingsGroup title="Subscriptions">
@@ -114,6 +115,23 @@ export function SubscriptionSettings({
           preset={subscriptions.default_preset}
           keepLatest={subscriptions.default_keep_latest}
         />
+        <SettingsRow
+          label="Podcast detection"
+          htmlFor="podcast-detection"
+          help="Use YouTube's podcast label to show podcasts in their own channel tab."
+          states={[podcastDetection.state]}
+        >
+          <Switch
+            id="podcast-detection"
+            checked={subscriptions.podcast_detection ?? false}
+            disabled={podcastDetection.state.phase === 'saving'}
+            onCheckedChange={checked =>
+              void podcastDetection.run(() =>
+                saveApplicationSetting('subscriptions', 'podcast_detection', checked),
+              )
+            }
+          />
+        </SettingsRow>
       </SettingsGroup>
       <SettingsGroup
         title="Downloaded from channels"

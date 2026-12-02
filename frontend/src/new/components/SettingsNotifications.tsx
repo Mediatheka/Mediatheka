@@ -21,7 +21,8 @@ const endpoint = '/api/task/notification/';
 const tasks = [
   ['update_subscribed', 'Playlist scans'],
   ['download_pending', 'Downloads'],
-  ['check_reindex', 'Refresh metadata'],
+  ['check_reindex', 'Refresh channels and playlists'],
+  ['check_video_availability', 'Check video availability'],
   ['extract_download', 'Add to download queue'],
 ] as const;
 

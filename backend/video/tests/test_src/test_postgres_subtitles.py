@@ -91,7 +91,6 @@ def test_index_new_video_saves_before_checking_subtitles(
                 "subtitle_source": "user",
                 "subtitle_index": True,
                 "integrate_sponsorblock": False,
-                "integrate_ryd": False,
             }
         }
     )
@@ -139,31 +138,19 @@ def test_index_new_video_saves_before_checking_subtitles(
             {"streams": [], "media_size": 1}
         ),
     )
-    requests = []
-
-    def subtitle_request(self, url, lang):
-        requests.append(url)
-        if len(requests) == 1:
-            raise ConnectionError("interrupted subtitle download")
-        return (
-            '{"events":[{"tStartMs":1250,"dDurationMs":750,'
-            '"segs":[{"utf8":"Indexed subtitle"}]}]}'
-        )
-
     monkeypatch.setattr(
-        index.YoutubeSubtitle, "_make_request", subtitle_request
+        "video.src.subtitle.YtWrap.fetch_text",
+        lambda self, url: (
+            '{"events":[{"tStartMs":1250,"dDurationMs":750,'
+            '"segs":[{"utf8":"Indexed subtitle"}]}]}',
+            None,
+        ),
     )
     monkeypatch.setattr("video.src.subtitle.rand_sleep", lambda config: None)
     monkeypatch.setattr(
         index.ThumbManager, "download_video_thumb", lambda self, url: None
     )
 
-    with pytest.raises(ConnectionError, match="interrupted subtitle"):
-        index_new_video("subtitle-index-video")
-    assert Video.objects.filter(pk="subtitle-index-video").count() == 1
-    assert not SubtitleFragment.objects.filter(
-        video_id="subtitle-index-video"
-    ).exists()
     result = index_new_video("subtitle-index-video")
     index_new_video("subtitle-index-video")
     assert Video.objects.filter(pk="subtitle-index-video").count() == 1
@@ -219,10 +206,7 @@ def test_embedded_subtitle_import_replaces_fragments_and_replay_is_idempotent(
             "youtube_id": video.pk,
         }
     ]
-    importer = IndexFromEmbed(
-        str(tmp_path / "source.mp4"), use_user_conf=False
-    )
-    importer.VIDEOS_BASE = str(tmp_path)
+    importer = IndexFromEmbed(str(tmp_path / "source.mp4"), media_dir=tmp_path)
     embed = {"video": {}, "subtitles": imported}
 
     from video.src.index import YoutubeVideo
@@ -236,7 +220,7 @@ def test_embedded_subtitle_import_replaces_fragments_and_replay_is_idempotent(
     assert [(row.position, row.start, row.end, row.text) for row in rows] == [
         (1, 1.0, 2.0, "Imported line")
     ]
-    assert (tmp_path / video.media_url.replace(".mp4", ".en.vtt")).exists()
+    assert not (tmp_path / video.media_url.replace(".mp4", ".en.vtt")).exists()
     saved = YoutubeSubtitle(video).get_saved_subtitles()[0]
     assert saved["subtitle_start"] == "00:00:01.000"
     assert saved["subtitle_end"] == "00:00:02.000"

@@ -1,5 +1,4 @@
 import type { ChannelType } from './Channels';
-import type { SponsorBlockType } from './Video';
 
 export type PlayerType = {
   watched: boolean;
@@ -7,13 +6,6 @@ export type PlayerType = {
   duration_str: string;
   progress: number;
   position: number;
-};
-
-export type StatsType = {
-  view_count: number;
-  like_count: number;
-  dislike_count: number;
-  average_rating: number;
 };
 
 export type StreamType = {
@@ -44,10 +36,9 @@ export type VideoType = {
   media_url: string;
   player: PlayerType;
   published: string;
-  sponsorblock?: SponsorBlockType;
   playlist: string[];
-  stats: StatsType;
   streams: StreamType[] | undefined;
+  subtitle_failures?: string[];
   subtitles: Subtitles[];
   tags: string[];
   title: string;
@@ -62,14 +53,11 @@ export type DownloadsType = {
   sleep_interval: number;
   format: boolean;
   format_sort: boolean;
-  add_metadata: boolean | 'simple';
   subtitle: boolean;
   subtitle_source: boolean;
   subtitle_index: boolean;
   cookie_import: boolean;
   throttledratelimit: boolean;
-  extractor_lang: boolean;
-  integrate_ryd: boolean;
   integrate_sponsorblock: boolean;
 };
 

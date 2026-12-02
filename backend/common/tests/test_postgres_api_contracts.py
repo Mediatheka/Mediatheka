@@ -12,16 +12,14 @@ from playlist.models import Playlist, PlaylistEntry
 from rest_framework.test import APIClient
 from stats.src.aggs import DownloadHist
 from stats.src.aggs import Video as VideoStats
-from user.models import Account
+from user.models import Account, UserSettings
 from video.models import Video
 from video.src.query_building import QueryBuilder
 
 pytestmark = pytest.mark.django_db
 
 
-def _video(
-    channel, key, title, published, views=0, streams=None, video_type="videos"
-):
+def _video(channel, key, title, published, streams=None, video_type="videos"):
     return Video.objects.create(
         id=key,
         channel=channel,
@@ -29,7 +27,6 @@ def _video(
         published=datetime.combine(
             date.fromisoformat(published), datetime.min.time(), dt_timezone.utc
         ),
-        view_count=views,
         video_type=video_type,
         metadata={"streams": streams or []},
         downloaded_at=datetime(2026, 10, 26, tzinfo=dt_timezone.utc),
@@ -45,19 +42,16 @@ def test_video_queryset_filters_and_stream_height_matches_any_stream():
         "api-a",
         "A",
         "2024-01-01",
-        2,
         [{"height": 720}, {"height": 1080}],
     )
-    _video(
-        channel, "api-b", "B", "2025-01-01", 10, [{"height": 480}], "shorts"
-    )
+    _video(channel, "api-b", "B", "2025-01-01", [{"height": 480}], "shorts")
     assert list(
         QueryBuilder(
             user_id=1, channel="api-channel", height=1080
         ).build_query()
     ) == [a]
     assert list(
-        QueryBuilder(user_id=1, type="shorts", sort="views", order="desc")
+        QueryBuilder(user_id=1, type="shorts", sort="published", order="desc")
         .build_query()
         .values_list("pk", flat=True)
     ) == ["api-b"]
@@ -128,7 +122,7 @@ def test_video_and_channel_detail_apis_present_media_urls():
     channel = Channel.objects.create(
         id="U" + "a" * 22,
         name="API Channel",
-        metadata={"channel_thumb_url": "remote"},
+        metadata={"channel_thumb_url": "remote", "channel_subs": 400},
     )
     video = Video.objects.create(
         id="abcdefghijk",
@@ -139,13 +133,21 @@ def test_video_and_channel_detail_apis_present_media_urls():
         metadata={
             "streams": [],
             "category": [],
-            "player": {"duration": 60, "average_rating": 0},
+            "player": {"duration": 60, "average_rating": 4.5},
+            "stats": {"view_count": 12, "like_count": 3},
         },
     )
+    ChannelFollow.objects.create(account=account, channel=channel)
     client = APIClient()
     client.force_authenticate(account)
     video_response = client.get(f"/api/video/{video.pk}/")
     assert video_response.status_code == 200
+    assert "stats" not in video_response.data
+    assert "channel_subs" not in video_response.data["channel"]
+    assert "average_rating" not in video_response.data["player"]
+    videos_response = client.get("/api/video/")
+    assert videos_response.status_code == 200
+    assert "stats" not in videos_response.data["data"][0]
     assert video_response.data["media_url"] == "/media/stream/API%20Video.mp4"
     assert (
         video_response.data["vid_thumb_url"]
@@ -153,9 +155,53 @@ def test_video_and_channel_detail_apis_present_media_urls():
     )
     channel_response = client.get(f"/api/channel/{channel.pk}/")
     assert channel_response.status_code == 200
+    assert "channel_subs" not in channel_response.data
     assert (
         channel_response.data["channel_thumb_url"]
         == f"/media/thumb/channel/{channel.pk}/thumb.jpg"
+    )
+    search_response = client.get("/api/search/", {"query": channel.pk})
+    assert search_response.status_code == 200
+    channel_result = search_response.data["results"]["channel_results"][0]
+    assert channel_result["channel_id"] == channel.pk
+    assert "channel_subs" not in channel_result
+    video_search = client.get("/api/search/", {"query": video.pk})
+    assert video_search.status_code == 200
+    video_result = video_search.data["results"]["video_results"][0]
+    assert video_result["youtube_id"] == video.pk
+    assert "stats" not in video_result
+    assert "channel_subs" not in video_result["channel"]
+
+
+@pytest.mark.parametrize("obsolete_sort", ["views", "likes"])
+def test_saved_statistics_sort_falls_back_to_publication_defaults(
+    obsolete_sort,
+):
+    account = Account.objects.create_user("reader", "password")
+    UserSettings.objects.create(
+        account=account,
+        values={
+            "sort_by": obsolete_sort,
+            "sort_order": "asc",
+            "page_size": 15,
+        },
+    )
+    client = APIClient()
+    client.force_authenticate(account)
+
+    response = client.get("/api/user/me/")
+    assert response.status_code == 200
+    assert response.data["sort_by"] == "published"
+    assert response.data["sort_order"] == "desc"
+    assert response.data["page_size"] == 15
+    assert (
+        client.post(
+            "/api/user/me/", {"sort_by": obsolete_sort}, format="json"
+        ).status_code
+        == 400
+    )
+    assert (
+        client.get("/api/video/", {"sort": obsolete_sort}).status_code == 400
     )
 
 

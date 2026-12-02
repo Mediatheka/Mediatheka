@@ -1,9 +1,9 @@
 import APIClient from '../../functions/APIClient';
 
-const queueManualImport = async (ignore_error: boolean, prefer_local: boolean) => {
+const queueManualImport = async (ignore_error: boolean) => {
   return APIClient('/api/appsettings/manual-import/', {
     method: 'POST',
-    body: { ignore_error, prefer_local },
+    body: { ignore_error },
   });
 };
 export default queueManualImport;

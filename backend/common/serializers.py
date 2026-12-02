@@ -110,7 +110,7 @@ class RefreshQuerySerializer(serializers.Serializer):
     """refresh query filtering"""
 
     type = serializers.ChoiceField(
-        choices=["video", "channel", "playlist"], required=False
+        choices=["channel", "playlist"], required=False
     )
     id = serializers.CharField(required=False)
 
@@ -124,26 +124,28 @@ class RefreshResponseSerializer(serializers.Serializer):
     )
     total_queued = serializers.IntegerField()
     queue_type = serializers.ChoiceField(
-        choices=["all", "video", "channel", "playlist"]
+        choices=["all", "channel", "playlist"]
     )
     queue_position = serializers.IntegerField(allow_null=True)
-
-
-class RefreshAddQuerySerializer(serializers.Serializer):
-    """serialize add to refresh queue"""
-
-    extract_videos = serializers.BooleanField(required=False)
 
 
 class RefreshAddDataSerializer(serializers.Serializer):
     """add to refresh queue serializer"""
 
-    video = serializers.ListField(
-        child=serializers.CharField(), required=False
-    )
     channel = serializers.ListField(
-        child=serializers.CharField(), required=False
+        child=serializers.CharField(), required=False, allow_empty=False
     )
     playlist = serializers.ListField(
-        child=serializers.CharField(), required=False
+        child=serializers.CharField(), required=False, allow_empty=False
     )
+
+    def validate(self, attrs):
+        if "video" in self.initial_data:
+            raise serializers.ValidationError(
+                {"video": "Video refresh was retired."}
+            )
+        if not attrs:
+            raise serializers.ValidationError(
+                "Supply channel or playlist IDs."
+            )
+        return attrs

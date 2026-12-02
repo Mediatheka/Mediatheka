@@ -38,7 +38,7 @@ class YoutubeChannel(YouTubeItem):
         self.all_playlists = False
         self.task = task
 
-    def build_json(self, upload=False, fallback=False):
+    def build_json(self, upload=False, fallback=False, *, download_art=True):
         """get from es or from youtube"""
         self.get_from_db()
         if self.json_data:
@@ -59,7 +59,8 @@ class YoutubeChannel(YouTubeItem):
                 raise ValueError(message)
 
             self.process_youtube_meta()
-            self.get_channel_art()
+            if download_art:
+                self.get_channel_art()
 
         if upload:
             self.save_to_db()
@@ -75,8 +76,6 @@ class YoutubeChannel(YouTubeItem):
             "channel_id": self.youtube_id,
             "channel_last_refresh": int(datetime.now().timestamp()),
             "channel_name": channel_name,
-            "channel_subs": self.youtube_meta.get("channel_follower_count")
-            or 0,
             "channel_subscribed": False,
             "channel_tags": self.youtube_meta.get("tags", []),
             "channel_tabs": self.get_channel_tabs(),
@@ -139,13 +138,35 @@ class YoutubeChannel(YouTubeItem):
 
         return tabs
 
+    def restore_tabs(self) -> list[str]:
+        """Look up the tabs an imported channel does not have yet. A failed
+        lookup stores nothing, so the next check tries again."""
+        try:
+            tabs = self.get_channel_tabs()
+        except (ValueError, KeyError, TypeError, OSError) as err:
+            print(f"{self.youtube_id}: tab lookup failed: {err}")
+            return []
+        if tabs:
+            with transaction.atomic():
+                channel = (
+                    Channel.objects.select_for_update()
+                    .filter(pk=self.youtube_id)
+                    .first()
+                )
+                if channel:
+                    channel.metadata = channel.metadata | {
+                        "channel_tabs": tabs
+                    }
+                    channel.save(update_fields=["metadata"])
+        rand_sleep(self.config)
+        return tabs
+
     def _video_fallback(self, fallback):
         """use video metadata as fallback"""
         print(f"{self.youtube_id}: fallback to video metadata")
         self.json_data = {
             "channel_active": False,
             "channel_last_refresh": int(datetime.now().timestamp()),
-            "channel_subs": fallback.get("channel_follower_count") or 0,
             "channel_name": fallback["uploader"],
             "channel_id": self.youtube_id,
             "channel_subscribed": False,

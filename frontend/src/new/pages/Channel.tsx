@@ -5,10 +5,7 @@ import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'reac
 import loadChannelById from '../../api/loader/loadChannelById';
 import loadChannelNav from '../../api/loader/loadChannelNav';
 import loadChannelAggs from '../../api/loader/loadChannelAggs';
-import loadVideoListByFilter, {
-  WatchTypesEnum,
-  type VideoTypes,
-} from '../../api/loader/loadVideoListByPage';
+import loadVideoListByFilter, { WatchTypesEnum } from '../../api/loader/loadVideoListByPage';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
@@ -16,7 +13,7 @@ import applyChannelPreset from '../../api/actions/applyChannelPreset';
 import updateChannelOverwrites from '../../api/actions/updateChannelOverwrite';
 import updateUserConfig from '../../api/actions/updateUserConfig';
 import deleteChannel from '../../api/actions/deleteChannel';
-import queueReindex, { ReindexTypeEnum } from '../../api/actions/queueReindex';
+import queueReindex from '../../api/actions/queueReindex';
 import updateWatchedState from '../../api/actions/updateWatchedState';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
@@ -57,16 +54,14 @@ export default function Channel() {
   const { filterHeight } = useFilterBarTempConf();
   const admin = Boolean(useCanManageApp());
   const lastSegment = location.pathname.split('/').filter(Boolean).at(-1);
-  const tab = ['streams', 'shorts', 'playlist', 'about', 'configuration'].includes(
+  const tab = ['streams', 'shorts', 'podcasts', 'playlist', 'about', 'configuration'].includes(
     lastSegment ?? '',
   )
     ? lastSegment === 'playlist'
       ? 'playlists'
       : lastSegment
     : 'videos';
-  const type = (
-    tab === 'streams' ? 'streams' : tab === 'shorts' ? 'shorts' : 'videos'
-  ) as VideoTypes;
+  const type = tab === 'streams' || tab === 'shorts' || tab === 'podcasts' ? tab : 'videos';
   const [manualCount, setCount] = useState(0);
   const count = manualCount + useTaskStore(state => state.finished);
   const [channelResult, setChannelResult] = useState<{
@@ -248,17 +243,20 @@ export default function Channel() {
       ? NewRoutes.ChannelStream(channelId)
       : name === 'shorts'
         ? NewRoutes.ChannelShorts(channelId)
-        : name === 'playlists'
-          ? NewRoutes.ChannelPlaylist(channelId)
-          : name === 'about'
-            ? NewRoutes.ChannelAbout(channelId)
-            : name === 'configuration'
-              ? NewRoutes.ChannelConfiguration(channelId)
-              : NewRoutes.Channel(channelId);
+        : name === 'podcasts'
+          ? NewRoutes.ChannelPodcasts(channelId)
+          : name === 'playlists'
+            ? NewRoutes.ChannelPlaylist(channelId)
+            : name === 'about'
+              ? NewRoutes.ChannelAbout(channelId)
+              : name === 'configuration'
+                ? NewRoutes.ChannelConfiguration(channelId)
+                : NewRoutes.Channel(channelId);
   const tabs = [
     'videos',
     ...(nav?.id === channelId && nav.data?.has_streams === true ? ['streams'] : []),
     ...(nav?.id === channelId && nav.data?.has_shorts === true ? ['shorts'] : []),
+    ...(nav?.id === channelId && nav.data?.has_podcasts === true ? ['podcasts'] : []),
     ...(nav?.id === channelId && nav.data?.has_playlists === true ? ['playlists'] : []),
     'about',
     ...(admin ? ['configuration'] : []),
@@ -295,7 +293,6 @@ export default function Channel() {
             src={channel.channel_thumb_url}
             alt=""
           />
-          <span>{channel.channel_subs.toLocaleString()} subscribers</span>
           <Button
             variant={channel.channel_followed ? 'secondary' : 'default'}
             disabled={pending}
@@ -615,24 +612,9 @@ function About({
             <Button
               variant="default"
               disabled={pending}
-              onClick={() =>
-                void mutate(() =>
-                  queueReindex([channel.channel_id], ReindexTypeEnum.channel as 'channel'),
-                )
-              }
+              onClick={() => void mutate(() => queueReindex([channel.channel_id], 'channel'))}
             >
-              Reindex
-            </Button>
-            <Button
-              variant="default"
-              disabled={pending}
-              onClick={() =>
-                void mutate(() =>
-                  queueReindex([channel.channel_id], ReindexTypeEnum.channel as 'channel', true),
-                )
-              }
-            >
-              Reindex Videos
+              Refresh channel
             </Button>
           </div>
         )}

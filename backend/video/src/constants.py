@@ -35,8 +35,6 @@ class SortEnum(enum.Enum):
 
     PUBLISHED = "published"
     DOWNLOADED = "date_downloaded"
-    VIEWS = "stats.view_count"
-    LIKES = "stats.like_count"
     DURATION = "player.duration"
     MEDIASIZE = "media_size"
     WIDTH = "streams.width"

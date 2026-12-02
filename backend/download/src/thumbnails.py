@@ -5,6 +5,8 @@ functionality:
 """
 
 import os
+from io import BytesIO
+from tempfile import TemporaryDirectory
 from time import sleep
 from typing import Literal
 
@@ -12,8 +14,7 @@ import requests
 from channel.models import Channel
 from common.src.env_settings import EnvironmentSettings
 from download.models import Download
-from mutagen.mp4 import MP4, MP4Cover
-from PIL import Image, ImageFile, UnidentifiedImageError
+from PIL import Image, ImageFile
 from playlist.models import Playlist
 from video.models import Video
 
@@ -34,36 +35,38 @@ class ThumbManagerBase:
         self.item_type = item_type
         self.fallback = fallback
 
-    def download_raw(self, url):
+    def download_raw(self, url, *, use_fallback=True):
         """download thumbnail for video"""
-        if not url:
+        img = self._fetch_image(url)
+        if img is None and use_fallback:
             return self.get_fallback()
+
+        return img
+
+    def _fetch_image(self, url):
+        """Fetch and decode the image while its response is open."""
+        if not url:
+            return None
 
         for i in range(3):
             try:
-                response = requests.get(url, stream=True, timeout=5)
-                if response.ok:
-                    try:
-                        img = Image.open(response.raw)
-                        if isinstance(img, Image.Image):
-                            return img
-                        return self.get_fallback()
+                with requests.get(url, stream=True, timeout=5) as response:
+                    if response.ok:
+                        img = Image.open(BytesIO(response.content))
+                        img.load()
+                        return img
 
-                    except (UnidentifiedImageError, OSError):
-                        print(f"failed to open thumbnail: {url}")
-                        return self.get_fallback()
+                    if response.status_code == 404:
+                        return None
 
-                if response.status_code == 404:
-                    return self.get_fallback()
-
-            except (
-                requests.exceptions.RequestException,
-                requests.exceptions.ReadTimeout,
-            ):
+            except requests.exceptions.RequestException:
                 print(f"{self.item_id}: retry thumbnail download {url}")
                 sleep((i + 1) ** i)
+            except OSError:
+                print(f"failed to open thumbnail: {url}")
+                return None
 
-        return self.get_fallback()
+        return None
 
     def get_fallback(self):
         """get fallback thumbnail if not available"""
@@ -74,9 +77,7 @@ class ThumbManagerBase:
 
         app_root = EnvironmentSettings.APP_DIR
         default_map = {
-            "video": os.path.join(
-                app_root, "static/img/default-video-thumb.jpg"
-            ),
+            "video": self._video_placeholder_path(),
             "playlist": os.path.join(
                 app_root, "static/img/default-playlist-thumb.jpg"
             ),
@@ -94,6 +95,12 @@ class ThumbManagerBase:
         img_raw = Image.open(default_map[self.item_type])
 
         return img_raw
+
+    @staticmethod
+    def _video_placeholder_path():
+        return os.path.join(
+            EnvironmentSettings.APP_DIR, "static/img/default-video-thumb.jpg"
+        )
 
 
 class ThumbManager(ThumbManagerBase):
@@ -122,7 +129,9 @@ class ThumbManager(ThumbManagerBase):
         elif self.item_type == "playlist":
             self.delete_playlist_thumb()
 
-    def download_video_thumb(self, url, skip_existing=False):
+    def download_video_thumb(
+        self, url, skip_existing=False, *, use_fallback=True
+    ):
         """pass url for video thumbnail"""
         folder_path = os.path.join(self.VIDEO_DIR, self.item_id[0].lower())
         thumb_path = self.vid_thumb_path(absolute=True)
@@ -130,16 +139,42 @@ class ThumbManager(ThumbManagerBase):
         if skip_existing and os.path.exists(thumb_path):
             return
 
-        os.makedirs(folder_path, exist_ok=True)
-        img_raw = self.download_raw(url)
-        width, height = img_raw.size
+        img_raw = self.download_raw(url, use_fallback=use_fallback)
+        if img_raw is None:
+            return
 
-        if not width / height == 16 / 9:
+        os.makedirs(folder_path, exist_ok=True)
+        # Keep serving the old thumbnail until the new JPEG is complete.
+        with TemporaryDirectory(dir=folder_path) as staging:
+            staged_path = os.path.join(staging, "thumbnail.jpg")
+            self._video_thumb_rgb(img_raw).save(staged_path)
+            os.replace(staged_path, thumb_path)
+
+    @staticmethod
+    def _video_thumb_rgb(image):
+        width, height = image.size
+        if width / height != 16 / 9:
             new_height = width / 16 * 9
             offset = (height - new_height) / 2
-            img_raw = img_raw.crop((0, offset, width, height - offset))
+            image = image.crop((0, offset, width, height - offset))
+        return image.convert("RGB")
 
-        img_raw.convert("RGB").save(thumb_path)
+    @classmethod
+    def is_video_placeholder(cls, artwork):
+        """Recognize the default artwork and copies rendered into the cache."""
+        try:
+            with open(cls._video_placeholder_path(), "rb") as default:
+                original = default.read()
+        except FileNotFoundError:
+            return False
+
+        if artwork == original:
+            return True
+
+        with Image.open(BytesIO(original)) as image:
+            rendered = BytesIO()
+            cls._video_thumb_rgb(image).save(rendered, format="JPEG")
+        return artwork == rendered.getvalue()
 
     def vid_thumb_path(self, absolute=False, create_folder=False):
         """build expected path for video thumbnail from youtube_id"""
@@ -191,8 +226,7 @@ class ThumbManager(ThumbManagerBase):
         if skip_existing and os.path.exists(thumb_path):
             return
 
-        img_raw = self.download_raw(channel_thumb)
-        img_raw.convert("RGB").save(thumb_path)
+        self._save_channel_art(channel_thumb, thumb_path)
 
     def _download_channel_banner(self, channel_banner, skip_existing):
         """download channel banner"""
@@ -201,8 +235,7 @@ class ThumbManager(ThumbManagerBase):
         if skip_existing and os.path.exists(banner_path):
             return
 
-        img_raw = self.download_raw(channel_banner)
-        img_raw.convert("RGB").save(banner_path)
+        self._save_channel_art(channel_banner, banner_path)
 
     def _download_channel_tv(self, channel_tv, skip_existing):
         """download channel tv art"""
@@ -211,8 +244,13 @@ class ThumbManager(ThumbManagerBase):
         if skip_existing and os.path.exists(art_path):
             return
 
-        img_raw = self.download_raw(channel_tv)
-        img_raw.convert("RGB").save(art_path)
+        self._save_channel_art(channel_tv, art_path)
+
+    def _save_channel_art(self, url, path):
+        """Keep existing art when nothing new could be fetched."""
+        img_raw = self.download_raw(url, use_fallback=not os.path.exists(path))
+        if img_raw is not None:
+            img_raw.convert("RGB").save(path)
 
     def download_playlist_thumb(self, url, skip_existing=False):
         """pass thumbnail url"""
@@ -221,10 +259,13 @@ class ThumbManager(ThumbManagerBase):
             return
 
         img_raw = (
-            self.download_raw(url)
+            self.download_raw(url, use_fallback=not os.path.exists(thumb_path))
             if not isinstance(url, str) or url.startswith("http")
             else Image.open(os.path.join(self.CACHE_DIR, url))
         )
+        if img_raw is None:
+            return
+
         width, height = img_raw.size
 
         if not width / height == 16 / 9:
@@ -233,59 +274,6 @@ class ThumbManager(ThumbManagerBase):
             img_raw = img_raw.crop((0, offset, width, height - offset))
         img_raw = img_raw.resize((336, 189))
         img_raw.convert("RGB").save(thumb_path)
-
-    def embed_video_art(self, json_data: dict, *, simple=False):
-        """embed video artwork"""
-        file_path = os.path.join(self.MEDIA_DIR, json_data["media_url"])
-        if not os.path.exists(file_path):
-            print(f"{self.item_id}: skip art embed, file not found")
-            return
-
-        video = MP4(file_path)
-
-        thumb_path = self.vid_thumb_path(absolute=True)
-        if os.path.exists(thumb_path):
-            with open(thumb_path, "rb") as f:
-                cover_data = f.read()
-
-            video["covr"] = [
-                MP4Cover(cover_data, imageformat=MP4Cover.FORMAT_JPEG)
-            ]
-
-        if simple:
-            video.save()
-            return
-
-        channel_id = json_data["channel"]["channel_id"]
-        banner_path = self.channel_art_path("banner", item_id=channel_id)
-        self._embed_art_item(video, "channel_banner", art_path=banner_path)
-
-        channel_icon_path = self.channel_art_path("thumb", item_id=channel_id)
-        self._embed_art_item(video, "channel_icon", art_path=channel_icon_path)
-
-        channel_tv_path = self.channel_art_path("tvart", item_id=channel_id)
-        self._embed_art_item(video, "channel_tv", art_path=channel_tv_path)
-
-        playlist_ids = json_data.get("playlist", [])
-        for plalyist_id in playlist_ids:
-            art_path = self.playlist_art_path(item_id=plalyist_id)
-            self._embed_art_item(
-                video, f"playlist_{plalyist_id}", art_path=art_path
-            )
-
-        video.save()
-
-    def _embed_art_item(self, video, key, art_path):
-        """embed single item"""
-        if not os.path.exists(art_path):
-            return
-
-        with open(art_path, "rb") as f:
-            art_data = f.read()
-
-        video[f"----:media.archive:{key}"] = [
-            MP4Cover(art_data, imageformat=MP4Cover.FORMAT_JPEG)
-        ]
 
     def delete_video_thumb(self):
         """delete video thumbnail if exists"""
@@ -520,37 +508,3 @@ class ThumbValidator:
             print(message)
             if self.task:
                 self.task.send_progress([message])
-
-
-class ThumbFilesystem:
-    """sync thumbnail files to media files"""
-
-    INDEX_NAME = "video"
-
-    def __init__(self, task=False):
-        self.task = task
-
-    def embed(self):
-        """Embed thumbnails from archived videos."""
-        EmbedCallback(
-            Video.objects.order_by("pk").iterator(chunk_size=100),
-            self.INDEX_NAME,
-        ).run()
-
-
-class EmbedCallback:
-    """callback class to embed thumbnails"""
-
-    MEDIA_DIR = EnvironmentSettings.MEDIA_DIR
-
-    def __init__(self, source, index_name, counter=0):
-        self.source = source
-        self.index_name = index_name
-        self.counter = counter
-
-    def run(self):
-        """run embed"""
-        from common.src.domain import video_data
-
-        for video in self.source:
-            ThumbManager(video.pk).embed_video_art(video_data(video))

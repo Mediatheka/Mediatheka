@@ -20,6 +20,16 @@ urlpatterns = [
         name="api-channel-discover",
     ),
     path(
+        "follow-all/",
+        views.ChannelFollowAllApiView.as_view(),
+        name="api-channel-follow-all",
+    ),
+    path(
+        "subscribe-all/",
+        views.ChannelSubscribeAllApiView.as_view(),
+        name="api-channel-subscribe-all",
+    ),
+    path(
         "request/",
         views.ChannelRequestApiView.as_view(),
         name="api-channel-request",

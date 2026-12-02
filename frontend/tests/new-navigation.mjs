@@ -26,6 +26,7 @@ test('known routes preserve query and hash', () => {
     '/',
     '/video/abc-123?t=12',
     '/channel/UC123/streams/?page=2',
+    '/channel/UC123/podcasts/?page=2',
     '/playlist/PL123',
     '/settings/user/',
     '/search/?query=cats#results',
@@ -35,6 +36,7 @@ test('known routes preserve query and hash', () => {
   }
   assert.equal(routes.Video('a/b?c'), '/video/a%2Fb%3Fc');
   assert.equal(routes.VideoAtTimestamp('a', '1&x=2'), '/video/a/?t=1%26x%3D2');
+  assert.equal(routes.ChannelPodcasts('a/b'), '/channel/a%2Fb/podcasts/');
   assert.equal(routes.Dashboard, '/dashboard/');
   assert.equal(routes.Settings, '/settings/');
   assert.equal(safeReturnTo('/dashboard/'), '/dashboard/');

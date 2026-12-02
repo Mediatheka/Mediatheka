@@ -31,6 +31,11 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
     if (!nullableNumber(subscriptions[key])) throw new Error(`Invalid subscriptions.${key}.`);
   if (typeof subscriptions.auto_start !== 'boolean')
     throw new Error('Invalid subscriptions.auto_start.');
+  if (
+    subscriptions.podcast_detection !== undefined &&
+    typeof subscriptions.podcast_detection !== 'boolean'
+  )
+    throw new Error('Invalid subscriptions.podcast_detection.');
   if (!['archive_all', 'keep_latest', 'custom'].includes(String(subscriptions.default_preset)))
     throw new Error('Invalid subscriptions.default_preset.');
   if (
@@ -41,19 +46,10 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
     throw new Error('Invalid subscriptions.default_keep_latest.');
   for (const key of ['limit_speed', 'sleep_interval', 'throttledratelimit'])
     if (!nullableNumber(downloads[key])) throw new Error(`Invalid downloads.${key}.`);
-  for (const key of [
-    'format',
-    'format_sort',
-    'subtitle',
-    'subtitle_source',
-    'pot_provider_url',
-    'extractor_lang',
-  ])
+  for (const key of ['format', 'format_sort', 'subtitle', 'subtitle_source', 'pot_provider_url'])
     if (downloads[key] !== null && typeof downloads[key] !== 'string')
       throw new Error(`Invalid downloads.${key}.`);
-  if (!(typeof downloads.add_metadata === 'boolean' || downloads.add_metadata === 'simple'))
-    throw new Error('Invalid downloads.add_metadata.');
-  for (const key of ['subtitle_index', 'cookie_import', 'integrate_ryd', 'integrate_sponsorblock'])
+  for (const key of ['subtitle_index', 'cookie_import', 'integrate_sponsorblock'])
     if (typeof downloads[key] !== 'boolean') throw new Error(`Invalid downloads.${key}.`);
   if (
     typeof application.enable_snapshot !== 'boolean' ||

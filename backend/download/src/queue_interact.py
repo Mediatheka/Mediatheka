@@ -1,9 +1,25 @@
 """Interact with ORM-backed pending downloads."""
 
+import time
+
 from common.src.domain import download_data
 from common.src.runtime import RuntimeQueue
 from django.db import transaction
 from download.models import Download
+
+
+def record_download_failure(youtube_id, message, task_id=None):
+    """Record a retryable failure on an existing pending item."""
+    item = Download.objects.filter(pk=youtube_id, status="pending").first()
+    if item:
+        now = int(time.time())
+        item.metadata["message"] = message
+        item.metadata.setdefault("first_failed_at", now)
+        item.metadata["last_failed_at"] = now
+        item.metadata.pop("retry_task_id", None)
+        if task_id:
+            item.metadata["retry_task_id"] = task_id
+        item.save(update_fields=["metadata"])
 
 
 def clear_failure(item):

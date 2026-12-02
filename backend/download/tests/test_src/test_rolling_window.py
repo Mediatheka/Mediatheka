@@ -11,6 +11,15 @@ from video.src.constants import VideoTypeEnum
 MODULE = "download.src.rolling_window"
 
 
+@pytest.fixture
+def subscribed(db):
+    from channel.models import Channel
+
+    return Channel.objects.create(
+        id="c", subscribed=True, overrides={"rolling_window_size": 2}
+    )
+
+
 @pytest.mark.parametrize(
     "value", [True, False, 0, -1, 1.0, "3", [], {}, 2147483648]
 )
@@ -65,7 +74,7 @@ def test_page_size_override_only_regular_videos():
         (None, [], ConnectionError("offline"), False),
     ],
 )
-def test_reconcile(entries, pending, error, deleted):
+def test_reconcile(subscribed, entries, pending, error, deleted):
     rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}})
     rolling.settings = Mock(return_value={"rolling_window_size": 2})
     rolling.pinned = Mock(return_value=set())
@@ -174,7 +183,7 @@ def _reconcile_output(
     return capsys.readouterr().out, remove
 
 
-def test_reconcile_logs_counts(capsys):
+def test_reconcile_logs_counts(subscribed, capsys):
     out, remove = _reconcile_output(capsys, [{"id": "new"}], False)
     assert out == (
         "c: rolling window size=2 fetched=1 archived=2 pinned=0 deleted=1\n"
@@ -182,7 +191,7 @@ def test_reconcile_logs_counts(capsys):
     remove.assert_called_once_with([{"youtube_id": "old"}])
 
 
-def test_subscribed_playlist_video_outside_window_survives(capsys):
+def test_subscribed_playlist_video_outside_window_survives(subscribed, capsys):
     out, remove = _reconcile_output(
         capsys, [{"id": "new"}], False, pinned={"old"}
     )
@@ -192,7 +201,7 @@ def test_subscribed_playlist_video_outside_window_survives(capsys):
     remove.assert_called_once_with([])
 
 
-def test_queued_playlist_video_does_not_postpone_pruning(capsys):
+def test_queued_playlist_video_does_not_postpone_pruning(subscribed, capsys):
     out, remove = _reconcile_output(
         capsys, [{"id": "new"}], True, pinned={"queued"}
     )
@@ -200,7 +209,7 @@ def test_queued_playlist_video_does_not_postpone_pruning(capsys):
     remove.assert_called_once_with([{"youtube_id": "old"}])
 
 
-def test_queued_window_video_postpones_even_when_pinned(capsys):
+def test_queued_window_video_postpones_even_when_pinned(subscribed, capsys):
     out, remove = _reconcile_output(
         capsys, [{"id": "new"}, {"id": "queued"}], True, pinned={"queued"}
     )
@@ -274,6 +283,7 @@ def test_failed_pending_download_does_not_block_pruning(capsys, monkeypatch):
     channel = Channel.objects.create(
         id="errored-channel",
         name="Errored",
+        subscribed=True,
         overrides={"rolling_window_size": 2},
     )
     for index in range(3):
@@ -333,3 +343,69 @@ def test_downloadable_pending_row_still_postpones_pruning(capsys):
     )
     rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}})
     assert rolling.pending_downloads() == ({"queued"}, 1)
+
+
+def _archive(channel):
+    from video.models import Video
+
+    for pk in ("new", "old"):
+        Video.objects.create(id=pk, channel=channel, video_type="videos")
+
+
+def _reconcile_all():
+    from download.src.rolling_window import reconcile_windows
+
+    with patch(
+        f"{MODULE}.get_last_channel_videos", return_value=[{"id": "new"}]
+    ) as fetch, patch(f"{MODULE}.delete_and_ignore") as remove:
+        reconcile_windows({"subscriptions": {"channel_size": 50}})
+    return fetch, remove
+
+
+def test_window_of_a_subscribed_channel_deletes(subscribed):
+    _archive(subscribed)
+    _, remove = _reconcile_all()
+    ((stale,),) = [call.args for call in remove.call_args_list]
+    assert [video["youtube_id"] for video in stale] == ["old"]
+
+
+def test_unsubscribed_channel_keeps_its_videos_and_its_window(subscribed):
+    _archive(subscribed)
+    subscribed.subscribed = False
+    subscribed.save()
+    fetch, remove = _reconcile_all()
+    fetch.assert_not_called()
+    remove.assert_not_called()
+    # A caller holding entries of an earlier lookup deletes nothing either.
+    with patch(f"{MODULE}.delete_and_ignore") as remove:
+        RollingWindow("c", {"subscriptions": {"channel_size": 50}}).reconcile(
+            [{"id": "new"}], fetched_limit=2
+        )
+    remove.assert_not_called()
+    subscribed.refresh_from_db()
+    assert subscribed.overrides == {"rolling_window_size": 2}
+
+
+@pytest.mark.parametrize("reused", [True, False])
+def test_unsubscribe_during_cleanup_deletes_nothing(
+    subscribed, monkeypatch, capsys, reused
+):
+    from channel.models import Channel
+
+    _archive(subscribed)
+    rolling = RollingWindow("c", {"subscriptions": {"channel_size": 50}})
+
+    def unsubscribe(*args):
+        Channel.objects.filter(pk="c").update(subscribed=False)
+        return set()
+
+    monkeypatch.setattr(rolling, "pinned", unsubscribe)
+    with patch(
+        f"{MODULE}.get_last_channel_videos", return_value=[{"id": "new"}]
+    ), patch(f"{MODULE}.delete_and_ignore") as remove:
+        if reused:
+            rolling.reconcile([{"id": "new"}], fetched_limit=2)
+        else:
+            rolling.reconcile()
+    remove.assert_not_called()
+    assert "deleted=0" in capsys.readouterr().out

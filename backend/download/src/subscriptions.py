@@ -12,6 +12,7 @@ from appsettings.src.config import AppConfig
 from channel.models import Channel, ChannelFollow
 from channel.src.check_schedule import effective_policy_expression, next_check
 from channel.src.index import YoutubeChannel
+from channel.src.podcasts import refresh_podcasts
 from channel.src.presets import apply_default, apply_preset
 from channel.src.remote_query import VideoQueryBuilder
 from channel.src.request import fulfil_requests
@@ -146,12 +147,15 @@ class ChannelSubscription:
 
         if not self.task or not self.task.is_stopped():
             reconcile_windows(self.config, self.task)
+        if self.config["subscriptions"].get("podcast_detection", False):
+            for channel in all_channels:
+                if self.task and self.task.is_stopped():
+                    break
+                refresh_podcasts(channel["channel_id"], self.config, self.task)
         return added
 
     def find_due(self):
         """Check subscribed channels whose persisted plan is due."""
-        from download.src.rolling_window import RollingWindow
-
         added = 0
         due = due_channels(timezone.now()).order_by(
             "next_subscription_check", "pk"
@@ -205,17 +209,25 @@ class ChannelSubscription:
                         "last_check": last_check,
                     },
                 )
-            entries = pending.channel_entries.get(VideoTypeEnum.VIDEOS)
-            if entries is not None and not pending.channel_failure:
-                limit = next(
-                    url["limit"]
-                    for url in pending.youtube_ids
-                    if url["vid_type"] == VideoTypeEnum.VIDEOS
-                )
-                RollingWindow(channel.pk, self.config, self.task).reconcile(
-                    entries, fetched_limit=limit
-                )
+            if not pending.channel_failure:
+                self._after_check(channel, pending)
         return added
+
+    def _after_check(self, channel, pending):
+        """Follow-up work that needs a successful channel listing."""
+        from download.src.rolling_window import RollingWindow
+
+        entries = pending.channel_entries.get(VideoTypeEnum.VIDEOS)
+        if entries is not None:
+            limit = next(
+                url["limit"]
+                for url in pending.youtube_ids
+                if url["vid_type"] == VideoTypeEnum.VIDEOS
+            )
+            RollingWindow(channel.pk, self.config, self.task).reconcile(
+                entries, fetched_limit=limit
+            )
+        refresh_podcasts(channel.pk, self.config, self.task)
 
     @staticmethod
     def _record_check(channel, pending, checked_at, last_check):
@@ -285,7 +297,10 @@ class ChannelSubscription:
         all_channel_urls: list[ParsedURLType] = []
 
         for channel in all_channels:
-            channel_tabs = channel["channel_tabs"]
+            channel_tabs = (
+                channel["channel_tabs"]
+                or YoutubeChannel(channel["channel_id"]).restore_tabs()
+            )
             if not channel_tabs:
                 continue
 

@@ -25,4 +25,9 @@ urlpatterns = [
         views.VideoSimilarView.as_view(),
         name="api-video-similar",
     ),
+    path(
+        "<slug:video_id>/sponsorblock/",
+        views.VideoSponsorBlockView.as_view(),
+        name="api-video-sponsorblock",
+    ),
 ]

@@ -150,15 +150,15 @@ export default function Playlist() {
   const custom = playlist.playlist_type === 'custom';
   const entries = playlist.playlist_entries ?? [];
   const archived = entries.filter(video => video.downloaded).length;
-  const scheduleReindex = async (videosOnly: boolean) => {
+  const scheduleReindex = async () => {
     if (pending) return;
     setPending(true);
     setError('');
     try {
-      assertResponse(await queueReindex([playlistId], 'playlist', videosOnly));
+      assertResponse(await queueReindex([playlistId], 'playlist'));
       setScheduled(true);
     } catch (caught) {
-      setError(errorMessage(caught, 'Reindex failed'));
+      setError(errorMessage(caught, 'Refresh failed'));
     } finally {
       setPending(false);
     }
@@ -202,11 +202,6 @@ export default function Playlist() {
             >
               {channel?.channel_name ?? playlist.playlist_channel}
             </Link>
-            {channel?.channel_subs != null && (
-              <span className="text-muted-foreground">
-                Subscribers: {new Intl.NumberFormat().format(channel.channel_subs)}
-              </span>
-            )}
             {isAdmin && channel && (
               <Button
                 size="sm"
@@ -315,26 +310,16 @@ export default function Playlist() {
         {isAdmin && (
           <>
             {scheduled ? (
-              <p role="status">Reindex scheduled</p>
+              <p role="status">Refresh scheduled</p>
             ) : (
-              <>
-                <Button
-                  size="sm"
-                  variant="default"
-                  disabled={pending || custom}
-                  onClick={() => void scheduleReindex(false)}
-                >
-                  Reindex playlist
-                </Button>
-                <Button
-                  size="sm"
-                  variant="default"
-                  disabled={pending}
-                  onClick={() => void scheduleReindex(true)}
-                >
-                  Reindex videos
-                </Button>
-              </>
+              <Button
+                size="sm"
+                variant="default"
+                disabled={pending || custom}
+                onClick={() => void scheduleReindex()}
+              >
+                Refresh playlist
+              </Button>
             )}
             {!custom && (
               <label className="flex items-center gap-2">

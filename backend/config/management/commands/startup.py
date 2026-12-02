@@ -50,6 +50,13 @@ class Command(BaseCommand):
                 "task_config": {"days": 90},
                 "last_run_at": timezone.now(),
             },
+            "check_video_availability": {
+                "schedule": ScheduleBuilder.SCHEDULES[
+                    "check_video_availability"
+                ],
+                "task_config": {},
+                "last_run_at": timezone.now(),
+            },
             "thumbnail_check": {
                 "schedule": ScheduleBuilder.SCHEDULES["thumbnail_check"],
                 "task_config": {},

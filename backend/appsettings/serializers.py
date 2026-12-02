@@ -31,6 +31,7 @@ class AppConfigSubSerializer(
         required=False, allow_null=True
     )
     auto_start = serializers.BooleanField(required=False)
+    podcast_detection = serializers.BooleanField(default=False)
     default_preset = serializers.ChoiceField(choices=PRESETS, required=False)
     default_keep_latest = RollingWindowSizeField(required=False)
 
@@ -44,7 +45,6 @@ class AppConfigDownloadsSerializer(
     sleep_interval = serializers.IntegerField(allow_null=True)
     format = serializers.CharField(allow_null=True)
     format_sort = serializers.CharField(allow_null=True)
-    add_metadata = serializers.ChoiceField(choices=[False, True, "simple"])
     subtitle = serializers.CharField(allow_null=True)
     subtitle_source = serializers.ChoiceField(
         choices=["auto", "user"], allow_null=True
@@ -53,8 +53,6 @@ class AppConfigDownloadsSerializer(
     cookie_import = serializers.BooleanField()
     pot_provider_url = serializers.CharField(allow_null=True)
     throttledratelimit = serializers.IntegerField(allow_null=True)
-    extractor_lang = serializers.CharField(allow_null=True)
-    integrate_ryd = serializers.BooleanField()
     integrate_sponsorblock = serializers.BooleanField()
 
 
@@ -102,14 +100,12 @@ class RescanFileSystemConfig(serializers.Serializer):
     """serialize rescan filesystem config"""
 
     ignore_error = serializers.BooleanField()
-    prefer_local = serializers.BooleanField()
 
 
 class ManualImportConfig(serializers.Serializer):
     """serialize for manual import task"""
 
     ignore_error = serializers.BooleanField()
-    prefer_local = serializers.BooleanField()
 
 
 class SnapshotItemSerializer(serializers.Serializer):

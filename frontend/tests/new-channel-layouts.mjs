@@ -86,7 +86,7 @@ test('channel directory renders distinct compact saved views', async t => {
     await t.test('table has column headings and one data row per channel', () => {
       const html = render('table');
       assert.match(html, /<table/);
-      assert.match(html, /<th[^>]*>Subscribers<\/th>/);
+      assert.doesNotMatch(html, /Subscribers/);
       assert.match(html, /<th[^>]*>Last refreshed<\/th>/);
       assert.equal((html.match(/<tr\b/g) ?? []).length, 13);
     });
@@ -120,7 +120,7 @@ test('channel directory renders distinct compact saved views', async t => {
       assert.match(html, /aspect-video w-full object-cover/);
       assert.match(html, /href="\/channel\/channel-0"/);
       assert.match(html, /2026-10-18/);
-      assert.match(html, /1,234/);
+      assert.doesNotMatch(html, /Subscribers|1,234/);
     });
     await t.test(
       'Home and Channels share responsive grid and unclipped card footprint at saved column counts',

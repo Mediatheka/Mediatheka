@@ -94,7 +94,6 @@ const safeFields = new Set([
   'task_name',
   'command',
   'ignore_error',
-  'prefer_local',
   'days',
   'rotate',
   'auto_ignore_filter',
@@ -370,16 +369,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             vid_type: ['videos', 'shorts', 'streams'],
             watch: ['watched', 'unwatched', 'continue'],
             order: ['asc', 'desc', 'doc_count', 'duration', 'media_size'],
-            sort: [
-              'published',
-              'downloaded',
-              'views',
-              'likes',
-              'duration',
-              'mediasize',
-              'width',
-              'height',
-            ],
+            sort: ['published', 'downloaded', 'duration', 'mediasize', 'width', 'height'],
             subscribed: ['true', 'false'],
             error: ['true', 'false'],
           };
@@ -488,7 +478,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             'vid_type',
             'error',
             'delete_videos',
-            'extract_videos',
             'autostart',
             'flat',
             'force',
@@ -967,6 +956,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               if (
                 ![
                   'check_reindex',
+                  'check_video_availability',
                   'download_pending',
                   'extract_download',
                   'update_subscribed',

@@ -11,7 +11,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
       ) : (
         <>
           <TaskScheduleRow
-            label="Refresh metadata"
+            label="Refresh channels and playlists"
             name="check_reindex"
             tasks={schedules.data.tasks}
             config={{
@@ -19,6 +19,14 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
               label: 'Refresh after days (90 recommended)',
               summary: days => `older than ${days} days`,
             }}
+            zone={schedules.data.zone}
+            reload={schedules.reload}
+          />
+          <TaskScheduleRow
+            label="Check video availability"
+            help="Checks whether archived videos are still on YouTube. It keeps the archived details and files."
+            name="check_video_availability"
+            tasks={schedules.data.tasks}
             zone={schedules.data.zone}
             reload={schedules.reload}
           />
@@ -33,21 +41,14 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
       )}
       <ActionRow
         label="Manual import"
-        help="Imports files from cache/import. Use the options only when they fit your files."
+        help="Imports files from cache/import, starting with the metadata inside each MP4."
         action="Import"
         endpoint="/api/appsettings/manual-import/"
         options
       />
       <ActionRow
-        label="Embed metadata"
-        help="Writes archive metadata as MP4 tags. This modifies existing media files."
-        action="Embed"
-        endpoint="/api/task/by-name/resync_metadata/"
-        danger
-      />
-      <ActionRow
         label="Rescan filesystem"
-        help="Scans the media folder and removes the metadata of files that are missing."
+        help="Indexes the media folder from the files and removes missing entries without watch history."
         action="Rescan"
         endpoint="/api/appsettings/rescan-filesystem/"
         options

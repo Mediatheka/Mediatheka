@@ -23,7 +23,7 @@ class TaskManager:
     def as_dict(row):
         from task.src.task_config import TASK_CONFIG
 
-        config = TASK_CONFIG[row.name]
+        config = TASK_CONFIG.get(row.name, {})
         progress = row.progress or {}
         message = {
             **config,

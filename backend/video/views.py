@@ -1,5 +1,6 @@
 """all API views for video endpoints"""
 
+from appsettings.src.config import AppConfig
 from channel.views import mark_followed
 from common.serializers import ErrorResponseSerializer
 from common.src.domain import video_data
@@ -9,20 +10,27 @@ from common.src.visibility import library_videos
 from common.src.watched import WatchState
 from common.views_base import AdminWriteOnly, ApiBaseView
 from django.http import Http404
+from django.shortcuts import get_object_or_404
+from django.utils.decorators import method_decorator
+from django.views.decorators.cache import never_cache
 from drf_spectacular.utils import OpenApiResponse, extend_schema
 from playlist.src.index import YoutubePlaylist
+from rest_framework import status
+from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from video.models import Video
 from video.serializers import (
     PlayerSerializer,
     PlaylistNavItemSerializer,
+    SponsorBlockSerializer,
     VideoListQuerySerializer,
     VideoListSerializer,
     VideoProgressUpdateSerializer,
     VideoSerializer,
 )
 from video.src.index import YoutubeVideo
-from video.src.query_building import QueryBuilder
+from video.src.query_building import InvalidVideoType, QueryBuilder
+from video.src.sponsorblock import get_sponsorblock
 
 
 class VideoApiListView(ApiBaseView):
@@ -35,9 +43,9 @@ class VideoApiListView(ApiBaseView):
     - playlist:str=<playlist-id>
     - channel:str=<channel-id>
     - watch:enum=watched|unwatched|continue
-    - sort:enum=published|downloaded|views|likes|duration|filesize
+    - sort:enum=published|downloaded|duration|mediasize|width|height
     - order:enum=asc|desc
-    - type:enum=videos|streams|shorts
+    - type:enum=videos|streams|shorts|podcasts (when enabled)
     - height:int=px
     """
 
@@ -56,7 +64,12 @@ class VideoApiListView(ApiBaseView):
         query_serializer.is_valid(raise_exception=True)
         validated_query = query_serializer.validated_data
 
-        data = QueryBuilder(request.user.id, **validated_query).build_data()
+        try:
+            data = QueryBuilder(
+                request.user.id, **validated_query
+            ).build_data()
+        except InvalidVideoType as error:
+            raise ValidationError({"type": [str(error)]}) from error
 
         # a channel or playlist page lists its own videos, followed or not
         self._queryset = data["queryset"]
@@ -121,6 +134,38 @@ class VideoApiView(ApiBaseView):
             return Response(error.data, status=404)
 
         return Response(status=204)
+
+
+class VideoSponsorBlockView(ApiBaseView):
+    """Return optional live segments for an archived video."""
+
+    @extend_schema(
+        responses={
+            200: SponsorBlockSerializer(),
+            204: OpenApiResponse(description="Lookup disabled or unavailable"),
+            404: OpenApiResponse(description="Video not found"),
+        }
+    )
+    @method_decorator(never_cache)
+    def get(self, request, video_id):
+        # pylint: disable=unused-argument
+        """Honor explicit channel settings before the global default."""
+        video = get_object_or_404(
+            Video.objects.select_related("channel").only("channel__overrides"),
+            pk=video_id,
+        )
+        enabled = (video.channel.overrides or {}).get("integrate_sponsorblock")
+        if enabled is None:
+            enabled = (
+                AppConfig().config["downloads"].get("integrate_sponsorblock")
+            )
+        if not enabled:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+
+        result = get_sponsorblock(video_id)
+        if result is None:
+            return Response(status=status.HTTP_204_NO_CONTENT)
+        return Response(SponsorBlockSerializer(result).data)
 
 
 class VideoApiNavView(ApiBaseView):

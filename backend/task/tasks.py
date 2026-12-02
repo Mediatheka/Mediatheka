@@ -1,18 +1,24 @@
 """Registered YouTube Archivar background task functions."""
 
 from appsettings.src.backup import PostgreSQLBackup
-from appsettings.src.config import ReleaseVersion
+from appsettings.src.config import AppConfig, ReleaseVersion
 from appsettings.src.filesystem import Scanner
 from appsettings.src.manual import ImportFolderScanner
-from appsettings.src.reindex import Reindex, ReindexManual, ReindexPopulate
+from appsettings.src.reindex import (
+    Reindex,
+    ReindexManual,
+    ReindexPopulate,
+    VideoAvailability,
+)
+from channel.models import Channel
 from channel.src.index import YoutubeChannel
+from channel.src.podcasts import refresh_podcasts as refresh_channel_podcasts
 from common.src.urlparser import ParsedURLType, Parser
 from download.src.queue import PendingList
 from download.src.subscriptions import SubscriptionHandler, SubscriptionScanner
 from download.src.thumbnails import ThumbValidator
 from download.src.yt_dlp_handler import VideoDownloader
 from task.src.task_manager import TaskManager
-from video.src.meta_embed import MetadataEmbed
 
 
 def update_subscribed(self, *, automatic=None):
@@ -25,6 +31,28 @@ def update_subscribed(self, *, automatic=None):
 
         enqueue_task("download_pending", auto_only=True)
     return f"Found {added} videos to add to the queue." if added else None
+
+
+def refresh_podcasts(self):
+    channel_ids = list(
+        Channel.objects.filter(subscribed=True)
+        .order_by("pk")
+        .values_list("pk", flat=True)
+    )
+    total = len(channel_ids)
+    refreshed = 0
+    for index, channel_id in enumerate(channel_ids):
+        if self.is_stopped():
+            break
+        config = AppConfig().config
+        if not config["subscriptions"].get("podcast_detection", False):
+            break
+        self.send_progress(
+            [f"Checking channel {index + 1}/{total} for podcasts."],
+            progress=index / total,
+        )
+        refreshed += refresh_channel_podcasts(channel_id, config, self)
+    return f"Refreshed podcast labels for {refreshed}/{total} channels."
 
 
 def download_pending(self, auto_only=False, *, reconcile_retention=True):
@@ -71,27 +99,36 @@ def extrac_dl(
 
 
 def check_reindex(self, data=False, extract_videos=False, *, scheduled=False):
-    if data:
-        self.send_progress(["Add items to the reindex Queue."])
-        ReindexManual(extract_videos=extract_videos).extract_data(data)
+    # Retain the old argument shape for jobs persisted before the split.
+    if data is not False:
+        data = {kind: ids for kind, ids in data.items() if kind != "video"}
+        if not data:
+            return None
+        self.send_progress(["Queue channels and playlists for refresh."])
+        ReindexManual().extract_data(data)
     manager = TaskManager()
     manager.init(self)
-    if not data:
+    if data is False:
         populate = ReindexPopulate()
         populate.get_interval()
-        populate.add_recent()
         populate.add_outdated()
     handler = Reindex(task=self)
-    handler.reindex_all(recheck_inactive=scheduled and not data)
+    handler.reindex_all()
     return handler.build_message()
 
 
-def manual_import(self, ignore_error, prefer_local):
+def check_video_availability(self):
     manager = TaskManager()
     manager.init(self)
-    return ImportFolderScanner(
-        task=self, ignore_error=ignore_error, prefer_local=prefer_local
-    ).scan()
+    checked = VideoAvailability(task=self).check()
+    return f"Checked availability for {checked} videos." if checked else None
+
+
+# Older queued jobs can still pass prefer_local. Both modes now read MP4 first.
+def manual_import(self, ignore_error, prefer_local=None):
+    manager = TaskManager()
+    manager.init(self)
+    return ImportFolderScanner(task=self, ignore_error=ignore_error).scan()
 
 
 def run_backup(self, reason="auto"):
@@ -108,17 +145,12 @@ def run_restore_backup(self, filename):
     return f"backup restore completed: {filename}"
 
 
-def rescan_filesystem(self, ignore_error, prefer_local):
+def rescan_filesystem(self, ignore_error, prefer_local=None):
     manager = TaskManager()
     manager.init(self)
-    handler = Scanner(
-        task=self, ignore_error=ignore_error, prefer_local=prefer_local
-    )
+    handler = Scanner(task=self, ignore_error=ignore_error)
     handler.scan()
     handler.apply()
-    from task.jobs import enqueue_task
-
-    enqueue_task("thumbnail_check")
     return handler.build_message()
 
 
@@ -128,12 +160,6 @@ def thumbnail_check(self):
     thumbnail = ThumbValidator(task=self)
     thumbnail.validate()
     thumbnail.clean_up()
-
-
-def re_sync_metadata(self):
-    manager = TaskManager()
-    manager.init(self)
-    return MetadataEmbed(task=self).embed()
 
 
 def subscribe_to(
@@ -167,15 +193,16 @@ def version_check(self):
 
 TASKS = {
     "update_subscribed": update_subscribed,
+    "refresh_podcasts": refresh_podcasts,
     "download_pending": download_pending,
     "extract_download": extrac_dl,
     "check_reindex": check_reindex,
+    "check_video_availability": check_video_availability,
     "manual_import": manual_import,
     "run_backup": run_backup,
     "restore_backup": run_restore_backup,
     "rescan_filesystem": rescan_filesystem,
     "thumbnail_check": thumbnail_check,
-    "resync_metadata": re_sync_metadata,
     "index_playlists": index_channel_playlists,
     "subscribe_to": subscribe_to,
     "version_check": version_check,

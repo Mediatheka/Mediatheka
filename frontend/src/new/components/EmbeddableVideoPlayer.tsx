@@ -115,14 +115,6 @@ export default function EmbeddableVideoPlayer({ videoId }: Props) {
                 <GoogleCast video={current} setRefresh={refresh} onWatchStateChanged={refresh} />
               )}
             </div>
-            <p className="text-sm text-muted-foreground">
-              {current.stats.view_count.toLocaleString()} views
-              {Boolean(current.stats.like_count) &&
-                ` · ${current.stats.like_count.toLocaleString()} likes`}
-              {current.stats.dislike_count > 0 &&
-                appSettingsConfig.downloads.integrate_ryd &&
-                ` · ${current.stats.dislike_count.toLocaleString()} dislikes`}
-            </p>
             <Link
               className="block font-medium hover:underline"
               to={Routes.Channel(current.channel.channel_id)}

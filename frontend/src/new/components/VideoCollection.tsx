@@ -6,7 +6,6 @@ import type { VideoType } from '../../pages/Home';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateDownloadQueue from '../../api/actions/updateDownloadQueue';
-import queueReindex from '../../api/actions/queueReindex';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
 import humanFileSize from '../../functions/humanFileSize';
 import VideoCard from './VideoCard';
@@ -16,7 +15,6 @@ import { errorMessage, assertResponse } from '../videoMetadata';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../ui/table';
-import { NativeSelect } from '../ui/native-select';
 
 export function VideoCollection({
   videos,
@@ -41,7 +39,6 @@ export function VideoCollection({
   const style = view ?? userConfig.view_style_home;
   const [selection, setSelection] = useState<string[]>([]);
   const [showSelection, setShowSelection] = useState(false);
-  const [action, setAction] = useState('reindex');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [message, setMessage] = useState('');
@@ -62,28 +59,25 @@ export function VideoCollection({
   const apply = async () => {
     if (!isAdmin || pending || !selection.length) return;
     const ids = [...selection];
-    const operation = action;
     setPending(true);
     setError('');
     setMessage('');
     try {
       if (
         !(await confirm({
-          title: `${operation === 'redownload' ? 'Redownload' : 'Reindex'} selected videos?`,
+          title: 'Redownload selected videos?',
           description: `Apply this action to ${ids.length} selected videos.`,
-          actionLabel: operation === 'redownload' ? 'Redownload' : 'Reindex',
+          actionLabel: 'Redownload',
           variant: 'default',
         }))
       )
         return;
       assertResponse(
-        await (operation === 'redownload'
-          ? updateDownloadQueue({
-              youtubeIdStrings: ids.join('\n'),
-              autostart: true,
-              force: true,
-            })
-          : queueReindex(ids, 'video')),
+        await updateDownloadQueue({
+          youtubeIdStrings: ids.join('\n'),
+          autostart: true,
+          force: true,
+        }),
       );
       setSelection([]);
       setMessage('Task scheduled.');
@@ -155,21 +149,13 @@ export function VideoCollection({
               <Button variant="ghost" size="sm" onClick={() => setSelection([])}>
                 Clear
               </Button>
-              <NativeSelect
-                aria-label="Bulk action"
-                value={action}
-                onChange={e => setAction(e.target.value)}
-              >
-                <option value="reindex">Reindex</option>
-                <option value="redownload">Redownload</option>
-              </NativeSelect>
               <Button
                 variant="default"
                 size="sm"
                 disabled={!selection.length}
                 onClick={() => void apply()}
               >
-                {pending ? 'Scheduling…' : 'Apply'}
+                {pending ? 'Scheduling…' : 'Redownload'}
               </Button>
             </>
           )}

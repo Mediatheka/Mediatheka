@@ -136,14 +136,14 @@ def get_last_channel_videos(
 
         url = f"https://www.youtube.com/channel/{channel_id}/{vid_type}"
         channel_query, error = YtWrap(obs, config).extract(url)
-        for entry in _tab_entries(channel_query, error, strict):
+        for entry in listing_entries(channel_query, error, strict=strict):
             entry["vid_type"] = vid_type
             last_videos.append(entry)
 
     return last_videos
 
 
-def _tab_entries(result, error, strict):
+def listing_entries(result, error, *, strict):
     if not strict:
         return [] if error or not result else result["entries"]
     if error or result is None:

@@ -237,8 +237,11 @@ def test_successful_download_clears_the_bot_warning():
     CookieHandler.warn("bot")
     wrapper = YtWrap({}, CONFIG)
     with patch(f"{BASE}.yt_dlp.YoutubeDL") as ydl:
-        assert wrapper.download(IDS[0]) == (True, True)
-    ydl.return_value.__enter__.return_value.download.assert_called_once()
+        extraction = ydl.return_value.__enter__.return_value.extract_info
+        metadata = {"id": IDS[0], "format_id": "137+140"}
+        extraction.return_value = metadata
+        assert wrapper.download(IDS[0]) == (True, metadata)
+    extraction.assert_called_once_with(IDS[0], download=True)
     assert not store.get_message_dict(CookieHandler.WARNING)
 
 

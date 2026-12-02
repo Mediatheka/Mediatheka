@@ -5,6 +5,7 @@ export type TaskScheduleNameType =
   | 'download_pending'
   | 'extract_download'
   | 'check_reindex'
+  | 'check_video_availability'
   | 'manual_import'
   | 'run_backup'
   | 'restore_backup'

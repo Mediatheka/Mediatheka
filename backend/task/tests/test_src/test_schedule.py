@@ -128,14 +128,15 @@ def test_fixed_custom_and_off_dispatch_independently_of_channel_policy():
 
 
 @pytest.mark.django_db
-def test_dispatch_marks_the_due_reindex_job_as_scheduled():
+def test_dispatch_runs_availability_with_refresh_off():
     from procrastinate.contrib.django.models import ProcrastinateJob
 
+    CustomPeriodicTask.objects.create(name="check_reindex", schedule="off")
     schedule = CustomPeriodicTask.objects.create(
-        name="check_reindex", schedule="0 11 *"
+        name="check_video_availability", schedule="0 11 *"
     )
     timestamp = int(datetime(2026, 1, 5, 11, tzinfo=timezone.utc).timestamp())
     dispatch_schedules(timestamp)
 
     assert JobState.objects.get().name == schedule.name
-    assert ProcrastinateJob.objects.get().args["kwargs"] == {"scheduled": True}
+    assert ProcrastinateJob.objects.get().args["kwargs"] == {}

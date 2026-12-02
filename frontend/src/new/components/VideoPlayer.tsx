@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
-import type { SponsorBlockType } from '../../pages/Video';
 import updateVideoProgressById from '../../api/actions/updateVideoProgressById';
+import loadVideoSponsorBlock, {
+  type SponsorBlockType,
+} from '../../api/loader/loadVideoSponsorBlock';
 import getApiUrl from '../../configuration/getApiUrl';
 import formatTime from '../../functions/formatTime';
 import { Button } from '../ui/button';
@@ -20,7 +22,6 @@ import {
 
 type VideoPlayerProps = {
   video: VideoResponseType;
-  sponsorBlock?: SponsorBlockType;
   embed?: boolean;
   autoplay?: boolean;
   onWatchStateChanged?: (status: boolean) => void;
@@ -36,7 +37,6 @@ export default function VideoPlayer(props: VideoPlayerProps) {
 
 function Player({
   video,
-  sponsorBlock = video.sponsorblock,
   embed = false,
   autoplay = false,
   onWatchStateChanged,
@@ -59,6 +59,7 @@ function Player({
   const [help, setHelp] = useState(false);
   const [error, setError] = useState('');
   const [progressError, setProgressError] = useState('');
+  const [sponsorBlock, setSponsorBlock] = useState<SponsorBlockType>();
   const [skipped, setSkipped] = useState<{ from: number; to: number }>();
   const [subtitle, setSubtitle] = useState(-1);
   const lastSubtitle = useRef(0);
@@ -68,6 +69,23 @@ function Player({
   const base = getApiUrl();
   const src = playerMediaUrl(video.media_url, base);
   const poster = playerMediaUrl(video.vid_thumb_url, base);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), 5000);
+    void loadVideoSponsorBlock(video.youtube_id, controller.signal)
+      .then(result => {
+        if (!controller.signal.aborted) setSponsorBlock(result);
+      })
+      .catch(() => {
+        // Playback is independent of the lookup.
+      })
+      .finally(() => window.clearTimeout(timeout));
+    return () => {
+      controller.abort();
+      window.clearTimeout(timeout);
+    };
+  }, [video.youtube_id]);
 
   useEffect(() => {
     callbacks.current = { onWatchStateChanged, onVideoEnd, watched: video.player.watched };
@@ -515,7 +533,7 @@ function Player({
           </Button>
         </div>
       )}
-      {sponsorBlock?.is_enabled && (
+      {sponsorBlock && (
         <aside className="space-y-2 rounded-lg border p-3 text-sm" aria-label="SponsorBlock">
           {sponsorBlock.segments.length === 0 && (
             <p>

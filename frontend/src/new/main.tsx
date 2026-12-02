@@ -277,6 +277,7 @@ const router = createBrowserRouter([
           { path: 'channel/:channelId', element: <Channel /> },
           { path: 'channel/:channelId/streams', element: <Channel /> },
           { path: 'channel/:channelId/shorts', element: <Channel /> },
+          { path: 'channel/:channelId/podcasts', element: <Channel /> },
           { path: 'channel/:channelId/playlist', element: <Channel /> },
           { path: 'channel/:channelId/about', element: <Channel /> },
           { path: 'channel/:channelId/configuration', element: <Channel /> },

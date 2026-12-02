@@ -4,7 +4,8 @@ type AppriseTaskNameType =
   | 'update_subscribed'
   | 'extract_download'
   | 'download_pending'
-  | 'check_reindex';
+  | 'check_reindex'
+  | 'check_video_availability';
 
 const deleteAppriseNotificationUrl = async (taskName: AppriseTaskNameType, url: string) => {
   return APIClient('/api/task/notification/', {

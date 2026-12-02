@@ -5,6 +5,7 @@ from channel.models import Channel, ChannelFollow, ChannelRequest
 from channel.serializers import (
     ChannelAggSerializer,
     ChannelDiscoverListSerializer,
+    ChannelFollowAllSerializer,
     ChannelFollowSerializer,
     ChannelListQuerySerializer,
     ChannelListSerializer,
@@ -17,6 +18,7 @@ from channel.serializers import (
     ChannelRequestSerializer,
     ChannelSearchQuerySerializer,
     ChannelSerializer,
+    ChannelSubscribeAllSerializer,
     ChannelUpdateSerializer,
 )
 from channel.src.check_schedule import (
@@ -27,7 +29,7 @@ from channel.src.check_schedule import (
 )
 from channel.src.index import YoutubeChannel, channel_overwrites
 from channel.src.nav import ChannelNav
-from channel.src.presets import apply_default, apply_preset
+from channel.src.presets import apply_default, apply_preset, default_preset
 from channel.src.request import (
     TooManyRequests,
     create_request,
@@ -461,6 +463,96 @@ class ChannelFollowApiView(ApiBaseView):
     def _respond(channel_id, followed):
         data = {"channel_id": channel_id, "channel_followed": followed}
         return Response(ChannelFollowSerializer(data).data)
+
+
+class ChannelFollowAllApiView(ApiBaseView):
+    """resolves to /api/channel/follow-all/
+    GET: how many indexed channels the caller does not follow
+    POST: follow them. Only edits the caller's library; never subscribes or
+    downloads.
+    """
+
+    @extend_schema(
+        responses={200: OpenApiResponse(ChannelFollowAllSerializer())}
+    )
+    def get(self, request):
+        """count unfollowed channels"""
+        return self._respond(self._unfollowed(request.user).count())
+
+    @extend_schema(
+        request=None,
+        responses={200: OpenApiResponse(ChannelFollowAllSerializer())},
+    )
+    def post(self, request):
+        """follow every indexed channel"""
+        follows = [
+            ChannelFollow(account_id=request.user.pk, channel_id=channel_id)
+            for channel_id in self._unfollowed(request.user).values_list(
+                "pk", flat=True
+            )
+        ]
+        ChannelFollow.objects.bulk_create(follows, ignore_conflicts=True)
+        return self._respond(len(follows))
+
+    @staticmethod
+    def _unfollowed(user):
+        return Channel.objects.exclude(pk__in=followed_ids(user))
+
+    @staticmethod
+    def _respond(count):
+        return Response(ChannelFollowAllSerializer({"count": count}).data)
+
+
+class ChannelSubscribeAllApiView(ApiBaseView):
+    """resolves to /api/channel/subscribe-all/
+    GET: what a subscription to all covers
+    POST: subscribe every unsubscribed channel that is not marked gone, with
+    the global default preset. Takes no preset: a window for all of them
+    would delete most of an imported library.
+    """
+
+    permission_classes = [AdminOnly]
+
+    @extend_schema(
+        responses={200: OpenApiResponse(ChannelSubscribeAllSerializer())}
+    )
+    def get(self, request):
+        """count unsubscribed channels"""
+        return Response(self._summary())
+
+    @extend_schema(
+        request=None,
+        responses={200: OpenApiResponse(ChannelSubscribeAllSerializer())},
+    )
+    def post(self, request):
+        """subscribe every unsubscribed channel"""
+        summary = self._summary()
+        channel_ids = list(self._unsubscribed().values_list("pk", flat=True))
+        if channel_ids:
+            enqueue_task(
+                "subscribe_to",
+                " ".join(channel_ids),
+                expected_type="channel",
+                account_id=request.user.pk,
+            )
+        return Response(summary)
+
+    @staticmethod
+    def _unsubscribed():
+        return Channel.objects.filter(subscribed=False, active=True)
+
+    def _summary(self):
+        channels = self._unsubscribed()
+        preset, _ = default_preset(AppConfig().config)
+        return ChannelSubscribeAllSerializer(
+            {
+                "count": channels.count(),
+                "with_window": channels.filter(
+                    overrides__rolling_window_size__isnull=False
+                ).count(),
+                "default_preset": preset,
+            }
+        ).data
 
 
 def request_wire(item, admin=False):

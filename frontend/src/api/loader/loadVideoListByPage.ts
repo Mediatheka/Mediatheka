@@ -8,20 +8,10 @@ export type VideoListByFilterResponseType = {
   paginate?: PaginationType;
 };
 
-export type SortByType =
-  | 'published'
-  | 'downloaded'
-  | 'views'
-  | 'likes'
-  | 'duration'
-  | 'mediasize'
-  | 'width'
-  | 'height';
+export type SortByType = 'published' | 'downloaded' | 'duration' | 'mediasize' | 'width' | 'height';
 export const SortByEnum = {
   Published: 'published',
   Downloaded: 'downloaded',
-  Views: 'views',
-  Likes: 'likes',
   Duration: 'duration',
   'Media Size': 'mediasize',
   Width: 'width',
@@ -50,7 +40,7 @@ type FilterType = {
   watch?: WatchTypes;
   sort?: SortByType;
   order?: SortOrderType;
-  type?: VideoTypes;
+  type?: VideoTypes | 'podcasts';
   height?: string;
 };
 

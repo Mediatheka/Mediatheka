@@ -4,6 +4,7 @@ functionality:
 """
 
 import math
+import re
 
 from appsettings.src.config import AppConfig
 from channel.models import Channel
@@ -62,13 +63,6 @@ class YouTubeItem:
         """use yt-dlp to get meta data from youtube"""
         print(f"{self.youtube_id}: get metadata from youtube")
         obs_request = self.yt_obs.copy()
-        if self.config["downloads"]["extractor_lang"]:
-            langs = self.config["downloads"]["extractor_lang"]
-            langs_list = [i.strip() for i in langs.split(",")]
-            obs_request["extractor_args"] = {
-                "youtube": {"lang": langs_list}
-            }  # type: ignore
-
         if obs_overwrite:
             obs_request.update(obs_overwrite)
 
@@ -85,6 +79,25 @@ class YouTubeItem:
     def save_to_db(self):
         """Persist current wire data through domain conversion helper."""
         self.save_data(self.json_data)
+
+    def is_confirmed_gone(self) -> bool:
+        """Accept only YouTube saying this channel or playlist is gone."""
+        error = (self.error or "").removeprefix("ERROR: ")
+        prefix = f"[youtube:tab] {self.youtube_id}: "
+        reason = error.removeprefix(prefix)
+        if reason == error:
+            return False
+
+        reason = " ".join(reason.lower().split())
+        return bool(
+            re.match(
+                r"(?:youtube said: )?"
+                r"(?:(?:this|the) (?:channel|playlist) does not exist|"
+                r"this account has been terminated)"
+                r"(?:[.!]|$| (?:by|for|due) )",
+                reason,
+            )
+        )
 
     def deactivate(self):
         """deactivate document in es"""

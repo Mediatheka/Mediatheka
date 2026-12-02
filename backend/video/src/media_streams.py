@@ -8,13 +8,21 @@ from os import stat
 class MediaStreamExtractor:
     """extract stream metadata"""
 
-    def __init__(self, media_path):
+    def __init__(self, media_path, *, archived_mp4=False):
         self.media_path = media_path
+        self.archived_mp4 = archived_mp4
         self.metadata = []
+        self.duration = 0
 
     def extract_metadata(self) -> list[dict]:
         """entry point to extract metadata"""
 
+        # Treat an archive as a self-contained, local MP4.
+        input_options = (
+            ["-protocol_whitelist", "file", "-f", "mov", "-enable_drefs", "0"]
+            if self.archived_mp4
+            else []
+        )
         cmd = [
             "ffprobe",
             "-v",
@@ -23,6 +31,7 @@ class MediaStreamExtractor:
             "json",
             "-show_streams",
             "-show_format",
+            *input_options,
             self.media_path,
         ]
         result = subprocess.run(
@@ -32,8 +41,13 @@ class MediaStreamExtractor:
         if result.returncode != 0:
             return self.metadata
 
-        streams = json.loads(result.stdout).get("streams")
-        for stream in streams:
+        data = json.loads(result.stdout)
+        try:
+            duration = data.get("format", {}).get("duration", 0)
+            self.duration = max(0, int(float(duration)))
+        except (TypeError, ValueError, OverflowError):
+            self.duration = 0
+        for stream in data.get("streams") or []:
             self.process_stream(stream)
 
         return self.metadata

@@ -9,8 +9,8 @@ functionality:
 import logging
 import os
 import re
-import shutil
 import time
+from subprocess import CalledProcessError
 
 from appsettings.src.config import AppConfig
 from channel.src.index import YoutubeChannel
@@ -19,17 +19,23 @@ from common.src.env_settings import EnvironmentSettings
 from common.src.helper import (
     get_channel_overwrites,
     get_playlists,
-    ignore_filelist,
     rand_sleep,
 )
 from common.src.runtime import RuntimeQueue
+from django.db import transaction
 from django.db.models import F, Q
 from download.models import IGNORE_TITLE_FILTER, Download, JSONMerge
+from download.src.queue_interact import record_download_failure
 from download.src.yt_dlp_base import YtWrap, safe_video_id
 from playlist.models import PlaylistEntry
 from playlist.src.index import YoutubePlaylist
+from video.src.archive_metadata import (
+    ArchiveCoverError,
+    ArchivePublishError,
+    publish_archive,
+)
 from video.src.constants import VideoTypeEnum
-from video.src.index import YoutubeVideo, index_new_video
+from video.src.index import index_new_video
 
 logger = logging.getLogger(__name__)
 
@@ -140,32 +146,53 @@ class VideoDownloader(DownloaderBase):
             "Video download started: video_id=%s", safe_video_id(youtube_id)
         )
         self._notify(video_data, "Validate download format")
-        if not self._dl_single_vid(
-            youtube_id, channel_id, video_data.get("daily_retry", False)
-        ):
+        daily_retry = video_data.get("daily_retry", False)
+        metadata = self._dl_single_vid(youtube_id, channel_id, daily_retry)
+        if metadata is None:
             logger.warning(
                 "Video download failed; queue item retained: video_id=%s",
                 safe_video_id(youtube_id),
             )
             return False
 
-        self._notify(video_data, "Add video metadata to index", progress=1)
-        video_type = VideoTypeEnum(video_data["vid_type"])
-        vid_dict = index_new_video(youtube_id, video_type=video_type)
-        RuntimeQueue(self.CHANNEL_QUEUE).add(channel_id)
-        RuntimeQueue(self.VIDEO_QUEUE).add(youtube_id)
-        self._notify(video_data, "Move downloaded file to archive")
-        self.move_to_archive(vid_dict)
-        if self.config["downloads"].get("add_metadata") == "simple":
-            video = YoutubeVideo(youtube_id)
-            video.json_data = vid_dict
-            video.embed_metadata(from_download=True)
-        self._delete_from_pending(youtube_id)
+        try:
+            self._archive_download(video_data, metadata)
+        except (ValueError, OSError, CalledProcessError) as err:
+            message = (
+                str(err)
+                if isinstance(err, (ArchiveCoverError, ArchivePublishError))
+                else "Could not prepare MP4 archive metadata"
+            )
+            self._set_download_error(youtube_id, message, daily_retry)
+            logger.warning(
+                "%s: video_id=%s", message, safe_video_id(youtube_id)
+            )
+            return False
+
         logger.info(
             "Video download archived and indexed: video_id=%s",
             safe_video_id(youtube_id),
         )
         return True
+
+    @transaction.atomic
+    def _archive_download(self, video_data, metadata):
+        youtube_id = video_data["youtube_id"]
+        self._notify(video_data, "Add video metadata to index", progress=1)
+        vid_dict = index_new_video(
+            youtube_id,
+            video_type=VideoTypeEnum(video_data["vid_type"]),
+            download_metadata=metadata,
+            media_path=self._cache_path(youtube_id),
+        )
+        RuntimeQueue(self.CHANNEL_QUEUE).add(video_data["channel_id"])
+        RuntimeQueue(self.VIDEO_QUEUE).add(youtube_id)
+        self._delete_from_pending(youtube_id)
+        self._notify(video_data, "Move downloaded file to archive")
+        self.move_to_archive(vid_dict)
+
+    def _cache_path(self, youtube_id):
+        return os.path.join(self.CACHE_DIR, "download", f"{youtube_id}.mp4")
 
     def _auto_ignore(self, video_data) -> bool:
         """check current channel settings before downloading a queued video"""
@@ -287,7 +314,6 @@ class VideoDownloader(DownloaderBase):
         """collection to build all obs passed to yt-dlp"""
         self._build_obs_basic()
         self._build_obs_user()
-        self._build_obs_postprocessors()
 
     def _build_obs_basic(self):
         """initial obs"""
@@ -320,21 +346,6 @@ class VideoDownloader(DownloaderBase):
         if throttle:
             self.obs["throttledratelimit"] = throttle * 1000
 
-    def _build_obs_postprocessors(self):
-        """add postprocessor to obs"""
-        postprocessors = []
-
-        if self.config["downloads"]["add_metadata"] is True:
-            # full metadata is added in DownloadPostProcess
-            postprocessors.append(
-                {
-                    "key": "FFmpegMetadata",
-                    "add_chapters": True,
-                }
-            )
-
-        self.obs["postprocessors"] = postprocessors
-
     def _set_overwrites(self, obs: dict, channel_id: str) -> None:
         """add overwrites to obs"""
         overwrites = self.channel_overwrites.get(channel_id)
@@ -343,64 +354,30 @@ class VideoDownloader(DownloaderBase):
 
     def _dl_single_vid(
         self, youtube_id: str, channel_id: str, daily_retry: bool = False
-    ) -> bool:
-        """download single video"""
+    ) -> dict | None:
+        """Download one video, returning the metadata from that extraction."""
         obs = self.obs.copy()
         self._set_overwrites(obs, channel_id)
-        dl_cache = os.path.join(self.CACHE_DIR, "download")
 
-        success, message = YtWrap(obs, self.config).download(youtube_id)
-        if not success:
-            self._handle_error(
-                youtube_id,
-                message,
-                (
-                    None
-                    if daily_retry
-                    else getattr(
-                        getattr(self.task, "request", None), "id", None
-                    )
-                ),
-            )
+        success, result = YtWrap(obs, self.config).download(youtube_id)
+        if success and isinstance(result, dict) and result:
+            return result
 
-        if self.obs["writethumbnail"]:
-            # webp files don't get cleaned up automatically
-            all_cached = ignore_filelist(os.listdir(dl_cache))
-            to_clean = [i for i in all_cached if not i.endswith(".mp4")]
-            for file_name in to_clean:
-                file_path = os.path.join(dl_cache, file_name)
-                os.remove(file_path)
+        message = result if not success else "Missing download metadata"
+        self._set_download_error(youtube_id, message, daily_retry)
+        return None
 
-        return success
-
-    @staticmethod
-    def _handle_error(youtube_id, message, task_id=None):
-        """Store the error, its dates and the task that may retry it."""
-        item = Download.objects.filter(pk=youtube_id).first()
-        if item:
-            now = int(time.time())
-            item.metadata["message"] = message
-            item.metadata.setdefault("first_failed_at", now)
-            item.metadata["last_failed_at"] = now
-            item.metadata.pop("retry_task_id", None)
-            if task_id:
-                item.metadata["retry_task_id"] = task_id
-            item.save(update_fields=["metadata"])
+    def _set_download_error(self, youtube_id, message, daily_retry):
+        request = getattr(self.task, "request", None)
+        task_id = None if daily_retry else getattr(request, "id", None)
+        record_download_failure(youtube_id, message, task_id)
 
     def move_to_archive(self, vid_dict):
         """move downloaded video from cache to archive"""
-        # make folder
-        folder = os.path.join(
-            self.MEDIA_DIR, vid_dict["channel"]["channel_id"]
+        publish_archive(
+            self._cache_path(vid_dict["youtube_id"]),
+            os.path.join(self.MEDIA_DIR, vid_dict["media_url"]),
         )
-        if not os.path.exists(folder):
-            os.makedirs(folder)
-
-        # move media file
-        media_file = vid_dict["youtube_id"] + ".mp4"
-        old_path = os.path.join(self.CACHE_DIR, "download", media_file)
-        new_path = os.path.join(self.MEDIA_DIR, vid_dict["media_url"])
-        shutil.move(old_path, new_path, copy_function=shutil.copyfile)
 
     @staticmethod
     def _delete_from_pending(youtube_id):
@@ -425,7 +402,6 @@ class DownloadPostProcess(DownloaderBase):
         """run all functions"""
         self.refresh_playlist()
         self.match_videos()
-        self.embed_metadata()
 
         RuntimeQueue(self.VIDEO_QUEUE).clear()
 
@@ -545,29 +521,6 @@ class DownloadPostProcess(DownloaderBase):
             message = [
                 "Post Processing Playlists.",
                 f"Validate Playlists: - {idx}/{total}",
-            ]
-            progress = idx / total
-            self.task.send_progress(message, progress=progress)
-
-    def embed_metadata(self):
-        """embed metadata in media file"""
-        if self.config["downloads"].get("add_metadata") is not True:
-            return
-
-        queue = RuntimeQueue(self.VIDEO_QUEUE)
-        video_ids = queue.get_all()
-        total = len(video_ids)
-
-        for idx, youtube_id in enumerate(video_ids, start=1):
-            YoutubeVideo(youtube_id).embed_metadata()
-            queue.ack(youtube_id)
-
-            if not self.task:
-                continue
-
-            message = [
-                "Post Processing Videos.",
-                f"Embed metadata: - {idx}/{total}",
             ]
             progress = idx / total
             self.task.send_progress(message, progress=progress)

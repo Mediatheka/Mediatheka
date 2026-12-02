@@ -29,7 +29,7 @@ def reconcile_windows(config, task=None):
     """Manual scans and downloads may fetch rolling windows on demand."""
     from common.src.helper import get_channels
 
-    for channel in get_channels(subscribed_only=False):
+    for channel in get_channels(subscribed_only=True):
         if (
             channel.get("channel_overwrites", {}).get("rolling_window_size")
             is None
@@ -50,8 +50,11 @@ class RollingWindow:
         self.task = task
 
     def settings(self):
-        """Read channel settings once per cleanup boundary."""
-        channel = Channel.objects.filter(pk=self.channel_id).first()
+        """Read channel settings once per cleanup boundary. The stored window
+        only applies while subscribed."""
+        channel = Channel.objects.filter(
+            pk=self.channel_id, subscribed=True
+        ).first()
         return channel.overrides if channel else {}
 
     def enabled(self, settings):
@@ -133,6 +136,12 @@ class RollingWindow:
     def _prune(self, stale, size, reused):
         if reused:
             return self._prune_reused(stale, size)
+        # The remote lookup takes long enough to unsubscribe meanwhile.
+        if not Channel.objects.filter(
+            pk=self.channel_id, subscribed=True
+        ).exists():
+            self._log("skipped, no longer subscribed")
+            return 0
         delete_and_ignore(stale)
         return len(stale)
 
@@ -146,6 +155,7 @@ class RollingWindow:
         )
         if (
             not channel
+            or not channel.subscribed
             or not self.enabled(channel.overrides)
             or window_size(channel.overrides) != size
         ):

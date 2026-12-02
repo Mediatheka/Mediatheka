@@ -1,6 +1,10 @@
 import APIClient from '../../functions/APIClient';
 
 export type AppriseNotificationType = {
+  check_video_availability?: {
+    urls: string[];
+    title: string;
+  };
   check_reindex?: {
     urls: string[];
     title: string;

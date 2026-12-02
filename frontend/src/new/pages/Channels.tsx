@@ -2,6 +2,12 @@ import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import loadChannelList from '../../api/loader/loadChannelList';
 import updateBulkChannelSubscriptions from '../../api/actions/updateBulkChannelSubscriptions';
+import {
+  followAllChannels,
+  loadFollowAll,
+  loadSubscribeAll,
+  subscribeAllChannels,
+} from '../../api/actions/updateAllChannels';
 import updateUserConfig from '../../api/actions/updateUserConfig';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
@@ -9,6 +15,8 @@ import { Button } from '../ui/button';
 import ChannelDiscover from '../components/ChannelDiscover';
 import { ChannelRequestForm, PendingChannelRequests } from '../components/ChannelRequests';
 import { ChannelsList } from '../components/ChannelsList';
+import { useConfirm } from '../components/useConfirm';
+import { followAllConfirmation, subscribeAllConfirmation } from '../lib/bulkChannels';
 import { useTaskStore } from '../lib/tasks';
 import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
@@ -39,6 +47,8 @@ export default function Channels() {
   const [input, setInput] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
+  const [notice, setNotice] = useState('');
+  const { confirm, dialog } = useConfirm();
   const key = JSON.stringify([
     page,
     userConfig.show_subed_only,
@@ -102,8 +112,46 @@ export default function Channels() {
     }
   };
 
+  const bulk = async (run: () => Promise<string | undefined>, failure: string) => {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    setNotice('');
+    try {
+      const done = await run();
+      if (done === undefined) return;
+      setNotice(done);
+      refresh();
+    } catch (e) {
+      setError(errorMessage(e, failure));
+    } finally {
+      setPending(false);
+    }
+  };
+  const followAll = () =>
+    bulk(async () => {
+      const summary = await loadFollowAll();
+      assertResponse(summary);
+      if (!summary.data) throw new Error('Channel count missing');
+      if (!summary.data.count) return 'You already follow every channel.';
+      if (!(await confirm(followAllConfirmation(summary.data.count)))) return undefined;
+      assertResponse(await followAllChannels());
+      return 'You now follow every channel.';
+    }, 'Could not follow all channels');
+  const subscribeAll = () =>
+    bulk(async () => {
+      const summary = await loadSubscribeAll();
+      assertResponse(summary);
+      if (!summary.data) throw new Error('Channel count missing');
+      if (!summary.data.count) return 'Every available channel is already subscribed.';
+      if (!(await confirm(subscribeAllConfirmation(summary.data)))) return undefined;
+      assertResponse(await subscribeAllChannels());
+      return 'Subscribing to all channels in the background.';
+    }, 'Could not subscribe to all channels');
+
   return (
     <main className="space-y-4">
+      {dialog}
       <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="text-xl font-semibold">Channels</h1>
         {admin && (
@@ -148,6 +196,7 @@ export default function Channels() {
         )}
       </header>
       {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
       {admin && <PendingChannelRequests onChange={refresh} />}
       {parsed === null && <p role="alert">Invalid page. Showing first page.</p>}
       <div className="flex flex-wrap items-center gap-2">
@@ -194,6 +243,14 @@ export default function Channels() {
               />
             </label>
           </>
+        )}
+        <Button variant="outline" disabled={pending} onClick={() => void followAll()}>
+          Follow all
+        </Button>
+        {admin && (
+          <Button variant="outline" disabled={pending} onClick={() => void subscribeAll()}>
+            Subscribe all
+          </Button>
         )}
         <label className="text-sm">
           View{' '}

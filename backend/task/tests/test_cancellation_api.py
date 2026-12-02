@@ -113,7 +113,7 @@ def test_existing_non_ui_schedule_remains_manageable_after_upgrade():
         Account.objects.create_superuser("admin", "test")
     )
     legacy = CustomPeriodicTask.objects.create(
-        name="resync_metadata", schedule="5 7,18 1-5"
+        name="index_playlists", schedule="5 7,18 1-5"
     )
     global_url = "/api/task/channel-checks/"
     assert client.post(global_url, {"schedule": "off"}).status_code == 200

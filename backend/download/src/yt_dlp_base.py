@@ -27,6 +27,7 @@ from yt_dlp.networking.exceptions import RequestError
 logger = logging.getLogger(__name__)
 
 INVALID_COOKIE_FILE = "Invalid cookie file"
+NO_PODCASTS_TAB = "This channel does not have a podcasts tab"
 
 
 def safe_video_id(value):
@@ -202,7 +203,7 @@ class YtWrap:
         self.obs.update({"check_formats": "selected"})
         with yt_dlp.YoutubeDL(self.obs) as ydl:
             try:
-                ydl.download([url])
+                info = ydl.extract_info(url, download=True)
             except yt_dlp.utils.DownloadError as err:
                 logger.warning(
                     "yt-dlp download failed: reason=%s", diagnostic_reason(err)
@@ -225,7 +226,7 @@ class YtWrap:
         self._validate_cookie()
         self._clear_block()
 
-        return True, True
+        return True, info
 
     def fetch_text(self, url: str) -> tuple[str | None, str | None]:
         """fetch a URL as UTF-8 text in memory, returning text and error"""
@@ -287,8 +288,12 @@ class YtWrap:
                 )
                 return None, str(err)
             except yt_dlp.utils.DownloadError as err:
-                if "This channel does not have a" in str(err):
-                    return None, None
+                message = str(err)
+                if "This channel does not have a" in message:
+                    missing_podcasts = message.strip().endswith(
+                        NO_PODCASTS_TAB
+                    )
+                    return None, NO_PODCASTS_TAB if missing_podcasts else None
 
                 logger.warning(
                     "yt-dlp metadata fetch failed: reason=%s",

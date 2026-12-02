@@ -257,8 +257,7 @@ export default function Video() {
                     {item.channel.channel_name}
                   </Link>
                   <p className="text-sm">
-                    {item.player.duration_str} · {item.stats.view_count.toLocaleString()} views ·{' '}
-                    {item.player.watched ? 'Watched' : 'Unwatched'}
+                    {item.player.duration_str} · {item.player.watched ? 'Watched' : 'Unwatched'}
                   </p>
                   <p className="text-sm text-muted-foreground">{isoDate(item.published)}</p>
                   <Progress

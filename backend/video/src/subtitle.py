@@ -10,7 +10,9 @@ import math
 import os
 import re
 from datetime import datetime
+from html import unescape
 from operator import itemgetter
+from tempfile import TemporaryDirectory
 from typing import TypedDict
 
 from common.src.env_settings import EnvironmentSettings
@@ -53,7 +55,10 @@ class YoutubeSubtitle:
         available_subtitles = self._get_all_subtitles("user")
         if self.video.config["downloads"]["subtitle_source"] == "auto":
             for lang, auto_cap in self._get_all_subtitles("auto").items():
-                if lang not in available_subtitles:
+                uploaded = available_subtitles.get(lang)
+                if uploaded is None or (
+                    not uploaded["url"] and auto_cap["url"]
+                ):
                     available_subtitles[lang] = auto_cap
 
         all_sub_langs = tuple(available_subtitles.keys())
@@ -84,33 +89,38 @@ class YoutubeSubtitle:
 
         candidate_subtitles = {}
         for lang, all_formats in all_subtitles.items():
-            if lang == "live_chat":
-                # not supported yet
+            if not re.fullmatch(r"[A-Za-z0-9-]{1,32}", lang):
+                # Languages become filenames, unlike pseudo-tracks such as
+                # live_chat.
                 continue
 
-            media_url = self.get_media_url(lang)
             if not all_formats:
-                # no subtitles found
                 continue
 
-            subtitle_json3 = [i for i in all_formats if i["ext"] == "json3"]
-            if not subtitle_json3:
-                print(f"{self.video.youtube_id}-{lang}: json3 not processed")
-                continue
-
-            subtitle = subtitle_json3[0]
-            subtitle.update(
-                {"lang": lang, "source": source, "media_url": media_url}
+            subtitle = next(
+                (
+                    item
+                    for ext in ("json3", "vtt")
+                    for item in all_formats
+                    if item.get("ext") == ext and item.get("url")
+                ),
+                {},
             )
-            candidate_subtitles[lang] = subtitle
+            candidate_subtitles[lang] = {
+                "ext": subtitle.get("ext", "vtt"),
+                "lang": lang,
+                "media_url": self.get_media_url(lang),
+                "name": subtitle.get("name") or lang,
+                "source": source,
+                "url": subtitle.get("url"),
+            }
 
         return candidate_subtitles
 
     def get_media_url(self, lang: str) -> str:
         """get media url"""
-        video_media_url = self.video.json_data["media_url"]
-        media_url = video_media_url.replace(".mp4", f".{lang}.vtt")
-        return media_url
+        base, _ = os.path.splitext(self.video.json_data["media_url"])
+        return f"{base}.{lang}.vtt"
 
     def get_saved_subtitles(self) -> list[dict]:
         """Load saved subtitles in embedded metadata shape."""
@@ -209,64 +219,200 @@ class YoutubeSubtitle:
         SubtitleFragment.objects.bulk_create(fragments)
 
     def download_subtitles(self, relevant_subtitles):
-        """download subtitle files to archive"""
+        """Archive selected languages and return tracks and failures."""
         subtitle_list = ", ".join(map(itemgetter("lang"), relevant_subtitles))
         print(
             f"{self.video.youtube_id}: downloading subtitles: {subtitle_list}"
         )
-        videos_base = EnvironmentSettings.MEDIA_DIR
         indexed = []
+        failures = []
+        existing = {
+            item["lang"]: item
+            for item in self.video.json_data.get("subtitles", [])
+        }
         for subtitle in relevant_subtitles:
-            dest_path = os.path.join(videos_base, subtitle["media_url"])
-            source = subtitle["source"]
-            lang = subtitle.get("lang")
+            lang = subtitle["lang"]
+            track = self._archive_subtitle(subtitle, existing.get(lang))
+            if track is None:
+                failures.append(lang)
+            else:
+                indexed.append(track)
 
-            response_text = self._make_request(subtitle["url"], lang)
-            if not response_text:
-                continue
+        return indexed, failures
 
-            parser = SubtitleParser(response_text, lang, source)
-            parser.process()
-            if not any(cue["text"].strip() for cue in parser.all_cues):
-                rand_sleep(self.video.config)
-                continue
+    def _archive_subtitle(self, subtitle, existing):
+        dest_path = os.path.join(
+            EnvironmentSettings.MEDIA_DIR, subtitle["media_url"]
+        )
+        saved_track = existing or subtitle
+        if os.path.isfile(dest_path):
+            self._restore_sidecar_index(dest_path, saved_track)
+            return saved_track
 
-            subtitle_str = parser.get_subtitle_str()
-            self.write_subtitle_file(dest_path, subtitle_str)
-            if self.video.config["downloads"]["subtitle_index"]:
-                documents = parser.create_documents(self.video, source)
-                if any(doc["subtitle_line"].strip() for doc in documents):
-                    # only proceed if actually anything to write
-                    video_obj = Video.objects.get(pk=self.video.youtube_id)
-                    self.replace_subtitles(
-                        video_obj, documents, lang=lang, source=source
-                    )
-
-            indexed.append(
-                {
-                    "ext": "json3",
-                    "name": subtitle["name"],
-                    "source": subtitle["source"],
-                    "lang": subtitle["lang"],
-                    "media_url": subtitle["media_url"],
-                    "url": subtitle["url"],
-                }
-            )
-            rand_sleep(self.video.config)
-
-        return indexed
-
-    def _make_request(self, url: str, lang: str | None) -> str | None:
-        """make the request"""
-        response, err = YtWrap({}, config=self.video.config).fetch_text(url)
-
-        subtitle_key = f"{self.video.youtube_id}-{lang}"
-        if not response:
-            print(f"{subtitle_key}: failed to fetch subtitle: {err}")
-            rand_sleep(self.video.config)
+        result = self._fetch_track(subtitle)
+        if result is None:
             return None
 
-        return response
+        parser, text = result
+        try:
+            written = self._publish_subtitle(dest_path, text)
+        except (OSError, UnicodeError):
+            print(
+                f"{self.video.youtube_id}-{subtitle['lang']}: "
+                "subtitle write failed"
+            )
+            return None
+
+        if not written:
+            self._restore_sidecar_index(dest_path, saved_track)
+            return saved_track
+
+        if self.video.config["downloads"]["subtitle_index"]:
+            self._index_track(parser)
+        return subtitle
+
+    def _restore_sidecar_index(self, path, track):
+        """Rebuild rolled-back fragments from the recorded file on retry."""
+        if not self.video.config["downloads"]["subtitle_index"]:
+            return
+
+        lang, source = track["lang"], track["source"]
+        if source not in ("user", "auto"):
+            return
+
+        # A rolled-back replacement can leave stale fragments for this track.
+        try:
+            with open(path, encoding="utf-8") as sidecar:
+                parser = SubtitleParser.from_vtt(sidecar.read(), lang, source)
+        except (OSError, UnicodeError):
+            print(f"{self.video.youtube_id}-{lang}: subtitle read failed")
+            return
+
+        if parser.all_cues:
+            self._index_track(parser)
+
+    def _index_track(self, parser):
+        documents = parser.create_documents(self.video, parser.source)
+        video = Video.objects.get(pk=self.video.youtube_id)
+        self.replace_subtitles(video, documents, parser.lang, parser.source)
+
+    @staticmethod
+    def sidecar_language(path):
+        """Accept the filename language codes used by archived WebVTT."""
+        _, separator, lang = (
+            os.path.basename(path).removesuffix(".vtt").rpartition(".")
+        )
+        if (
+            separator
+            and path.endswith(".vtt")
+            and re.fullmatch(r"[A-Za-z0-9_-]{1,32}", lang)
+        ):
+            return lang
+        return None
+
+    @transaction.atomic
+    def index_archive_sidecars(self, paths, *, repair=False):
+        """Rebuild local tracks and search cues without writing sidecars."""
+        data = self.video.json_data
+        previous = {
+            track["lang"]: track for track in data.get("subtitles", [])
+        }
+        tracks = dict(previous) if repair else {}
+        for path in paths:
+            lang = self.sidecar_language(path)
+            if not lang or os.path.islink(path) or not os.path.isfile(path):
+                continue
+            try:
+                with open(path, encoding="utf-8") as sidecar:
+                    text = sidecar.read(16 * 1024 * 1024 + 1)
+            except (OSError, UnicodeError):
+                continue
+            if len(text) > 16 * 1024 * 1024 or "\0" in text:
+                continue
+            source = previous.get(lang, {}).get("source")
+            if source not in ("user", "auto"):
+                source = "file"
+            parser = SubtitleParser.from_vtt(text, lang, source)
+            if not parser.all_cues:
+                continue
+            if self.video.config["downloads"]["subtitle_index"]:
+                self._index_track(parser)
+                SubtitleFragment.objects.filter(
+                    video_id=self.video.youtube_id, language=lang
+                ).exclude(source=source).delete()
+            tracks[lang] = {
+                "ext": "vtt",
+                "lang": lang,
+                "media_url": self.get_media_url(lang),
+                "name": previous.get(lang, {}).get("name") or lang,
+                "source": source,
+                "url": None,
+            }
+
+        indexed = list(tracks.values())
+        if indexed != data.get("subtitles", []):
+            data["subtitles"] = indexed
+            self.video.save_to_db()
+
+    def _fetch_track(self, subtitle):
+        """Try once more if the request fails or returns unusable data."""
+        lang = subtitle["lang"]
+        if subtitle["url"]:
+            for _ in range(2):
+                result = self._fetch_subtitle(subtitle)
+                rand_sleep(self.video.config)
+                if result is not None:
+                    return result
+
+        print(f"{self.video.youtube_id}-{lang}: subtitle request failed")
+        return None
+
+    def _fetch_subtitle(self, subtitle):
+        """Return parsed cues and their sidecar text from one request."""
+        try:
+            response, _ = YtWrap({}, config=self.video.config).fetch_text(
+                subtitle["url"]
+            )
+            if not response:
+                return None
+
+            lang, source = subtitle["lang"], subtitle["source"]
+            if subtitle["ext"] == "vtt":
+                parser = SubtitleParser.from_vtt(response, lang, source)
+                return (parser, response) if parser.all_cues else None
+
+            parser = SubtitleParser(response, lang, source)
+            parser.process()
+            if any(cue["text"].strip() for cue in parser.all_cues):
+                return parser, parser.get_subtitle_str()
+        except (
+            AttributeError,
+            KeyError,
+            OSError,
+            OverflowError,
+            TypeError,
+            ValueError,
+        ):
+            return None
+
+        return None
+
+    def _publish_subtitle(self, dest_path, subtitle_str):
+        """Publish the complete file without replacing an existing sidecar."""
+        folder = os.path.dirname(dest_path)
+        os.makedirs(folder, exist_ok=True)
+        with TemporaryDirectory(
+            dir=folder, prefix=".subtitle-", ignore_cleanup_errors=True
+        ) as staging:
+            staged = os.path.join(staging, "subtitle.vtt")
+            self.write_subtitle_file(staged, subtitle_str)
+            try:
+                os.link(staged, dest_path)
+            except FileExistsError:
+                if not os.path.isfile(dest_path):
+                    raise
+                return False
+        return True
 
     def write_subtitle_file(self, dest_path, subtitle_str):
         """write subtitle file to disk"""
@@ -298,13 +444,65 @@ class YoutubeSubtitle:
 
 
 class SubtitleParser:
-    """parse subtitle str from youtube"""
+    """Parse YouTube captions into cues for the sidecar and search index."""
+
+    _VTT_TIMESTAMP = r"(?:[0-9]{2,9}:)?[0-5][0-9]:[0-5][0-9]\.[0-9]{3}"
+    _VTT_TIMING = re.compile(
+        rf"({_VTT_TIMESTAMP})[ \t]+-->[ \t]+({_VTT_TIMESTAMP})(?:[ \t].*)?"
+    )
 
     def __init__(self, subtitle_str: str, lang: str, source: str) -> None:
         self.subtitle_raw = json.loads(subtitle_str)
         self.lang = lang
         self.source = source
         self.all_cues: list[SubtitleCue] = []
+
+    @classmethod
+    def from_vtt(cls, text: str, lang: str, source: str):
+        """Read native and saved WebVTT into indexable cues."""
+        parser = cls("{}", lang, source)
+        text = (
+            text.removeprefix("\ufeff")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+        )
+        if not re.fullmatch(r"WEBVTT(?:[ \t].*)?", text.partition("\n")[0]):
+            return parser
+
+        _, *blocks = re.split(r"\n[ \t]*\n+", text)
+        for block in blocks:
+            cue = cls._vtt_cue(block, len(parser.all_cues) + 1)
+            if cue is not None:
+                parser.all_cues.append(cue)
+        return parser
+
+    @classmethod
+    def _vtt_cue(cls, block, index):
+        timing, _, payload = block.partition("\n")
+        if re.match(r"NOTE(?:[ \t]|$)|(?:STYLE|REGION)$", timing):
+            return None
+        if "-->" not in timing:
+            # The first line is an optional cue identifier.
+            timing, _, payload = payload.partition("\n")
+
+        match = cls._VTT_TIMING.fullmatch(timing)
+        if not match:
+            return None
+        start, end = (
+            value if value.count(":") == 2 else f"00:{value}"
+            for value in match.groups()
+        )
+        text = unescape(re.sub(r"<[^>\n]+>", "", payload)).strip()
+        if not text or YoutubeSubtitle._timestamp_seconds(
+            start
+        ) >= YoutubeSubtitle._timestamp_seconds(end):
+            return None
+        return SubtitleCue(
+            start=start,
+            end=end,
+            text=text.replace("\x00", "\ufffd"),
+            idx=index,
+        )
 
     def process(self) -> None:
         """extract relevant que data"""

@@ -31,30 +31,19 @@ const validSettings = {
     sleep_interval: 10,
     format: null,
     format_sort: null,
-    add_metadata: 'simple',
     subtitle: null,
     subtitle_source: 'user',
     subtitle_index: false,
     cookie_import: false,
     pot_provider_url: null,
     throttledratelimit: null,
-    extractor_lang: null,
-    integrate_ryd: false,
     integrate_sponsorblock: false,
   },
   application: { enable_snapshot: false, enable_cast: false },
 };
 
-test('application settings validates every section and preserves simple metadata mode', () => {
+test('application settings validates every section without a metadata embedding setting', () => {
   assert.equal(validateAppSettings(validSettings), validSettings);
-  assert.throws(
-    () =>
-      validateAppSettings({
-        ...validSettings,
-        downloads: { ...validSettings.downloads, add_metadata: 'other' },
-      }),
-    /add_metadata/,
-  );
   assert.throws(
     () =>
       validateAppSettings({
@@ -67,6 +56,7 @@ test('application settings validates every section and preserves simple metadata
     ['default_preset', 'nope'],
     ['default_keep_latest', 0],
     ['default_keep_latest', '30'],
+    ['podcast_detection', 'true'],
   ])
     assert.throws(
       () =>
@@ -76,6 +66,13 @@ test('application settings validates every section and preserves simple metadata
         }),
       new RegExp(key),
     );
+});
+test('application settings accept an explicit podcast detection value', () => {
+  const config = {
+    ...validSettings,
+    subscriptions: { ...validSettings.subscriptions, podcast_detection: true },
+  };
+  assert.equal(validateAppSettings(config).subscriptions.podcast_detection, true);
 });
 test('API response data requires success status and data', () => {
   const data = { ok: true };

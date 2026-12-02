@@ -16,6 +16,7 @@ from appsettings.src.reindex import (  # noqa: E402
     ReindexPopulate,
 )
 from channel.models import Channel  # noqa: E402
+from common.src.runtime import RuntimeQueue  # noqa: E402
 from playlist.models import Playlist, PlaylistEntry  # noqa: E402
 from task.models import NotificationURL  # noqa: E402
 from task.src.notify import Notifications, get_all_notifications  # noqa: E402
@@ -83,7 +84,9 @@ def test_notifications_unique_add_list_and_delete():
 
 
 @pytest.mark.django_db(transaction=True)
-def test_filesystem_and_reindex_queries_use_domain_relations(monkeypatch):
+def test_filesystem_and_reindex_queries_use_domain_relations(
+    monkeypatch, tmp_path
+):
     PlaylistEntry.objects.all().delete()
     Video.objects.all().delete()
     Playlist.objects.all().delete()
@@ -98,16 +101,20 @@ def test_filesystem_and_reindex_queries_use_domain_relations(monkeypatch):
     )
 
     scanner = Scanner()
-    assert scanner._get_indexed() == {(video.pk, "")}
+    monkeypatch.setattr(scanner, "VIDEOS", str(tmp_path))
+    scanner.scan()
+    assert scanner.to_delete == {(video.pk, "")}
 
-    manual = ReindexManual(extract_videos=True)
-    assert manual._get_channel_videos(channel.pk) == [video.pk]
-    assert manual._get_playlist_videos(playlist.pk) == [video.pk]
+    manual = ReindexManual()
+    manual.extract_data({"channel": [channel.pk], "playlist": [playlist.pk]})
+    assert RuntimeQueue("reindex:channel").get_all() == [channel.pk]
+    assert RuntimeQueue("reindex:playlist").get_all() == [playlist.pk]
+    assert not RuntimeQueue("reindex:video").length()
 
     populate = ReindexPopulate()
-    populate.now = 10
-    populate.interval = 0
-    assert populate._get_total_hits(populate.REINDEX_CONFIG["video"]) == 1
-    assert populate._get_outdated_ids(
-        populate.REINDEX_CONFIG["video"], 10
-    ) == [video.pk]
+    populate.now = 24 * 60 * 60 + 10
+    populate.interval = 1
+    for kind, item in (("channel", channel), ("playlist", playlist)):
+        config = populate.REINDEX_CONFIG[kind]
+        assert populate._get_total_hits(config) == 1
+        assert populate._get_outdated_ids(config, 10) == [item.pk]

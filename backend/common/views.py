@@ -9,7 +9,6 @@ from common.serializers import (
     NotificationSerializer,
     PingSerializer,
     RefreshAddDataSerializer,
-    RefreshAddQuerySerializer,
     RefreshQuerySerializer,
     RefreshResponseSerializer,
     WatchedDataSerializer,
@@ -95,28 +94,21 @@ class RefreshView(ApiBaseView):
         responses={
             200: OpenApiResponse(AsyncTaskResponseSerializer()),
         },
-        parameters=[RefreshAddQuerySerializer()],
     )
     def post(self, request):
         """add to reindex queue"""
-        query_serializer = RefreshAddQuerySerializer(data=request.query_params)
-        query_serializer.is_valid(raise_exception=True)
-        validated_query = query_serializer.validated_data
+        if "extract_videos" in request.query_params:
+            return Response(
+                {"error": "Video refresh was retired."}, status=400
+            )
 
         data_serializer = RefreshAddDataSerializer(data=request.data)
         data_serializer.is_valid(raise_exception=True)
-        validated_data = data_serializer.validated_data
-
-        extract_videos = validated_query.get("extract_videos")
         task_id = str(
-            enqueue_task(
-                "check_reindex",
-                data=validated_data,
-                extract_videos=extract_videos,
-            )
+            enqueue_task("check_reindex", data=data_serializer.validated_data)
         )
         message = {
-            "message": "reindex task started",
+            "message": "refresh task started",
             "task_id": task_id,
             "status": "PENDING",
         }

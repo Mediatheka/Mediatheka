@@ -10,15 +10,30 @@ import os
 import re
 import shutil
 import subprocess
+from contextlib import contextmanager
+from tempfile import TemporaryDirectory
 
 from appsettings.src.config import AppConfig
 from common.src.env_settings import EnvironmentSettings
 from common.src.helper import ignore_filelist
-from download.src.queue_interact import PendingInteract
+from django.db import DataError, transaction
+from download.src.queue_interact import (
+    PendingInteract,
+    record_download_failure,
+)
 from download.src.thumbnails import ThumbManager
+from mutagen import MutagenError
 from PIL import Image
+from video.src.archive_metadata import (
+    ArchiveMetadataError,
+    ArchivePublishError,
+    publish_archive,
+    validate_import_destination,
+)
+from video.src.constants import VideoTypeEnum
 from video.src.index import YoutubeVideo
-from video.src.meta_embed import IndexFromEmbed
+from video.src.meta_embed import IndexFromEmbed, InvalidArchivePath
+from video.src.subtitle import YoutubeSubtitle
 from yt_dlp.utils import ISO639Utils
 
 
@@ -46,12 +61,10 @@ class ImportFolderScanner:
         self,
         task=False,
         ignore_error: bool = False,
-        prefer_local: bool = False,
     ):
         self.task = task
         self.to_import = False
         self.ignore_error = ignore_error
-        self.prefer_local = prefer_local
 
     def scan(self):
         """scan and match media files"""
@@ -118,6 +131,9 @@ class ImportFolderScanner:
         base_name_raw, ext = os.path.splitext(file_path)
         base_name, ext2 = os.path.splitext(base_name_raw)
 
+        if YoutubeSubtitle.sidecar_language(file_path):
+            return base_name, ext
+
         if ext2:
             if ISO639Utils.short2long(ext2.strip(".")) or ext2 == ".info":
                 # valid secondary extension
@@ -146,18 +162,20 @@ class ImportFolderScanner:
                 self._notify(idx, current_video)
 
             self._detect_youtube_id(current_video)
-            self._dump_thumb(current_video)
-            self._convert_thumb(current_video)
-            self._get_subtitles(current_video)
-            self._convert_video(current_video)
-
-            print(f"manual import: {current_video}")
-            ManualImport(
+            importer = ManualImport(
                 current_video,
                 config,
                 ignore_error=self.ignore_error,
-                prefer_local=self.prefer_local,
-            ).run()
+            )
+
+            print(f"manual import: {current_video}")
+            importer.run(prepare_files=self._prepare_import_files)
+
+    def _prepare_import_files(self, current_video):
+        self._dump_thumb(current_video)
+        self._convert_thumb(current_video)
+        self._get_subtitles(current_video)
+        self._convert_video(current_video)
 
     def _notify(self, idx, current_video):
         """send notification back to task"""
@@ -173,13 +191,21 @@ class ImportFolderScanner:
         self.task.send_progress(message, progress=progress)
 
     def _detect_youtube_id(self, current_video):
-        """find video id from filename or json"""
-        youtube_id = self._extract_id_from_filename(current_video["media"])
-        if youtube_id:
-            current_video["video_id"] = youtube_id
-            return
+        """Find the expected ID in the filename, archive, or fallback JSON."""
+        path = current_video["media"]
+        youtube_id = self._extract_id_from_filename(path)
+        if not youtube_id and path.lower().endswith(".mp4"):
+            try:
+                embedded_id = IndexFromEmbed(path).embedded_video_id()
+            except (ValueError, MutagenError, OSError):
+                embedded_id = None
+            if isinstance(embedded_id, str) and re.fullmatch(
+                r"[A-Za-z0-9_-]{11}", embedded_id
+            ):
+                youtube_id = embedded_id
 
-        youtube_id = self._extract_id_from_json(current_video["metadata"])
+        if not youtube_id:
+            youtube_id = self._extract_id_from_json(current_video["metadata"])
         if youtube_id:
             current_video["video_id"] = youtube_id
             return
@@ -406,115 +432,211 @@ class ImportFolderScanner:
 class ManualImport:
     """import single identified video"""
 
-    def __init__(
-        self, current_video, config, ignore_error: bool, prefer_local: bool
-    ):
+    def __init__(self, current_video, config, ignore_error: bool):
         self.current_video = current_video
         self.config = config
         self.ignore_error: bool = ignore_error
-        self.prefer_local: bool = prefer_local
 
-    def run(self):
-        """run all"""
-        json_data = None
-        if self.prefer_local:
-            # embedded first
-            json_data = IndexFromEmbed(
-                self.current_video["media"],
-                use_user_conf=False,
-                config=self.config,
-            ).run_index()
-            if json_data:
-                self._cleanup()
-                return
+    def run(self, *, prepare_files=None):
+        """Prepare the cache file before moving it into the archive."""
+        self._validate_source()
+        try:
+            with transaction.atomic():
+                imported = self._run_import(prepare_files)
+        except (ArchiveMetadataError, ArchivePublishError) as err:
+            record_download_failure(self.current_video["video_id"], str(err))
+            raise
+        if imported:
+            self._cleanup()
+
+    def _run_import(self, prepare_files):
+        if self._import_embedded():
+            return True
+
+        sidecar = self.validate_input()
+        if prepare_files:
+            prepare_files(self.current_video)
 
         try:
-            json_data = self.index_metadata()
-        except ValueError as err:
-            json_data = IndexFromEmbed(
-                self.current_video["media"],
-                use_user_conf=False,
-                config=self.config,
-            ).run_index()
-            if not json_data and not self.ignore_error:
-                raise ValueError from err
-
-            if json_data:
-                self._cleanup()
-                return
-
-        if not json_data:
-            return
-
-        self._move_to_archive(json_data)
-        self._cleanup()
-
-        YoutubeVideo(self.current_video["video_id"]).embed_metadata()
-
-    def index_metadata(self) -> dict | None:
-        """get metadata from yt or json"""
-        video_id = self.current_video["video_id"]
-        video = YoutubeVideo(video_id)
-
-        try:
-            video.build_json(
-                youtube_meta_overwrite=self._get_info_json(),
-                media_path=self.current_video["media"],
-            )
-        except Exception as exc:  # pylint: disable=broad-except
-            raise ValueError(
-                f"[{video_id}] metadata build failed: {exc}"
-            ) from exc
-
-        if not video.json_data:
-            message = f"[{video_id}]: no video remote data extracted"
-            print(message)
-
-            raise ValueError(message)
-
-        video.check_subtitles(subtitle_files=self.current_video["subtitle"])
-        video.save_to_db()
-
-        if video.offline_import and self.current_video["thumb"]:
-            old_path = self.current_video["thumb"]
-            thumbs = ThumbManager(video_id)
-            new_path = thumbs.vid_thumb_path(absolute=True, create_folder=True)
-            shutil.move(old_path, new_path, copy_function=shutil.copyfile)
-        else:
-            url = video.json_data["vid_thumb_url"]
-            ThumbManager(video_id).download_video_thumb(url)
-
-        return video.json_data
-
-    def _get_info_json(self):
-        """read info_json from file"""
-        if not self.current_video["metadata"]:
+            video = self._build_video(sidecar)
+        except ValueError:
+            if not self.ignore_error:
+                raise
             return False
 
-        with open(self.current_video["metadata"], "r", encoding="utf-8") as f:
-            info_json = json.loads(f.read())
+        self._cache_thumbnail(video)
+        info = video.youtube_meta
+        provenance = sidecar.get("_version") if sidecar else None
+        video.prepare_archive(
+            self.current_video["media"],
+            source=info if sidecar else {**info, "format_id": None},
+            version=(
+                provenance.get("version")
+                if isinstance(provenance, dict)
+                else None
+            ),
+        )
+        video.save_to_db()
+        YoutubeSubtitle(video).index_archive_sidecars(
+            self.current_video["subtitle"]
+        )
+        self._move_to_archive(video.json_data)
+        return True
 
-        return info_json
+    def _import_embedded(self):
+        """Publish current archives intact and upgrade legacy imports."""
+        reader = IndexFromEmbed(
+            self.current_video["media"],
+            media_dir=EnvironmentSettings.MEDIA_DIR,
+        )
+        try:
+            embedded = reader.read_metadata(self.current_video["video_id"])
+            if embedded is None:
+                return False
+            video = reader.run_index(
+                embedded,
+                subtitle_files=self.current_video["subtitle"],
+            )
+        except InvalidArchivePath:
+            raise
+        except (
+            ValueError,
+            KeyError,
+            TypeError,
+            OverflowError,
+            DataError,
+            MutagenError,
+            OSError,
+            subprocess.CalledProcessError,
+        ):
+            return False
 
-    def _move_to_archive(self, json_data):
+        if embedded["static"]:
+            self._move_to_archive(video.json_data)
+        else:
+            with self._prepare_legacy_archive(video) as source:
+                self._move_to_archive(video.json_data, source=source)
+        return True
+
+    @contextmanager
+    def _prepare_legacy_archive(self, video):
+        cover = ThumbManager(video.youtube_id)
+        if not os.path.isfile(cover.vid_thumb_path(absolute=True)):
+            self._cache_thumbnail(video)
+        with video.stage_archive(self.current_video["media"]) as (path, size):
+            video.json_data["media_size"] = size
+            video.model.objects.filter(pk=video.youtube_id).update(
+                media_size=size
+            )
+            yield path
+
+    def _build_video(self, sidecar):
+        """Use local extraction metadata when the import includes it."""
+        video_id = self.current_video["video_id"]
+        video = YoutubeVideo(video_id)
+        try:
+            if not sidecar:
+                video.get_from_youtube()
+                if not video.youtube_meta:
+                    raise ValueError("No video metadata extracted")
+                self._validate_identity(video.youtube_meta)
+            video.build_json(
+                media_path=self.current_video["media"],
+                download_metadata=(
+                    sidecar | {"thumbnail": None}
+                    if sidecar
+                    else video.youtube_meta
+                ),
+            )
+            video.offline_import = bool(sidecar)
+        except Exception as exc:  # pylint: disable=broad-except
+            raise ValueError(f"[{video_id}] metadata build failed") from exc
+
+        info = video.youtube_meta
+        if info.get("live_status") in {"was_live", "post_live", "is_live"}:
+            video.json_data["vid_type"] = VideoTypeEnum.STREAMS.value
+        elif f"/shorts/{video_id}" in (info.get("webpage_url") or ""):
+            video.json_data["vid_type"] = VideoTypeEnum.SHORTS.value
+        return video
+
+    def _cache_thumbnail(self, video):
+        thumbs = ThumbManager(video.youtube_id)
+        if old_path := self.current_video["thumb"]:
+            new_path = thumbs.vid_thumb_path(absolute=True, create_folder=True)
+            if os.path.abspath(old_path) != os.path.abspath(new_path):
+                shutil.copyfile(old_path, new_path)
+        else:
+            thumbs.download_video_thumb(video.json_data["vid_thumb_url"])
+
+    def _validate_source(self):
+        media_dir = os.path.realpath(EnvironmentSettings.MEDIA_DIR)
+        source = os.path.realpath(self.current_video["media"])
+        if os.path.commonpath((media_dir, source)) == media_dir:
+            raise ValueError("Invalid manual import source inside the archive")
+
+    def validate_input(self):
+        """Validate the fallback JSON before using it."""
+        if not (path := self.current_video["metadata"]):
+            return None
+
+        try:
+            with open(path, encoding="utf-8") as file:
+                metadata = json.load(file)
+        except (OSError, ValueError) as err:
+            raise ValueError("Invalid manual import sidecar") from err
+
+        self._validate_identity(metadata)
+        return metadata
+
+    def _validate_identity(self, metadata):
+        expected_id = self.current_video["video_id"]
+        if not isinstance(metadata, dict) or metadata.get("id") != expected_id:
+            raise ValueError(
+                "Invalid manual import metadata for this video ID"
+            )
+        validate_import_destination(
+            EnvironmentSettings.MEDIA_DIR,
+            metadata.get("channel_id"),
+            expected_id,
+        )
+
+    def _move_to_archive(self, json_data, *, source=None):
         """move identified media file to archive"""
         videos = EnvironmentSettings.MEDIA_DIR
-        channel, file = os.path.split(json_data["media_url"])
-        channel_folder = os.path.join(videos, channel)
-        if not os.path.exists(channel_folder):
-            os.makedirs(channel_folder)
-
-        old_path = self.current_video["media"]
-        new_path = os.path.join(channel_folder, file)
-        shutil.move(old_path, new_path, copy_function=shutil.copyfile)
+        new_path = os.path.join(videos, json_data["media_url"])
         base_name, _ = os.path.splitext(new_path)
-        for old_path in self.current_video["subtitle"]:
-            lang = old_path.split(".")[-2]
-            new_path = f"{base_name}.{lang}.vtt"
-            shutil.move(old_path, new_path, copy_function=shutil.copyfile)
+        source = source or self.current_video["media"]
+        sidecars = {}
+        for subtitle in self.current_video["subtitle"]:
+            lang = YoutubeSubtitle.sidecar_language(subtitle)
+            if lang and not os.path.islink(subtitle):
+                sidecars[f"{base_name}.{lang}.vtt"] = subtitle
+        if not sidecars:
+            publish_archive(source, new_path)
+            return
+
+        folder = os.path.dirname(new_path)
+        os.makedirs(folder, exist_ok=True)
+        with TemporaryDirectory(dir=folder) as staging:
+            staged = {}
+            for target, subtitle in sidecars.items():
+                if os.path.lexists(target) and (
+                    os.path.islink(target) or not os.path.isfile(target)
+                ):
+                    raise ArchivePublishError("Invalid archive subtitle path")
+                copy = os.path.join(staging, os.path.basename(target))
+                shutil.copyfile(subtitle, copy)
+                staged[target] = copy
+            publish_archive(source, new_path)
+            for target, copy in staged.items():
+                os.replace(copy, target)
 
     def _cleanup(self):
         """cleanup leftover files, clean up from queue"""
+        source = self.current_video["media"]
+        if os.path.exists(source):
+            os.remove(source)
+
         meta_data = self.current_video["metadata"]
         if meta_data and os.path.exists(meta_data):
             os.remove(meta_data)

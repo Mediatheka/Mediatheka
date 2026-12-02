@@ -61,6 +61,7 @@ def remote(monkeypatch):
     monkeypatch.setattr("channel.src.remote_query.YtWrap.extract", fetch)
     monkeypatch.setattr("download.src.queue.YoutubeChannel", ChannelMetadata)
     monkeypatch.setattr("download.src.queue.rand_sleep", Mock())
+    monkeypatch.setattr("channel.src.index.rand_sleep", Mock())
     monkeypatch.setattr("download.src.queue.is_shorts", lambda _: False)
     monkeypatch.setattr("download.src.queue.YoutubeVideo", VideoMetadata)
     monkeypatch.setattr("download.src.queue.ThumbManager", Mock())
@@ -179,7 +180,7 @@ def test_channel_check_result_readback(
             {"subscriptions_channel_size": 0} if case == "disabled" else {}
         ),
     )
-    if case == "empty":
+    if case in ("empty", "no_tabs"):
         remote.return_value = {"entries": []}, None
         remote.side_effect = None
     elif case == "listing":
@@ -202,7 +203,9 @@ def test_channel_check_result_readback(
         )
 
     assert SubscriptionScanner().scan(automatic="channels") == 0
-    assert remote.call_count == (0 if expected["outcome"] == "skipped" else 1)
+    # A channel without tabs looks up each of them once.
+    calls = {"disabled": 0, "no_tabs": 3}
+    assert remote.call_count == calls.get(case, 1)
     assert connection.vendor == "postgresql"
     persisted = Channel.objects.get(pk="fixture").subscription_schedule
     assert persisted["last_check"] == expected
@@ -391,7 +394,7 @@ def test_stale_retention_coverage_never_prunes_or_refetches(monkeypatch):
     from video.models import Video
 
     channel = Channel.objects.create(
-        pk="new", overrides={"rolling_window_size": 2}
+        pk="new", subscribed=True, overrides={"rolling_window_size": 2}
     )
     Video.objects.create(pk="older", channel=channel)
     fetch, prune = Mock(), Mock()
@@ -443,6 +446,10 @@ def test_archived_writer_precision_survives_mixed_history(monkeypatch):
             "channel": {"channel_id": channel.pk},
             "published": "2026-01-04",
         }
+    )
+    monkeypatch.setattr(
+        "download.src.subscriptions.YoutubeChannel.restore_tabs",
+        lambda self: [],
     )
     SubscriptionScanner().scan(automatic="channels")
     channel.refresh_from_db()
@@ -779,3 +786,55 @@ def test_download_jobs_do_not_contact_channels_outside_due_checks(
         } == {"off", "not-due"}
     else:
         remote.assert_not_called()
+
+
+@pytest.fixture
+def videos_tab(remote):
+    """Only the videos tab has entries."""
+    extract = remote.side_effect
+
+    def only_videos(url):
+        return extract(url) if url.endswith("/videos") else ({}, None)
+
+    remote.side_effect = only_videos
+    return remote
+
+
+@pytest.mark.parametrize("automatic", ["channels", None])
+def test_imported_channel_gets_its_tabs_with_the_first_check(
+    videos_tab, monkeypatch, automatic
+):
+    monkeypatch.setattr("download.src.subscriptions.timezone.now", lambda: NOW)
+    monkeypatch.setattr(
+        "download.src.subscriptions.PlaylistSubscription.find_missing",
+        lambda self: 0,
+    )
+    # Channels restored from our own metadata block start without tabs.
+    Channel.objects.create(
+        pk="imported",
+        subscribed=True,
+        metadata={"channel_tabs": [], "kept": 1},
+    )
+    assert SubscriptionScanner().scan(automatic=automatic) == 1
+    assert Channel.objects.get(pk="imported").metadata == {
+        "channel_tabs": ["videos"],
+        "kept": 1,
+    }
+
+
+def test_failed_tab_lookup_is_repeated_with_the_next_check(
+    videos_tab, monkeypatch
+):
+    clock = Mock(return_value=NOW)
+    monkeypatch.setattr("download.src.subscriptions.timezone.now", clock)
+    Channel.objects.create(
+        pk="imported", subscribed=True, metadata={"channel_tabs": []}
+    )
+    working = videos_tab.side_effect
+    videos_tab.side_effect = ConnectionError("offline")
+    assert SubscriptionScanner().scan(automatic="channels") == 0
+    channel = Channel.objects.get(pk="imported")
+    assert channel.metadata == {"channel_tabs": []}
+    videos_tab.side_effect = working
+    clock.return_value = channel.next_subscription_check
+    assert SubscriptionScanner().scan(automatic="channels") == 1

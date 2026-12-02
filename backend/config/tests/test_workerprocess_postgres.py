@@ -10,6 +10,7 @@ from importlib import import_module
 import pytest
 from django.conf import settings
 from django.db import connection
+from mutagen.mp4 import MP4
 from procrastinate.contrib.django.models import ProcrastinateJob
 from task.jobs import enqueue_task
 from task.models import CustomPeriodicTask, JobState
@@ -201,6 +202,8 @@ def test_abrupt_worker_crash_recovered_by_running_dispatcher(tmp_path):
 
 
 DOWNLOAD_SETUP = """
+import struct
+from PIL import Image
 from common.src.runtime import RuntimeQueue
 from common.src.env_settings import EnvironmentSettings
 from download.src import yt_dlp_handler as handler
@@ -225,21 +228,30 @@ def download(self, youtube_id):
         marker.touch()
         while True:
             time.sleep(0.05)
-    target.write_bytes(b"complete media")
+    def atom(kind, payload=b""):
+        return struct.pack(">I4s", len(payload) + 8, kind) + payload
+    target.write_bytes(
+        atom(b"ftyp", b"isom" + bytes(4) + b"isom")
+        + atom(b"mdat", b"complete media") + atom(b"moov")
+    )
     marker.touch()
     while not marker.with_suffix(".release").exists():
         time.sleep(0.05)
-    return True, None
+    return True, {"id": youtube_id, "channel_id": "resume-channel",
+                  "title": "Resume", "thumbnail": "https://example.test/thumb",
+                  "upload_date": "20260101", "duration": 2}
 handler.YtWrap.download = download
-def extract(self, url):
-    return {"id": "resume00001", "channel_id": "resume-channel",
-            "title": "Resume", "thumbnail": "https://example.test/thumb",
-            "upload_date": "20260101", "duration": 2}, None
-handler.YtWrap.extract = extract
+def unexpected_extract(self, url):
+    raise AssertionError("Unexpected video info extraction")
+handler.YtWrap.extract = unexpected_extract
 # Stub external network/media probes, not indexing or archive/domain work.
 index.get_duration_sec = lambda path: 2
 index.MediaStreamExtractor.extract_metadata = lambda self: []
-ThumbManager.download_video_thumb = lambda self, url: None
+ThumbManager.CACHE_DIR = EnvironmentSettings.CACHE_DIR
+def thumbnail(self, url, *, use_fallback=True):
+    path = self.vid_thumb_path(absolute=True, create_folder=True)
+    Image.new("RGB", (16, 9)).save(path)
+ThumbManager.download_video_thumb = thumbnail
 """
 
 
@@ -257,7 +269,6 @@ def test_killed_download_retries_after_lease_and_fences_old_owner(
     AppConfig().update_config(
         {
             "downloads": {
-                "integrate_ryd": False,
                 "integrate_sponsorblock": False,
                 "subtitle": False,
                 "add_metadata": False,
@@ -337,7 +348,12 @@ def test_killed_download_retries_after_lease_and_fences_old_owner(
         assert JobState.objects.get(task_id=str(job_id)).interruptions == 1
         assert Video.objects.filter(pk="resume00001").count() == 1
         archived = tmp_path / "media" / "resume-channel" / "resume00001.mp4"
-        assert archived.read_bytes() == b"complete media"
+        assert archived.read_bytes().startswith(
+            bytes.fromhex("000000146674797069736f6d0000000069736f6d")
+            + bytes.fromhex("000000166d646174")
+            + b"complete media"
+        )
+        assert MP4(archived)["----:media.archive:metadata"]
         assert not Download.objects.filter(pk="resume00001").exists()
         assert Download.objects.get(pk="ignored0001").status == "ignore"
         assert not Download.objects.filter(pk=old.pk).exists()

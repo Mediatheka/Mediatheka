@@ -17,14 +17,15 @@ logger = logging.getLogger(__name__)
 
 SINGLETON_TASKS = {
     "update_subscribed",
+    "refresh_podcasts",
     "download_pending",
     "check_reindex",
+    "check_video_availability",
     "manual_import",
     "run_backup",
     "restore_backup",
     "rescan_filesystem",
     "thumbnail_check",
-    "resync_metadata",
     "subscribe_to",
     "index_playlists",
 }
@@ -40,7 +41,7 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
     from task.tasks import TASKS
 
     if (
-        task_name not in TASKS
+        (task_name not in TASKS and task_name != "resync_metadata")
         or not isinstance(args, list)
         or not isinstance(kwargs, dict)
     ):
@@ -49,16 +50,8 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
         task_id=str(context.job.id),
         defaults={"name": task_name, "status": "STARTED"},
     )
-    if state.command == "STOP":
-        logger.info(
-            "Task %s id=%s stopped before execution", task_name, state.task_id
-        )
-        state.set_status("REVOKED", result="Task stopped before execution")
-        from task.src.notify import Notifications
-
-        Notifications(task_name).send(
-            state.task_id, TASK_CONFIG[task_name]["title"]
-        )
+    if state.command == "STOP" or task_name == "resync_metadata":
+        _revoke_before_start(state, task_name)
         return
     state.status = "STARTED"
     state.save(update_fields=["status"])
@@ -121,6 +114,24 @@ def execute(context, task_name: str, args: list, kwargs: dict) -> None:
     )
     from task.src.notify import Notifications
 
+    Notifications(task_name).send(
+        state.task_id, TASK_CONFIG[task_name]["title"]
+    )
+
+
+def _revoke_before_start(state, task_name):
+    if task_name == "resync_metadata":
+        state.set_status(
+            "REVOKED", result="Bulk metadata embedding was retired"
+        )
+        return
+
+    from task.src.notify import Notifications
+
+    logger.info(
+        "Task %s id=%s stopped before execution", task_name, state.task_id
+    )
+    state.set_status("REVOKED", result="Task stopped before execution")
     Notifications(task_name).send(
         state.task_id, TASK_CONFIG[task_name]["title"]
     )

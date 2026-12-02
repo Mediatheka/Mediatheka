@@ -18,7 +18,6 @@ export type ChannelType = {
   channel_last_refresh: string;
   channel_name: string;
   channel_overwrites?: ChannelOverwritesType;
-  channel_subs: number;
   channel_subscribed: boolean;
   channel_tags?: string[];
   channel_thumb_url: string;

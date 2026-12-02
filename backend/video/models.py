@@ -19,14 +19,12 @@ class Video(models.Model):
     video_type = models.CharField(
         max_length=16, default="videos", db_index=True
     )
+    podcast = models.BooleanField(default=False, db_index=True)
     active = models.BooleanField(default=True, db_index=True)
     availability_checked_at = models.DateTimeField(null=True)
     duration = models.FloatField(default=0)
     media_url = models.TextField(default="")
     media_size = models.BigIntegerField(default=0)
-    view_count = models.BigIntegerField(default=0)
-    like_count = models.BigIntegerField(default=0)
-    dislike_count = models.BigIntegerField(default=0)
     tags = models.JSONField(default=list)
     metadata = models.JSONField(default=dict)
 

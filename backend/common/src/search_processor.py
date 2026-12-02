@@ -163,7 +163,6 @@ def _process_channel_wire(data):
     data["channel_last_refresh"] = date_parser(
         data.get("channel_last_refresh")
     )
-    data.setdefault("channel_subs", 0)
     data.setdefault("channel_tabs", ["videos"])
     for key, name in (
         ("channel_banner_url", "banner"),

@@ -12,6 +12,7 @@ class ScheduleBuilder:
         "update_subscribed": "0 8 *",
         "download_pending": "0 16 *",
         "check_reindex": "0 12 *",
+        "check_video_availability": "0 13 *",
         "thumbnail_check": "0 17 *",
         "run_backup": "0 18 0",
     }

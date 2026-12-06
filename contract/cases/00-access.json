@@ -1,0 +1,446 @@
+[
+	{
+		"id": "health-anonymous",
+		"method": "GET",
+		"route": "/api/health/",
+		"path": "/api/health/",
+		"as": "anonymous",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": "OK"
+		}
+	},
+	{
+		"id": "ping-anonymous",
+		"method": "GET",
+		"route": "/api/ping/",
+		"path": "/api/ping/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		},
+		"ignore": [
+			"/json/revision",
+			"/json/version"
+		]
+	},
+	{
+		"id": "ping-invalid-token",
+		"method": "GET",
+		"route": "/api/ping/",
+		"path": "/api/ping/",
+		"as": "invalid-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Invalid token."
+			}
+		},
+		"ignore": [
+			"/json/revision",
+			"/json/version"
+		]
+	},
+	{
+		"id": "ping-viewer-token",
+		"method": "GET",
+		"route": "/api/ping/",
+		"path": "/api/ping/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"response": "pong",
+				"user": 1001,
+				"version": "local",
+				"revision": "unknown"
+			}
+		},
+		"ignore": [
+			"/json/revision",
+			"/json/version"
+		]
+	},
+	{
+		"id": "ping-admin-session",
+		"method": "GET",
+		"route": "/api/ping/",
+		"path": "/api/ping/",
+		"as": "admin-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"response": "pong",
+				"user": 1,
+				"version": "local",
+				"revision": "unknown"
+			}
+		},
+		"ignore": [
+			"/json/revision",
+			"/json/version"
+		]
+	},
+	{
+		"id": "auth-options-anonymous",
+		"method": "GET",
+		"route": "/api/user/auth-options/",
+		"path": "/api/user/auth-options/",
+		"as": "anonymous",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"oidc_enabled": false,
+				"oidc_login_url": null,
+				"local_login_enabled": true
+			}
+		}
+	},
+	{
+		"id": "oidc-login-disabled",
+		"method": "GET",
+		"route": "/api/user/oidc/login/",
+		"path": "/api/user/oidc/login/",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "OIDC unavailable"
+			}
+		}
+	},
+	{
+		"id": "oidc-callback-disabled",
+		"method": "GET",
+		"route": "/api/user/oidc/callback/",
+		"path": "/api/user/oidc/callback/?state=x&code=y",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "OIDC unavailable"
+			}
+		}
+	},
+	{
+		"id": "login-wrong-password",
+		"method": "POST",
+		"route": "/api/user/login/",
+		"path": "/api/user/login/",
+		"as": "anonymous",
+		"body": {
+			"username": "viewer",
+			"password": "wrong"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "Invalid credentials"
+			}
+		}
+	},
+	{
+		"id": "login-missing-fields",
+		"method": "POST",
+		"route": "/api/user/login/",
+		"path": "/api/user/login/",
+		"as": "anonymous",
+		"body": {},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"username": [
+					"This field is required."
+				],
+				"password": [
+					"This field is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "login-viewer",
+		"method": "POST",
+		"route": "/api/user/login/",
+		"path": "/api/user/login/",
+		"as": "anonymous",
+		"body": {
+			"username": "viewer",
+			"password": "viewer-contract-only"
+		},
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "account-anonymous",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "account-viewer-token",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": 1001,
+				"name": "viewer",
+				"is_superuser": false,
+				"is_staff": false,
+				"groups": [],
+				"user_permissions": [],
+				"last_login": "2026-12-06T21:02:26.481680Z",
+				"can_manage_app": false,
+				"can_administer": false
+			}
+		},
+		"ignore": [
+			"/json/last_login"
+		]
+	},
+	{
+		"id": "account-viewer-session",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "viewer-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": 1001,
+				"name": "viewer",
+				"is_superuser": false,
+				"is_staff": false,
+				"groups": [],
+				"user_permissions": [],
+				"last_login": "2026-12-06T21:02:26.629842Z",
+				"can_manage_app": false,
+				"can_administer": false
+			}
+		},
+		"ignore": [
+			"/json/last_login"
+		]
+	},
+	{
+		"id": "account-admin-token",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": 1,
+				"name": "ci",
+				"is_superuser": true,
+				"is_staff": true,
+				"groups": [],
+				"user_permissions": [],
+				"last_login": "2026-12-06T21:02:26.068412Z",
+				"can_manage_app": true,
+				"can_administer": true
+			}
+		},
+		"ignore": [
+			"/json/last_login"
+		]
+	},
+	{
+		"id": "me-viewer-token",
+		"method": "GET",
+		"route": "/api/user/me/",
+		"path": "/api/user/me/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"stylesheet": "dark.css",
+				"paging": false,
+				"page_size": 100,
+				"sort_by": "published",
+				"sort_order": "desc",
+				"view_style_home": "grid",
+				"view_style_channel": "list",
+				"view_style_downloads": "list",
+				"view_style_playlist": "grid",
+				"vid_type_filter": null,
+				"grid_items": 3,
+				"hide_watched": false,
+				"hide_watched_channel": null,
+				"hide_watched_playlist": null,
+				"show_ignored_only": false,
+				"show_subed_only": null,
+				"show_followed_only": false,
+				"show_subed_only_playlists": null
+			}
+		}
+	},
+	{
+		"id": "me-admin-session",
+		"method": "GET",
+		"route": "/api/user/me/",
+		"path": "/api/user/me/",
+		"as": "admin-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"stylesheet": "dark.css",
+				"paging": false,
+				"page_size": 100,
+				"sort_by": "published",
+				"sort_order": "desc",
+				"view_style_home": "grid",
+				"view_style_channel": "list",
+				"view_style_downloads": "list",
+				"view_style_playlist": "grid",
+				"vid_type_filter": null,
+				"grid_items": 3,
+				"hide_watched": false,
+				"hide_watched_channel": null,
+				"hide_watched_playlist": null,
+				"show_ignored_only": false,
+				"show_subed_only": null,
+				"show_followed_only": false,
+				"show_subed_only_playlists": null
+			}
+		}
+	},
+	{
+		"id": "schema-anonymous",
+		"method": "GET",
+		"route": "/api/schema/",
+		"path": "/api/schema/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/vnd.oai.openapi"
+			},
+			"bodySha256": "697329a2d88638ba1815390183d6b210be53d59cedf1bc616316ff42560ab667",
+			"bodyBytes": 90
+		}
+	},
+	{
+		"id": "schema-admin-token",
+		"method": "GET",
+		"route": "/api/schema/",
+		"path": "/api/schema/",
+		"as": "admin-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/vnd.oai.openapi"
+			},
+			"bodySha256": "697329a2d88638ba1815390183d6b210be53d59cedf1bc616316ff42560ab667",
+			"bodyBytes": 90
+		}
+	},
+	{
+		"id": "schema-admin-session",
+		"method": "GET",
+		"route": "/api/schema/",
+		"path": "/api/schema/?format=json",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/vnd.oai.openapi+json",
+				"content-disposition": "inline; filename=\"YouTube Archivar API.json\""
+			}
+		}
+	},
+	{
+		"id": "docs-anonymous",
+		"method": "GET",
+		"route": "/api/docs/",
+		"path": "/api/docs/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "58404bdf6dc25c24fedd979469e69bfb8dc9ebca64a469929a858a12b12b9c30",
+			"bodyBytes": 13
+		}
+	},
+	{
+		"id": "docs-admin-session",
+		"method": "GET",
+		"route": "/api/docs/",
+		"path": "/api/docs/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	}
+]

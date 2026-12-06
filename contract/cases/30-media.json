@@ -1,0 +1,373 @@
+[
+	{
+		"id": "stream-anonymous",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "stream-full",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "video/mp4",
+				"accept-ranges": "bytes"
+			},
+			"bodySha256": "7d57060dbad808b04f8a3885b5e5f6b4ef7d53c54fa30eee0b520029ff49f175",
+			"bodyBytes": 4096
+		}
+	},
+	{
+		"id": "stream-session",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+		"as": "viewer-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "video/mp4",
+				"accept-ranges": "bytes"
+			},
+			"bodySha256": "7d57060dbad808b04f8a3885b5e5f6b4ef7d53c54fa30eee0b520029ff49f175",
+			"bodyBytes": 4096
+		}
+	},
+	{
+		"id": "stream-range",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+		"as": "viewer-token",
+		"headers": {
+			"Range": "bytes=0-99"
+		},
+		"expect": {
+			"status": 206,
+			"headers": {
+				"content-type": "video/mp4",
+				"content-range": "bytes 0-99/4096",
+				"accept-ranges": "bytes"
+			},
+			"bodySha256": "98fe22c5ccd74932fea27b03f4483e658278ba42b5f89e7fdc425db4342b22d0",
+			"bodyBytes": 100
+		}
+	},
+	{
+		"id": "stream-range-open",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+		"as": "viewer-token",
+		"headers": {
+			"Range": "bytes=4000-"
+		},
+		"expect": {
+			"status": 206,
+			"headers": {
+				"content-type": "video/mp4",
+				"content-range": "bytes 4000-4095/4096",
+				"accept-ranges": "bytes"
+			},
+			"bodySha256": "39f89c11000563b2c6e1eb0b09a79cafb76d4dfabe4f5dd10faa4848835de9f5",
+			"bodyBytes": 96
+		}
+	},
+	{
+		"id": "stream-range-unsatisfiable",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+		"as": "viewer-token",
+		"headers": {
+			"Range": "bytes=5000-6000"
+		},
+		"expect": {
+			"status": 416,
+			"headers": {
+				"content-type": "video/mp4",
+				"content-range": "bytes */4096",
+				"accept-ranges": "bytes"
+			}
+		}
+	},
+	{
+		"id": "stream-missing",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractX99.mp4",
+		"as": "viewer-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "stream-invalid-channel",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/not-a-channel/contractV01.mp4",
+		"as": "viewer-token",
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "invalid channel ID"
+			}
+		}
+	},
+	{
+		"id": "subtitle",
+		"method": "GET",
+		"route": "/media/subtitle/{channel_id}/{video_id}.{lang}.vtt",
+		"path": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractV01.en.vtt",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/vtt"
+			},
+			"bodySha256": "9f437c1c838d8b48f3f6e0f65f8bf1da721f4efd16d18ee68680882a46da627e",
+			"bodyBytes": 118
+		}
+	},
+	{
+		"id": "subtitle-missing",
+		"method": "GET",
+		"route": "/media/subtitle/{channel_id}/{video_id}.{lang}.vtt",
+		"path": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractV01.de.vtt",
+		"as": "viewer-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "subtitle-anonymous",
+		"method": "GET",
+		"route": "/media/subtitle/{channel_id}/{video_id}.{lang}.vtt",
+		"path": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractV01.en.vtt",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "thumb-video",
+		"method": "GET",
+		"route": "/media/thumb/video/{video_id}.jpg",
+		"path": "/media/thumb/video/contractV01.jpg",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
+			"bodyBytes": 134
+		}
+	},
+	{
+		"id": "thumb-video-admin-token",
+		"method": "GET",
+		"route": "/media/thumb/video/{video_id}.jpg",
+		"path": "/media/thumb/video/contractV04.jpg",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
+			"bodyBytes": 134
+		}
+	},
+	{
+		"id": "thumb-video-missing",
+		"method": "GET",
+		"route": "/media/thumb/video/{video_id}.jpg",
+		"path": "/media/thumb/video/contractX99.jpg",
+		"as": "viewer-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "thumb-video-invalid",
+		"method": "GET",
+		"route": "/media/thumb/video/{video_id}.jpg",
+		"path": "/media/thumb/video/short.jpg",
+		"as": "viewer-token",
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "invalid video ID"
+			}
+		}
+	},
+	{
+		"id": "thumb-video-anonymous",
+		"method": "GET",
+		"route": "/media/thumb/video/{video_id}.jpg",
+		"path": "/media/thumb/video/contractV01.jpg",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "art-channel-thumb",
+		"method": "GET",
+		"route": "/media/thumb/channel/{channel_id}/{art_type}.jpg",
+		"path": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/thumb.jpg",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
+			"bodyBytes": 134
+		}
+	},
+	{
+		"id": "art-channel-banner",
+		"method": "GET",
+		"route": "/media/thumb/channel/{channel_id}/{art_type}.jpg",
+		"path": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/banner.jpg",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
+			"bodyBytes": 134
+		}
+	},
+	{
+		"id": "art-channel-tvart",
+		"method": "GET",
+		"route": "/media/thumb/channel/{channel_id}/{art_type}.jpg",
+		"path": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/tvart.jpg",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
+			"bodyBytes": 134
+		}
+	},
+	{
+		"id": "art-channel-missing",
+		"method": "GET",
+		"route": "/media/thumb/channel/{channel_id}/{art_type}.jpg",
+		"path": "/media/thumb/channel/UCcontractBBBBBBBBBBBBBB/banner.jpg",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "art-channel-invalid-type",
+		"method": "GET",
+		"route": "/media/thumb/channel/{channel_id}/{art_type}.jpg",
+		"path": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/poster.jpg",
+		"as": "admin-token",
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "invalid channel art type"
+			}
+		}
+	},
+	{
+		"id": "thumb-playlist",
+		"method": "GET",
+		"route": "/media/thumb/playlist/{playlist_id}.jpg",
+		"path": "/media/thumb/playlist/PLcontract000000000000000000000001.jpg",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "9650f149d622055c4b495e65e9148ebfc5e61b1bb00e83538e76afe48c496eaf",
+			"bodyBytes": 134
+		}
+	},
+	{
+		"id": "thumb-playlist-missing",
+		"method": "GET",
+		"route": "/media/thumb/playlist/{playlist_id}.jpg",
+		"path": "/media/thumb/playlist/PLcontractUnknown0000000000000000.jpg",
+		"as": "viewer-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	}
+]

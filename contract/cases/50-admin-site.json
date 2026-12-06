@@ -1,0 +1,1372 @@
+[
+	{
+		"id": "admin-login-anonymous",
+		"method": "GET",
+		"route": "/admin/login/",
+		"path": "/admin/login/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-login-admin",
+		"method": "GET",
+		"route": "/admin/login/",
+		"path": "/admin/login/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-login-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/login/",
+		"path": "/admin/login/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-index-anonymous",
+		"method": "GET",
+		"route": "/admin/",
+		"path": "/admin/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-index-admin",
+		"method": "GET",
+		"route": "/admin/",
+		"path": "/admin/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-logout-anonymous",
+		"method": "GET",
+		"route": "/admin/logout/",
+		"path": "/admin/logout/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-password-change-anonymous",
+		"method": "GET",
+		"route": "/admin/password_change/",
+		"path": "/admin/password_change/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/password_change/"
+			}
+		}
+	},
+	{
+		"id": "admin-password-change-admin",
+		"method": "GET",
+		"route": "/admin/password_change/",
+		"path": "/admin/password_change/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-password-change-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/password_change/",
+		"path": "/admin/password_change/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-password-change-done-anonymous",
+		"method": "GET",
+		"route": "/admin/password_change/done/",
+		"path": "/admin/password_change/done/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/password_change/done/"
+			}
+		}
+	},
+	{
+		"id": "admin-password-change-done-admin",
+		"method": "GET",
+		"route": "/admin/password_change/done/",
+		"path": "/admin/password_change/done/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-autocomplete-anonymous",
+		"method": "GET",
+		"route": "/admin/autocomplete/",
+		"path": "/admin/autocomplete/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/autocomplete/"
+			}
+		}
+	},
+	{
+		"id": "admin-autocomplete-admin",
+		"method": "GET",
+		"route": "/admin/autocomplete/",
+		"path": "/admin/autocomplete/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-jsi18n-anonymous",
+		"method": "GET",
+		"route": "/admin/jsi18n/",
+		"path": "/admin/jsi18n/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/jsi18n/"
+			}
+		}
+	},
+	{
+		"id": "admin-jsi18n-admin",
+		"method": "GET",
+		"route": "/admin/jsi18n/",
+		"path": "/admin/jsi18n/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/javascript"
+			}
+		}
+	},
+	{
+		"id": "admin-r-content-type-id-object-id-anonymous",
+		"method": "GET",
+		"route": "/admin/r/{content_type_id}/{object_id}/",
+		"path": "/admin/r/1/1001/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/r/1/1001/"
+			}
+		}
+	},
+	{
+		"id": "admin-r-content-type-id-object-id-admin",
+		"method": "GET",
+		"route": "/admin/r/{content_type_id}/{object_id}/",
+		"path": "/admin/r/1/1001/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-anonymous",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/",
+		"path": "/admin/procrastinate/procrastinatejob/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/procrastinate/procrastinatejob/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-admin",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/",
+		"path": "/admin/procrastinate/procrastinatejob/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/procrastinate/procrastinatejob/",
+		"path": "/admin/procrastinate/procrastinatejob/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-add-anonymous",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/add/",
+		"path": "/admin/procrastinate/procrastinatejob/add/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/procrastinate/procrastinatejob/add/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-add-admin",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/add/",
+		"path": "/admin/procrastinate/procrastinatejob/add/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-add-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/procrastinate/procrastinatejob/add/",
+		"path": "/admin/procrastinate/procrastinatejob/add/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-history-anonymous",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/history/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/history/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/procrastinate/procrastinatejob/1001/history/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-history-admin",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/history/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/history/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-delete-anonymous",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/delete/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/delete/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/procrastinate/procrastinatejob/1001/delete/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-delete-admin",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/delete/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/delete/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-delete-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/delete/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/delete/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-change-anonymous",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/change/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/change/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/procrastinate/procrastinatejob/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-change-admin",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/change/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/change/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-change-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/change/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/change/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-anonymous",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/procrastinate/procrastinatejob/1001/"
+			}
+		}
+	},
+	{
+		"id": "admin-procrastinate-procrastinatejob-object-id-admin",
+		"method": "GET",
+		"route": "/admin/procrastinate/procrastinatejob/{object_id}/",
+		"path": "/admin/procrastinate/procrastinatejob/1001/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/procrastinate/procrastinatejob/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-anonymous",
+		"method": "GET",
+		"route": "/admin/auth/group/",
+		"path": "/admin/auth/group/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/auth/group/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-admin",
+		"method": "GET",
+		"route": "/admin/auth/group/",
+		"path": "/admin/auth/group/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/auth/group/",
+		"path": "/admin/auth/group/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-add-anonymous",
+		"method": "GET",
+		"route": "/admin/auth/group/add/",
+		"path": "/admin/auth/group/add/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/auth/group/add/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-add-admin",
+		"method": "GET",
+		"route": "/admin/auth/group/add/",
+		"path": "/admin/auth/group/add/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-add-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/auth/group/add/",
+		"path": "/admin/auth/group/add/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-history-anonymous",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/history/",
+		"path": "/admin/auth/group/1001/history/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/auth/group/1001/history/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-history-admin",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/history/",
+		"path": "/admin/auth/group/1001/history/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-delete-anonymous",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/delete/",
+		"path": "/admin/auth/group/1001/delete/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/auth/group/1001/delete/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-delete-admin",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/delete/",
+		"path": "/admin/auth/group/1001/delete/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-delete-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/auth/group/{object_id}/delete/",
+		"path": "/admin/auth/group/1001/delete/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-change-anonymous",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/change/",
+		"path": "/admin/auth/group/1001/change/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/auth/group/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-change-admin",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/change/",
+		"path": "/admin/auth/group/1001/change/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-change-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/auth/group/{object_id}/change/",
+		"path": "/admin/auth/group/1001/change/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-anonymous",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/",
+		"path": "/admin/auth/group/1001/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/auth/group/1001/"
+			}
+		}
+	},
+	{
+		"id": "admin-auth-group-object-id-admin",
+		"method": "GET",
+		"route": "/admin/auth/group/{object_id}/",
+		"path": "/admin/auth/group/1001/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/auth/group/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-anonymous",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/",
+		"path": "/admin/authtoken/tokenproxy/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/authtoken/tokenproxy/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-admin",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/",
+		"path": "/admin/authtoken/tokenproxy/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/authtoken/tokenproxy/",
+		"path": "/admin/authtoken/tokenproxy/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-add-anonymous",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/add/",
+		"path": "/admin/authtoken/tokenproxy/add/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/authtoken/tokenproxy/add/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-add-admin",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/add/",
+		"path": "/admin/authtoken/tokenproxy/add/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-add-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/authtoken/tokenproxy/add/",
+		"path": "/admin/authtoken/tokenproxy/add/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-history-anonymous",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/history/",
+		"path": "/admin/authtoken/tokenproxy/1001/history/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/authtoken/tokenproxy/1001/history/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-history-admin",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/history/",
+		"path": "/admin/authtoken/tokenproxy/1001/history/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-delete-anonymous",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/delete/",
+		"path": "/admin/authtoken/tokenproxy/1001/delete/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/authtoken/tokenproxy/1001/delete/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-delete-admin",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/delete/",
+		"path": "/admin/authtoken/tokenproxy/1001/delete/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-delete-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/delete/",
+		"path": "/admin/authtoken/tokenproxy/1001/delete/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-change-anonymous",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/change/",
+		"path": "/admin/authtoken/tokenproxy/1001/change/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/authtoken/tokenproxy/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-change-admin",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/change/",
+		"path": "/admin/authtoken/tokenproxy/1001/change/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-change-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/change/",
+		"path": "/admin/authtoken/tokenproxy/1001/change/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-anonymous",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/",
+		"path": "/admin/authtoken/tokenproxy/1001/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/authtoken/tokenproxy/1001/"
+			}
+		}
+	},
+	{
+		"id": "admin-authtoken-tokenproxy-object-id-admin",
+		"method": "GET",
+		"route": "/admin/authtoken/tokenproxy/{object_id}/",
+		"path": "/admin/authtoken/tokenproxy/1001/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/authtoken/tokenproxy/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-id-password-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/{id}/password/",
+		"path": "/admin/user/account/1001/password/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/1001/password/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-id-password-admin",
+		"method": "GET",
+		"route": "/admin/user/account/{id}/password/",
+		"path": "/admin/user/account/1001/password/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-id-password-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/user/account/{id}/password/",
+		"path": "/admin/user/account/1001/password/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/",
+		"path": "/admin/user/account/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-admin",
+		"method": "GET",
+		"route": "/admin/user/account/",
+		"path": "/admin/user/account/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/user/account/",
+		"path": "/admin/user/account/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-add-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/add/",
+		"path": "/admin/user/account/add/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/add/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-add-admin",
+		"method": "GET",
+		"route": "/admin/user/account/add/",
+		"path": "/admin/user/account/add/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-add-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/user/account/add/",
+		"path": "/admin/user/account/add/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-history-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/history/",
+		"path": "/admin/user/account/1001/history/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/1001/history/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-history-admin",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/history/",
+		"path": "/admin/user/account/1001/history/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-delete-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/delete/",
+		"path": "/admin/user/account/1001/delete/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/1001/delete/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-delete-admin",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/delete/",
+		"path": "/admin/user/account/1001/delete/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-delete-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/user/account/{object_id}/delete/",
+		"path": "/admin/user/account/1001/delete/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-change-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/change/",
+		"path": "/admin/user/account/1001/change/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-change-admin",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/change/",
+		"path": "/admin/user/account/1001/change/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-change-post-without-csrf",
+		"method": "POST",
+		"route": "/admin/user/account/{object_id}/change/",
+		"path": "/admin/user/account/1001/change/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-anonymous",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/",
+		"path": "/admin/user/account/1001/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/account/1001/"
+			}
+		}
+	},
+	{
+		"id": "admin-user-account-object-id-admin",
+		"method": "GET",
+		"route": "/admin/user/account/{object_id}/",
+		"path": "/admin/user/account/1001/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/user/account/1001/change/"
+			}
+		}
+	},
+	{
+		"id": "admin-app-label-anonymous",
+		"method": "GET",
+		"route": "/admin/{app_label}/",
+		"path": "/admin/user/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/user/"
+			}
+		}
+	},
+	{
+		"id": "admin-app-label-admin",
+		"method": "GET",
+		"route": "/admin/{app_label}/",
+		"path": "/admin/user/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-url-anonymous",
+		"method": "GET",
+		"route": "/admin/{url*}",
+		"path": "/admin/nonexistent/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/admin/login/?next=/admin/nonexistent/"
+			}
+		}
+	},
+	{
+		"id": "admin-url-admin",
+		"method": "GET",
+		"route": "/admin/{url*}",
+		"path": "/admin/nonexistent/",
+		"as": "admin-session",
+		"compareBody": false,
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "admin-logout-post-anonymous",
+		"method": "POST",
+		"route": "/admin/logout/",
+		"path": "/admin/logout/",
+		"as": "anonymous",
+		"body": "",
+		"headers": {
+			"Content-Type": "application/x-www-form-urlencoded"
+		},
+		"compareBody": false,
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	}
+]

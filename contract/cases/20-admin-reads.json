@@ -1,0 +1,431 @@
+[
+	{
+		"id": "task-list",
+		"method": "GET",
+		"route": "/api/task/by-name/",
+		"path": "/api/task/by-name/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": []
+		}
+	},
+	{
+		"id": "task-list-viewer",
+		"method": "GET",
+		"route": "/api/task/by-name/",
+		"path": "/api/task/by-name/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "task-by-name",
+		"method": "GET",
+		"route": "/api/task/by-name/{task_name}/",
+		"path": "/api/task/by-name/download_pending/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": []
+		}
+	},
+	{
+		"id": "task-by-name-unknown",
+		"method": "GET",
+		"route": "/api/task/by-name/{task_name}/",
+		"path": "/api/task/by-name/no_such_task/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "task name not found"
+			}
+		}
+	},
+	{
+		"id": "task-by-id-unknown",
+		"method": "GET",
+		"route": "/api/task/by-id/{task_id}/",
+		"path": "/api/task/by-id/00000000-0000-0000-0000-000000000000/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "task ID not found"
+			}
+		}
+	},
+	{
+		"id": "schedule-list",
+		"method": "GET",
+		"route": "/api/task/schedule/",
+		"path": "/api/task/schedule/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": [
+				{
+					"name": "check_reindex",
+					"schedule": "0 12 *",
+					"schedule_human": "0 12 *",
+					"last_run_at": "2026-12-06T21:02:25.481326Z",
+					"config": {
+						"days": 90
+					}
+				},
+				{
+					"name": "check_video_availability",
+					"schedule": "0 13 *",
+					"schedule_human": "0 13 *",
+					"last_run_at": "2026-12-06T21:02:25.481332Z",
+					"config": {}
+				},
+				{
+					"name": "thumbnail_check",
+					"schedule": "0 17 *",
+					"schedule_human": "0 17 *",
+					"last_run_at": "2026-12-06T21:02:25.481333Z",
+					"config": {}
+				}
+			]
+		},
+		"ignore": [
+			"/json/*/last_run_at"
+		]
+	},
+	{
+		"id": "schedule-detail",
+		"method": "GET",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/update_subscribed/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "No CustomPeriodicTask matches the given query."
+			}
+		}
+	},
+	{
+		"id": "schedule-detail-unknown",
+		"method": "GET",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/no_such_task/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "No CustomPeriodicTask matches the given query."
+			}
+		}
+	},
+	{
+		"id": "channel-checks",
+		"method": "GET",
+		"route": "/api/task/channel-checks/",
+		"path": "/api/task/channel-checks/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"schedule": "auto",
+				"timezone": "UTC"
+			}
+		}
+	},
+	{
+		"id": "task-notifications",
+		"method": "GET",
+		"route": "/api/task/notification/",
+		"path": "/api/task/notification/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {}
+		}
+	},
+	{
+		"id": "config-viewer",
+		"method": "GET",
+		"route": "/api/appsettings/config/",
+		"path": "/api/appsettings/config/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			}
+		}
+	},
+	{
+		"id": "config-admin",
+		"method": "GET",
+		"route": "/api/appsettings/config/",
+		"path": "/api/appsettings/config/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			}
+		}
+	},
+	{
+		"id": "backup-list",
+		"method": "GET",
+		"route": "/api/appsettings/backup/",
+		"path": "/api/appsettings/backup/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": []
+		}
+	},
+	{
+		"id": "backup-list-viewer",
+		"method": "GET",
+		"route": "/api/appsettings/backup/",
+		"path": "/api/appsettings/backup/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "backup-detail-missing",
+		"method": "GET",
+		"route": "/api/appsettings/backup/{filename}/",
+		"path": "/api/appsettings/backup/missing.dump/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "backup-download-missing",
+		"method": "GET",
+		"route": "/api/appsettings/backup/{filename}/download/",
+		"path": "/api/appsettings/backup/missing.dump/download/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "backup-download-traversal",
+		"method": "GET",
+		"route": "/api/appsettings/backup/{filename}/download/",
+		"path": "/api/appsettings/backup/..%2Fsecret.dump/download/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "cookie-state",
+		"method": "GET",
+		"route": "/api/appsettings/cookie/",
+		"path": "/api/appsettings/cookie/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"cookie_enabled": false
+			}
+		}
+	},
+	{
+		"id": "cookie-state-viewer",
+		"method": "GET",
+		"route": "/api/appsettings/cookie/",
+		"path": "/api/appsettings/cookie/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "token-admin-session",
+		"method": "GET",
+		"route": "/api/appsettings/token/",
+		"path": "/api/appsettings/token/",
+		"as": "admin-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"token": "contract0admin0token00000000000000000000"
+			}
+		}
+	},
+	{
+		"id": "token-viewer",
+		"method": "GET",
+		"route": "/api/appsettings/token/",
+		"path": "/api/appsettings/token/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "backup-download-head-missing",
+		"method": "HEAD",
+		"route": "/api/appsettings/backup/{filename}/download/",
+		"path": "/api/appsettings/backup/missing.dump/download/",
+		"as": "admin-session",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": null
+		}
+	},
+	{
+		"id": "backup-download-head-viewer",
+		"method": "HEAD",
+		"route": "/api/appsettings/backup/{filename}/download/",
+		"path": "/api/appsettings/backup/missing.dump/download/",
+		"as": "viewer-session",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": null
+		}
+	}
+]

@@ -1,0 +1,207 @@
+[
+	{
+		"id": "spa-root",
+		"method": "GET",
+		"route": "/{spa_path*}",
+		"path": "/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "spa-login",
+		"method": "GET",
+		"route": "/{spa_path*}",
+		"path": "/login/?logged_out=1",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "spa-deep-link",
+		"method": "GET",
+		"route": "/{spa_path*}",
+		"path": "/video/contractV01/",
+		"as": "anonymous",
+		"compareBody": false,
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/html"
+			}
+		}
+	},
+	{
+		"id": "spa-old-prefix-excluded",
+		"method": "GET",
+		"route": "/{spa_path*}",
+		"path": "/old/",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "new-root-redirect",
+		"method": "GET",
+		"route": "/new/",
+		"path": "/new/",
+		"as": "anonymous",
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/"
+			}
+		}
+	},
+	{
+		"id": "new-deep-redirect",
+		"method": "GET",
+		"route": "/new/{route}",
+		"path": "/new/channel/UCcontractAAAAAAAAAAAAAA/?tab=videos",
+		"as": "anonymous",
+		"expect": {
+			"status": 302,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/channel/UCcontractAAAAAAAAAAAAAA/?tab=videos"
+			}
+		}
+	},
+	{
+		"id": "asset-missing",
+		"method": "GET",
+		"route": "/assets/{asset_path}",
+		"path": "/assets/missing-file.js",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "css-missing",
+		"method": "GET",
+		"route": "/css/{asset_path}",
+		"path": "/css/missing.css",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "font-missing",
+		"method": "GET",
+		"route": "/font/{asset_path}",
+		"path": "/font/missing.woff2",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "favicon-missing",
+		"method": "GET",
+		"route": "/favicon/{asset_path}",
+		"path": "/favicon/missing.ico",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "img-default-playlist",
+		"method": "GET",
+		"route": "/img/{asset_path}",
+		"path": "/img/default-playlist-thumb.jpg",
+		"as": "anonymous",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/jpeg"
+			},
+			"bodySha256": "c414660913cfb0ac00784318487409fd2e0580fd09d7b1eec368cc8e8f241439",
+			"bodyBytes": 24479
+		}
+	},
+	{
+		"id": "static-missing",
+		"method": "GET",
+		"route": "/static/{asset_path}",
+		"path": "/static/missing.css",
+		"as": "anonymous",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "5547992afdadb59737c5c0feb1a35dff294cd27145bf290c031737ecf8a2577d",
+			"bodyBytes": 179
+		}
+	},
+	{
+		"id": "static-admin-css",
+		"method": "GET",
+		"route": "/static/{asset_path}",
+		"path": "/static/admin/css/base.css",
+		"as": "anonymous",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "text/css"
+			},
+			"bodySha256": "37996ec5f43c9ead00f4749f3b158dff0471de45d9077890061bfec8769133f3",
+			"bodyBytes": 23100
+		}
+	},
+	{
+		"id": "favicon",
+		"method": "GET",
+		"route": "/favicon/{asset_path}",
+		"path": "/favicon/favicon.ico",
+		"as": "anonymous",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "image/x-icon"
+			},
+			"bodySha256": "7316d861ad80f2f0e890cb19b8cd8358256f30c32a66ab928cd903dc43bd2c05",
+			"bodyBytes": 15086
+		}
+	}
+]

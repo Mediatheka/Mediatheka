@@ -1,0 +1,3406 @@
+{
+	"$comment": "Every HTTP route the Django backend answers, with method, auth and consumers. Generated from the URL resolver; statuses come from the recorded cases in contract/cases. See contract/README.md.",
+	"consumers": {
+		"web": "frontend/ in this repository",
+		"firefox": "Mediatheka/mediatheka-extension",
+		"jellyfin": "Mediatheka/jellyfin-plugin-mediatheka"
+	},
+	"routes": [
+		{
+			"path": "/api/ping/",
+			"django": {
+				"pattern": "/api/ping/",
+				"view": "common.views.PingView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadAuth.ts:11"
+						],
+						"firefox": [
+							"extension/background.js:245"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/refresh/",
+			"django": {
+				"pattern": "/api/refresh/",
+				"view": "common.views.RefreshView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/queueReindex.ts:6"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/watched/",
+			"django": {
+				"pattern": "/api/watched/",
+				"view": "common.views.WatchedView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateWatchedState.ts:14"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/search/",
+			"django": {
+				"pattern": "/api/search/",
+				"view": "common.views.SearchView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadSearch.ts:19"
+						]
+					},
+					"statuses": [
+						200,
+						400
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/notification/",
+			"django": {
+				"pattern": "/api/notification/",
+				"view": "common.views.NotificationView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadNotifications.ts:26"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/health/",
+			"django": {
+				"pattern": "/api/health/",
+				"view": "common.views.HealthCheck"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						200
+					]
+				}
+			},
+			"note": "No client consumer; container health checks call it (docker-compose.yml:25)."
+		},
+		{
+			"path": "/api/video/",
+			"django": {
+				"pattern": "/api/video/",
+				"view": "video.views.VideoApiListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadVideoListByPage.ts:63"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/video/{video_id}/",
+			"django": {
+				"pattern": "/api/video/<slug:video_id>/",
+				"view": "video.views.VideoApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadVideoById.ts:7"
+						],
+						"firefox": [
+							"extension/background.js:344"
+						],
+						"jellyfin": [
+							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:192"
+						]
+					},
+					"statuses": [
+						200,
+						403,
+						404
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/deleteVideo.ts:4"
+						]
+					},
+					"statuses": [
+						204,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/video/{video_id}/nav/",
+			"django": {
+				"pattern": "/api/video/<slug:video_id>/nav/",
+				"view": "video.views.VideoApiNavView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadVideoNav.ts:29"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/video/{video_id}/progress/",
+			"django": {
+				"pattern": "/api/video/<slug:video_id>/progress/",
+				"view": "video.views.VideoProgressView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateVideoProgressById.ts:18"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						404
+					]
+				},
+				"DELETE": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/deleteVideoProgressById.ts:4"
+						]
+					},
+					"statuses": [
+						204
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/video/{video_id}/similar/",
+			"django": {
+				"pattern": "/api/video/<slug:video_id>/similar/",
+				"view": "video.views.VideoSimilarView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadSimilarVideosById.ts:5"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/video/{video_id}/sponsorblock/",
+			"django": {
+				"pattern": "/api/video/<slug:video_id>/sponsorblock/",
+				"view": "video.views.VideoSponsorBlockView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadVideoSponsorBlock.ts:35"
+						]
+					},
+					"statuses": [
+						204
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/",
+			"django": {
+				"pattern": "/api/channel/",
+				"view": "channel.views.ChannelApiListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelList.ts:25"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateBulkChannelSubscriptions.ts:19"
+						],
+						"firefox": [
+							"extension/background.js:300",
+							"extension/background.js:902"
+						]
+					},
+					"statuses": [
+						403,
+						500
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/search/",
+			"django": {
+				"pattern": "/api/channel/search/",
+				"view": "channel.views.ChannelApiSearchView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"firefox": [
+							"extension/background.js:361"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/discover/",
+			"django": {
+				"pattern": "/api/channel/discover/",
+				"view": "channel.views.ChannelDiscoverApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelDiscover.ts:17"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/follow-all/",
+			"django": {
+				"pattern": "/api/channel/follow-all/",
+				"view": "channel.views.ChannelFollowAllApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateAllChannels.ts:10"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateAllChannels.ts:12"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/subscribe-all/",
+			"django": {
+				"pattern": "/api/channel/subscribe-all/",
+				"view": "channel.views.ChannelSubscribeAllApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateAllChannels.ts:14"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateAllChannels.ts:16"
+						]
+					},
+					"statuses": [
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/request/",
+			"django": {
+				"pattern": "/api/channel/request/",
+				"view": "channel.views.ChannelRequestApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelRequests.ts:19"
+						],
+						"firefox": [
+							"extension/background.js:858"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateChannelRequest.ts:12"
+						],
+						"firefox": [
+							"extension/background.js:288"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/request/pending/",
+			"django": {
+				"pattern": "/api/channel/request/pending/",
+				"view": "channel.views.ChannelRequestPendingApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelRequests.ts:23"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/request/{request_id}/approve/",
+			"django": {
+				"pattern": "/api/channel/request/<int:request_id>/approve/",
+				"view": "channel.views.ChannelRequestApproveApiView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateChannelRequest.ts:25"
+						]
+					},
+					"statuses": [
+						403,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/request/{request_id}/reject/",
+			"django": {
+				"pattern": "/api/channel/request/<int:request_id>/reject/",
+				"view": "channel.views.ChannelRequestRejectApiView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateChannelRequest.ts:25"
+						]
+					},
+					"statuses": [
+						200,
+						403,
+						409
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/{channel_id}/follow/",
+			"django": {
+				"pattern": "/api/channel/<slug:channel_id>/follow/",
+				"view": "channel.views.ChannelFollowApiView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateChannelFollow.ts:4"
+						],
+						"firefox": [
+							"extension/background.js:293"
+						]
+					},
+					"statuses": [
+						200,
+						404
+					]
+				},
+				"DELETE": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateChannelFollow.ts:4"
+						],
+						"firefox": [
+							"extension/background.js:293"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/{channel_id}/",
+			"django": {
+				"pattern": "/api/channel/<slug:channel_id>/",
+				"view": "channel.views.ChannelApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelById.ts:7"
+						],
+						"jellyfin": [
+							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:172"
+						]
+					},
+					"statuses": [
+						200,
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateChannelSubscription.ts:9",
+							"frontend/src/api/actions/applyChannelPreset.ts:6",
+							"frontend/src/api/actions/updateChannelOverwrite.ts:14"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/deleteChannel.ts:4"
+						]
+					},
+					"statuses": [
+						204,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/{channel_id}/schedule/",
+			"django": {
+				"pattern": "/api/channel/<slug:channel_id>/schedule/",
+				"view": "channel.views.ChannelCheckScheduleView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/ChannelCheckSchedule.tsx:51"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/ChannelCheckSchedule.tsx:74"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/{channel_id}/aggs/",
+			"django": {
+				"pattern": "/api/channel/<slug:channel_id>/aggs/",
+				"view": "channel.views.ChannelAggsApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelAggs.ts:17"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/channel/{channel_id}/nav/",
+			"django": {
+				"pattern": "/api/channel/<slug:channel_id>/nav/",
+				"view": "channel.views.ChannelNavApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadChannelNav.ts:13"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/playlist/",
+			"django": {
+				"pattern": "/api/playlist/",
+				"view": "playlist.views.PlaylistApiListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadPlaylistList.ts:28"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateBulkPlaylistSubscriptions.ts:19"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/playlist/custom/",
+			"django": {
+				"pattern": "/api/playlist/custom/",
+				"view": "playlist.views.PlaylistCustomApiListView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/createCustomPlaylist.ts:4"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/playlist/custom/{playlist_id}/",
+			"django": {
+				"pattern": "/api/playlist/custom/<slug:playlist_id>/",
+				"view": "playlist.views.PlaylistCustomApiView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateCustomPlaylist.ts:10"
+						]
+					},
+					"statuses": [
+						200,
+						400
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/playlist/{playlist_id}/",
+			"django": {
+				"pattern": "/api/playlist/<slug:playlist_id>/",
+				"view": "playlist.views.PlaylistApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadPlaylistById.ts:31"
+						]
+					},
+					"statuses": [
+						200,
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updatePlaylistSubscription.ts:4",
+							"frontend/src/api/actions/updatePlaylistSortOrder.ts:4"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/deletePlaylist.ts:9"
+						]
+					},
+					"statuses": [
+						204,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/download/",
+			"django": {
+				"pattern": "/api/download/",
+				"view": "download.views.DownloadApiListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadDownloadQueue.ts:21"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateDownloadQueue.ts:30"
+						],
+						"firefox": [
+							"extension/background.js:272"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				},
+				"PATCH": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateDownloadQueueByFilter.ts:19"
+						]
+					},
+					"statuses": [
+						204,
+						400
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/deleteDownloadQueueByFilter.ts:15"
+						]
+					},
+					"statuses": [
+						204,
+						400
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/download/aggs/",
+			"django": {
+				"pattern": "/api/download/aggs/",
+				"view": "download.views.DownloadAggsApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadDownloadAggs.ts:19"
+						]
+					},
+					"statuses": [
+						200,
+						400
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/download/{video_id}/",
+			"django": {
+				"pattern": "/api/download/<slug:video_id>/",
+				"view": "download.views.DownloadApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateDownloadQueueStatusById.ts:6"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						404
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/deleteDownloadById.ts:4"
+						]
+					},
+					"statuses": [
+						204,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/channel-checks/",
+			"django": {
+				"pattern": "/api/task/channel-checks/",
+				"view": "channel.views.ChannelCheckScheduleView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/useSchedules.ts:42"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsDownloads.tsx:146",
+							"frontend/src/new/components/ScheduleRow.tsx:37"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/by-name/",
+			"django": {
+				"pattern": "/api/task/by-name/",
+				"view": "task.views.TaskListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/by-name/{task_name}/",
+			"django": {
+				"pattern": "/api/task/by-name/<slug:task_name>/",
+				"view": "task.views.TaskNameListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateTaskByName.ts:6"
+						]
+					},
+					"statuses": [
+						403,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/by-id/{task_id}/",
+			"django": {
+				"pattern": "/api/task/by-id/<slug:task_id>/",
+				"view": "task.views.TaskIDView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/TaskNotifications.tsx:26"
+						]
+					},
+					"statuses": [
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/schedule/",
+			"django": {
+				"pattern": "/api/task/schedule/",
+				"view": "task.views.ScheduleListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/useSchedules.ts:41"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/schedule/{task_name}/",
+			"django": {
+				"pattern": "/api/task/schedule/<slug:task_name>/",
+				"view": "task.views.ScheduleView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/ScheduleRow.tsx:97",
+							"frontend/src/new/components/ScheduleRow.tsx:37"
+						]
+					},
+					"statuses": [
+						200,
+						400
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						204,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/notification/",
+			"django": {
+				"pattern": "/api/task/notification/",
+				"view": "task.views.ScheduleNotification"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/SettingsNotifications.tsx:175"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/SettingsNotifications.tsx:61"
+						]
+					},
+					"statuses": [
+						200,
+						400
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/SettingsNotifications.tsx:237"
+						]
+					},
+					"statuses": [
+						204
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/task/notification/test/",
+			"django": {
+				"pattern": "/api/task/notification/test/",
+				"view": "task.views.NotificationTestView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/SettingsNotifications.tsx:61"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/config/",
+			"django": {
+				"pattern": "/api/appsettings/config/",
+				"view": "appsettings.views.AppConfigApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/settingsApplication.ts:90"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/settingsApplication.ts:113"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/backup/",
+			"django": {
+				"pattern": "/api/appsettings/backup/",
+				"view": "appsettings.views.BackupApiListView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/SettingsBackups.tsx:18"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsSystem.tsx:38"
+						]
+					},
+					"statuses": [
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/backup/{filename}/download/",
+			"django": {
+				"pattern": "/api/appsettings/backup/<str:filename>/download/",
+				"view": "appsettings.views.BackupDownloadView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/settingsBackup.ts:45"
+						]
+					},
+					"statuses": [
+						404
+					]
+				},
+				"HEAD": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/settingsBackup.ts:38"
+						]
+					},
+					"statuses": [
+						403,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/backup/{filename}/",
+			"django": {
+				"pattern": "/api/appsettings/backup/<str:filename>/",
+				"view": "appsettings.views.BackupApiView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						404
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						409
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/SettingsBackups.tsx:119"
+						]
+					},
+					"statuses": [
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/cookie/",
+			"django": {
+				"pattern": "/api/appsettings/cookie/",
+				"view": "appsettings.views.CookieView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/settingsApplication.ts:104"
+						],
+						"firefox": [
+							"extension/background.js:230",
+							"extension/background.js:474"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/CookieSetting.tsx:142"
+						]
+					},
+					"statuses": [
+						403
+					]
+				},
+				"PUT": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/CookieSetting.tsx:58"
+						],
+						"firefox": [
+							"extension/background.js:380"
+						]
+					},
+					"statuses": [
+						400,
+						403
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/CookieSetting.tsx:163"
+						]
+					},
+					"statuses": [
+						204
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/token/",
+			"django": {
+				"pattern": "/api/appsettings/token/",
+				"view": "appsettings.views.TokenView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/settingsApplication.ts:97"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"DELETE": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/ApiTokenSetting.tsx:61"
+						]
+					},
+					"statuses": [
+						204,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/rescan-filesystem/",
+			"django": {
+				"pattern": "/api/appsettings/rescan-filesystem/",
+				"view": "appsettings.views.RescanFileSystem"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/LibrarySettings.tsx:53",
+							"frontend/src/new/components/ActionRow.tsx:81"
+						]
+					},
+					"statuses": [
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/appsettings/manual-import/",
+			"django": {
+				"pattern": "/api/appsettings/manual-import/",
+				"view": "appsettings.views.ManualImportView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/LibrarySettings.tsx:46",
+							"frontend/src/new/components/ActionRow.tsx:81"
+						]
+					},
+					"statuses": [
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/video/",
+			"django": {
+				"pattern": "/api/stats/video/",
+				"view": "stats.views.StatVideoView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsInfo.tsx:102"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/channel/",
+			"django": {
+				"pattern": "/api/stats/channel/",
+				"view": "stats.views.StatChannelView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsInfo.tsx:103"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/playlist/",
+			"django": {
+				"pattern": "/api/stats/playlist/",
+				"view": "stats.views.StatPlaylistView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsInfo.tsx:104"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/download/",
+			"django": {
+				"pattern": "/api/stats/download/",
+				"view": "stats.views.StatDownloadView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsInfo.tsx:105"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/watch/",
+			"django": {
+				"pattern": "/api/stats/watch/",
+				"view": "stats.views.StatWatchProgress"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/downloadhist/",
+			"django": {
+				"pattern": "/api/stats/downloadhist/",
+				"view": "stats.views.StatDownloadHist"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsInfo.tsx:106"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/stats/biggestchannels/",
+			"django": {
+				"pattern": "/api/stats/biggestchannels/",
+				"view": "stats.views.StatBiggestChannel"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/SettingsInfo.tsx:107"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/user/auth-options/",
+			"django": {
+				"pattern": "/api/user/auth-options/",
+				"view": "user.oidc.auth_options"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadAuthOptions.ts:9"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/user/oidc/login/",
+			"django": {
+				"pattern": "/api/user/oidc/login/",
+				"view": "user.oidc.start"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/src/new/pages/Login.tsx:69"
+						]
+					},
+					"statuses": [
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/user/oidc/callback/",
+			"django": {
+				"pattern": "/api/user/oidc/callback/",
+				"view": "user.oidc.callback"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						404
+					]
+				}
+			},
+			"note": "Redirect target of the OIDC provider after /api/user/oidc/login/."
+		},
+		{
+			"path": "/api/user/login/",
+			"django": {
+				"pattern": "/api/user/login/",
+				"view": "user.views.LoginApiView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/signIn.ts:19"
+						]
+					},
+					"statuses": [
+						204,
+						400
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/user/logout/",
+			"django": {
+				"pattern": "/api/user/logout/",
+				"view": "user.views.LogoutApiView"
+			},
+			"methods": {
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/logOut.ts:4"
+						],
+						"firefox": [
+							"extension/background.js:863"
+						]
+					},
+					"statuses": [
+						204,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/user/account/",
+			"django": {
+				"pattern": "/api/user/account/",
+				"view": "user.views.UserAccountView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadUserAccount.ts:16"
+						],
+						"firefox": [
+							"extension/background.js:119",
+							"extension/session.js:66"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/user/me/",
+			"django": {
+				"pattern": "/api/user/me/",
+				"view": "user.views.UserConfigView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/loader/loadUserConfig.ts:5"
+						]
+					},
+					"statuses": [
+						200
+					]
+				},
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/api/actions/updateUserConfig.ts:42"
+						]
+					},
+					"statuses": [
+						200,
+						400
+					]
+				}
+			}
+		},
+		{
+			"path": "/api/schema/",
+			"django": {
+				"pattern": "/api/schema/",
+				"view": "drf_spectacular.views.SpectacularAPIView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"basic"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						403
+					]
+				}
+			},
+			"note": "drf-spectacular OpenAPI document; session or basic authentication, no token."
+		},
+		{
+			"path": "/api/docs/",
+			"django": {
+				"pattern": "/api/docs/",
+				"view": "drf_spectacular.views.SpectacularSwaggerView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"basic"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						403
+					]
+				}
+			},
+			"note": "drf-spectacular Swagger UI; session or basic authentication, no token."
+		},
+		{
+			"path": "/media/stream/{channel_id}/{video_id}.mp4",
+			"django": {
+				"pattern": "/media/stream/<slug:channel_id>/<slug:video_id>.mp4",
+				"view": "common.views_static.MediaStreamView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/VideoPlayer.tsx:70"
+						]
+					},
+					"statuses": [
+						200,
+						206,
+						400,
+						403,
+						404,
+						416
+					]
+				}
+			},
+			"note": "Public when DISABLE_STATIC_AUTH is set."
+		},
+		{
+			"path": "/media/subtitle/{channel_id}/{video_id}.{lang}.vtt",
+			"django": {
+				"pattern": "/media/subtitle/<slug:channel_id>/<slug:video_id>.<slug:lang>.vtt",
+				"view": "common.views_static.SubtitleView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/VideoPlayer.tsx:418"
+						]
+					},
+					"statuses": [
+						200,
+						403,
+						404
+					]
+				}
+			},
+			"note": "Public when DISABLE_STATIC_AUTH is set."
+		},
+		{
+			"path": "/media/thumb/video/{video_id}.jpg",
+			"django": {
+				"pattern": "/media/thumb/video/<slug:video_id>.jpg",
+				"view": "common.views_static.VideoThumbView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/VideoCard.tsx:113"
+						],
+						"jellyfin": [
+							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:128"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						403,
+						404
+					]
+				}
+			},
+			"note": "Public when DISABLE_STATIC_AUTH is set."
+		},
+		{
+			"path": "/media/thumb/channel/{channel_id}/{art_type}.jpg",
+			"django": {
+				"pattern": "/media/thumb/channel/<slug:channel_id>/<slug:art_type>.jpg",
+				"view": "common.views_static.ChannelArtView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/ChannelsList.tsx:95",
+							"frontend/src/new/pages/Channel.tsx:213"
+						],
+						"jellyfin": [
+							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:128"
+						]
+					},
+					"statuses": [
+						200,
+						400,
+						404
+					]
+				}
+			},
+			"note": "Public when DISABLE_STATIC_AUTH is set."
+		},
+		{
+			"path": "/media/thumb/playlist/{playlist_id}.jpg",
+			"django": {
+				"pattern": "/media/thumb/playlist/<slug:playlist_id>.jpg",
+				"view": "common.views_static.PlaylistThumbView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session",
+						"token"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/PlaylistList.tsx:100"
+						]
+					},
+					"statuses": [
+						200,
+						404
+					]
+				}
+			},
+			"note": "Public when DISABLE_STATIC_AUTH is set."
+		},
+		{
+			"path": "/admin/login/",
+			"django": {
+				"pattern": "/admin/login/",
+				"view": "user.oidc.admin_login"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Overridden by user.oidc.admin_login; the Django admin login view at the same path is shadowed. Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/",
+			"django": {
+				"pattern": "/admin/",
+				"view": "django.contrib.admin.sites.index"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/logout/",
+			"django": {
+				"pattern": "/admin/logout/",
+				"view": "django.contrib.admin.sites.logout"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/password_change/",
+			"django": {
+				"pattern": "/admin/password_change/",
+				"view": "django.contrib.admin.sites.password_change"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/password_change/done/",
+			"django": {
+				"pattern": "/admin/password_change/done/",
+				"view": "django.contrib.admin.sites.password_change_done"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/autocomplete/",
+			"django": {
+				"pattern": "/admin/autocomplete/",
+				"view": "django.contrib.admin.sites.autocomplete_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302,
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/jsi18n/",
+			"django": {
+				"pattern": "/admin/jsi18n/",
+				"view": "django.contrib.admin.sites.i18n_javascript"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/r/{content_type_id}/{object_id}/",
+			"django": {
+				"pattern": "/admin/r/<path:content_type_id>/<path:object_id>/",
+				"view": "django.contrib.contenttypes.views.shortcut"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302,
+						404
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/procrastinate/procrastinatejob/",
+			"django": {
+				"pattern": "/admin/procrastinate/procrastinatejob/",
+				"view": "django.contrib.admin.options.changelist_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/procrastinate/procrastinatejob/add/",
+			"django": {
+				"pattern": "/admin/procrastinate/procrastinatejob/add/",
+				"view": "django.contrib.admin.options.add_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/procrastinate/procrastinatejob/{object_id}/history/",
+			"django": {
+				"pattern": "/admin/procrastinate/procrastinatejob/<path:object_id>/history/",
+				"view": "django.contrib.admin.options.history_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/procrastinate/procrastinatejob/{object_id}/delete/",
+			"django": {
+				"pattern": "/admin/procrastinate/procrastinatejob/<path:object_id>/delete/",
+				"view": "django.contrib.admin.options.delete_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302,
+						403
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/procrastinate/procrastinatejob/{object_id}/change/",
+			"django": {
+				"pattern": "/admin/procrastinate/procrastinatejob/<path:object_id>/change/",
+				"view": "django.contrib.admin.options.change_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/procrastinate/procrastinatejob/{object_id}/",
+			"django": {
+				"pattern": "/admin/procrastinate/procrastinatejob/<path:object_id>/",
+				"view": "django.views.generic.base.RedirectView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Redirects to the change view. Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/auth/group/",
+			"django": {
+				"pattern": "/admin/auth/group/",
+				"view": "django.contrib.admin.options.changelist_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/auth/group/add/",
+			"django": {
+				"pattern": "/admin/auth/group/add/",
+				"view": "django.contrib.admin.options.add_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/auth/group/{object_id}/history/",
+			"django": {
+				"pattern": "/admin/auth/group/<path:object_id>/history/",
+				"view": "django.contrib.admin.options.history_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/auth/group/{object_id}/delete/",
+			"django": {
+				"pattern": "/admin/auth/group/<path:object_id>/delete/",
+				"view": "django.contrib.admin.options.delete_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/auth/group/{object_id}/change/",
+			"django": {
+				"pattern": "/admin/auth/group/<path:object_id>/change/",
+				"view": "django.contrib.admin.options.change_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/auth/group/{object_id}/",
+			"django": {
+				"pattern": "/admin/auth/group/<path:object_id>/",
+				"view": "django.views.generic.base.RedirectView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Redirects to the change view. Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/authtoken/tokenproxy/",
+			"django": {
+				"pattern": "/admin/authtoken/tokenproxy/",
+				"view": "django.contrib.admin.options.changelist_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/authtoken/tokenproxy/add/",
+			"django": {
+				"pattern": "/admin/authtoken/tokenproxy/add/",
+				"view": "django.contrib.admin.options.add_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/authtoken/tokenproxy/{object_id}/history/",
+			"django": {
+				"pattern": "/admin/authtoken/tokenproxy/<path:object_id>/history/",
+				"view": "django.contrib.admin.options.history_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/authtoken/tokenproxy/{object_id}/delete/",
+			"django": {
+				"pattern": "/admin/authtoken/tokenproxy/<path:object_id>/delete/",
+				"view": "django.contrib.admin.options.delete_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/authtoken/tokenproxy/{object_id}/change/",
+			"django": {
+				"pattern": "/admin/authtoken/tokenproxy/<path:object_id>/change/",
+				"view": "django.contrib.admin.options.change_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/authtoken/tokenproxy/{object_id}/",
+			"django": {
+				"pattern": "/admin/authtoken/tokenproxy/<path:object_id>/",
+				"view": "django.views.generic.base.RedirectView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Redirects to the change view. Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/{id}/password/",
+			"django": {
+				"pattern": "/admin/user/account/<id>/password/",
+				"view": "django.contrib.auth.admin.user_change_password"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/",
+			"django": {
+				"pattern": "/admin/user/account/",
+				"view": "django.contrib.admin.options.changelist_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/add/",
+			"django": {
+				"pattern": "/admin/user/account/add/",
+				"view": "django.contrib.auth.admin.add_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/{object_id}/history/",
+			"django": {
+				"pattern": "/admin/user/account/<path:object_id>/history/",
+				"view": "django.contrib.admin.options.history_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/{object_id}/delete/",
+			"django": {
+				"pattern": "/admin/user/account/<path:object_id>/delete/",
+				"view": "django.contrib.admin.options.delete_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/{object_id}/change/",
+			"django": {
+				"pattern": "/admin/user/account/<path:object_id>/change/",
+				"view": "django.contrib.admin.options.change_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				},
+				"POST": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						403
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/user/account/{object_id}/",
+			"django": {
+				"pattern": "/admin/user/account/<path:object_id>/",
+				"view": "django.views.generic.base.RedirectView"
+			},
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Redirects to the change view. Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/{app_label}/",
+			"django": {
+				"pattern": "/admin/^(?P<app_label>procrastinate|auth|authtoken|user)/$",
+				"view": "django.contrib.admin.sites.app_index"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						200,
+						302
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/admin/{url*}",
+			"django": {
+				"pattern": "/admin/(?P<url>.*)$",
+				"view": "django.contrib.admin.sites.catch_all_view"
+			},
+			"methods": {
+				"GET": {
+					"auth": "admin",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						302,
+						404
+					]
+				}
+			},
+			"note": "Django admin site; removed without replacement."
+		},
+		{
+			"path": "/static/{asset_path}",
+			"django": {
+				"pattern": "/static/<path:asset_path>",
+				"view": "common.views_frontend.django_static"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						200,
+						404
+					]
+				}
+			},
+			"note": "Django collectstatic output (admin and DRF assets)."
+		},
+		{
+			"path": "/assets/{asset_path}",
+			"django": {
+				"pattern": "/assets/<path:asset_path>",
+				"view": "common.views_frontend.frontend_asset"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/index.html:18"
+						]
+					},
+					"statuses": [
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/css/{asset_path}",
+			"django": {
+				"pattern": "/css/<path:asset_path>",
+				"view": "common.views_frontend.frontend_asset"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/favicon/{asset_path}",
+			"django": {
+				"pattern": "/favicon/<path:asset_path>",
+				"view": "common.views_frontend.frontend_asset"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/index.html:11"
+						]
+					},
+					"statuses": [
+						200,
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/font/{asset_path}",
+			"django": {
+				"pattern": "/font/<path:asset_path>",
+				"view": "common.views_frontend.frontend_asset"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						404
+					]
+				}
+			}
+		},
+		{
+			"path": "/img/{asset_path}",
+			"django": {
+				"pattern": "/img/<path:asset_path>",
+				"view": "common.views_frontend.frontend_asset"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/src/new/components/PlaylistList.tsx:100"
+						]
+					},
+					"statuses": [
+						200
+					]
+				}
+			}
+		},
+		{
+			"path": "/new/",
+			"django": {
+				"pattern": "/new/",
+				"view": "common.views_frontend.legacy_new_redirect"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Legacy redirect from the former /new/ prefix of the modern UI."
+		},
+		{
+			"path": "/new/{route}",
+			"django": {
+				"pattern": "/new/<path:route>",
+				"view": "common.views_frontend.legacy_new_redirect"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {},
+					"statuses": [
+						302
+					]
+				}
+			},
+			"note": "Legacy redirect from the former /new/ prefix of the modern UI."
+		},
+		{
+			"path": "/{spa_path*}",
+			"django": {
+				"pattern": "/^(?!(?:api|admin|media|static|old)(?:/|$)).*$",
+				"view": "common.views_frontend.frontend_index"
+			},
+			"methods": {
+				"GET": {
+					"auth": "public",
+					"credentials": [],
+					"consumers": {
+						"web": [
+							"frontend/src/new/main.tsx (client-side routes)"
+						],
+						"firefox": [
+							"extension/settings.js:351",
+							"extension/popup.js:157",
+							"extension/background.js:351"
+						]
+					},
+					"statuses": [
+						200,
+						404
+					]
+				}
+			},
+			"note": "Every path not starting with api, admin, media, static or old serves the SPA index."
+		}
+	]
+}

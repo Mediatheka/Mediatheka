@@ -1,0 +1,2650 @@
+[
+	{
+		"id": "watched-anonymous",
+		"method": "POST",
+		"route": "/api/watched/",
+		"path": "/api/watched/",
+		"as": "anonymous",
+		"body": {
+			"id": "contractV02",
+			"is_watched": true
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "watched-invalid",
+		"method": "POST",
+		"route": "/api/watched/",
+		"path": "/api/watched/",
+		"as": "viewer-token",
+		"body": {
+			"id": "contractV02"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"is_watched": [
+					"This field is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "watched-video",
+		"method": "POST",
+		"route": "/api/watched/",
+		"path": "/api/watched/",
+		"as": "viewer-token",
+		"body": {
+			"id": "contractV02",
+			"is_watched": true
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": "contractV02",
+				"is_watched": true
+			}
+		}
+	},
+	{
+		"id": "watched-channel",
+		"method": "POST",
+		"route": "/api/watched/",
+		"path": "/api/watched/",
+		"as": "viewer-session",
+		"body": {
+			"id": "UCcontractAAAAAAAAAAAAAA",
+			"is_watched": false
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": "UCcontractAAAAAAAAAAAAAA",
+				"is_watched": false
+			}
+		}
+	},
+	{
+		"id": "video-detail-after-watched",
+		"method": "GET",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV02/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"active": true,
+				"category": [
+					"Education"
+				],
+				"channel": {
+					"channel_id": "UCcontractAAAAAAAAAAAAAA",
+					"channel_active": true,
+					"channel_banner_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/banner.jpg",
+					"channel_thumb_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/thumb.jpg",
+					"channel_tvart_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/tvart.jpg",
+					"channel_description": "First channel of the contract seed.",
+					"channel_last_refresh": "2026-01-01T00:00:00+00:00",
+					"channel_name": "Contract Channel A",
+					"channel_overwrites": {
+						"auto_ignore_filter": null,
+						"rolling_window_size": null,
+						"download_format": null,
+						"index_playlists": null,
+						"integrate_sponsorblock": null,
+						"subscriptions_channel_size": null,
+						"subscriptions_live_channel_size": null,
+						"subscriptions_shorts_channel_size": null
+					},
+					"channel_subscribed": true,
+					"channel_followed": true,
+					"channel_tags": [
+						"contract",
+						"alpha"
+					],
+					"channel_tabs": [
+						"videos",
+						"shorts"
+					]
+				},
+				"date_downloaded": 1767441600,
+				"description": "Another description.",
+				"media_size": 4096,
+				"media_url": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV02.mp4",
+				"player": {
+					"watched": false,
+					"duration": 300,
+					"duration_str": "5m"
+				},
+				"playlist": [
+					"PLcontract000000000000000000000001"
+				],
+				"published": "2025-02-01T12:00:00+00:00",
+				"streams": [
+					{
+						"bitrate": 1000000,
+						"codec": "h264",
+						"height": 720,
+						"index": 0,
+						"type": "video",
+						"width": 1280
+					},
+					{
+						"bitrate": 128000,
+						"codec": "aac",
+						"index": 1,
+						"type": "audio"
+					}
+				],
+				"subtitles": [
+					{
+						"ext": "vtt",
+						"lang": "en",
+						"media_url": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractV02.en.vtt",
+						"name": "English",
+						"source": "user",
+						"url": "https://example.com/sub.vtt"
+					}
+				],
+				"tags": [
+					"alpha"
+				],
+				"title": "Alpha second video",
+				"vid_last_refresh": "2026-01-01T00:00:00+00:00",
+				"vid_thumb_url": "/media/thumb/video/contractV02.jpg",
+				"vid_type": "videos",
+				"youtube_id": "contractV02"
+			}
+		}
+	},
+	{
+		"id": "progress-set",
+		"method": "POST",
+		"route": "/api/video/{video_id}/progress/",
+		"path": "/api/video/contractV01/progress/",
+		"as": "viewer-token",
+		"body": {
+			"position": 30
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"watched": false,
+				"duration": 120,
+				"duration_str": "2m",
+				"position": 30
+			}
+		}
+	},
+	{
+		"id": "progress-invalid",
+		"method": "POST",
+		"route": "/api/video/{video_id}/progress/",
+		"path": "/api/video/contractV01/progress/",
+		"as": "viewer-token",
+		"body": {
+			"position": "x"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"position": [
+					"A valid number is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "progress-missing-video",
+		"method": "POST",
+		"route": "/api/video/{video_id}/progress/",
+		"path": "/api/video/contractX99/progress/",
+		"as": "viewer-token",
+		"body": {
+			"position": 5
+		},
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "video not found"
+			}
+		}
+	},
+	{
+		"id": "video-detail-after-progress",
+		"method": "GET",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV01/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"active": true,
+				"category": [
+					"Education"
+				],
+				"channel": {
+					"channel_id": "UCcontractAAAAAAAAAAAAAA",
+					"channel_active": true,
+					"channel_banner_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/banner.jpg",
+					"channel_thumb_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/thumb.jpg",
+					"channel_tvart_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/tvart.jpg",
+					"channel_description": "First channel of the contract seed.",
+					"channel_last_refresh": "2026-01-01T00:00:00+00:00",
+					"channel_name": "Contract Channel A",
+					"channel_overwrites": {
+						"auto_ignore_filter": null,
+						"rolling_window_size": null,
+						"download_format": null,
+						"index_playlists": null,
+						"integrate_sponsorblock": null,
+						"subscriptions_channel_size": null,
+						"subscriptions_live_channel_size": null,
+						"subscriptions_shorts_channel_size": null
+					},
+					"channel_subscribed": true,
+					"channel_followed": true,
+					"channel_tags": [
+						"contract",
+						"alpha"
+					],
+					"channel_tabs": [
+						"videos",
+						"shorts"
+					]
+				},
+				"date_downloaded": 1767355200,
+				"description": "A searchable description about gardening.",
+				"media_size": 4096,
+				"media_url": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+				"player": {
+					"watched": false,
+					"duration": 120,
+					"duration_str": "2m",
+					"progress": 25,
+					"position": 30
+				},
+				"playlist": [
+					"PLcontract000000000000000000000001"
+				],
+				"published": "2025-01-01T12:00:00+00:00",
+				"streams": [
+					{
+						"bitrate": 1000000,
+						"codec": "h264",
+						"height": 720,
+						"index": 0,
+						"type": "video",
+						"width": 1280
+					},
+					{
+						"bitrate": 128000,
+						"codec": "aac",
+						"index": 1,
+						"type": "audio"
+					}
+				],
+				"subtitles": [
+					{
+						"ext": "vtt",
+						"lang": "en",
+						"media_url": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractV01.en.vtt",
+						"name": "English",
+						"source": "user",
+						"url": "https://example.com/sub.vtt"
+					}
+				],
+				"tags": [
+					"garden",
+					"alpha"
+				],
+				"title": "Alpha first video",
+				"vid_last_refresh": "2026-01-01T00:00:00+00:00",
+				"vid_thumb_url": "/media/thumb/video/contractV01.jpg",
+				"vid_type": "videos",
+				"youtube_id": "contractV01"
+			}
+		}
+	},
+	{
+		"id": "progress-delete",
+		"method": "DELETE",
+		"route": "/api/video/{video_id}/progress/",
+		"path": "/api/video/contractV01/progress/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "follow-channel",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/follow/",
+		"path": "/api/channel/UCcontractBBBBBBBBBBBBBB/follow/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"channel_id": "UCcontractBBBBBBBBBBBBBB",
+				"channel_followed": true
+			}
+		}
+	},
+	{
+		"id": "follow-channel-session-csrf",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/follow/",
+		"path": "/api/channel/UCcontractBBBBBBBBBBBBBB/follow/",
+		"as": "viewer-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"channel_id": "UCcontractBBBBBBBBBBBBBB",
+				"channel_followed": true
+			}
+		}
+	},
+	{
+		"id": "follow-missing-channel",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/follow/",
+		"path": "/api/channel/UCcontractUnknown0000000/follow/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Not found."
+			}
+		}
+	},
+	{
+		"id": "channel-list-after-follow",
+		"method": "GET",
+		"route": "/api/channel/",
+		"path": "/api/channel/?followed=true",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": [
+					{
+						"channel_id": "UCcontractAAAAAAAAAAAAAA",
+						"channel_active": true,
+						"channel_banner_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/banner.jpg",
+						"channel_thumb_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/thumb.jpg",
+						"channel_tvart_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/tvart.jpg",
+						"channel_description": "First channel of the contract seed.",
+						"channel_last_refresh": "2026-01-01T00:00:00+00:00",
+						"channel_name": "Contract Channel A",
+						"channel_overwrites": {
+							"auto_ignore_filter": null,
+							"rolling_window_size": null,
+							"download_format": null,
+							"index_playlists": null,
+							"integrate_sponsorblock": null,
+							"subscriptions_channel_size": null,
+							"subscriptions_live_channel_size": null,
+							"subscriptions_shorts_channel_size": null
+						},
+						"channel_subscribed": true,
+						"channel_followed": true,
+						"channel_tags": [
+							"contract",
+							"alpha"
+						],
+						"channel_tabs": [
+							"videos",
+							"shorts"
+						]
+					},
+					{
+						"channel_id": "UCcontractBBBBBBBBBBBBBB",
+						"channel_active": true,
+						"channel_banner_url": null,
+						"channel_thumb_url": "/media/thumb/channel/UCcontractBBBBBBBBBBBBBB/thumb.jpg",
+						"channel_tvart_url": null,
+						"channel_description": null,
+						"channel_last_refresh": "2026-01-01T00:00:00+00:00",
+						"channel_name": "Contract Channel B",
+						"channel_overwrites": {
+							"auto_ignore_filter": null,
+							"rolling_window_size": 5,
+							"download_format": null,
+							"index_playlists": null,
+							"integrate_sponsorblock": null,
+							"subscriptions_channel_size": null,
+							"subscriptions_live_channel_size": null,
+							"subscriptions_shorts_channel_size": null
+						},
+						"channel_subscribed": false,
+						"channel_followed": true,
+						"channel_tags": [],
+						"channel_tabs": [
+							"videos"
+						]
+					}
+				],
+				"paginate": {
+					"page_size": 100,
+					"page_from": 0,
+					"prev_pages": null,
+					"current_page": 0,
+					"max_hits": false,
+					"params": "followed=true",
+					"last_page": 0,
+					"next_pages": [],
+					"total_hits": 2
+				}
+			}
+		}
+	},
+	{
+		"id": "unfollow-channel",
+		"method": "DELETE",
+		"route": "/api/channel/{channel_id}/follow/",
+		"path": "/api/channel/UCcontractBBBBBBBBBBBBBB/follow/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"channel_id": "UCcontractBBBBBBBBBBBBBB",
+				"channel_followed": false
+			}
+		}
+	},
+	{
+		"id": "follow-all",
+		"method": "POST",
+		"route": "/api/channel/follow-all/",
+		"path": "/api/channel/follow-all/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"count": 1
+			}
+		}
+	},
+	{
+		"id": "subscribe-all-viewer",
+		"method": "POST",
+		"route": "/api/channel/subscribe-all/",
+		"path": "/api/channel/subscribe-all/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "me-update",
+		"method": "POST",
+		"route": "/api/user/me/",
+		"path": "/api/user/me/",
+		"as": "viewer-token",
+		"body": {
+			"page_size": 24,
+			"hide_watched": true
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"stylesheet": "dark.css",
+				"paging": false,
+				"page_size": 24,
+				"sort_by": "published",
+				"sort_order": "desc",
+				"view_style_home": "grid",
+				"view_style_channel": "list",
+				"view_style_downloads": "list",
+				"view_style_playlist": "grid",
+				"vid_type_filter": null,
+				"grid_items": 3,
+				"hide_watched": true,
+				"hide_watched_channel": null,
+				"hide_watched_playlist": null,
+				"show_ignored_only": false,
+				"show_subed_only": null,
+				"show_followed_only": false,
+				"show_subed_only_playlists": null
+			}
+		}
+	},
+	{
+		"id": "me-update-invalid",
+		"method": "POST",
+		"route": "/api/user/me/",
+		"path": "/api/user/me/",
+		"as": "viewer-token",
+		"body": {
+			"page_size": "many"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"page_size": [
+					"A valid integer is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "me-after-update",
+		"method": "GET",
+		"route": "/api/user/me/",
+		"path": "/api/user/me/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"stylesheet": "dark.css",
+				"paging": false,
+				"page_size": 24,
+				"sort_by": "published",
+				"sort_order": "desc",
+				"view_style_home": "grid",
+				"view_style_channel": "list",
+				"view_style_downloads": "list",
+				"view_style_playlist": "grid",
+				"vid_type_filter": null,
+				"grid_items": 3,
+				"hide_watched": true,
+				"hide_watched_channel": null,
+				"hide_watched_playlist": null,
+				"show_ignored_only": false,
+				"show_subed_only": null,
+				"show_followed_only": false,
+				"show_subed_only_playlists": null
+			}
+		}
+	},
+	{
+		"id": "channel-request-invalid",
+		"method": "POST",
+		"route": "/api/channel/request/",
+		"path": "/api/channel/request/",
+		"as": "viewer-token",
+		"body": {
+			"url": "not a channel"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "invalid channel address"
+			}
+		}
+	},
+	{
+		"id": "channel-request-anonymous",
+		"method": "POST",
+		"route": "/api/channel/request/",
+		"path": "/api/channel/request/",
+		"as": "anonymous",
+		"body": {
+			"url": "https://www.youtube.com/channel/UCcontractBBBBBBBBBBBBBB"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "channel-request-existing",
+		"method": "POST",
+		"route": "/api/channel/request/",
+		"path": "/api/channel/request/",
+		"as": "viewer-token",
+		"body": {
+			"url": "https://www.youtube.com/channel/UCcontractRequest0000001"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"result": "merged",
+				"channel_id": "UCcontractRequest0000001",
+				"request": {
+					"id": 1,
+					"url": "https://www.youtube.com/channel/UCcontractRequest0000001",
+					"channel_id": "UCcontractRequest0000001",
+					"status": "pending",
+					"reason": "",
+					"created_at": "2026-01-01T00:00:00Z",
+					"decided_at": null
+				}
+			}
+		}
+	},
+	{
+		"id": "channel-request-approve-viewer",
+		"method": "POST",
+		"route": "/api/channel/request/{request_id}/approve/",
+		"path": "/api/channel/request/1/approve/",
+		"as": "viewer-token",
+		"body": {},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "channel-request-approve-missing",
+		"method": "POST",
+		"route": "/api/channel/request/{request_id}/approve/",
+		"path": "/api/channel/request/999/approve/",
+		"as": "admin-token",
+		"body": {},
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Not found."
+			}
+		}
+	},
+	{
+		"id": "channel-request-reject-viewer",
+		"method": "POST",
+		"route": "/api/channel/request/{request_id}/reject/",
+		"path": "/api/channel/request/1/reject/",
+		"as": "viewer-token",
+		"body": {
+			"reason": "no"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "channel-request-reject",
+		"method": "POST",
+		"route": "/api/channel/request/{request_id}/reject/",
+		"path": "/api/channel/request/1/reject/",
+		"as": "admin-token",
+		"body": {
+			"reason": "Not archived here"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": 1,
+				"url": "https://www.youtube.com/channel/UCcontractRequest0000001",
+				"channel_id": "UCcontractRequest0000001",
+				"status": "rejected",
+				"reason": "Not archived here",
+				"created_at": "2026-01-01T00:00:00Z",
+				"decided_at": "2026-12-06T21:02:28.533210Z",
+				"requested_by": "viewer",
+				"requesters": 1
+			}
+		},
+		"ignore": [
+			"/json/decided_at"
+		]
+	},
+	{
+		"id": "channel-request-reject-again",
+		"method": "POST",
+		"route": "/api/channel/request/{request_id}/reject/",
+		"path": "/api/channel/request/1/reject/",
+		"as": "admin-token",
+		"body": {
+			"reason": "again"
+		},
+		"expect": {
+			"status": 409,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "already decided"
+			}
+		}
+	},
+	{
+		"id": "channel-requests-after-reject",
+		"method": "GET",
+		"route": "/api/channel/request/",
+		"path": "/api/channel/request/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": [
+					{
+						"id": 1,
+						"url": "https://www.youtube.com/channel/UCcontractRequest0000001",
+						"channel_id": "UCcontractRequest0000001",
+						"status": "rejected",
+						"reason": "Not archived here",
+						"created_at": "2026-01-01T00:00:00Z",
+						"decided_at": "2026-12-06T21:02:28.533210Z"
+					}
+				]
+			}
+		},
+		"ignore": [
+			"/json/data/0/decided_at"
+		]
+	},
+	{
+		"id": "channel-subscribe-viewer",
+		"method": "POST",
+		"route": "/api/channel/",
+		"path": "/api/channel/",
+		"as": "viewer-token",
+		"body": {
+			"data": [
+				{
+					"channel_id": "UCcontractBBBBBBBBBBBBBB",
+					"channel_subscribed": true
+				}
+			]
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "channel-subscribe-invalid",
+		"method": "POST",
+		"route": "/api/channel/",
+		"path": "/api/channel/",
+		"as": "admin-token",
+		"body": {
+			"data": "nope"
+		},
+		"expect": {
+			"status": 500,
+			"headers": {
+				"content-type": "text/html"
+			},
+			"bodySha256": "fd62a53afdd49595ccd111b6ac06466a1690e7c8da4aeb0e884b5e0f4e937624",
+			"bodyBytes": 145
+		}
+	},
+	{
+		"id": "channel-update-viewer",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/",
+		"path": "/api/channel/UCcontractAAAAAAAAAAAAAA/",
+		"as": "viewer-token",
+		"body": {
+			"channel_subscribed": false
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "channel-update-invalid",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/",
+		"path": "/api/channel/UCcontractAAAAAAAAAAAAAA/",
+		"as": "admin-token",
+		"body": {
+			"channel_overwrites": {
+				"rolling_window_size": -1
+			}
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"channel_overwrites": {
+					"rolling_window_size": [
+						"Must be an integer from 1 to 2147483647 or null."
+					]
+				}
+			}
+		}
+	},
+	{
+		"id": "channel-schedule-invalid",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/schedule/",
+		"path": "/api/channel/UCcontractAAAAAAAAAAAAAA/schedule/",
+		"as": "admin-token",
+		"body": {
+			"schedule": "every full moon"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "Invalid value for minutes. Must be an integer."
+			}
+		}
+	},
+	{
+		"id": "channel-schedule-set",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/schedule/",
+		"path": "/api/channel/UCcontractAAAAAAAAAAAAAA/schedule/",
+		"as": "admin-token",
+		"body": {
+			"schedule": "off"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"schedule": "off",
+				"effective": "off",
+				"source": "channel",
+				"subscribed": true,
+				"next_due": null,
+				"last_check": null,
+				"reason": null,
+				"timezone": "UTC"
+			}
+		}
+	},
+	{
+		"id": "channel-schedule-missing",
+		"method": "POST",
+		"route": "/api/channel/{channel_id}/schedule/",
+		"path": "/api/channel/UCcontractUnknown0000000/schedule/",
+		"as": "admin-token",
+		"body": {
+			"schedule": "off"
+		},
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Not found."
+			}
+		}
+	},
+	{
+		"id": "channel-checks-invalid",
+		"method": "POST",
+		"route": "/api/task/channel-checks/",
+		"path": "/api/task/channel-checks/",
+		"as": "admin-token",
+		"body": {
+			"schedule": "every full moon"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "Invalid value for minutes. Must be an integer."
+			}
+		}
+	},
+	{
+		"id": "channel-checks-viewer",
+		"method": "POST",
+		"route": "/api/task/channel-checks/",
+		"path": "/api/task/channel-checks/",
+		"as": "viewer-token",
+		"body": {
+			"schedule": "off"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "playlist-subscribe-viewer",
+		"method": "POST",
+		"route": "/api/playlist/",
+		"path": "/api/playlist/",
+		"as": "viewer-token",
+		"body": {
+			"data": [
+				{
+					"playlist_id": "PLcontract000000000000000000000001",
+					"playlist_subscribed": false
+				}
+			]
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "playlist-subscribe-invalid",
+		"method": "POST",
+		"route": "/api/playlist/",
+		"path": "/api/playlist/",
+		"as": "admin-token",
+		"body": {
+			"data": "nope"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": {
+					"non_field_errors": [
+						"Expected a list of items but got type \"str\"."
+					]
+				}
+			}
+		}
+	},
+	{
+		"id": "playlist-sort-order",
+		"method": "POST",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/PLcontract000000000000000000000001/",
+		"as": "admin-token",
+		"body": {
+			"playlist_sort_order": "bottom"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_active": true,
+				"playlist_channel": "Contract Channel A",
+				"playlist_channel_id": "UCcontractAAAAAAAAAAAAAA",
+				"playlist_description": "Regular playlist of channel A.",
+				"playlist_entries": [
+					{
+						"youtube_id": "contractV01",
+						"title": "Alpha first video",
+						"uploader": "Contract Channel A",
+						"idx": 0,
+						"downloaded": true
+					},
+					{
+						"youtube_id": "contractX99",
+						"title": "Missing entry",
+						"uploader": "Contract Channel A",
+						"idx": 1,
+						"downloaded": false
+					},
+					{
+						"youtube_id": "contractV02",
+						"title": "Alpha second video",
+						"uploader": "Contract Channel A",
+						"idx": 2,
+						"downloaded": true
+					}
+				],
+				"playlist_id": "PLcontract000000000000000000000001",
+				"playlist_last_refresh": "1767225600",
+				"playlist_name": "Contract playlist",
+				"playlist_subscribed": true,
+				"playlist_sort_order": "bottom",
+				"playlist_thumbnail": "https://example.com/pl.jpg",
+				"playlist_type": "regular"
+			}
+		}
+	},
+	{
+		"id": "playlist-sort-order-viewer",
+		"method": "POST",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/PLcontract000000000000000000000001/",
+		"as": "viewer-token",
+		"body": {
+			"playlist_sort_order": "bottom"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "playlist-after-sort-order",
+		"method": "GET",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/PLcontract000000000000000000000001/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_active": true,
+				"playlist_channel": "Contract Channel A",
+				"playlist_channel_id": "UCcontractAAAAAAAAAAAAAA",
+				"playlist_description": "Regular playlist of channel A.",
+				"playlist_entries": [
+					{
+						"youtube_id": "contractV01",
+						"title": "Alpha first video",
+						"uploader": "Contract Channel A",
+						"idx": 0,
+						"downloaded": true
+					},
+					{
+						"youtube_id": "contractX99",
+						"title": "Missing entry",
+						"uploader": "Contract Channel A",
+						"idx": 1,
+						"downloaded": false
+					},
+					{
+						"youtube_id": "contractV02",
+						"title": "Alpha second video",
+						"uploader": "Contract Channel A",
+						"idx": 2,
+						"downloaded": true
+					}
+				],
+				"playlist_id": "PLcontract000000000000000000000001",
+				"playlist_last_refresh": "2026-01-01T00:00:00+00:00",
+				"playlist_name": "Contract playlist",
+				"playlist_subscribed": true,
+				"playlist_sort_order": "bottom",
+				"playlist_thumbnail": "/media/thumb/video/contractV01.jpg",
+				"playlist_type": "regular"
+			}
+		}
+	},
+	{
+		"id": "custom-playlist-create-viewer",
+		"method": "POST",
+		"route": "/api/playlist/custom/",
+		"path": "/api/playlist/custom/",
+		"as": "viewer-token",
+		"body": {
+			"playlist_name": "Mine"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "custom-playlist-create-invalid",
+		"method": "POST",
+		"route": "/api/playlist/custom/",
+		"path": "/api/playlist/custom/",
+		"as": "admin-token",
+		"body": {},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_name": [
+					"This field is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "custom-playlist-add",
+		"method": "POST",
+		"route": "/api/playlist/custom/{playlist_id}/",
+		"path": "/api/playlist/custom/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"body": {
+			"action": "create",
+			"video_id": "contractV01"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_active": true,
+				"playlist_channel": "",
+				"playlist_channel_id": "",
+				"playlist_description": null,
+				"playlist_entries": [
+					{
+						"youtube_id": "contractV04",
+						"title": "Beta only video",
+						"uploader": "Contract Channel B",
+						"idx": 0,
+						"downloaded": true
+					},
+					{
+						"youtube_id": "contractV01",
+						"title": "Alpha first video",
+						"uploader": "Contract Channel A",
+						"idx": 1,
+						"downloaded": true
+					}
+				],
+				"playlist_id": "playlist_00000000-0000-4000-8000-00000000c0de",
+				"playlist_last_refresh": "1796590948",
+				"playlist_name": "Contract custom list",
+				"playlist_subscribed": false,
+				"playlist_sort_order": "top",
+				"playlist_thumbnail": "videos/c/contractV04.jpg",
+				"playlist_type": "custom"
+			}
+		},
+		"ignore": [
+			"/json/playlist_last_refresh"
+		]
+	},
+	{
+		"id": "custom-playlist-move",
+		"method": "POST",
+		"route": "/api/playlist/custom/{playlist_id}/",
+		"path": "/api/playlist/custom/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"body": {
+			"action": "top",
+			"video_id": "contractV01"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_active": true,
+				"playlist_channel": "",
+				"playlist_channel_id": "",
+				"playlist_description": null,
+				"playlist_entries": [
+					{
+						"youtube_id": "contractV01",
+						"title": "Alpha first video",
+						"uploader": "Contract Channel A",
+						"idx": 0,
+						"downloaded": true
+					},
+					{
+						"youtube_id": "contractV04",
+						"title": "Beta only video",
+						"uploader": "Contract Channel B",
+						"idx": 1,
+						"downloaded": true
+					}
+				],
+				"playlist_id": "playlist_00000000-0000-4000-8000-00000000c0de",
+				"playlist_last_refresh": "1796590948",
+				"playlist_name": "Contract custom list",
+				"playlist_subscribed": false,
+				"playlist_sort_order": "top",
+				"playlist_thumbnail": "videos/c/contractV01.jpg",
+				"playlist_type": "custom"
+			}
+		},
+		"ignore": [
+			"/json/playlist_last_refresh"
+		]
+	},
+	{
+		"id": "custom-playlist-remove",
+		"method": "POST",
+		"route": "/api/playlist/custom/{playlist_id}/",
+		"path": "/api/playlist/custom/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"body": {
+			"action": "remove",
+			"video_id": "contractV04"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_active": true,
+				"playlist_channel": "",
+				"playlist_channel_id": "",
+				"playlist_description": null,
+				"playlist_entries": [
+					{
+						"youtube_id": "contractV01",
+						"title": "Alpha first video",
+						"uploader": "Contract Channel A",
+						"idx": 0,
+						"downloaded": true
+					}
+				],
+				"playlist_id": "playlist_00000000-0000-4000-8000-00000000c0de",
+				"playlist_last_refresh": "1796590948",
+				"playlist_name": "Contract custom list",
+				"playlist_subscribed": false,
+				"playlist_sort_order": "top",
+				"playlist_thumbnail": "videos/c/contractV01.jpg",
+				"playlist_type": "custom"
+			}
+		},
+		"ignore": [
+			"/json/playlist_last_refresh"
+		]
+	},
+	{
+		"id": "custom-playlist-invalid-action",
+		"method": "POST",
+		"route": "/api/playlist/custom/{playlist_id}/",
+		"path": "/api/playlist/custom/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"body": {
+			"action": "explode",
+			"video_id": "contractV01"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"action": [
+					"\"explode\" is not a valid choice."
+				]
+			}
+		}
+	},
+	{
+		"id": "custom-playlist-after-edits",
+		"method": "GET",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"playlist_active": true,
+				"playlist_channel": "",
+				"playlist_channel_id": "",
+				"playlist_description": null,
+				"playlist_entries": [
+					{
+						"youtube_id": "contractV01",
+						"title": "Alpha first video",
+						"uploader": "Contract Channel A",
+						"idx": 0,
+						"downloaded": true
+					}
+				],
+				"playlist_id": "playlist_00000000-0000-4000-8000-00000000c0de",
+				"playlist_last_refresh": "2026-12-06T21:02:28+00:00",
+				"playlist_name": "Contract custom list",
+				"playlist_subscribed": false,
+				"playlist_sort_order": "top",
+				"playlist_thumbnail": "/media/thumb/video/contractV01.jpg",
+				"playlist_type": "custom"
+			}
+		},
+		"ignore": [
+			"/json/playlist_last_refresh"
+		]
+	},
+	{
+		"id": "download-add-viewer",
+		"method": "POST",
+		"route": "/api/download/",
+		"path": "/api/download/",
+		"as": "viewer-token",
+		"body": {
+			"data": [
+				{
+					"youtube_id": "contractV01",
+					"status": "pending"
+				}
+			]
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "download-add-invalid",
+		"method": "POST",
+		"route": "/api/download/",
+		"path": "/api/download/",
+		"as": "admin-token",
+		"body": {
+			"data": "nope"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": {
+					"non_field_errors": [
+						"Expected a list of items but got type \"str\"."
+					]
+				}
+			}
+		}
+	},
+	{
+		"id": "download-ignore-one",
+		"method": "POST",
+		"route": "/api/download/{video_id}/",
+		"path": "/api/download/contractQ02/",
+		"as": "admin-token",
+		"body": {
+			"status": "ignore"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"status": "ignore"
+			}
+		}
+	},
+	{
+		"id": "download-status-invalid",
+		"method": "POST",
+		"route": "/api/download/{video_id}/",
+		"path": "/api/download/contractQ02/",
+		"as": "admin-token",
+		"body": {
+			"status": "explode"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"status": [
+					"\"explode\" is not a valid choice."
+				]
+			}
+		}
+	},
+	{
+		"id": "download-update-missing",
+		"method": "POST",
+		"route": "/api/download/{video_id}/",
+		"path": "/api/download/contractX99/",
+		"as": "admin-token",
+		"body": {
+			"status": "ignore"
+		},
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "Download item not found"
+			}
+		}
+	},
+	{
+		"id": "download-bulk-invalid",
+		"method": "PATCH",
+		"route": "/api/download/",
+		"path": "/api/download/?filter=ignore",
+		"as": "admin-token",
+		"body": {
+			"status": "explode"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"status": [
+					"\"explode\" is not a valid choice."
+				]
+			}
+		}
+	},
+	{
+		"id": "download-bulk-to-ignore",
+		"method": "PATCH",
+		"route": "/api/download/",
+		"path": "/api/download/?filter=pending&channel=UCcontractAAAAAAAAAAAAAA",
+		"as": "admin-token",
+		"body": {
+			"status": "ignore"
+		},
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "download-list-after-bulk",
+		"method": "GET",
+		"route": "/api/download/",
+		"path": "/api/download/?filter=ignore",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": [
+					{
+						"auto_start": false,
+						"channel_id": "UCcontractAAAAAAAAAAAAAA",
+						"channel_indexed": true,
+						"channel_name": "Contract Channel A",
+						"duration": "10:00",
+						"published": "2025-05-01",
+						"status": "ignore",
+						"timestamp": 1767225600,
+						"title": "Queued alpha video",
+						"vid_thumb_url": "https://example.com/q1.jpg",
+						"vid_type": "videos",
+						"youtube_id": "contractQ01"
+					},
+					{
+						"auto_start": false,
+						"channel_id": "UCcontractBBBBBBBBBBBBBB",
+						"channel_indexed": true,
+						"channel_name": "Contract Channel B",
+						"duration": "0:30",
+						"published": "2025-05-02",
+						"status": "ignore",
+						"timestamp": 1767225601,
+						"title": "Queued beta short",
+						"vid_thumb_url": "https://example.com/q2.jpg",
+						"vid_type": "shorts",
+						"youtube_id": "contractQ02"
+					},
+					{
+						"auto_start": false,
+						"channel_id": "UCcontractAAAAAAAAAAAAAA",
+						"channel_indexed": true,
+						"channel_name": "Contract Channel A",
+						"duration": "5:00",
+						"ignore_reason": "rolling_window",
+						"published": "2025-05-03",
+						"status": "ignore",
+						"timestamp": 1767225602,
+						"title": "Ignored alpha video",
+						"vid_thumb_url": "https://example.com/q3.jpg",
+						"vid_type": "videos",
+						"youtube_id": "contractQ03"
+					}
+				],
+				"paginate": {
+					"page_size": 100,
+					"page_from": 0,
+					"prev_pages": null,
+					"current_page": 0,
+					"max_hits": false,
+					"params": "filter=ignore",
+					"last_page": 0,
+					"next_pages": [],
+					"total_hits": 3
+				}
+			}
+		}
+	},
+	{
+		"id": "download-delete-one",
+		"method": "DELETE",
+		"route": "/api/download/{video_id}/",
+		"path": "/api/download/contractQ03/",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "download-delete-viewer",
+		"method": "DELETE",
+		"route": "/api/download/{video_id}/",
+		"path": "/api/download/contractQ01/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "download-delete-ignored",
+		"method": "DELETE",
+		"route": "/api/download/",
+		"path": "/api/download/?filter=ignore",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "download-delete-missing-filter",
+		"method": "DELETE",
+		"route": "/api/download/",
+		"path": "/api/download/",
+		"as": "admin-token",
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"filter": [
+					"This field is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "download-list-after-delete",
+		"method": "GET",
+		"route": "/api/download/",
+		"path": "/api/download/?filter=ignore",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": [],
+				"paginate": {
+					"page_size": 100,
+					"page_from": 0,
+					"prev_pages": null,
+					"current_page": 0,
+					"max_hits": false,
+					"params": "filter=ignore",
+					"last_page": 0,
+					"next_pages": [],
+					"total_hits": 0
+				}
+			}
+		}
+	},
+	{
+		"id": "task-start-viewer",
+		"method": "POST",
+		"route": "/api/task/by-name/{task_name}/",
+		"path": "/api/task/by-name/download_pending/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "task-start-unknown",
+		"method": "POST",
+		"route": "/api/task/by-name/{task_name}/",
+		"path": "/api/task/by-name/no_such_task/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "task name not found"
+			}
+		}
+	},
+	{
+		"id": "task-command-unknown-id",
+		"method": "POST",
+		"route": "/api/task/by-id/{task_id}/",
+		"path": "/api/task/by-id/00000000-0000-0000-0000-000000000000/",
+		"as": "admin-token",
+		"body": {
+			"command": "stop"
+		},
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "task ID not found"
+			}
+		}
+	},
+	{
+		"id": "schedule-set",
+		"method": "POST",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/thumbnail_check/",
+		"as": "admin-token",
+		"body": {
+			"schedule": "0 3 *"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"name": "thumbnail_check",
+				"schedule": "0 3 *",
+				"schedule_human": "0 3 *",
+				"last_run_at": "2026-12-06T21:02:28.856210Z",
+				"config": {}
+			}
+		},
+		"ignore": [
+			"/json/last_run_at"
+		]
+	},
+	{
+		"id": "schedule-set-invalid",
+		"method": "POST",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/thumbnail_check/",
+		"as": "admin-token",
+		"body": {
+			"schedule": "never ever"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "expected three cron schedule fields"
+			}
+		}
+	},
+	{
+		"id": "schedule-after-set",
+		"method": "GET",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/thumbnail_check/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"name": "thumbnail_check",
+				"schedule": "0 3 *",
+				"schedule_human": "0 3 *",
+				"last_run_at": "2026-12-06T21:02:28.856210Z",
+				"config": {}
+			}
+		},
+		"ignore": [
+			"/json/last_run_at"
+		]
+	},
+	{
+		"id": "schedule-delete",
+		"method": "DELETE",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/thumbnail_check/",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "schedule-delete-unknown",
+		"method": "DELETE",
+		"route": "/api/task/schedule/{task_name}/",
+		"path": "/api/task/schedule/no_such_task/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "No CustomPeriodicTask matches the given query."
+			}
+		}
+	},
+	{
+		"id": "task-notification-add",
+		"method": "POST",
+		"route": "/api/task/notification/",
+		"path": "/api/task/notification/",
+		"as": "admin-token",
+		"body": {
+			"task_name": "download_pending",
+			"url": "json://example.com/contract"
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"download_pending": {
+					"urls": [
+						"json://example.com/contract"
+					],
+					"title": "Downloading"
+				}
+			}
+		}
+	},
+	{
+		"id": "task-notification-invalid",
+		"method": "POST",
+		"route": "/api/task/notification/",
+		"path": "/api/task/notification/",
+		"as": "admin-token",
+		"body": {
+			"task_name": "no_such_task",
+			"url": "json://example.com/contract"
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"task_name": [
+					"\"no_such_task\" is not a valid choice."
+				]
+			}
+		}
+	},
+	{
+		"id": "task-notifications-after-add",
+		"method": "GET",
+		"route": "/api/task/notification/",
+		"path": "/api/task/notification/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"download_pending": {
+					"urls": [
+						"json://example.com/contract"
+					],
+					"title": "Downloading"
+				}
+			}
+		}
+	},
+	{
+		"id": "task-notification-delete",
+		"method": "DELETE",
+		"route": "/api/task/notification/",
+		"path": "/api/task/notification/",
+		"as": "admin-token",
+		"body": {
+			"task_name": "download_pending",
+			"url": "json://example.com/contract"
+		},
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "task-notification-test-invalid",
+		"method": "POST",
+		"route": "/api/task/notification/test/",
+		"path": "/api/task/notification/test/",
+		"as": "admin-token",
+		"body": {},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"url": [
+					"This field is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "task-notification-test-viewer",
+		"method": "POST",
+		"route": "/api/task/notification/test/",
+		"path": "/api/task/notification/test/",
+		"as": "viewer-token",
+		"body": {
+			"url": "json://example.com/contract"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "config-update-viewer",
+		"method": "POST",
+		"route": "/api/appsettings/config/",
+		"path": "/api/appsettings/config/",
+		"as": "viewer-token",
+		"body": {
+			"downloads": {
+				"limit_speed": 1000
+			}
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "config-update",
+		"method": "POST",
+		"route": "/api/appsettings/config/",
+		"path": "/api/appsettings/config/",
+		"as": "admin-token",
+		"body": {
+			"downloads": {
+				"limit_speed": 1000
+			}
+		},
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": 1000,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			}
+		}
+	},
+	{
+		"id": "config-update-unknown-field",
+		"method": "POST",
+		"route": "/api/appsettings/config/",
+		"path": "/api/appsettings/config/",
+		"as": "admin-token",
+		"body": {
+			"nonsense": {
+				"a": 1
+			}
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "Unknown fields: nonsense"
+			}
+		}
+	},
+	{
+		"id": "config-after-update",
+		"method": "GET",
+		"route": "/api/appsettings/config/",
+		"path": "/api/appsettings/config/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": 1000,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			}
+		}
+	},
+	{
+		"id": "cookie-validate-viewer",
+		"method": "POST",
+		"route": "/api/appsettings/cookie/",
+		"path": "/api/appsettings/cookie/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "cookie-update-empty",
+		"method": "PUT",
+		"route": "/api/appsettings/cookie/",
+		"path": "/api/appsettings/cookie/",
+		"as": "admin-token",
+		"body": {
+			"cookie": ""
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"cookie": [
+					"This field may not be blank."
+				]
+			}
+		}
+	},
+	{
+		"id": "cookie-update-viewer",
+		"method": "PUT",
+		"route": "/api/appsettings/cookie/",
+		"path": "/api/appsettings/cookie/",
+		"as": "viewer-token",
+		"body": {
+			"cookie": "x"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "cookie-revoke",
+		"method": "DELETE",
+		"route": "/api/appsettings/cookie/",
+		"path": "/api/appsettings/cookie/",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "backup-create-viewer",
+		"method": "POST",
+		"route": "/api/appsettings/backup/",
+		"path": "/api/appsettings/backup/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "backup-restore-disabled",
+		"method": "POST",
+		"route": "/api/appsettings/backup/{filename}/",
+		"path": "/api/appsettings/backup/missing.dump/",
+		"as": "admin-token",
+		"expect": {
+			"status": 409,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "Online restore is disabled. Stop app and workers, then run python manage.py restore_backup <filename> --quiesced --target-database <database>. See backend/docs/postgresql-backup.md."
+			}
+		}
+	},
+	{
+		"id": "backup-delete-missing",
+		"method": "DELETE",
+		"route": "/api/appsettings/backup/{filename}/",
+		"path": "/api/appsettings/backup/missing.dump/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "rescan-viewer",
+		"method": "POST",
+		"route": "/api/appsettings/rescan-filesystem/",
+		"path": "/api/appsettings/rescan-filesystem/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "rescan-anonymous",
+		"method": "POST",
+		"route": "/api/appsettings/rescan-filesystem/",
+		"path": "/api/appsettings/rescan-filesystem/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "manual-import-viewer",
+		"method": "POST",
+		"route": "/api/appsettings/manual-import/",
+		"path": "/api/appsettings/manual-import/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "refresh-viewer",
+		"method": "POST",
+		"route": "/api/refresh/",
+		"path": "/api/refresh/",
+		"as": "viewer-token",
+		"body": {
+			"video": [
+				"contractV01"
+			]
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "refresh-invalid",
+		"method": "POST",
+		"route": "/api/refresh/",
+		"path": "/api/refresh/",
+		"as": "admin-token",
+		"body": {
+			"nonsense": [
+				"contractV01"
+			]
+		},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"non_field_errors": [
+					"Supply channel or playlist IDs."
+				]
+			}
+		}
+	},
+	{
+		"id": "video-delete-viewer",
+		"method": "DELETE",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV02/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "video-delete",
+		"method": "DELETE",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV02/",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "video-after-delete",
+		"method": "GET",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV02/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "video not found"
+			}
+		}
+	},
+	{
+		"id": "stream-after-delete",
+		"method": "GET",
+		"route": "/media/stream/{channel_id}/{video_id}.mp4",
+		"path": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV02.mp4",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "file not found"
+			}
+		}
+	},
+	{
+		"id": "playlist-delete-viewer",
+		"method": "DELETE",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "playlist-delete",
+		"method": "DELETE",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "playlist-after-delete",
+		"method": "GET",
+		"route": "/api/playlist/{playlist_id}/",
+		"path": "/api/playlist/playlist_00000000-0000-4000-8000-00000000c0de/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "playlist not found"
+			}
+		}
+	},
+	{
+		"id": "channel-delete-viewer",
+		"method": "DELETE",
+		"route": "/api/channel/{channel_id}/",
+		"path": "/api/channel/UCcontractBBBBBBBBBBBBBB/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "channel-delete",
+		"method": "DELETE",
+		"route": "/api/channel/{channel_id}/",
+		"path": "/api/channel/UCcontractBBBBBBBBBBBBBB/",
+		"as": "admin-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "channel-after-delete",
+		"method": "GET",
+		"route": "/api/channel/{channel_id}/",
+		"path": "/api/channel/UCcontractBBBBBBBBBBBBBB/",
+		"as": "admin-token",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"error": "channel not found"
+			}
+		}
+	},
+	{
+		"id": "video-list-after-deletes",
+		"method": "GET",
+		"route": "/api/video/",
+		"path": "/api/video/",
+		"as": "admin-token",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": [
+					{
+						"active": true,
+						"category": [
+							"Entertainment"
+						],
+						"channel": {
+							"channel_id": "UCcontractAAAAAAAAAAAAAA",
+							"channel_active": true,
+							"channel_banner_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/banner.jpg",
+							"channel_thumb_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/thumb.jpg",
+							"channel_tvart_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/tvart.jpg",
+							"channel_description": "First channel of the contract seed.",
+							"channel_last_refresh": "2026-01-01T00:00:00+00:00",
+							"channel_name": "Contract Channel A",
+							"channel_overwrites": {
+								"auto_ignore_filter": null,
+								"rolling_window_size": null,
+								"download_format": null,
+								"index_playlists": null,
+								"integrate_sponsorblock": null,
+								"subscriptions_channel_size": null,
+								"subscriptions_live_channel_size": null,
+								"subscriptions_shorts_channel_size": null
+							},
+							"channel_subscribed": true,
+							"channel_followed": true,
+							"channel_tags": [
+								"contract",
+								"alpha"
+							],
+							"channel_tabs": [
+								"videos",
+								"shorts"
+							]
+						},
+						"date_downloaded": 1767528000,
+						"description": "",
+						"media_size": 4096,
+						"media_url": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractS01.mp4",
+						"player": {
+							"watched": false,
+							"duration": 30,
+							"duration_str": "30s"
+						},
+						"playlist": [],
+						"published": "2025-03-01T12:00:00+00:00",
+						"streams": [
+							{
+								"bitrate": 1000000,
+								"codec": "h264",
+								"height": 720,
+								"index": 0,
+								"type": "video",
+								"width": 1280
+							},
+							{
+								"bitrate": 128000,
+								"codec": "aac",
+								"index": 1,
+								"type": "audio"
+							}
+						],
+						"subtitles": [
+							{
+								"ext": "vtt",
+								"lang": "en",
+								"media_url": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractS01.en.vtt",
+								"name": "English",
+								"source": "user",
+								"url": "https://example.com/sub.vtt"
+							}
+						],
+						"tags": [],
+						"title": "Alpha short",
+						"vid_last_refresh": "2026-01-01T00:00:00+00:00",
+						"vid_thumb_url": "/media/thumb/video/contractS01.jpg",
+						"vid_type": "shorts",
+						"youtube_id": "contractS01"
+					},
+					{
+						"active": true,
+						"category": [
+							"Education"
+						],
+						"channel": {
+							"channel_id": "UCcontractAAAAAAAAAAAAAA",
+							"channel_active": true,
+							"channel_banner_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/banner.jpg",
+							"channel_thumb_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/thumb.jpg",
+							"channel_tvart_url": "/media/thumb/channel/UCcontractAAAAAAAAAAAAAA/tvart.jpg",
+							"channel_description": "First channel of the contract seed.",
+							"channel_last_refresh": "2026-01-01T00:00:00+00:00",
+							"channel_name": "Contract Channel A",
+							"channel_overwrites": {
+								"auto_ignore_filter": null,
+								"rolling_window_size": null,
+								"download_format": null,
+								"index_playlists": null,
+								"integrate_sponsorblock": null,
+								"subscriptions_channel_size": null,
+								"subscriptions_live_channel_size": null,
+								"subscriptions_shorts_channel_size": null
+							},
+							"channel_subscribed": true,
+							"channel_followed": true,
+							"channel_tags": [
+								"contract",
+								"alpha"
+							],
+							"channel_tabs": [
+								"videos",
+								"shorts"
+							]
+						},
+						"date_downloaded": 1767355200,
+						"description": "A searchable description about gardening.",
+						"media_size": 4096,
+						"media_url": "/media/stream/UCcontractAAAAAAAAAAAAAA/contractV01.mp4",
+						"player": {
+							"watched": false,
+							"duration": 120,
+							"duration_str": "2m"
+						},
+						"playlist": [
+							"PLcontract000000000000000000000001"
+						],
+						"published": "2025-01-01T12:00:00+00:00",
+						"streams": [
+							{
+								"bitrate": 1000000,
+								"codec": "h264",
+								"height": 720,
+								"index": 0,
+								"type": "video",
+								"width": 1280
+							},
+							{
+								"bitrate": 128000,
+								"codec": "aac",
+								"index": 1,
+								"type": "audio"
+							}
+						],
+						"subtitles": [
+							{
+								"ext": "vtt",
+								"lang": "en",
+								"media_url": "/media/subtitle/UCcontractAAAAAAAAAAAAAA/contractV01.en.vtt",
+								"name": "English",
+								"source": "user",
+								"url": "https://example.com/sub.vtt"
+							}
+						],
+						"tags": [
+							"garden",
+							"alpha"
+						],
+						"title": "Alpha first video",
+						"vid_last_refresh": "2026-01-01T00:00:00+00:00",
+						"vid_thumb_url": "/media/thumb/video/contractV01.jpg",
+						"vid_type": "videos",
+						"youtube_id": "contractV01"
+					}
+				],
+				"paginate": {
+					"page_size": 100,
+					"page_from": 0,
+					"prev_pages": null,
+					"current_page": 0,
+					"max_hits": false,
+					"params": "",
+					"last_page": 0,
+					"next_pages": [],
+					"total_hits": 2
+				}
+			}
+		}
+	}
+]

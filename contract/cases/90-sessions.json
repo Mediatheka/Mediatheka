@@ -1,0 +1,102 @@
+[
+	{
+		"id": "logout-viewer",
+		"method": "POST",
+		"route": "/api/user/logout/",
+		"path": "/api/user/logout/",
+		"as": "viewer-fresh-session",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "logout-anonymous",
+		"method": "POST",
+		"route": "/api/user/logout/",
+		"path": "/api/user/logout/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "logout-viewer-token",
+		"method": "POST",
+		"route": "/api/user/logout/",
+		"path": "/api/user/logout/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "token-revoke-viewer",
+		"method": "DELETE",
+		"route": "/api/appsettings/token/",
+		"path": "/api/appsettings/token/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "You do not have permission to perform this action."
+			}
+		}
+	},
+	{
+		"id": "token-revoke",
+		"method": "DELETE",
+		"route": "/api/appsettings/token/",
+		"path": "/api/appsettings/token/",
+		"as": "admin-session",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "account-revoked-admin-token",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "admin-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Invalid token."
+			}
+		}
+	},
+	{
+		"id": "token-after-revoke",
+		"method": "GET",
+		"route": "/api/appsettings/token/",
+		"path": "/api/appsettings/token/",
+		"as": "admin-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"token": "generated-during-test"
+			}
+		},
+		"ignore": [
+			"/json/token"
+		]
+	}
+]

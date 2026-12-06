@@ -1,0 +1,224 @@
+import { readdir, rmdir, unlink } from "node:fs/promises";
+import { join } from "node:path";
+import { and, asc, count, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
+import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
+import { channel, channelFollow, download, playlist, userSettings, video } from "../../shared/db/schema/index.ts";
+import { durationString } from "../../shared/lib/format.ts";
+import { truthy } from "../../shared/lib/python.ts";
+import { getSettings } from "../settings/index.ts";
+import type { ChannelAggs, ChannelNav } from "./schema.ts";
+import { type ChannelRow, channelWire } from "./wire.ts";
+
+// Library scoping (backend/common/src/visibility.py). channel_follow is the single source of truth;
+// channel.subscribed stays the admin's download switch. This is not access control: any signed-in
+// account opens any indexed channel by ID. Lists, feeds and stats of every account, admins included,
+// cover only followed channels; the channel list itself shows every channel with the caller's follow
+// state and narrows to follows with ?followed=true.
+
+/** The channel IDs an account follows, as a subquery for `inArray(column, …)` in other features' lists. */
+export function followedChannels(db: AppDatabase, userId: number) {
+	return db.select({ id: channelFollow.channelId }).from(channelFollow).where(eq(channelFollow.userId, userId));
+}
+
+/** The channel IDs an account follows. */
+export async function followedChannelIds(db: AppDatabase, userId: number): Promise<string[]> {
+	return (await followedChannels(db, userId)).map((row) => row.id);
+}
+
+/** Channels as the API shows them, in the given order, with the account's follow state (mark_followed). */
+export async function channelWires(db: AppDatabase, userId: number, rows: readonly ChannelRow[]) {
+	const ids = rows.map((row) => row.id);
+	const followed = new Set(
+		ids.length
+			? (
+					await db
+						.select({ id: channelFollow.channelId })
+						.from(channelFollow)
+						.where(and(eq(channelFollow.userId, userId), inArray(channelFollow.channelId, ids)))
+				).map((row) => row.id)
+			: [],
+	);
+	return rows.map((row) => channelWire(row, followed.has(row.id)));
+}
+
+export async function findChannel(db: AppDatabase, channelId: string): Promise<ChannelRow | undefined> {
+	return (await db.select().from(channel).where(eq(channel.id, channelId)))[0];
+}
+
+async function channelExists(db: AppDatabase, channelId: string): Promise<boolean> {
+	return (await db.$count(channel, eq(channel.id, channelId))) > 0;
+}
+
+export type ChannelFilter = { userId: number; followed: boolean; subscribed?: boolean };
+
+/** One page of channels by name, and how many match. */
+export async function listChannels(
+	db: AppDatabase,
+	filter: ChannelFilter,
+	page: { offset: number; limit: number },
+): Promise<{ rows: ChannelRow[]; count: number }> {
+	const conditions: SQL[] = [];
+	if (filter.followed) conditions.push(inArray(channel.id, followedChannels(db, filter.userId)));
+	if (filter.subscribed !== undefined) conditions.push(eq(channel.subscribed, filter.subscribed));
+	const where = conditions.length ? and(...conditions) : undefined;
+	const rows = await db
+		.select()
+		.from(channel)
+		.where(where)
+		.orderBy(asc(channel.name), asc(channel.id))
+		.offset(page.offset)
+		.limit(page.limit);
+	return { rows, count: await db.$count(channel, where) };
+}
+
+/** Follows an indexed channel; false when it is not indexed. Following twice changes nothing. */
+export async function follow(db: AppDatabase, userId: number, channelId: string): Promise<boolean> {
+	if (!(await channelExists(db, channelId))) return false;
+	await db.insert(channelFollow).values({ userId, channelId, createdAt: new Date() }).onConflictDoNothing();
+	return true;
+}
+
+/** Unfollows; an unknown or unfollowed channel is no error. */
+export async function unfollow(db: AppDatabase, userId: number, channelId: string): Promise<void> {
+	await db.delete(channelFollow).where(and(eq(channelFollow.userId, userId), eq(channelFollow.channelId, channelId)));
+}
+
+function unfollowed(db: AppDatabase, userId: number) {
+	return notInArray(channel.id, followedChannels(db, userId));
+}
+
+/** How many indexed channels the account does not follow. */
+export async function countUnfollowed(db: AppDatabase, userId: number): Promise<number> {
+	return db.$count(channel, unfollowed(db, userId));
+}
+
+/** Follows every indexed channel; answers how many follows it added. Never subscribes or downloads. */
+export async function followAll(db: AppDatabase, userId: number): Promise<number> {
+	const ids = (await db.select({ id: channel.id }).from(channel).where(unfollowed(db, userId))).map((row) => row.id);
+	if (ids.length) {
+		const createdAt = new Date();
+		await db
+			.insert(channelFollow)
+			.values(ids.map((channelId) => ({ userId, channelId, createdAt })))
+			.onConflictDoNothing();
+	}
+	return ids.length;
+}
+
+/** Item count, size and duration of a channel's archived videos; undefined for an unknown channel. */
+export async function channelAggs(db: AppDatabase, channelId: string): Promise<ChannelAggs | undefined> {
+	if (!(await channelExists(db, channelId))) return undefined;
+	const [totals] = await db
+		.select({
+			items: count(),
+			size: sql<string | null>`sum(${video.mediaSize})`,
+			duration: sql<number | null>`sum(${video.duration})`,
+		})
+		.from(video)
+		.where(eq(video.channelId, channelId));
+	const duration = Number(totals?.duration ?? 0);
+	return {
+		total_items: { value: totals?.items ?? 0 },
+		total_size: { value: Number(totals?.size ?? 0) },
+		total_duration: { value: Math.trunc(duration), value_str: durationString(duration) },
+	};
+}
+
+async function exists(query: PromiseLike<unknown[]>): Promise<boolean> {
+	return (await query).length > 0;
+}
+
+/** Podcast detection of the application settings (subscriptions.podcast_detection, off by default). */
+async function podcastDetection(executor: Executor): Promise<boolean> {
+	// Unvalidated, as AppConfig().config; Django fails on a missing subscriptions section (KeyError).
+	const { subscriptions } = (await getSettings(executor)) as unknown as Record<string, unknown>;
+	if (subscriptions === undefined) throw new Error("app_settings has no subscriptions section");
+	return truthy((subscriptions as Record<string, unknown> | null)?.podcast_detection ?? false);
+}
+
+/** Which channel page tabs have content; the download queue tabs only for admins. */
+export async function channelNav(
+	executor: Executor,
+	channelId: string,
+	isAdmin: boolean,
+): Promise<ChannelNav | undefined> {
+	const { db } = executor;
+	if (!(await channelExists(db, channelId))) return undefined;
+	const detection = await podcastDetection(executor);
+	const videos = (...where: SQL[]) =>
+		exists(
+			db
+				.select({ id: video.id })
+				.from(video)
+				.where(and(eq(video.channelId, channelId), ...(detection ? [eq(video.podcast, false)] : []), ...where))
+				.limit(1),
+		);
+	const queued = (status: string) =>
+		exists(
+			db
+				.select({ id: download.id })
+				.from(download)
+				.where(and(eq(download.channelId, channelId), eq(download.status, status)))
+				.limit(1),
+		);
+	const podcasts = () =>
+		exists(
+			db
+				.select({ id: video.id })
+				.from(video)
+				.where(and(eq(video.channelId, channelId), eq(video.podcast, true)))
+				.limit(1),
+		);
+	return {
+		has_pending: isAdmin && (await queued("pending")),
+		has_ignored: isAdmin && (await queued("ignore")),
+		has_playlists: await exists(
+			db.select({ id: playlist.id }).from(playlist).where(eq(playlist.channelId, channelId)).limit(1),
+		),
+		has_videos: await videos(eq(video.videoType, "videos")),
+		has_streams: await videos(eq(video.videoType, "streams")),
+		has_shorts: await videos(eq(video.videoType, "shorts")),
+		has_podcasts: detection && (await podcasts()),
+	};
+}
+
+/**
+ * The page size of an account's list views (user_settings.values.page_size, default 100).
+ * features/users owns user_settings; this reads the value like Django's UserConfig until it exports one.
+ */
+export async function pageSizeOf(db: AppDatabase, userId: number): Promise<number> {
+	const [row] = await db
+		.select({ values: userSettings.values })
+		.from(userSettings)
+		.where(eq(userSettings.userId, userId));
+	const value = (row?.values as Record<string, unknown> | undefined)?.page_size;
+	return typeof value === "number" ? value : 100;
+}
+
+function isMissing(error: unknown): boolean {
+	return error instanceof Error && "code" in error && error.code === "ENOENT";
+}
+
+/**
+ * Deletes a channel with its media folder, its own playlists and its videos (ChannelDelete); false when
+ * the channel is not indexed. Files go first, as in Django; a folder entry that cannot be unlinked fails
+ * before the database changes. Downloads, artwork and follows of other rows stay as Django leaves them.
+ */
+export async function deleteChannel(database: Database, mediaDir: string, channelId: string): Promise<boolean> {
+	if (!(await findChannel(database.db, channelId))) return false;
+	const folder = join(mediaDir, channelId);
+	try {
+		for (const name of await readdir(folder)) await unlink(join(folder, name));
+		await rmdir(folder);
+	} catch (error) {
+		if (!isMissing(error)) throw error;
+		console.log(`no videos found for ${folder}`);
+	}
+	await database.transaction(async ({ db }: Executor) => {
+		// Entries go with their playlist (ON DELETE CASCADE); watches and subtitles with their video.
+		await db.delete(playlist).where(eq(playlist.channelId, channelId));
+		await db.delete(video).where(eq(video.channelId, channelId));
+		await db.delete(channel).where(eq(channel.id, channelId));
+	});
+	return true;
+}

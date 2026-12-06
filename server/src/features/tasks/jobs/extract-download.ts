@@ -1,0 +1,15 @@
+import { z } from "zod";
+import { defineJob, notPortedYet } from "../../../shared/jobs/index.ts";
+
+// Data as Django's task takes it (backend/task/tasks.py extrac_dl). The body is ported by a later issue.
+export const extractDownloadData = z.object({
+	youtube_ids: z.union([z.string(), z.array(z.record(z.string(), z.unknown()))]),
+	auto_start: z.boolean().optional(),
+	flat: z.boolean().optional(),
+	force: z.boolean().optional(),
+	status: z.string().optional(),
+});
+
+export const extractDownload = defineJob("extract_download", extractDownloadData, notPortedYet("extract_download"), {
+	positional: ["youtube_ids", "auto_start", "flat", "force", "status"],
+});

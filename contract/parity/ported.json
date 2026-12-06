@@ -1,6 +1,33 @@
 {
 	"$comment": "Contract routes (\"METHOD /path\" from routes.json) the new server answers like Django. contract/parity.mjs fails when one of them differs. Add a route in the change that ports it.",
 	"routes": [
-		"GET /api/health/"
+		"GET /api/health/",
+		"GET /api/user/auth-options/",
+		"GET /api/ping/",
+		"POST /api/user/logout/",
+		"GET /api/appsettings/token/",
+		"DELETE /api/appsettings/token/",
+		"GET /api/appsettings/config/",
+		"POST /api/appsettings/config/",
+		"GET /api/channel/",
+		"GET /api/channel/search/",
+		"GET /api/channel/discover/",
+		"GET /api/channel/follow-all/",
+		"POST /api/channel/follow-all/",
+		"POST /api/channel/{channel_id}/follow/",
+		"DELETE /api/channel/{channel_id}/follow/",
+		"GET /api/channel/{channel_id}/",
+		"DELETE /api/channel/{channel_id}/",
+		"GET /api/channel/{channel_id}/aggs/",
+		"GET /api/channel/{channel_id}/nav/",
+		"GET /api/notification/",
+		"GET /api/task/by-name/",
+		"GET /api/task/by-name/{task_name}/",
+		"POST /api/task/by-name/{task_name}/",
+		"GET /api/task/by-id/{task_id}/",
+		"POST /api/task/by-id/{task_id}/",
+		"GET /api/user/account/",
+		"GET /api/user/me/",
+		"POST /api/user/me/"
 	]
 }

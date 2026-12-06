@@ -111,8 +111,8 @@ describe.each(RUNTIMES)("entry on %s", (runtime) => {
 	});
 
 	it("refuses an unknown role", { timeout: 20_000 }, async () => {
-		const { code, stderr } = await exited(run(runtime, BASE_ENV, ["worker"]));
+		const { code, stderr } = await exited(run(runtime, BASE_ENV, ["scheduler"]));
 		expect(code).toBe(1);
-		expect(stderr).toContain('unknown role "worker"');
+		expect(stderr).toContain('unknown role "scheduler"');
 	});
 });

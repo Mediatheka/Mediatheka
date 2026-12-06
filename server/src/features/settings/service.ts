@@ -1,0 +1,88 @@
+import { eq, sql } from "drizzle-orm";
+import type { Database, Executor } from "../../shared/db/client.ts";
+import { appSettings } from "../../shared/db/schema/index.ts";
+import type { Json } from "../../shared/lib/drf-fields.ts";
+import { type AppSettings, mergeSettings, SETTINGS_DEFAULTS, type SettingsUpdate } from "./schema.ts";
+
+type Stored = Record<string, Json>;
+
+function asStored(sections: unknown): Stored {
+	// sections is jsonb NOT NULL; Django never stores anything but an object there.
+	if (typeof sections !== "object" || sections === null || Array.isArray(sections)) {
+		throw new Error("app_settings.sections is not a JSON object");
+	}
+	return sections as Stored;
+}
+
+/** The singleton row, created with the defaults when missing (ApplicationSettings.objects.get_or_create). */
+export async function readStoredSettings({ db }: Executor, { lock = false } = {}): Promise<Stored> {
+	const select = async () => {
+		const query = db.select({ sections: appSettings.sections }).from(appSettings).where(eq(appSettings.id, 1));
+		return (lock ? await query.for("update") : await query)[0];
+	};
+	const row =
+		(await select()) ??
+		// Cast from text: postgres-js would otherwise encode the JSON a second time.
+		(await db
+			.insert(appSettings)
+			.values({ id: 1, sections: sql`${JSON.stringify(SETTINGS_DEFAULTS)}::jsonb` })
+			.onConflictDoNothing()
+			.returning({ sections: appSettings.sections })
+			.then(([inserted]) => inserted)) ??
+		// Another start created it in between.
+		(await select());
+	if (!row) throw new Error("app_settings row 1 is missing after creating it");
+	return asStored(row.sections);
+}
+
+/**
+ * The application settings for other features, as Django's AppConfig().config hands them out:
+ * the stored sections, unvalidated, created with the defaults on first access.
+ */
+export async function getSettings(executor: Executor): Promise<AppSettings> {
+	return (await readStoredSettings(executor)) as unknown as AppSettings;
+}
+
+function detectingPodcasts(stored: Stored): boolean {
+	const subscriptions = stored.subscriptions;
+	if (typeof subscriptions !== "object" || subscriptions === null || Array.isArray(subscriptions)) return false;
+	return Boolean(subscriptions.podcast_detection);
+}
+
+export type SettingsHooks = {
+	/**
+	 * Runs in the update's transaction when podcast detection turns on; Django enqueues
+	 * refresh_podcasts there. The job runner provides it.
+	 */
+	podcastDetectionEnabled?: (tx: Executor) => Promise<void>;
+};
+
+/** AppConfig.update_config: merges a validated update under a row lock, so concurrent updates of other keys survive. */
+export async function updateSettings(
+	database: Database,
+	update: SettingsUpdate,
+	hooks: SettingsHooks = {},
+): Promise<Record<string, Json>> {
+	return database.transaction(async (tx) => {
+		const stored = await readStoredSettings(tx, { lock: true });
+		const merged = mergeSettings(stored, update);
+		await tx.db
+			.update(appSettings)
+			.set({ sections: sql`${JSON.stringify(merged)}::jsonb` })
+			.where(eq(appSettings.id, 1));
+		if (!detectingPodcasts(stored) && detectingPodcasts(merged)) await hooks.podcastDetectionEnabled?.(tx);
+		return merged;
+	});
+}
+
+export type SettingsService = {
+	read(): Promise<Record<string, Json>>;
+	update(update: SettingsUpdate): Promise<Record<string, Json>>;
+};
+
+export function createSettingsService(database: Database, hooks: SettingsHooks = {}): SettingsService {
+	return {
+		read: () => readStoredSettings(database),
+		update: (update) => updateSettings(database, update, hooks),
+	};
+}

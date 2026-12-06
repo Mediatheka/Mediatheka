@@ -29,7 +29,7 @@ describe("system routes", () => {
 	});
 
 	it("reports the user and build identity on ping", async () => {
-		const app = createApp({ build, start: "s1", authenticate: async () => ({ userId: 1001 }) });
+		const app = createApp({ build, start: "s1", authenticate: async () => ({ userId: 1001, isAdmin: false }) });
 		const response = await app.request("/api/ping/");
 		expect(response.status).toBe(200);
 		expect(response.headers.get("content-type")).toBe("application/json");

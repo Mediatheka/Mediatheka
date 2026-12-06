@@ -1,0 +1,75 @@
+// The allowlisted tasks with their titles and groups (backend/task/src/task_config.py). The task API and the
+// progress messages show these values, so they stay exactly as Django has them.
+
+export type TaskConfig = Readonly<{ title: string; group: string; api_start: boolean; api_stop: boolean }>;
+
+export const TASK_CONFIG = {
+	update_subscribed: { title: "Rescan your Subscriptions", group: "download:scan", api_start: true, api_stop: true },
+	refresh_podcasts: {
+		title: "Refresh podcast labels",
+		group: "subscription:podcasts",
+		api_start: false,
+		api_stop: true,
+	},
+	download_pending: { title: "Downloading", group: "download:run", api_start: true, api_stop: true },
+	extract_download: { title: "Add to download queue", group: "download:add", api_start: false, api_stop: true },
+	check_reindex: { title: "Refresh channels and playlists", group: "reindex:run", api_start: false, api_stop: false },
+	check_video_availability: {
+		title: "Check video availability",
+		group: "availability:check",
+		api_start: false,
+		api_stop: false,
+	},
+	manual_import: { title: "Manual video import", group: "setting:import", api_start: false, api_stop: false },
+	run_backup: { title: "Index Backup", group: "setting:backup", api_start: true, api_stop: false },
+	restore_backup: { title: "Restore Backup", group: "setting:restore", api_start: false, api_stop: false },
+	rescan_filesystem: {
+		title: "Rescan your Filesystem",
+		group: "setting:filesystemscan",
+		api_start: false,
+		api_stop: false,
+	},
+	thumbnail_check: {
+		title: "Check your Thumbnails",
+		group: "setting:thumbnailcheck",
+		api_start: true,
+		api_stop: false,
+	},
+	index_playlists: {
+		title: "Index Channel Playlist",
+		group: "channel:indexplaylist",
+		api_start: false,
+		api_stop: false,
+	},
+	subscribe_to: { title: "Add Subscription", group: "subscription:add", api_start: false, api_stop: false },
+} as const satisfies Record<string, TaskConfig>;
+
+export type TaskName = keyof typeof TASK_CONFIG;
+
+export const TASK_NAMES = Object.keys(TASK_CONFIG) as TaskName[];
+
+export function isTaskName(name: string): name is TaskName {
+	return Object.hasOwn(TASK_CONFIG, name);
+}
+
+/**
+ * Tasks of which only one runs at a time; a further start is accepted and waits until the running one ends
+ * (Procrastinate's lock "task:<name>", backend/task/jobs.py SINGLETON_TASKS). Only extract_download runs in parallel.
+ */
+export const EXCLUSIVE_TASKS: ReadonlySet<TaskName> = new Set<TaskName>([
+	"update_subscribed",
+	"refresh_podcasts",
+	"download_pending",
+	"check_reindex",
+	"check_video_availability",
+	"manual_import",
+	"run_backup",
+	"restore_backup",
+	"rescan_filesystem",
+	"thumbnail_check",
+	"subscribe_to",
+	"index_playlists",
+]);
+
+/** The one task whose run resumes after worker loss; every other interrupted task fails. */
+export const DOWNLOAD_TASK: TaskName = "download_pending";

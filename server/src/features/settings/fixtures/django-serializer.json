@@ -1,0 +1,2316 @@
+{
+	"update": [
+		{
+			"input": {},
+			"expect": {
+				"valid": {}
+			}
+		},
+		{
+			"input": {
+				"nonsense": {
+					"a": 1
+				}
+			},
+			"expect": {
+				"errors": {
+					"error": "Unknown fields: nonsense"
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"extractor_lang": "de"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"error": "Unknown fields: extractor_lang"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"integrate_ryd": true
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"error": "Unknown fields: integrate_ryd"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"add_metadata": "simple"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"error": "Unknown fields: add_metadata"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"extractor_lang": "de",
+					"limit_speed": "x"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"error": "Unknown fields: extractor_lang"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": null
+			},
+			"expect": {
+				"errors": {
+					"downloads": ["This field may not be null."]
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": 5
+			},
+			"expect": {
+				"crash": "AttributeError"
+			}
+		},
+		{
+			"input": {
+				"downloads": []
+			},
+			"expect": {
+				"crash": "AttributeError"
+			}
+		},
+		{
+			"input": {
+				"downloads": "x"
+			},
+			"expect": {
+				"crash": "AttributeError"
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": 5
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "5"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": " 7 "
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 7
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": 5
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": 5.5
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": true
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": false
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": null
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": null
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": ""
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "5.0"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "5.00 "
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": [1]
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": {}
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "1e3"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": -3
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": -3
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "-3"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": -3
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "+3"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 3
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["String value too large."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "\u0663"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 3
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "1_000"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 1000
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": true
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "true"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "yes"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": 1
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": 0
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": false
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": 1
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": 2
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_index": ["Must be a valid boolean."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": null
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_index": ["This field may not be null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": ""
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_index": ["Must be a valid boolean."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "off"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": false
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "OFF"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": false
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "null"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_index": ["Must be a valid boolean."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": []
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_index": ["Must be a valid boolean."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "0"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": false
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "f"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": false
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "best"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "best"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "  best  "
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "best"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": ""
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["This field may not be blank."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "   "
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["This field may not be blank."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": 5
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "5"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": 5.5
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "5.5"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": true
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["Not a valid string."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": null
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": null
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": []
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["Not a valid string."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": {}
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["Not a valid string."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "a\u0000b"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["Null characters are not allowed."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "\u00a0x\u00a0"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "x"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "\tx\n"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "x"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": "auto"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_source": "auto"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": "nope"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"nope\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": null
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_source": null
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": ""
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": true
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"True\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": 5
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"5\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": []
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"[]\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": " auto"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\" auto\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_preset": "nope"
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_preset": ["\"nope\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_preset": "custom"
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"default_preset": "custom"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_preset": null
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_preset": ["This field may not be null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_preset": ""
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_preset": ["\"\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": 0
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_keep_latest": ["Must be an integer from 1 to 2147483647 or null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": "30"
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_keep_latest": ["Must be an integer from 1 to 2147483647 or null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": 30
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"default_keep_latest": 30
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": null
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_keep_latest": ["This field may not be null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": true
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_keep_latest": ["Must be an integer from 1 to 2147483647 or null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": 30
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"default_keep_latest": 30
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": 2147483648
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"default_keep_latest": ["Must be an integer from 1 to 2147483647 or null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"default_keep_latest": 2147483647
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"default_keep_latest": 2147483647
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"podcast_detection": "true"
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"podcast_detection": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"podcast_detection": true
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"podcast_detection": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"podcast_detection": null
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"podcast_detection": ["This field may not be null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"channel_size": null
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"channel_size": null
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"auto_start": null
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"auto_start": ["This field may not be null."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"auto_start": 1
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"auto_start": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"playlist_size": 5
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"error": "Unknown fields: playlist_size"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"application": {
+					"enable_cast": true,
+					"x": 1
+				}
+			},
+			"expect": {
+				"errors": {
+					"application": {
+						"error": "Unknown fields: x"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"application": {
+					"enable_cast": "no"
+				}
+			},
+			"expect": {
+				"valid": {
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"channel_size": "a",
+					"auto_start": "b"
+				},
+				"downloads": {
+					"limit_speed": "c"
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"channel_size": ["A valid integer is required."],
+						"auto_start": ["Must be a valid boolean."]
+					},
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"x": 1
+				},
+				"downloads": {
+					"y": 2
+				}
+			},
+			"expect": {
+				"errors": {
+					"subscriptions": {
+						"error": "Unknown fields: x"
+					},
+					"downloads": {
+						"error": "Unknown fields: y"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"channel_size": "a"
+				},
+				"foo": 1
+			},
+			"expect": {
+				"errors": {
+					"error": "Unknown fields: foo"
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "a\ud800b"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"format": ["Surrogate characters are not allowed: U+D800."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": "\ud83d\ude00"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "\ud83d\ude00"
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": {
+						"a": [1, "x'y", null, true]
+					}
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"{'a': [1, \"x'y\", None, True]}\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": 5.5
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"5.5\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": 1e-5
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"1e-05\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_source": 1e300
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"subtitle_source": ["\"1e+300\" is not a valid choice."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"format": 1e-7
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"format": "1e-07"
+					}
+				}
+			}
+		},
+		{
+			"input": [1],
+			"expect": {
+				"crash": "AttributeError"
+			}
+		},
+		{
+			"input": "x",
+			"expect": {
+				"crash": "AttributeError"
+			}
+		},
+		{
+			"input": 5,
+			"expect": {
+				"crash": "AttributeError"
+			}
+		},
+		{
+			"input": null,
+			"expect": {
+				"errors": {
+					"non_field_errors": ["No data provided"]
+				}
+			}
+		},
+		{
+			"input": {
+				"subscriptions": {
+					"channel_size": 1,
+					"live_channel_size": 2,
+					"shorts_channel_size": 3,
+					"auto_start": true,
+					"podcast_detection": true,
+					"default_preset": "archive_all",
+					"default_keep_latest": 5
+				},
+				"downloads": {
+					"limit_speed": 1,
+					"sleep_interval": null,
+					"format": "f",
+					"format_sort": "res",
+					"subtitle": "de",
+					"subtitle_source": "user",
+					"subtitle_index": true,
+					"cookie_import": true,
+					"pot_provider_url": "http://pot",
+					"throttledratelimit": 100,
+					"integrate_sponsorblock": true
+				},
+				"application": {
+					"enable_cast": true
+				}
+			},
+			"expect": {
+				"valid": {
+					"subscriptions": {
+						"channel_size": 1,
+						"live_channel_size": 2,
+						"shorts_channel_size": 3,
+						"auto_start": true,
+						"podcast_detection": true,
+						"default_preset": "archive_all",
+						"default_keep_latest": 5
+					},
+					"downloads": {
+						"limit_speed": 1,
+						"sleep_interval": null,
+						"format": "f",
+						"format_sort": "res",
+						"subtitle": "de",
+						"subtitle_source": "user",
+						"subtitle_index": true,
+						"cookie_import": true,
+						"pot_provider_url": "http://pot",
+						"throttledratelimit": 100,
+						"integrate_sponsorblock": true
+					},
+					"application": {
+						"enable_cast": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "TRUE"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "TrUe"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"subtitle_index": "ON"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"subtitle_index": true
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "\u00a05\u3000"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "1__0"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "_1"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "\ud835\udfcf\ud835\udfd0"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 12
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "5.\n"
+				}
+			},
+			"expect": {
+				"valid": {
+					"downloads": {
+						"limit_speed": 5
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "\ufeff5"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		},
+		{
+			"input": {
+				"downloads": {
+					"limit_speed": "5\u200b"
+				}
+			},
+			"expect": {
+				"errors": {
+					"downloads": {
+						"limit_speed": ["A valid integer is required."]
+					}
+				}
+			}
+		}
+	],
+	"represent": [
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": "http://pot:4416",
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false,
+					"extractor_lang": "de",
+					"integrate_ryd": true,
+					"add_metadata": "simple"
+				},
+				"application": {
+					"enable_cast": false
+				},
+				"scheduler": {
+					"x": 1
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": "http://pot:4416",
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"live_channel_size": 50,
+					"shorts_channel_size": 50
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": null,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"podcast_detection": false
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": null,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"podcast_detection": false
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"sleep_interval": 10,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"crash": "KeyError"
+			},
+			"viewer": {
+				"crash": "KeyError"
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {}
+			},
+			"admin": {
+				"crash": "KeyError"
+			},
+			"viewer": {
+				"crash": "KeyError"
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": null,
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": null,
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": null,
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": null,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": null,
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": "12",
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "custom",
+					"default_keep_latest": "30"
+				},
+				"downloads": {
+					"limit_speed": 7.9,
+					"sleep_interval": 10,
+					"format": 5,
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": "x",
+					"subtitle_index": "yes",
+					"cookie_import": false,
+					"pot_provider_url": null,
+					"throttledratelimit": null,
+					"integrate_sponsorblock": "nah"
+				},
+				"application": {
+					"enable_cast": 1
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 12,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "custom",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": 7,
+						"sleep_interval": 10,
+						"format": "5",
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": "x",
+						"subtitle_index": true,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": true
+					},
+					"application": {
+						"enable_cast": true
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 12,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "custom",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": 7,
+						"sleep_interval": 10,
+						"format": "5",
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": "x",
+						"subtitle_index": true,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": true
+					},
+					"application": {
+						"enable_cast": true
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": {
+					"limit_speed": null,
+					"sleep_interval": 10,
+					"format": "bestvideo",
+					"format_sort": null,
+					"subtitle": null,
+					"subtitle_source": "auto",
+					"subtitle_index": false,
+					"cookie_import": false,
+					"pot_provider_url": "http://pot:4416",
+					"throttledratelimit": null,
+					"integrate_sponsorblock": false
+				},
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": "bestvideo",
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": "auto",
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": "http://pot:4416",
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": "bestvideo",
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": "auto",
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {
+						"enable_cast": false
+					}
+				}
+			}
+		},
+		{
+			"stored": {
+				"subscriptions": {
+					"channel_size": 50,
+					"live_channel_size": 50,
+					"shorts_channel_size": 50,
+					"auto_start": false,
+					"podcast_detection": false,
+					"default_preset": "keep_latest",
+					"default_keep_latest": 30
+				},
+				"downloads": null,
+				"application": {
+					"enable_cast": false
+				}
+			},
+			"admin": {
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": null,
+					"application": {
+						"enable_cast": false
+					}
+				}
+			},
+			"viewer": {
+				"crash": "TypeError"
+			}
+		}
+	]
+}

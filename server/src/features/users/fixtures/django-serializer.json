@@ -1,0 +1,1385 @@
+{
+	"update": [
+		{
+			"input": {},
+			"expect": {
+				"valid": {}
+			}
+		},
+		{
+			"input": {
+				"page_size": 24,
+				"hide_watched": true
+			},
+			"expect": {
+				"valid": {
+					"page_size": 24,
+					"hide_watched": true
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": "many"
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["A valid integer is required."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": 0
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["Ensure this value is greater than or equal to 1."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": 1
+			},
+			"expect": {
+				"valid": {
+					"page_size": 1
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": 1000
+			},
+			"expect": {
+				"valid": {
+					"page_size": 1000
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": 1001
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["Ensure this value is less than or equal to 1000."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": -5
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["Ensure this value is greater than or equal to 1."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": "24"
+			},
+			"expect": {
+				"valid": {
+					"page_size": 24
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": " 24 "
+			},
+			"expect": {
+				"valid": {
+					"page_size": 24
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": "24.0"
+			},
+			"expect": {
+				"valid": {
+					"page_size": 24
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": 24.5
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["A valid integer is required."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": true
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["A valid integer is required."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": null
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["This field may not be null."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": []
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["A valid integer is required."]
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+			},
+			"expect": {
+				"errors": {
+					"page_size": ["String value too large."]
+				}
+			}
+		},
+		{
+			"input": {
+				"grid_items": 2
+			},
+			"expect": {
+				"errors": {
+					"grid_items": ["Ensure this value is greater than or equal to 3."]
+				}
+			}
+		},
+		{
+			"input": {
+				"grid_items": 3
+			},
+			"expect": {
+				"valid": {
+					"grid_items": 3
+				}
+			}
+		},
+		{
+			"input": {
+				"grid_items": 7
+			},
+			"expect": {
+				"valid": {
+					"grid_items": 7
+				}
+			}
+		},
+		{
+			"input": {
+				"grid_items": 8
+			},
+			"expect": {
+				"errors": {
+					"grid_items": ["Ensure this value is less than or equal to 7."]
+				}
+			}
+		},
+		{
+			"input": {
+				"grid_items": "5"
+			},
+			"expect": {
+				"valid": {
+					"grid_items": 5
+				}
+			}
+		},
+		{
+			"input": {
+				"stylesheet": "light.css"
+			},
+			"expect": {
+				"valid": {
+					"stylesheet": "light.css"
+				}
+			}
+		},
+		{
+			"input": {
+				"stylesheet": "custom.css"
+			},
+			"expect": {
+				"valid": {
+					"stylesheet": "custom.css"
+				}
+			}
+		},
+		{
+			"input": {
+				"stylesheet": "nope.css"
+			},
+			"expect": {
+				"errors": {
+					"stylesheet": ["\"nope.css\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"stylesheet": ""
+			},
+			"expect": {
+				"errors": {
+					"stylesheet": ["\"\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"stylesheet": null
+			},
+			"expect": {
+				"errors": {
+					"stylesheet": ["This field may not be null."]
+				}
+			}
+		},
+		{
+			"input": {
+				"stylesheet": 5
+			},
+			"expect": {
+				"errors": {
+					"stylesheet": ["\"5\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_by": "views"
+			},
+			"expect": {
+				"errors": {
+					"sort_by": ["\"views\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_by": "likes"
+			},
+			"expect": {
+				"errors": {
+					"sort_by": ["\"likes\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_by": "published"
+			},
+			"expect": {
+				"valid": {
+					"sort_by": "published"
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_by": "date_downloaded"
+			},
+			"expect": {
+				"errors": {
+					"sort_by": ["\"date_downloaded\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_by": "mediasize"
+			},
+			"expect": {
+				"valid": {
+					"sort_by": "mediasize"
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_order": "ASC"
+			},
+			"expect": {
+				"errors": {
+					"sort_order": ["\"ASC\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"sort_order": "asc"
+			},
+			"expect": {
+				"valid": {
+					"sort_order": "asc"
+				}
+			}
+		},
+		{
+			"input": {
+				"view_style_downloads": "table"
+			},
+			"expect": {
+				"errors": {
+					"view_style_downloads": ["\"table\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"view_style_downloads": "grid"
+			},
+			"expect": {
+				"valid": {
+					"view_style_downloads": "grid"
+				}
+			}
+		},
+		{
+			"input": {
+				"view_style_home": "table"
+			},
+			"expect": {
+				"valid": {
+					"view_style_home": "table"
+				}
+			}
+		},
+		{
+			"input": {
+				"view_style_channel": "cards"
+			},
+			"expect": {
+				"errors": {
+					"view_style_channel": ["\"cards\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"view_style_playlist": "list"
+			},
+			"expect": {
+				"valid": {
+					"view_style_playlist": "list"
+				}
+			}
+		},
+		{
+			"input": {
+				"vid_type_filter": null
+			},
+			"expect": {
+				"valid": {
+					"vid_type_filter": null
+				}
+			}
+		},
+		{
+			"input": {
+				"vid_type_filter": "shorts"
+			},
+			"expect": {
+				"valid": {
+					"vid_type_filter": "shorts"
+				}
+			}
+		},
+		{
+			"input": {
+				"vid_type_filter": "unknown"
+			},
+			"expect": {
+				"errors": {
+					"vid_type_filter": ["\"unknown\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"vid_type_filter": ""
+			},
+			"expect": {
+				"errors": {
+					"vid_type_filter": ["\"\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": null
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": null
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": "null"
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": null
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": "NULL"
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": null
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": ""
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": null
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": "yes"
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": true
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": "Off"
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": false
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": "maybe"
+			},
+			"expect": {
+				"errors": {
+					"hide_watched": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": 1
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": true
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": 0
+			},
+			"expect": {
+				"valid": {
+					"hide_watched": false
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": 2
+			},
+			"expect": {
+				"errors": {
+					"hide_watched": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": []
+			},
+			"expect": {
+				"errors": {
+					"hide_watched": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched": {}
+			},
+			"expect": {
+				"errors": {
+					"hide_watched": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched_channel": false
+			},
+			"expect": {
+				"valid": {
+					"hide_watched_channel": false
+				}
+			}
+		},
+		{
+			"input": {
+				"hide_watched_playlist": "t"
+			},
+			"expect": {
+				"valid": {
+					"hide_watched_playlist": true
+				}
+			}
+		},
+		{
+			"input": {
+				"show_subed_only": null
+			},
+			"expect": {
+				"valid": {
+					"show_subed_only": null
+				}
+			}
+		},
+		{
+			"input": {
+				"show_subed_only_playlists": "none"
+			},
+			"expect": {
+				"errors": {
+					"show_subed_only_playlists": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"paging": null
+			},
+			"expect": {
+				"errors": {
+					"paging": ["This field may not be null."]
+				}
+			}
+		},
+		{
+			"input": {
+				"paging": ""
+			},
+			"expect": {
+				"errors": {
+					"paging": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"paging": "null"
+			},
+			"expect": {
+				"errors": {
+					"paging": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": {
+				"paging": "TRUE"
+			},
+			"expect": {
+				"valid": {
+					"paging": true
+				}
+			}
+		},
+		{
+			"input": {
+				"show_followed_only": 0
+			},
+			"expect": {
+				"valid": {
+					"show_followed_only": false
+				}
+			}
+		},
+		{
+			"input": {
+				"show_ignored_only": "on"
+			},
+			"expect": {
+				"valid": {
+					"show_ignored_only": true
+				}
+			}
+		},
+		{
+			"input": {
+				"unknown_key": 1
+			},
+			"expect": {
+				"valid": {}
+			}
+		},
+		{
+			"input": {
+				"unknown_key": 1,
+				"paging": true
+			},
+			"expect": {
+				"valid": {
+					"paging": true
+				}
+			}
+		},
+		{
+			"input": {
+				"page_size": "x",
+				"grid_items": 9,
+				"stylesheet": "x",
+				"unknown_key": 1
+			},
+			"expect": {
+				"errors": {
+					"stylesheet": ["\"x\" is not a valid choice."],
+					"page_size": ["A valid integer is required."],
+					"grid_items": ["Ensure this value is less than or equal to 7."]
+				}
+			}
+		},
+		{
+			"input": [],
+			"expect": {
+				"errors": {
+					"non_field_errors": ["Invalid data. Expected a dictionary, but got list."]
+				}
+			}
+		},
+		{
+			"input": [1],
+			"expect": {
+				"errors": {
+					"non_field_errors": ["Invalid data. Expected a dictionary, but got list."]
+				}
+			}
+		},
+		{
+			"input": "x",
+			"expect": {
+				"errors": {
+					"non_field_errors": ["Invalid data. Expected a dictionary, but got str."]
+				}
+			}
+		},
+		{
+			"input": 5,
+			"expect": {
+				"errors": {
+					"non_field_errors": ["Invalid data. Expected a dictionary, but got int."]
+				}
+			}
+		},
+		{
+			"input": 5.5,
+			"expect": {
+				"errors": {
+					"non_field_errors": ["Invalid data. Expected a dictionary, but got float."]
+				}
+			}
+		},
+		{
+			"input": true,
+			"expect": {
+				"errors": {
+					"non_field_errors": ["Invalid data. Expected a dictionary, but got bool."]
+				}
+			}
+		},
+		{
+			"input": null,
+			"expect": {
+				"errors": {
+					"non_field_errors": ["No data provided"]
+				}
+			}
+		}
+	],
+	"form": [
+		{
+			"input": "",
+			"expect": {
+				"valid": {}
+			}
+		},
+		{
+			"input": "hide_watched=",
+			"expect": {
+				"valid": {
+					"hide_watched": null
+				}
+			}
+		},
+		{
+			"input": "vid_type_filter=",
+			"expect": {
+				"valid": {
+					"vid_type_filter": null
+				}
+			}
+		},
+		{
+			"input": "paging=",
+			"expect": {
+				"errors": {
+					"paging": ["Must be a valid boolean."]
+				}
+			}
+		},
+		{
+			"input": "page_size=",
+			"expect": {
+				"errors": {
+					"page_size": ["A valid integer is required."]
+				}
+			}
+		},
+		{
+			"input": "stylesheet=",
+			"expect": {
+				"errors": {
+					"stylesheet": ["\"\" is not a valid choice."]
+				}
+			}
+		},
+		{
+			"input": "hide_watched=true&hide_watched=false",
+			"expect": {
+				"valid": {
+					"hide_watched": false
+				}
+			}
+		},
+		{
+			"input": "page_size=5&grid_items=4",
+			"expect": {
+				"valid": {
+					"page_size": 5,
+					"grid_items": 4
+				}
+			}
+		},
+		{
+			"input": "show_subed_only=null",
+			"expect": {
+				"valid": {
+					"show_subed_only": null
+				}
+			}
+		}
+	],
+	"represent": [
+		{
+			"stored": {},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"page_size": "24"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 24,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"page_size": 24.9
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 24,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"page_size": true
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 1,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"paging": "yes"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": true,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"paging": "maybe"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": true,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"paging": 2
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": true,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"hide_watched": "null"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": null,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"hide_watched": ""
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": null,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"paging": ""
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"hide_watched": "maybe"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": true,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"stylesheet": "weird.css"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "weird.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"stylesheet": 5
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": 5,
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"vid_type_filter": "unknown"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": "unknown",
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"vid_type_filter": ""
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": "",
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"sort_by": "views"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "views",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"page_size": null,
+				"paging": null,
+				"stylesheet": null
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": null,
+					"paging": null,
+					"page_size": null,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"grid_items": "abc"
+			},
+			"expect": {
+				"crash": "ValueError"
+			}
+		},
+		{
+			"stored": {
+				"extra_key": "kept"
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"show_followed_only": []
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": false,
+					"show_subed_only_playlists": null
+				}
+			}
+		},
+		{
+			"stored": {
+				"show_followed_only": [1]
+			},
+			"expect": {
+				"answer": {
+					"stylesheet": "dark.css",
+					"paging": false,
+					"page_size": 100,
+					"sort_by": "published",
+					"sort_order": "desc",
+					"view_style_home": "grid",
+					"view_style_channel": "list",
+					"view_style_downloads": "list",
+					"view_style_playlist": "grid",
+					"vid_type_filter": null,
+					"grid_items": 3,
+					"hide_watched": false,
+					"hide_watched_channel": null,
+					"hide_watched_playlist": null,
+					"show_ignored_only": false,
+					"show_subed_only": null,
+					"show_followed_only": true,
+					"show_subed_only_playlists": null
+				}
+			}
+		}
+	],
+	"defaults": {
+		"stylesheet": "dark.css",
+		"paging": false,
+		"page_size": 100,
+		"sort_by": "published",
+		"sort_order": "desc",
+		"view_style_home": "grid",
+		"view_style_channel": "list",
+		"view_style_downloads": "list",
+		"view_style_playlist": "grid",
+		"vid_type_filter": null,
+		"grid_items": 3,
+		"hide_watched": false,
+		"hide_watched_channel": null,
+		"hide_watched_playlist": null,
+		"show_ignored_only": false,
+		"show_subed_only": null,
+		"show_followed_only": false,
+		"show_subed_only_playlists": null
+	}
+}

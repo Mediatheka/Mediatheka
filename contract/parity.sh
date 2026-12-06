@@ -124,7 +124,6 @@ seed_server_database() {
 }
 
 start_server() {
-	local database=$1 media_dir=$2 cache_dir=$3
 	SERVER_URL="http://127.0.0.1:$SERVER_PORT"
 	(
 		cd "$REPO_DIR/server"
@@ -132,7 +131,7 @@ start_server() {
 			APP_USERNAME="$ADMIN_USER" APP_PASSWORD="$ADMIN_PASSWORD" TZ=UTC \
 			APP_MEDIA_DIR="$media_dir" APP_CACHE_DIR="$cache_dir" APP_APP_DIR="$WORK_DIR/app" \
 			bun src/index.ts web
-	) >"$WORK_DIR/server.log" 2>&1 &
+	) >>"$WORK_DIR/server.log" 2>&1 &
 	SERVER_PID=$!
 	wait_for_health server "$SERVER_URL" server_running
 }

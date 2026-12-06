@@ -1,17 +1,21 @@
 import { eq, sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import { connectPostgres, type Database, type Executor, type PostgresSettings } from "./client.ts";
 import { createPgliteDatabase } from "./pglite.ts";
 import { appUser, runtimeQueueState } from "./schema/index.ts";
 import { detectState, migrateAtStartup, STARTUP_LOCK, StartupRefusedError } from "./startup.ts";
-import { DISPOSABLE_COMMENT, isDisposable, resetDatabase } from "./testing.ts";
+import { DISPOSABLE_COMMENT, holdTestDatabase, isDisposable, resetDatabase } from "./testing.ts";
 
 // CI points this at an empty PostgreSQL 18 database owned by the restricted role "app" and marked disposable
 // (image.yml); resetDatabase refuses any other database before its first statement.
 const postgresUrl = process.env.SERVER_TEST_POSTGRES_URL;
 if (process.env.CI && !postgresUrl) throw new Error("SERVER_TEST_POSTGRES_URL must be set in CI");
+// Other test files empty the same database; they take turns.
+// The returned release runs once the file's tests are done.
+// Waiting for the other files may take minutes.
+beforeAll(async () => (postgresUrl ? await holdTestDatabase(settingsFrom(postgresUrl)) : undefined), 600_000);
 
 function settingsFrom(url: string): PostgresSettings {
 	const parsed = new URL(url);

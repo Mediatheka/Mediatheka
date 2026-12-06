@@ -14,6 +14,12 @@
 			],
 			"reason": "model permissions are dropped with the admin site; the account API always returns an empty user_permissions list, groups stay",
 			"decision": "removal of Django model permissions, accepted 2026-12-06"
+		},
+		{
+			"match": "* /api/task/notification/*",
+			"dropped": true,
+			"reason": "notification services (Apprise URLs per task) are dropped; in-app task notifications stay at /api/notification/",
+			"decision": "retirement of external task notification services"
 		}
 	]
 }

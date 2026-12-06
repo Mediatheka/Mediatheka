@@ -2,6 +2,8 @@ import { createHash } from "node:crypto";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
+import { createApp } from "../../app.ts";
+import { createAuthService } from "../../features/auth/index.ts";
 import { connectPostgres, type Database, type Executor, type PostgresSettings, schema } from "./client.ts";
 import { createDjangoConversion } from "./django.ts";
 import { createPgliteDatabase } from "./pglite.ts";
@@ -12,6 +14,9 @@ import { assertDisposable } from "./testing.ts";
 // owned by the restricted role. The tests convert it, so rebuild it before every run.
 const djangoUrl = process.env.SERVER_TEST_DJANGO_URL;
 if (process.env.CI && !djangoUrl) throw new Error("SERVER_TEST_DJANGO_URL must be set in CI");
+// Written to stderr directly: Vitest drops console output of a file whose tests are all skipped.
+if (!djangoUrl)
+	process.stderr.write("warning: SERVER_TEST_DJANGO_URL is not set, skipping the Django conversion tests\n");
 
 const ISSUER = "https://auth.example.com/application/o/youtube-archivar/";
 
@@ -198,7 +203,6 @@ const DROPPED = [
 ];
 
 describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () => {
-	const settings = settingsFrom(djangoUrl as string);
 	let database: Database;
 	let baseline: Database;
 	const report: string[] = [];
@@ -216,6 +220,8 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 	}
 
 	beforeAll(async () => {
+		// Parsed here, not in the describe body: Vitest runs that body even when the suite is skipped.
+		const settings = settingsFrom(djangoUrl as string);
 		database = connectPostgres(settings, { max: 1 });
 		await assertDisposable(database);
 		if ((await detectState(database)).kind !== "django") {
@@ -491,6 +497,18 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 					coalesce(description, '')) @@ websearch_to_tsquery('english', 'gardening') AND title % 'Alpha first'`,
 			),
 		).toEqual(["contractV01"]);
+	});
+
+	it("authenticates the API tokens Django issued, with their accounts and roles (#108)", async () => {
+		const auth = createAuthService(database, { APP_PASSWORD: "unused", APP_OIDC_ISSUER: "", APP_HOST: "localhost" });
+		const app = createApp({ build: { version: "local", revision: "unknown" }, start: "s1", auth });
+		const as = (key: string) => ({ headers: { Authorization: `Token ${key}` } });
+		const ping = await app.request("/api/ping/", as("contract0viewer0token0000000000000000000"));
+		expect(await ping.json()).toEqual({ response: "pong", user: 1001, version: "local", revision: "unknown" });
+		const admin = await app.request("/api/appsettings/token/", as("contract0admin0token00000000000000000000"));
+		expect(await admin.json()).toEqual({ token: "contract0admin0token00000000000000000000" });
+		const viewer = await app.request("/api/appsettings/token/", as("contract0viewer0token0000000000000000000"));
+		expect(viewer.status).toBe(403);
 	});
 
 	it("treats every later start as a rewrite database and changes nothing", async () => {

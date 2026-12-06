@@ -1,0 +1,125 @@
+import type { Paginate } from "../../shared/lib/pagination.ts";
+import { parseInt10, type QueryDict, strip } from "../../shared/lib/python.ts";
+
+// Answers keep Django's shapes (decision 3): channel/serializers.py, field order included.
+
+export type ChannelOverwrites = {
+	auto_ignore_filter: string | null;
+	rolling_window_size: number | null;
+	download_format: string | null;
+	index_playlists: boolean | null;
+	integrate_sponsorblock: boolean | null;
+	subscriptions_channel_size: number | null;
+	subscriptions_live_channel_size: number | null;
+	subscriptions_shorts_channel_size: number | null;
+};
+
+export type ChannelWire = {
+	channel_id: string;
+	channel_active: boolean;
+	channel_banner_url: string | null;
+	channel_thumb_url: string | null;
+	channel_tvart_url: string | null;
+	channel_description: string | null;
+	channel_last_refresh: string;
+	channel_name: string;
+	channel_overwrites: ChannelOverwrites | null;
+	channel_subscribed: boolean;
+	channel_followed: boolean;
+	channel_tags?: (string | null)[] | null;
+	channel_tabs: unknown[] | null;
+};
+
+export type ChannelList = { data: ChannelWire[]; paginate: Paginate };
+
+/** The minimum shown of a channel the caller may not follow yet. */
+export type DiscoverItem = Pick<ChannelWire, "channel_id" | "channel_name" | "channel_thumb_url" | "channel_followed">;
+export type DiscoverList = { data: DiscoverItem[]; paginate: Paginate };
+
+export type FollowState = { channel_id: string; channel_followed: boolean };
+export type FollowAllSummary = { count: number };
+
+export type ChannelAggs = {
+	total_items: { value: number };
+	total_size: { value: number };
+	total_duration: { value: number; value_str: string };
+};
+
+export type ChannelNav = {
+	has_pending: boolean;
+	has_ignored: boolean;
+	has_playlists: boolean;
+	has_videos: boolean;
+	has_streams: boolean;
+	has_shorts: boolean;
+	has_podcasts: boolean;
+};
+
+export type ErrorBody = { error: string };
+
+/** DRF's validation answer: every failing field with its messages, in field order. */
+export type FieldErrors = Record<string, string[]>;
+export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
+
+// rest_framework.fields.BooleanField of DRF 3.18; query values are always strings.
+const TRUE_VALUES = new Set(["t", "T", "y", "Y", "yes", "Yes", "YES", "true", "True", "TRUE", "on", "On", "ON", "1"]);
+const FALSE_VALUES = new Set([
+	"f",
+	"F",
+	"n",
+	"N",
+	"no",
+	"No",
+	"NO",
+	"false",
+	"False",
+	"FALSE",
+	"off",
+	"Off",
+	"OFF",
+	"0",
+]);
+
+// DRF reads an empty query value of an optional field as if the field were missing.
+function optional(query: QueryDict, name: string): string | undefined {
+	const value = query.get(name);
+	return value === "" ? undefined : value;
+}
+
+export type ListQuery = { filter?: "subscribed" | "unsubscribed"; followed: boolean };
+
+/** ChannelListQuerySerializer: filter, followed, page. */
+export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
+	const errors: FieldErrors = {};
+	const value: ListQuery = { followed: false };
+
+	const filter = optional(query, "filter");
+	if (filter === "subscribed" || filter === "unsubscribed") value.filter = filter;
+	else if (filter !== undefined) errors.filter = [`"${filter}" is not a valid choice.`];
+
+	const followed = optional(query, "followed");
+	if (followed !== undefined) {
+		if (TRUE_VALUES.has(followed)) value.followed = true;
+		else if (FALSE_VALUES.has(followed)) value.followed = false;
+		else errors.followed = ["Must be a valid boolean."];
+	}
+
+	// Only validated here; the pagination reads ?page= again on its own.
+	const page = optional(query, "page");
+	if (page !== undefined) {
+		if (page.length > 1000) errors.page = ["String value too large."];
+		else if (parseInt10(page.replace(/\.0*\s*$/, "")) === null) errors.page = ["A valid integer is required."];
+	}
+
+	return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
+}
+
+/** ChannelSearchQuerySerializer: a required, non-blank q, whitespace stripped. */
+export function parseSearchQuery(query: QueryDict): Parsed<{ q: string }> {
+	const raw = query.get("q");
+	if (raw === undefined) return { ok: false, errors: { q: ["This field is required."] } };
+	const q = strip(raw);
+	if (q === "") return { ok: false, errors: { q: ["This field may not be blank."] } };
+	if (q.includes("\0")) return { ok: false, errors: { q: ["Null characters are not allowed."] } };
+	return { ok: true, value: { q } };
+}

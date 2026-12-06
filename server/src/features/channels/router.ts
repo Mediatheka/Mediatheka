@@ -1,0 +1,164 @@
+import { type Context, Hono } from "hono";
+import type { Database } from "../../shared/db/client.ts";
+import { PageWindowError, pageWindow } from "../../shared/lib/pagination.ts";
+import { QueryDict } from "../../shared/lib/python.ts";
+import { parseYoutubeUrls, type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
+import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import {
+	type ChannelList,
+	type DiscoverList,
+	type ErrorBody,
+	type FollowAllSummary,
+	type FollowState,
+	parseListQuery,
+	parseSearchQuery,
+} from "./schema.ts";
+import {
+	channelAggs,
+	channelNav,
+	channelWires,
+	countUnfollowed,
+	deleteChannel,
+	findChannel,
+	follow,
+	followAll,
+	listChannels,
+	pageSizeOf,
+	unfollow,
+} from "./service.ts";
+
+export type ChannelsDeps = {
+	database: Database;
+	/** APP_MEDIA_DIR: deleting a channel removes its folder there. */
+	mediaDir: string;
+	/** Handle and custom URL lookups of channel search; without it such a query finds no channel. */
+	resolveChannel?: ResolveChannel;
+};
+
+// Django's URL converter <slug:channel_id>.
+const ID = ":channel_id{[-a-zA-Z0-9_]+}";
+
+// Django resolves these paths before <slug:channel_id>/, so the detail route leaves them to their owners.
+const DETAIL_ID = ":channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)[-a-zA-Z0-9_]+}";
+
+const NOT_FOUND = { detail: "Not found." } as const;
+
+/** DRF's answer to a method the view lacks, after authentication; only on paths whose every method is here. */
+function methodNotAllowed(allow: string) {
+	return (c: Context) => c.json({ detail: `Method "${c.req.method}" not allowed.` }, 405, { Allow: allow });
+}
+
+const unresolvable: ResolveChannel = async () => {
+	throw new UrlParseError("channel handle lookup is not available");
+};
+
+export function channelsRouter({
+	database,
+	mediaDir,
+	resolveChannel = unresolvable,
+	authenticate,
+}: ChannelsDeps & { authenticate: Authenticate }) {
+	const { db } = database;
+	const auth = requireAuth(authenticate);
+
+	return (
+		new Hono<AuthEnv>()
+			.get("/api/channel/", auth, async (c) => {
+				const query = QueryDict.fromUrl(c.req.url);
+				const parsed = parseListQuery(query);
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				const userId = c.get("userId");
+				let window: ReturnType<typeof pageWindow>;
+				try {
+					window = pageWindow(query, await pageSizeOf(db, userId));
+				} catch (error) {
+					if (error instanceof PageWindowError) return c.json(error.body, 400);
+					throw error;
+				}
+				const subscribed = parsed.value.filter === undefined ? undefined : parsed.value.filter === "subscribed";
+				const { rows, count } = await listChannels(db, { userId, followed: parsed.value.followed, subscribed }, window);
+				return c.json({
+					data: await channelWires(db, userId, rows),
+					paginate: window.finish(count),
+				} satisfies ChannelList);
+			})
+			.get("/api/channel/search/", auth, async (c) => {
+				const parsed = parseSearchQuery(QueryDict.fromUrl(c.req.url));
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				const { q } = parsed.value;
+				const notFound = () => c.json({ error: `channel not found: ${q}` } satisfies ErrorBody, 404);
+				let first: Awaited<ReturnType<typeof parseYoutubeUrls>>[number] | undefined;
+				try {
+					[first] = await parseYoutubeUrls(q, resolveChannel);
+				} catch (error) {
+					if (error instanceof UrlParseError) return notFound();
+					throw error;
+				}
+				if (!first) return notFound();
+				if (first.type !== "channel") return c.json({ error: "expected channel data" } satisfies ErrorBody, 400);
+				const row = await findChannel(db, first.url);
+				if (!row) return notFound();
+				const [wire] = await channelWires(db, c.get("userId"), [row]);
+				return c.json(wire);
+			})
+			.all("/api/channel/search/", auth, methodNotAllowed("GET, HEAD, OPTIONS"))
+			// Every indexed channel, name and thumbnail only: users need to see channels to follow them.
+			.get("/api/channel/discover/", auth, async (c) => {
+				const userId = c.get("userId");
+				const window = pageWindow(QueryDict.fromUrl(c.req.url), await pageSizeOf(db, userId));
+				const { rows, count } = await listChannels(db, { userId, followed: false }, window);
+				const wires = await channelWires(db, userId, rows);
+				return c.json({
+					data: wires.map(({ channel_id, channel_name, channel_thumb_url, channel_followed }) => ({
+						channel_id,
+						channel_name,
+						channel_thumb_url,
+						channel_followed,
+					})),
+					paginate: window.finish(count),
+				} satisfies DiscoverList);
+			})
+			.all("/api/channel/discover/", auth, methodNotAllowed("GET, HEAD, OPTIONS"))
+			.get("/api/channel/follow-all/", auth, async (c) =>
+				c.json({ count: await countUnfollowed(db, c.get("userId")) } satisfies FollowAllSummary),
+			)
+			.post("/api/channel/follow-all/", auth, async (c) =>
+				c.json({ count: await followAll(db, c.get("userId")) } satisfies FollowAllSummary),
+			)
+			.all("/api/channel/follow-all/", auth, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+			// Follows only edit the caller's library; they never subscribe or download.
+			.post(`/api/channel/${ID}/follow/`, auth, async (c) => {
+				const channelId = c.req.param("channel_id");
+				if (!(await follow(db, c.get("userId"), channelId))) return c.json(NOT_FOUND, 404);
+				return c.json({ channel_id: channelId, channel_followed: true } satisfies FollowState);
+			})
+			.delete(`/api/channel/${ID}/follow/`, auth, async (c) => {
+				const channelId = c.req.param("channel_id");
+				await unfollow(db, c.get("userId"), channelId);
+				return c.json({ channel_id: channelId, channel_followed: false } satisfies FollowState);
+			})
+			.all(`/api/channel/${ID}/follow/`, auth, methodNotAllowed("POST, DELETE, OPTIONS"))
+			.get(`/api/channel/${DETAIL_ID}/`, auth, async (c) => {
+				const row = await findChannel(db, c.req.param("channel_id"));
+				if (!row) return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
+				const [wire] = await channelWires(db, c.get("userId"), [row]);
+				return c.json(wire);
+			})
+			.delete(`/api/channel/${DETAIL_ID}/`, auth, requireAdmin, async (c) => {
+				if (!(await deleteChannel(database, mediaDir, c.req.param("channel_id")))) {
+					return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
+				}
+				return c.body(null, 204);
+			})
+			.get(`/api/channel/${ID}/aggs/`, auth, async (c) => {
+				const aggs = await channelAggs(db, c.req.param("channel_id"));
+				return aggs ? c.json(aggs) : c.json(NOT_FOUND, 404);
+			})
+			.all(`/api/channel/${ID}/aggs/`, auth, methodNotAllowed("GET, HEAD, OPTIONS"))
+			.get(`/api/channel/${ID}/nav/`, auth, async (c) => {
+				const nav = await channelNav(database, c.req.param("channel_id"), c.get("isAdmin"));
+				return nav ? c.json(nav) : c.json(NOT_FOUND, 404);
+			})
+			.all(`/api/channel/${ID}/nav/`, auth, methodNotAllowed("GET, HEAD, OPTIONS"))
+	);
+}

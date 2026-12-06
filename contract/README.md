@@ -8,6 +8,8 @@ The recorded answers of the Django backend, the reference for the backend rewrit
 - `cases/*.json` holds the requests and their recorded responses: status, compared headers, the JSON body, or the SHA-256 and length of other bodies. Files run in name order and cases in file order; later cases rely on the state earlier ones leave.
 - `seed/seed.sql` seeds a freshly migrated database; `seed/install-media.sh` writes the matching media and artwork files.
 - `run.mjs` replays the cases against any base URL and fails on any difference.
+- `parity.mjs`, `parity.sh` and `parity/` compare Django with the new server (see Parity).
+- `lib.mjs` holds the replay both runners share.
 
 ## Auth modes
 
@@ -46,3 +48,16 @@ Only the Django backend records. After a deliberate API change:
 3. Reseed and replay; review the diff before committing.
 
 `ignore` takes JSON Pointers into the compared view (`/status`, `/headers/<name>`, `/json/...`); `*` matches one key or index. Cases with `compareBody: false` compare status and headers only, for bodies that depend on the build such as the SPA index, Django admin pages and the OpenAPI document. `--only <prefix>` runs matching cases without checking statuses.
+
+## Parity
+
+Parity means the same request on the same seeded database gets the same status, compared headers and body from Django and from the new server (`server/`), apart from the accepted differences.
+
+- `parity/ported.json` lists the contract routes (`METHOD /path` from `routes.json`) the new server has ported. Add a route in the change that ports it.
+- `parity/allowlist.json` lists the accepted differences, each with its reason and the recorded decision behind it: `dropped` routes are not compared, `ignore` pointers are skipped like a case's `ignore`. An entry without reason or decision, or one that matches no route, is rejected.
+
+`parity.mjs --django-url <url> --server-url <url>` replays every case against both backends in file order and prints one line per route: `equal`, `DIFFERENT`, `not yet ported` (with how many of its cases already match) or `dropped`, then the count of ported routes out of all contract routes. It fails when a ported route differs or when Django cannot answer a case. `--verbose` prints the differences of routes not yet ported; `--only <prefix>` (repeatable) limits the cases.
+
+`parity.sh` is the one command: it creates a fresh database per backend (`parity_django`, `parity_server`) as the bootstrap administrator, starts Django from `PARITY_DJANGO_IMAGE` and seeds its database and media, starts the new server from source with the Bun that `.mise.toml` pins, and runs `parity.mjs`. The script header lists its variables. It needs Docker for Django. The new server's database is a copy of Django's seeded database (`pg_dump` and `pg_restore` as the application role), converted by the new server's own startup step `bun src/index.ts migrate` (#104) before it starts.
+
+`node --test contract/parity.test.mjs` (Bun on `PATH`, `bun install` done in `server/`) proves the harness: it starts the real new server, breaks a ported route through a proxy and expects the run to fail.

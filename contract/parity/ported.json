@@ -1,0 +1,6 @@
+{
+	"$comment": "Contract routes (\"METHOD /path\" from routes.json) the new server answers like Django. contract/parity.mjs fails when one of them differs. Add a route in the change that ports it.",
+	"routes": [
+		"GET /api/health/"
+	]
+}

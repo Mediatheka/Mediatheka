@@ -1,0 +1,23 @@
+ALTER TABLE "app_user" ADD CONSTRAINT "app_user_id_safe_integer" CHECK ("app_user"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "auth_account" ADD CONSTRAINT "auth_account_id_safe_integer" CHECK ("auth_account"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "auth_session" ADD CONSTRAINT "auth_session_id_safe_integer" CHECK ("auth_session"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "auth_verification" ADD CONSTRAINT "auth_verification_id_safe_integer" CHECK ("auth_verification"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "user_group_member" ADD CONSTRAINT "user_group_member_id_safe_integer" CHECK ("user_group_member"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "channel" ADD CONSTRAINT "channel_last_refresh_safe_integer" CHECK ("channel"."last_refresh" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "channel" ADD CONSTRAINT "channel_check_generation_safe_integer" CHECK ("channel"."check_generation" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "channel_follow" ADD CONSTRAINT "channel_follow_id_safe_integer" CHECK ("channel_follow"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "channel_request" ADD CONSTRAINT "channel_request_id_safe_integer" CHECK ("channel_request"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "channel_request_requester" ADD CONSTRAINT "channel_request_requester_id_safe_integer" CHECK ("channel_request_requester"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "download" ADD CONSTRAINT "download_timestamp_safe_integer" CHECK ("download"."timestamp" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "playlist" ADD CONSTRAINT "playlist_last_refresh_safe_integer" CHECK ("playlist"."last_refresh" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "playlist_entry" ADD CONSTRAINT "playlist_entry_id_safe_integer" CHECK ("playlist_entry"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "runtime_queue_entry" ADD CONSTRAINT "runtime_queue_entry_id_safe_integer" CHECK ("runtime_queue_entry"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "runtime_queue_entry" ADD CONSTRAINT "runtime_queue_entry_position_safe_integer" CHECK ("runtime_queue_entry"."position" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "runtime_queue_state" ADD CONSTRAINT "runtime_queue_state_next_position_safe_integer" CHECK ("runtime_queue_state"."next_position" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "task_run" ADD CONSTRAINT "task_run_id_safe_integer" CHECK ("task_run"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "task_schedule" ADD CONSTRAINT "task_schedule_id_safe_integer" CHECK ("task_schedule"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "subtitle_fragment" ADD CONSTRAINT "subtitle_fragment_id_safe_integer" CHECK ("subtitle_fragment"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "video" ADD CONSTRAINT "video_last_refresh_safe_integer" CHECK ("video"."last_refresh" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "video" ADD CONSTRAINT "video_media_size_safe_integer" CHECK ("video"."media_size" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "video_watch" ADD CONSTRAINT "video_watch_id_safe_integer" CHECK ("video_watch"."id" BETWEEN -9007199254740991 AND 9007199254740991);--> statement-breakpoint
+ALTER TABLE "video_watch" ADD CONSTRAINT "video_watch_watched_at_safe_integer" CHECK ("video_watch"."watched_at" BETWEEN -9007199254740991 AND 9007199254740991);

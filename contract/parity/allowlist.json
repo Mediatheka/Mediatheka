@@ -1,0 +1,19 @@
+{
+	"$comment": "Accepted differences between Django and the new server. Each entry matches \"METHOD /path\" (a trailing * matches a path prefix, method * every method), names its reason and the recorded decision behind it, and either drops the routes or ignores JSON Pointers into the compared view (/status, /headers/<name>, /json/...). contract/parity.mjs rejects entries without a reason or decision and entries that match no contract route.",
+	"entries": [
+		{
+			"match": "* /admin/*",
+			"dropped": true,
+			"reason": "the Django admin site is dropped without replacement",
+			"decision": "removal of the Django admin interface"
+		},
+		{
+			"match": "GET /api/user/account/",
+			"ignore": [
+				"/json/user_permissions"
+			],
+			"reason": "model permissions are dropped with the admin site; the account API always returns an empty user_permissions list, groups stay",
+			"decision": "removal of Django model permissions, accepted 2026-12-06"
+		}
+	]
+}

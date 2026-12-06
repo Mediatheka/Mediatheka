@@ -1,0 +1,26 @@
+import { PGlite } from "@electric-sql/pglite";
+import { pg_trgm } from "@electric-sql/pglite/contrib/pg_trgm";
+import { drizzle } from "drizzle-orm/pglite";
+import { type Database, type Executor, schema } from "./client.ts";
+
+/**
+ * An in-memory PGlite database for tests (PGlite is a development dependency).
+ * Unlike production there is no bootstrap administrator, so pg_trgm is created here, never by a migration;
+ * `trgm: false` leaves it out to test that refusal.
+ */
+export async function createPgliteDatabase({ trgm = true }: { trgm?: boolean } = {}): Promise<Database> {
+	const client = await PGlite.create({ extensions: { pg_trgm } });
+	if (trgm) await client.exec("CREATE EXTENSION pg_trgm");
+	const db = drizzle(client, { schema });
+	type Target = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
+	const executor = (target: Target): Executor => ({
+		db: target,
+		rows: async (statement) => (await target.execute(statement)).rows,
+	});
+	return {
+		...executor(db),
+		kind: "pglite",
+		transaction: (work) => db.transaction((tx) => work(executor(tx))),
+		close: () => client.close(),
+	};
+}

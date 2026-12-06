@@ -198,7 +198,7 @@
 		"expect": {
 			"status": 200,
 			"headers": {
-				"content-type": "image/x-icon"
+				"content-type": "image/vnd.microsoft.icon"
 			},
 			"bodySha256": "7316d861ad80f2f0e890cb19b8cd8358256f30c32a66ab928cd903dc43bd2c05",
 			"bodyBytes": 15086

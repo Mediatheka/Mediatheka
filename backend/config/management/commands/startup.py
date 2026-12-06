@@ -39,10 +39,6 @@ class Command(BaseCommand):
         from task.models import CustomPeriodicTask
         from task.src.config_schedule import ScheduleBuilder
 
-        # Remove only retired upstream-update state, including installations
-        # whose default-schedule marker is already set.
-        CustomPeriodicTask.objects.filter(name="version_check").delete()
-        RuntimeValue.objects.filter(key="versioncheck:new").delete()
         marker = "STARTUP_SCHEDULES_INITIALIZED"
         defaults = {
             "check_reindex": {

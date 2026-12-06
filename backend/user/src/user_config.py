@@ -14,6 +14,7 @@ class UserConfigType(TypedDict, total=False):
     """describes the user configuration"""
 
     stylesheet: str
+    paging: bool
     page_size: int
     sort_by: str
     sort_order: str
@@ -40,7 +41,8 @@ class UserConfig:
 
     _DEFAULT_USER_SETTINGS = UserConfigType(
         stylesheet="dark.css",
-        page_size=25,
+        paging=False,
+        page_size=100,
         sort_by="published",
         sort_order="desc",
         view_style_home="grid",

@@ -4,13 +4,8 @@ type Response = { status: number; data?: UserConfigType; error?: { error?: strin
 
 export function pageSizePayload(value: string): { page_size: number } {
   const pageSize = Number(value);
-  if (
-    !value.trim() ||
-    !Number.isSafeInteger(pageSize) ||
-    pageSize < 1 ||
-    pageSize > Number.MAX_SAFE_INTEGER
-  )
-    throw new Error('Page size must be a positive safe whole number.');
+  if (!value.trim() || !Number.isSafeInteger(pageSize) || pageSize < 1 || pageSize > 1000)
+    throw new Error('Page size must be a whole number from 1 to 1000.');
   return { page_size: pageSize };
 }
 

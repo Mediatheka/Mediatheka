@@ -71,7 +71,9 @@ test('bulk channel actions state their consequences and use their own routes', a
     );
     assert.ok(calls.every(([, , body]) => !body));
     const page = readFileSync(new URL('../src/new/pages/Channels.tsx', import.meta.url), 'utf8');
-    assert.match(page, /\{admin && \(\s*<Button variant="outline"[^\n]*>\s*Subscribe all/);
+    // Subscribe all is admin-only, on the right, in the admin color; Follow all stays for everyone.
+    assert.match(page, /\{admin && \([\s\S]*?className=\{adminOutline\}[\s\S]*?Subscribe all/);
+    assert.ok(page.indexOf('Follow all') < page.indexOf('{admin && ('), 'Follow all comes first');
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.window = originalWindow;

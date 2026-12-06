@@ -122,43 +122,31 @@ test('channel directory renders distinct compact saved views', async t => {
       assert.match(html, /2026-10-18/);
       assert.doesNotMatch(html, /Subscribers|1,234/);
     });
-    await t.test(
-      'Home and Channels share responsive grid and unclipped card footprint at saved column counts',
-      () => {
-        for (const [saved, expected] of [
-          [1, 3],
-          [3, 3],
-          [7, 7],
-          [9, 7],
-        ]) {
-          const { userConfig } = useUserConfigStore.getInitialState();
-          Object.assign(useUserConfigStore.getInitialState(), {
-            userConfig: { ...userConfig, grid_items: saved },
-          });
-          const channelHtml = render('grid');
-          const videoHtml = renderToStaticMarkup(
-            createElement(
-              MemoryRouter,
-              null,
-              createElement(VideoCollection, {
-                videos: previewData().videos,
-                view: 'grid',
-                bulk: false,
-                refresh() {},
-              }),
-            ),
-          );
-          for (const html of [channelHtml, videoHtml]) {
-            assert.ok(html.includes(`class="${collectionGrid}"`));
-            assert.ok(html.includes(`--home-columns:${expected}`));
-            assert.ok(html.includes(collectionCard));
-            assert.ok(html.includes(collectionBody));
-            assert.match(html, /aspect-video w-full object-cover/);
-            assert.doesNotMatch(collectionBody, /overflow-hidden|(?:^| )h-/);
-          }
+    await t.test('Home and Channels share the automatic grid and unclipped card footprint', () => {
+      {
+        const channelHtml = render('grid');
+        const videoHtml = renderToStaticMarkup(
+          createElement(
+            MemoryRouter,
+            null,
+            createElement(VideoCollection, {
+              videos: previewData().videos,
+              view: 'grid',
+              bulk: false,
+              refresh() {},
+            }),
+          ),
+        );
+        for (const html of [channelHtml, videoHtml]) {
+          assert.ok(html.includes(`class="${collectionGrid}"`));
+          assert.doesNotMatch(html, /--home-columns/);
+          assert.ok(html.includes(collectionCard));
+          assert.ok(html.includes(collectionBody));
+          assert.match(html, /aspect-video w-full object-cover/);
+          assert.doesNotMatch(collectionBody, /overflow-hidden|(?:^| )h-/);
         }
-      },
-    );
+      }
+    });
     await t.test('all directory domains render same semantic compact row and media slot', () => {
       const data = previewData();
       const { userConfig } = useUserConfigStore.getInitialState();
@@ -240,10 +228,14 @@ test('channels page persists the Following filter in user config and sends it to
   const { readFileSync } = await import('node:fs');
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const page = read('../src/new/pages/Channels.tsx');
-  assert.match(page, /show_followed_only: e\.target\.value === 'true'/);
+  assert.match(page, /<CollectionToolbar followed/);
+  assert.match(
+    read('../src/new/components/CollectionToolbar.tsx'),
+    /save\(\{ show_followed_only: checked \}\)/,
+  );
   assert.match(
     page,
-    /loadChannelList\(page, userConfig\.show_subed_only, userConfig\.show_followed_only\)/,
+    /loadChannelList\(\s*page,\s*userConfig\.show_subed_only,\s*userConfig\.show_followed_only,?\s*\)/,
   );
   assert.match(read('../src/api/loader/loadChannelList.ts'), /append\('followed', 'true'\)/);
 });

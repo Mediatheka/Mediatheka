@@ -10,7 +10,6 @@ import os
 import re
 import shutil
 import subprocess
-from contextlib import contextmanager
 from tempfile import TemporaryDirectory
 
 from appsettings.src.config import AppConfig
@@ -484,7 +483,7 @@ class ManualImport:
         return True
 
     def _import_embedded(self):
-        """Publish current archives intact and upgrade legacy imports."""
+        """Publish archives with a current block intact."""
         reader = IndexFromEmbed(
             self.current_video["media"],
             media_dir=EnvironmentSettings.MEDIA_DIR,
@@ -511,24 +510,8 @@ class ManualImport:
         ):
             return False
 
-        if embedded["static"]:
-            self._move_to_archive(video.json_data)
-        else:
-            with self._prepare_legacy_archive(video) as source:
-                self._move_to_archive(video.json_data, source=source)
+        self._move_to_archive(video.json_data)
         return True
-
-    @contextmanager
-    def _prepare_legacy_archive(self, video):
-        cover = ThumbManager(video.youtube_id)
-        if not os.path.isfile(cover.vid_thumb_path(absolute=True)):
-            self._cache_thumbnail(video)
-        with video.stage_archive(self.current_video["media"]) as (path, size):
-            video.json_data["media_size"] = size
-            video.model.objects.filter(pk=video.youtube_id).update(
-                media_size=size
-            )
-            yield path
 
     def _build_video(self, sidecar):
         """Use local extraction metadata when the import includes it."""

@@ -24,7 +24,6 @@ export type AppSettingsConfigType = {
     integrate_sponsorblock: boolean;
   };
   application: {
-    enable_snapshot: boolean;
     enable_cast: boolean;
   };
 };

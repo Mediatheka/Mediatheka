@@ -4,7 +4,7 @@ import useCanManageApp from '../../functions/useCanManageApp';
 import { settingsTopics } from '../lib/settingsTopics';
 import NewRoutes from '../routes';
 
-/** Second navigation row. Accounts with a single topic need no row. */
+/** Second navigation row with the topics this account may open; one topic needs no row. */
 export default function SettingsNav() {
   const canManageApp = useCanManageApp();
   const { pathname } = useLocation();
@@ -15,11 +15,12 @@ export default function SettingsNav() {
       ?.querySelector('[aria-current="page"]')
       ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
   }, [pathname]);
-  if (!canManageApp) return null;
+  const topics = settingsTopics.filter(topic => canManageApp || !topic.manage);
+  if (topics.length < 2) return null;
   return (
     <nav ref={row} aria-label="Settings" className="sticky top-0 z-20 border-b bg-background">
       <div className="mx-auto flex max-w-screen-2xl gap-1 overflow-x-auto px-4">
-        {settingsTopics.map(({ slug, label }) => (
+        {topics.map(({ slug, label }) => (
           <NavLink
             key={slug}
             to={NewRoutes.SettingsTopic(slug)}

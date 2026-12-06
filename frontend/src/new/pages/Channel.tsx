@@ -1,5 +1,5 @@
 import { useConfirm } from '../components/useConfirm';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useState } from 'react';
 import { ExternalLinkIcon } from 'lucide-react';
 import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import loadChannelById from '../../api/loader/loadChannelById';
@@ -11,7 +11,6 @@ import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
 import applyChannelPreset from '../../api/actions/applyChannelPreset';
 import updateChannelOverwrites from '../../api/actions/updateChannelOverwrite';
-import updateUserConfig from '../../api/actions/updateUserConfig';
 import deleteChannel from '../../api/actions/deleteChannel';
 import queueReindex from '../../api/actions/queueReindex';
 import updateWatchedState from '../../api/actions/updateWatchedState';
@@ -19,7 +18,6 @@ import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
-import { NativeSelect } from '../ui/native-select';
 import type { VideoType } from '../../pages/Home';
 import type { PlaylistType } from '../../api/loader/loadPlaylistById';
 import VideoCollection from '../components/VideoCollection';
@@ -27,11 +25,11 @@ import EmbeddableVideoPlayer from '../components/EmbeddableVideoPlayer';
 import PlaylistList from '../components/PlaylistList';
 import { PlayerText } from '../components/PlayerText';
 import { useTaskStore } from '../lib/tasks';
-import { requestedPage, nextPage } from '../pagination';
 import NewRoutes from '../routes';
 import { errorMessage, isoDate } from '../videoMetadata';
-import { useFilterBarTempConf } from '../../stores/FilterbarTempConf';
-import VideoFilters from '../components/VideoFilters';
+import CollectionToolbar from '../components/CollectionToolbar';
+import CollectionFooter from '../components/CollectionFooter';
+import { usePagedList } from '../lib/usePagedList';
 import { ChannelConfiguration } from '../components/ChannelConfiguration';
 import { ChannelCheckSchedule } from '../components/ChannelCheckSchedule';
 import { PresetMenu } from '../components/PresetMenu';
@@ -42,16 +40,14 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
     throw new Error(r.error?.error ?? `Request failed (${r.status})`);
 };
 type Channel = NonNullable<ChannelResponse['data']>;
-type PageInfo = import('../../components/Pagination').PaginationType;
 
 export default function Channel() {
   const { channelId = '' } = useParams();
   const location = useLocation();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
+  const [params] = useSearchParams();
   const videoId = params.get('videoId');
-  const { userConfig, setUserConfig } = useUserConfigStore();
-  const { filterHeight } = useFilterBarTempConf();
+  const { userConfig } = useUserConfigStore();
   const admin = Boolean(useCanManageApp());
   const lastSegment = location.pathname.split('/').filter(Boolean).at(-1);
   const tab = ['streams', 'shorts', 'podcasts', 'playlist', 'about', 'configuration'].includes(
@@ -73,46 +69,62 @@ export default function Channel() {
     id: string;
     data?: Awaited<ReturnType<typeof loadChannelNav>>['data'];
   }>();
-  const [content, setContent] = useState<{
-    key: string;
-    videos?: VideoType[];
-    playlists?: PlaylistType[];
-    pagination?: PageInfo;
-    error?: string;
-  }>();
   const [aggs, setAggs] = useState<{
     id: string;
     data?: Awaited<ReturnType<typeof loadChannelAggs>>['data'];
   }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const page = requestedPage(params.get('page'), userConfig.page_size) ?? 1;
   const subscribedPlaylists = userConfig.show_subed_only_playlists;
-  const key = JSON.stringify([
-    channelId,
-    type,
-    userConfig.hide_watched_channel,
-    filterHeight,
-    page,
-    tab,
-    tab === 'playlists' ? subscribedPlaylists : undefined,
-    count,
-    videoId,
-    tab === 'playlists' ? userConfig.view_style_playlist : undefined,
-    userConfig.sort_by,
-    userConfig.sort_order,
-  ]);
+  const listsTab = tab !== 'about' && tab !== 'configuration';
+  const videoList = usePagedList<VideoType>({
+    enabled: Boolean(channelId) && listsTab && tab !== 'playlists',
+    query: JSON.stringify([
+      channelId,
+      type,
+      userConfig.hide_watched_channel,
+      userConfig.sort_by,
+      userConfig.sort_order,
+    ]),
+    revision: JSON.stringify([count, videoId]),
+    failure: 'Could not load channel content',
+    load: async page => {
+      const r = await loadVideoListByFilter({
+        channel: channelId,
+        page,
+        type,
+        watch:
+          userConfig.hide_watched_channel === null
+            ? null
+            : userConfig.hide_watched_channel
+              ? (WatchTypesEnum.Watched as 'watched')
+              : (WatchTypesEnum.Unwatched as 'unwatched'),
+        sort: userConfig.sort_by,
+        order: userConfig.sort_order,
+      });
+      assertResponse(r);
+      if (!Array.isArray(r.data?.data)) throw new Error('Video or aggregate response missing');
+      return { items: r.data.data, pagination: r.data.paginate };
+    },
+  });
+  const playlistList = usePagedList<PlaylistType>({
+    enabled: Boolean(channelId) && tab === 'playlists',
+    query: JSON.stringify([channelId, subscribedPlaylists]),
+    revision: String(count),
+    failure: 'Could not load channel content',
+    load: async page => {
+      const r = await loadPlaylistList({
+        channel: channelId,
+        page,
+        subscribed: subscribedPlaylists,
+      });
+      assertResponse(r);
+      if (!Array.isArray(r.data?.data)) throw new Error('Playlist response missing');
+      return { items: r.data.data, pagination: r.data.paginate };
+    },
+  });
   const channel = channelResult?.id === channelId ? channelResult.data : undefined;
   const refresh = () => setCount(n => n + 1);
-  const previousSubscriptionFilter = useRef(subscribedPlaylists);
-  useEffect(() => {
-    if (previousSubscriptionFilter.current === subscribedPlaylists) return;
-    previousSubscriptionFilter.current = subscribedPlaylists;
-    setParams(p => {
-      p.delete('page');
-      return p;
-    });
-  }, [subscribedPlaylists, setParams]);
 
   useEffect(() => {
     let active = true;
@@ -145,71 +157,6 @@ export default function Channel() {
     };
   }, [channelId, count]);
 
-  useEffect(() => {
-    if (!channelId || tab === 'about' || tab === 'configuration') return;
-    let active = true;
-    const fetchData = async () => {
-      try {
-        if (tab === 'playlists') {
-          const r = await loadPlaylistList({
-            channel: channelId,
-            page,
-            subscribed: subscribedPlaylists,
-          });
-          assertResponse(r);
-          if (!Array.isArray(r.data?.data)) throw new Error('Playlist response missing');
-          if (active)
-            setContent({ key, playlists: r.data.data ?? [], pagination: r.data.paginate });
-        } else {
-          const r = await loadVideoListByFilter({
-            channel: channelId,
-            page,
-            type,
-            watch:
-              userConfig.hide_watched_channel === null
-                ? null
-                : userConfig.hide_watched_channel
-                  ? (WatchTypesEnum.Watched as 'watched')
-                  : (WatchTypesEnum.Unwatched as 'unwatched'),
-            sort: userConfig.sort_by,
-            order: userConfig.sort_order,
-            height: filterHeight,
-          });
-          assertResponse(r);
-          if (!Array.isArray(r.data?.data)) throw new Error('Video or aggregate response missing');
-          if (active) {
-            setContent({ key, videos: r.data.data ?? [], pagination: r.data.paginate });
-          }
-        }
-      } catch (e) {
-        if (active)
-          setContent({
-            key,
-            error: errorMessage(e, 'Could not load channel content'),
-          });
-      }
-    };
-    void fetchData();
-    return () => {
-      active = false;
-    };
-  }, [
-    key,
-    channelId,
-    tab,
-    page,
-    type,
-    count,
-    videoId,
-    userConfig.hide_watched_channel,
-    userConfig.sort_by,
-    userConfig.sort_order,
-    subscribedPlaylists,
-    userConfig.view_style_playlist,
-    userConfig.view_style_channel,
-    filterHeight,
-  ]);
-
   const mutate = async (
     operation: () => Promise<{ status: number; error?: { error: string } }>,
     done?: () => void,
@@ -233,9 +180,6 @@ export default function Channel() {
   if (channelResult?.id === channelId && channelResult.error)
     return <p role="alert">{channelResult.error}</p>;
   if (!channel) return <p>Loading channel…</p>;
-  const videos = content?.key === key ? (content.videos ?? []) : [];
-  const playlists = content?.key === key ? (content.playlists ?? []) : [];
-  const pagination = content?.key === key ? content.pagination : undefined;
   const overwrite = async (field: string, value: string | boolean | number | null) =>
     mutate(() => updateChannelOverwrites(channelId, field, value));
   const tabPath = (name: string) =>
@@ -285,7 +229,7 @@ export default function Channel() {
         )}
       </nav>
       {error && <p role="alert">{error}</p>}
-      {content?.key === key && content.error && <p role="alert">{content.error}</p>}
+
       <Card className="p-3">
         <div className="flex flex-wrap items-center gap-3">
           <img
@@ -341,67 +285,11 @@ export default function Channel() {
       </Card>
       {tab !== 'about' && tab !== 'configuration' && (
         <>
-          {tab !== 'playlists' && <VideoFilters hideWatched="hide_watched_channel" />}
+          {tab !== 'playlists' && (
+            <CollectionToolbar watched="hide_watched_channel" sort view="view_style_home" />
+          )}
           {tab === 'playlists' && (
-            <Card className="flex flex-wrap items-center gap-3 p-3">
-              <label>
-                Playlist subscription filter
-                <NativeSelect
-                  value={subscribedPlaylists === null ? '' : String(subscribedPlaylists)}
-                  disabled={pending}
-                  onChange={e => {
-                    const value = e.target.value === '' ? null : e.target.value === 'true';
-                    void mutate(
-                      () => updateUserConfig({ show_subed_only_playlists: value }),
-                      () => {
-                        setUserConfig({ ...userConfig, show_subed_only_playlists: value });
-                        setParams(previous => {
-                          const next = new URLSearchParams(previous);
-                          next.delete('page');
-                          return next;
-                        });
-                      },
-                    );
-                  }}
-                >
-                  <option value="">All subscription states</option>
-                  <option value="true">Subscribed only</option>
-                  <option value="false">Unsubscribed only</option>
-                </NativeSelect>
-              </label>
-              <Button
-                variant={userConfig.view_style_playlist === 'grid' ? 'secondary' : 'outline'}
-                aria-pressed={userConfig.view_style_playlist === 'grid'}
-                disabled={pending}
-                onClick={() =>
-                  void mutate(async () => {
-                    const response = await updateUserConfig({ view_style_playlist: 'grid' });
-                    assertResponse(response);
-                    if (!response.data) throw new Error('Configuration response missing');
-                    setUserConfig(response.data);
-                    return response;
-                  })
-                }
-              >
-                Grid
-              </Button>
-              <Button
-                variant={userConfig.view_style_playlist === 'list' ? 'secondary' : 'outline'}
-                aria-pressed={userConfig.view_style_playlist === 'list'}
-                disabled={pending}
-                onClick={() =>
-                  void mutate(async () => {
-                    const response = await updateUserConfig({ view_style_playlist: 'list' });
-                    assertResponse(response);
-                    if (!response.data) throw new Error('Configuration response missing');
-                    setUserConfig(response.data);
-                    return response;
-                  })
-                }
-              >
-                List
-              </Button>
-            </Card>
+            <CollectionToolbar subscribed="show_subed_only_playlists" view="view_style_playlist" />
           )}
           {tab !== 'playlists' && <EmbeddableVideoPlayer videoId={videoId} />}
           {tab !== 'playlists' && aggs?.id === channelId && aggs.data && (
@@ -432,48 +320,27 @@ export default function Channel() {
               </div>
             </Card>
           )}
-          {content?.key === key && !content.error && tab === 'playlists' ? (
-            <PlaylistList playlists={playlists} refresh={refresh} />
-          ) : null}
-          {tab !== 'playlists' && (
-            <VideoCollection
-              key={JSON.stringify([channelId, type, userConfig.hide_watched_channel, filterHeight])}
-              videos={videos}
-              refresh={refresh}
-              view={userConfig.view_style_home}
-              loading={content?.key !== key || Boolean(content?.error)}
-            />
+          {tab === 'playlists' ? (
+            <>
+              {playlistList.loading && playlistList.items.length === 0 ? (
+                <p role="status">Loading playlists…</p>
+              ) : (
+                <PlaylistList playlists={playlistList.items} refresh={refresh} />
+              )}
+              <CollectionFooter list={playlistList} noun="playlists" />
+            </>
+          ) : (
+            <>
+              <VideoCollection
+                key={JSON.stringify([channelId, type, userConfig.hide_watched_channel])}
+                videos={videoList.items}
+                refresh={refresh}
+                view={userConfig.view_style_home}
+                loading={videoList.loading && videoList.items.length === 0}
+              />
+              <CollectionFooter list={videoList} noun="videos" />
+            </>
           )}
-          {content?.key !== key && <p>Loading…</p>}
-          <nav aria-label="Pagination" className="flex flex-wrap items-center gap-3">
-            <Button
-              variant="outline"
-              disabled={page <= 1}
-              onClick={() =>
-                setParams(p => {
-                  if (page <= 2) p.delete('page');
-                  else p.set('page', String(page - 1));
-                  return p;
-                })
-              }
-            >
-              Previous
-            </Button>
-            <span>Page {pagination?.current_page || page || 1}</span>
-            <Button
-              variant="outline"
-              disabled={nextPage(pagination) === undefined}
-              onClick={() =>
-                setParams(p => {
-                  const n = nextPage(pagination);
-                  if (n !== undefined) p.set('page', String(n));
-                  return p;
-                })
-              }
-            >
-              Next
-            </Button>
-          </nav>
         </>
       )}
       {tab === 'about' && aggs?.id === channelId && aggs.data && (

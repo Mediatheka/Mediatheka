@@ -10,10 +10,12 @@ import { useSettingsNotice } from '../lib/settingsRow';
 import { Button } from '../ui/button';
 import SettingsDownloads from './SettingsDownloads';
 import SettingsSystem from './SettingsSystem';
+import SettingsInfo from './SettingsInfo';
 
 const pages: Record<SettingsTopic, () => React.ReactNode> = {
   downloads: SettingsDownloads,
   system: SettingsSystem,
+  info: SettingsInfo,
 };
 
 export default function Settings() {

@@ -14,9 +14,8 @@ class PostgreSQLBackup:
     """Create native custom-format PostgreSQL backups."""
 
     BACKUP_DIR = Path(EnvironmentSettings.CACHE_DIR) / "backup"
-    # Recognize native dumps created before the backup prefix changed.
     FILENAME = re.compile(
-        r"(?:ta_)?backup-([0-9]{8}T[0-9]{6}Z)-(auto|manual|update)\.dump"
+        r"backup-([0-9]{8}T[0-9]{6}Z)-(auto|manual|update)\.dump"
     )
 
     def __init__(self, reason=False, task=False):

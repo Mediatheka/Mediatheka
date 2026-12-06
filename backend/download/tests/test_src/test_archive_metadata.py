@@ -590,42 +590,6 @@ def test_cover_write_failure_preserves_the_complete_cached_input(archive):
     assert "thumbnail" in Download.objects.get(pk=VIDEO_ID).metadata["message"]
 
 
-def make_legacy_import(source, destination, monkeypatch):
-    legacy = {
-        "youtube_id": VIDEO_ID,
-        "channel": {
-            "channel_id": CHANNEL_ID,
-            "channel_name": "Legacy channel",
-            "channel_active": True,
-            "channel_subs": 1,
-            "channel_subscribed": False,
-            "channel_last_refresh": "1",
-            "channel_tabs": ["videos"],
-        },
-        "title": "Legacy title",
-        "media_url": f"{CHANNEL_ID}/{source.name}",
-        "active": True,
-        "category": [],
-        "date_downloaded": 1,
-        "media_size": 1,
-        "published": "2026-01-01",
-        "tags": [],
-        "player": {"duration": 1, "duration_str": "1s", "watched": False},
-        "stats": {"like_count": 0, "view_count": 0},
-        "streams": [],
-        "vid_last_refresh": "1",
-        "vid_thumb_url": "https://example.com/old",
-        "vid_type": "videos",
-    }
-    tagged = MP4(source)
-    tagged[TAG] = [json.dumps({"video": legacy}).encode()]
-    tagged.save()
-    monkeypatch.setattr(
-        "video.src.meta_embed.IndexFromEmbed.VIDEOS_BASE",
-        str(destination.parent.parent),
-    )
-
-
 def simulate_full_archive(monkeypatch, source, destination, force):
     real_replace = os.replace
     real_rename = os.rename
@@ -656,7 +620,7 @@ def simulate_full_archive(monkeypatch, source, destination, force):
     return real_copy
 
 
-@pytest.mark.parametrize("import_kind", ["download", "sidecar", "legacy"])
+@pytest.mark.parametrize("import_kind", ["download", "sidecar"])
 @pytest.mark.parametrize("force", [False, True])
 def test_cross_device_copy_failure_keeps_archive_and_index(
     archive, monkeypatch, import_kind, force
@@ -664,9 +628,6 @@ def test_cross_device_copy_failure_keeps_archive_and_index(
     source, destination, cover, metadata = archive
     sidecar = source.with_suffix(".info.json")
     sidecar.write_text(json.dumps(metadata))
-    if import_kind == "legacy":
-        make_legacy_import(source, destination, monkeypatch)
-    original = source.read_bytes()
     if force:
         destination.parent.mkdir()
         destination.write_bytes(b"old archive")
@@ -678,7 +639,7 @@ def test_cross_device_copy_failure_keeps_archive_and_index(
             media_size=11,
         )
 
-    real_copy = simulate_full_archive(monkeypatch, source, destination, force)
+    simulate_full_archive(monkeypatch, source, destination, force)
     queue_video()
 
     if import_kind != "download":
@@ -712,12 +673,6 @@ def test_cross_device_copy_failure_keeps_archive_and_index(
     assert list(destination.parent.iterdir()) == (
         [destination] if force else []
     )
-    if import_kind == "legacy":
-        assert source.read_bytes() == original
-        monkeypatch.setattr(shutil, "copyfile", real_copy)
-        importer.run()
-        assert json.loads(MP4(destination)[TAG][0])["schema_version"] == 1
-        assert not source.exists()
 
 
 @pytest.mark.parametrize(
@@ -725,34 +680,29 @@ def test_cross_device_copy_failure_keeps_archive_and_index(
     [
         ("channel_id", "../outside"),
         ("channel_id", "/tmp/outside"),
-        ("youtube_id", "../outside"),
-        ("youtube_id", "zyxwvutsrqp"),
-        ("media_url", "../../outside.mp4"),
+        ("video_id", "../outside"),
+        ("video_id", "zyxwvutsrqp"),
     ],
 )
-def test_legacy_import_rejects_path_ids_before_restore(
+def test_archive_import_rejects_path_ids_before_restore(
     archive, monkeypatch, field, value
 ):
     from video.src.meta_embed import IndexFromEmbed
 
     source, _, cover, _ = archive
-    legacy = {
-        "youtube_id": VIDEO_ID,
-        "channel": {"channel_id": CHANNEL_ID},
-        "media_url": f"{CHANNEL_ID}/{source.name}",
-    }
-    if field == "channel_id":
-        legacy["channel"][field] = value
-    else:
-        legacy[field] = value
+    block = {
+        "schema_version": 1,
+        "video_id": VIDEO_ID,
+        "channel_id": CHANNEL_ID,
+    } | {field: value}
     tagged = MP4(source)
-    tagged[TAG] = [json.dumps({"video": legacy}).encode()]
+    tagged[TAG] = [json.dumps(block).encode()]
     tagged.save()
     before = source.read_bytes()
     restore = Mock(side_effect=AssertionError("Attempted to restore metadata"))
     monkeypatch.setattr(IndexFromEmbed, "index_channel", restore)
 
-    with pytest.raises(ValueError, match="legacy archive path"):
+    with pytest.raises(ValueError, match="archive path"):
         ManualImport(
             {
                 "video_id": VIDEO_ID,

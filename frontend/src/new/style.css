@@ -58,6 +58,8 @@
   --color-chart-2: var(--chart-2);
   --color-chart-1: var(--chart-1);
   --color-destructive-foreground: var(--destructive-foreground);
+  --color-admin: var(--admin);
+  --color-admin-foreground: var(--admin-foreground);
   --radius-2xl: calc(var(--radius) * 1.8);
   --radius-3xl: calc(var(--radius) * 2.2);
   --radius-4xl: calc(var(--radius) * 2.6);
@@ -90,6 +92,9 @@
   --accent-foreground: oklch(0.1448 0 0);
   --destructive: oklch(0.583 0.2387 28.4765);
   --destructive-foreground: oklch(1 0 0);
+  /* Actions only administrators see. */
+  --admin: oklch(0.5 0.19 300);
+  --admin-foreground: oklch(1 0 0);
   --border: oklch(0.9158 0 0);
   --input: oklch(0.8699 0 0);
   --ring: oklch(0.525 0.1903 257.9419);
@@ -151,6 +156,8 @@
   --accent-foreground: oklch(0.9851 0 0);
   --destructive: oklch(0.7022 0.1892 22.2279);
   --destructive-foreground: oklch(1 0 0);
+  --admin: oklch(0.72 0.15 300);
+  --admin-foreground: oklch(0.1448 0 0);
   --border: oklch(0.3012 0 0);
   --input: oklch(0.3211 0 0);
   --ring: oklch(0.525 0.1903 257.9419);

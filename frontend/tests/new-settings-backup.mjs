@@ -54,9 +54,6 @@ runInNewContext(transpile('../src/new/lib/settingsBackup.ts'), {
 test('native backup contract rejects malformed lists, dates, sizes and legacy ZIPs', () => {
   const files = previewData().backups;
   assert.equal(backup.validateBackups(files), files);
-  // Native dumps created before the filename prefix changed are still listed.
-  const mixed = [...files, { ...files[0], filename: `ta_${files[0].filename}` }];
-  assert.equal(backup.validateBackups(mixed), mixed);
   for (const value of [
     {},
     [{ ...files[0], filename: '../escape.dump' }],
@@ -151,7 +148,7 @@ test('database backup page supports download/delete, no restore; failed list sur
     effects[0]();
     await new Promise(resolve => setImmediate(resolve));
     const page = render();
-    assert.doesNotMatch(JSON.stringify(page), /Restore ZIP|snapshots|file_path/);
+    assert.doesNotMatch(JSON.stringify(page), /Restore ZIP|file_path/);
     assert.ok(!nodes(page).some(node => node.props?.children === 'Restore'));
     if (fail) {
       assert.ok(
@@ -199,7 +196,6 @@ test('preview models native list/create/download/delete and refuses online resto
     assert.match(await (await fetch(item + 'download/')).text(), /^PGDMP/);
     assert.equal((await fetch(item, { method: 'DELETE' })).status, 204);
     assert.equal((await fetch(item + 'download/')).status, 404);
-    assert.equal((await fetch(base + '/api/appsettings/snapshot/')).status, 410);
   } finally {
     await server.close();
   }

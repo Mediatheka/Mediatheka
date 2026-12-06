@@ -59,7 +59,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           config={{
             key: 'rotate',
             label: 'Automatic backups to keep',
-            summary: count => `keep ${count}`,
+            unit: 'kept',
           }}
           zone={schedules.data.zone}
           reload={schedules.reload}

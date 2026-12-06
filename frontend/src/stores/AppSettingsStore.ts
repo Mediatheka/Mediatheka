@@ -31,7 +31,6 @@ export const useAppSettingsStore = create<AppSettingsState>(set => ({
       integrate_sponsorblock: false,
     },
     application: {
-      enable_snapshot: false,
       enable_cast: false,
     },
   },

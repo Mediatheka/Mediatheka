@@ -9,7 +9,7 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createServer } from 'vite';
 
-const topics = ['downloads', 'system'];
+const topics = ['downloads', 'system', 'info'];
 
 test('each topic renders one page; navigation and operator topics follow the role', async () => {
   const previous = globalThis.window;
@@ -46,7 +46,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
       Object.assign(useUserAccountStore.getInitialState(), { userAccount: account });
       for (const topic of topics) {
         const html = render(`/settings/${topic}/`, createElement(Settings));
-        if (topic !== 'system' && !account.can_manage_app) {
+        if (topic === 'downloads' && !account.can_manage_app) {
           assert.equal(html, '', topic);
           continue;
         }
@@ -61,8 +61,12 @@ test('each topic renders one page; navigation and operator topics follow the rol
           assert.doesNotMatch(html, /Database backups|Notifications|API token|YouTube access/);
       }
       const nav = render('/settings/downloads/', createElement(SettingsNav));
-      if (!account.can_manage_app) assert.equal(nav, '');
-      else {
+      if (!account.can_manage_app) {
+        // Everyone has System and System information, so the row shows only those two.
+        assert.equal((nav.match(/<a /g) || []).length, 2);
+        assert.match(nav, /href="\/settings\/info\/"/);
+        assert.doesNotMatch(nav, /href="\/settings\/downloads\/"/);
+      } else {
         assert.equal((nav.match(/<a /g) || []).length, topics.length);
         assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
         assert.match(nav, /aria-current="page"[^>]*href="\/settings\/downloads\/"/);
@@ -145,7 +149,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
         return {
           useAuthStore: selector =>
             selector({
-              auth: { version: '0.5.1', update: { version: '0.5.2', is_breaking: true } },
+              auth: { version: '0.5.1' },
             }),
         };
       if (path === './lib/theme') return { readTheme: () => 'system', applyTheme() {} };
@@ -165,11 +169,8 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     walk(node.props?.children);
   };
   walk(shell);
-  assert.ok(
-    nodes.some(
-      node => node.props?.to === '/dashboard/' && node.props.children.includes('Dashboard'),
-    ),
-  );
+  // The Dashboard moved into Settings as System information; /dashboard/ only redirects.
+  assert.ok(!nodes.some(node => node.props?.to === '/dashboard/'));
   assert.ok(
     nodes.some(node => node.props?.to === '/settings/' && node.props.children.includes('Settings')),
   );

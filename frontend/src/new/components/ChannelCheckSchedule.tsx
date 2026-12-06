@@ -1,7 +1,6 @@
 import { useEffect, useState } from 'react';
 import { objectData, requestJson, settingsError } from '../lib/settings';
 import { scheduleDraft, scheduleModes, schedulePayload } from '../lib/settingsSchedule';
-import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import { ScheduleControl } from './ScheduleControl';
 
@@ -66,7 +65,7 @@ export function ChannelCheckSchedule({
     return () => controller.abort();
   }, [endpoint, revision]);
 
-  async function save() {
+  async function save(schedule: string) {
     setPending(true);
     setError('');
     setMessage('');
@@ -78,6 +77,7 @@ export function ChannelCheckSchedule({
         }),
       );
       setCurrent(record);
+      setSchedule(schedule);
       setMessage('Schedule saved.');
     } catch (error) {
       setError(settingsError(error));
@@ -134,25 +134,15 @@ export function ChannelCheckSchedule({
         </div>
       )}
       {current && typeof current.timezone === 'string' ? (
-        <form
-          className="space-y-3"
-          onSubmit={event => {
-            event.preventDefault();
-            void save();
-          }}
-        >
-          <ScheduleControl
-            key={loaded}
-            scope="channel"
-            zone={current.timezone}
-            schedule={schedule}
-            onChange={setSchedule}
-            disabled={pending}
-          />
-          <Button type="submit" disabled={pending}>
-            {pending ? 'Saving…' : 'Save schedule'}
-          </Button>
-        </form>
+        <ScheduleControl
+          key={loaded}
+          label="Channel checks"
+          scope="channel"
+          zone={current.timezone}
+          schedule={schedule}
+          onSave={value => void save(value)}
+          disabled={pending}
+        />
       ) : (
         !error && <p role="status">Loading channel schedule…</p>
       )}

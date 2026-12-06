@@ -20,7 +20,8 @@ and configure `APP_USERNAME` and `APP_PASSWORD` for the initial administrator.
 The development Compose file provides the database, a restricted role, and
 example credentials for local use.
 
-Production builds use the private Gitea registry's `edge` track. See
+Every `main` build is published to the private Gitea registry's `edge` track;
+dated releases (`vYYYY.MM.DD`, or `vYYYY.MM.DD.N` for a further release that day) promote a tested build to `latest`. See
 [backend guides](backend/docs/) for PostgreSQL backup and restore, importing
 existing media, and OIDC sign-in.
 

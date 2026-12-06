@@ -81,21 +81,12 @@ class NotificationQueryFilterSerializer(serializers.Serializer):
     )
 
 
-class PingUpdateSerializer(serializers.Serializer):
-    """serialize update notification"""
-
-    status = serializers.BooleanField()
-    version = serializers.CharField()
-    is_breaking = serializers.BooleanField()
-
-
 class PingSerializer(serializers.Serializer):
     """serialize ping response"""
 
     response = serializers.ChoiceField(choices=["pong"])
     user = serializers.IntegerField()
     version = serializers.CharField()
-    update = PingUpdateSerializer(required=False, allow_null=True)
     revision = serializers.CharField()
 
 

@@ -108,13 +108,6 @@ SUBSCRIBE_TO: TaskItemConfig = {
     "api_stop": False,
 }
 
-VERSION_CHECK: TaskItemConfig = {
-    "title": "Look for new Version",
-    "group": "",
-    "api_start": False,
-    "api_stop": False,
-}
-
 TASK_CONFIG: dict[str, TaskItemConfig] = {
     "update_subscribed": UPDATE_SUBSCRIBED,
     "refresh_podcasts": REFRESH_PODCASTS,
@@ -129,5 +122,4 @@ TASK_CONFIG: dict[str, TaskItemConfig] = {
     "thumbnail_check": THUMBNAIL_CHECK,
     "index_playlists": INDEX_PLAYLISTS,
     "subscribe_to": SUBSCRIBE_TO,
-    "version_check": VERSION_CHECK,
 }

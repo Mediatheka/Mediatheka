@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Frontend dev server with hot reload on the test server data"
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)/frontend"
+if ! grep -q '^ARCHIVAR_DEV_TARGET=.' .env.local 2>/dev/null || ! grep -q '^ARCHIVAR_DEV_TOKEN=.' .env.local 2>/dev/null; then
+	echo "Put ARCHIVAR_DEV_TARGET and your test server API token into frontend/.env.local first:" >&2
+	echo "  ARCHIVAR_DEV_TOKEN=<token from test server Settings>" >&2
+	exit 1
+fi
+[ -d node_modules ] || npm ci
+exec npm run dev:test

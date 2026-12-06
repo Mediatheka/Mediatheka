@@ -11,7 +11,8 @@ interface UserConfigState {
 export const useUserConfigStore = create<UserConfigState>(set => ({
   userConfig: {
     stylesheet: 'dark.css',
-    page_size: 12,
+    paging: false,
+    page_size: 100,
     sort_by: 'published',
     sort_order: SortOrderEnum.Desc as SortOrderType,
     view_style_home: ViewStylesEnum.Grid as ViewStylesType,

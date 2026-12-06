@@ -52,7 +52,7 @@ def test_user_settings_default_and_updates_persist():
         name="settings-test", password="secret"
     )
     config = UserConfig(str(account.pk))
-    assert config.get_value("page_size") == 25
+    assert config.get_value("page_size") == 100
     config.set_value("page_size", 40)
     config.update_config({"stylesheet": "light.css"})
     config = UserConfig(str(account.pk))

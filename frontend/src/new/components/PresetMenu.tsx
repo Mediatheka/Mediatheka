@@ -15,16 +15,23 @@ export function PresetMenu({
   ariaLabel,
   disabled,
   onSelect,
+  className,
 }: {
   label: string;
   ariaLabel: string;
   disabled?: boolean;
   onSelect: (choice: PresetChoice) => void;
+  className?: string;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button size="sm" className="min-h-10" disabled={disabled} aria-label={ariaLabel}>
+        <Button
+          size="sm"
+          className={`min-h-10 ${className ?? ''}`}
+          disabled={disabled}
+          aria-label={ariaLabel}
+        >
           {label}
           <ChevronDownIcon aria-hidden="true" />
         </Button>

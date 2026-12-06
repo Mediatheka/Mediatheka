@@ -19,6 +19,7 @@ export const ColourConstant = {
 
 export type UserConfigType = {
   stylesheet: ColourVariants;
+  paging: boolean;
   page_size: number;
   sort_by: SortByType;
   sort_order: SortOrderType;

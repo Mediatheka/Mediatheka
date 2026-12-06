@@ -338,26 +338,6 @@ class CookieView(ApiBaseView):
         return validation
 
 
-class SnapshotApiListView(ApiBaseView):
-    """Retired snapshot route; native backups have separate endpoints."""
-
-    permission_classes = [AdminOnly]
-
-    @staticmethod
-    def get(request):
-        return Response(
-            {
-                "supported": False,
-                "error": (
-                    "Snapshots are unsupported. Use /api/appsettings/backup/."
-                ),
-            },
-            status=410,
-        )
-
-    post = get
-
-
 class RescanFileSystem(ApiBaseView):
     """resolves to /api/appsettings/rescan-filesystem/
     POST: start new rescan filesystem task
@@ -408,28 +388,6 @@ class ManualImportView(ApiBaseView):
         serializer = AsyncTaskResponseSerializer(message)
 
         return Response(serializer.data)
-
-
-class SnapshotApiView(ApiBaseView):
-    """Fail closed for retired Elasticsearch snapshot operations."""
-
-    permission_classes = [AdminOnly]
-
-    @staticmethod
-    def get(request, snapshot_id):
-        return Response(
-            {
-                "error": (
-                    "Legacy snapshots are unsupported. "
-                    "Use PostgreSQL backups; "
-                    "restore requires offline maintenance."
-                )
-            },
-            status=410,
-        )
-
-    post = get
-    delete = get
 
 
 class TokenView(ApiBaseView):

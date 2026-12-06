@@ -76,3 +76,23 @@ def test_anonymous_config_write_rejected(config_store):
     )
     assert response.status_code in (401, 403)
     assert config_store == before
+
+
+def test_paging_is_off_with_100_items_per_page_by_default():
+    defaults = UserConfig._DEFAULT_USER_SETTINGS
+    assert defaults["paging"] is False
+    assert defaults["page_size"] == 100
+
+
+@pytest.mark.parametrize("value", [True, False])
+def test_paging_round_trip(config_store, value):
+    response = request_config({"paging": value})
+    assert response.status_code == 200
+    assert response.data["paging"] is value
+    assert config_store["paging"] is value
+
+
+@pytest.mark.parametrize("size", [0, 1001])
+def test_page_size_out_of_range_is_rejected(config_store, size):
+    response = request_config({"page_size": size})
+    assert response.status_code == 400

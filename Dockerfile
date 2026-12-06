@@ -1,13 +1,10 @@
 # Build and package YouTube Archivar
-# build python wheel, download and extract ffmpeg, copy into final image
 
 FROM --platform=$BUILDPLATFORM node:24.21.0-alpine AS npm-builder
 COPY frontend/package.json frontend/package-lock.json /
-RUN npm i
+RUN npm ci
 
 FROM --platform=$BUILDPLATFORM node:24.21.0-alpine AS node-builder
-
-# RUN npm config set registry https://registry.npmjs.org/
 
 COPY --from=npm-builder ./node_modules /frontend/node_modules
 COPY ./frontend /frontend
@@ -42,7 +39,7 @@ RUN python -m venv "$VIRTUAL_ENV" \
     && if [ -n "$YT_DLP_VERSION" ]; then pip install --no-cache-dir "yt-dlp[default]==$YT_DLP_VERSION"; fi \
     && pip check
 
-# build ffmpeg
+# pinned, checksummed FFmpeg build
 FROM python:3.14.7-slim-trixie AS ffmpeg-builder
 
 ARG TARGETPLATFORM
@@ -66,7 +63,7 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     HOME=/tmp
 
-COPY --from=denoland/deno:bin /deno /usr/local/bin/deno
+COPY --from=denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543 /deno /usr/local/bin/deno
 
 
 # copy build requirements

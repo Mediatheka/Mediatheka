@@ -1,7 +1,7 @@
 """
 functionality:
 - get metadata from youtube for a playlist
-- index and update in es
+- index and update in PostgreSQL
 """
 
 from datetime import datetime

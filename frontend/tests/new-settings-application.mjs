@@ -39,7 +39,7 @@ const validSettings = {
     throttledratelimit: null,
     integrate_sponsorblock: false,
   },
-  application: { enable_snapshot: false, enable_cast: false },
+  application: { enable_cast: false },
 };
 
 test('application settings validates every section without a metadata embedding setting', () => {

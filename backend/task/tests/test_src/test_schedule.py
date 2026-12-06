@@ -21,7 +21,7 @@ def configured_task(job_id):
 @pytest.mark.django_db
 def test_dispatch_enqueues_due_job_once_and_cleans_expired_runtime_values():
     schedule = CustomPeriodicTask.objects.create(
-        name="version_check",
+        name="sample_task",
         schedule="0 11 *",
         task_config={},
         last_run_at=None,
@@ -40,7 +40,7 @@ def test_dispatch_enqueues_due_job_once_and_cleans_expired_runtime_values():
     assert cleanup.call_count == 2
     cleanup.assert_called_with(limit=1000)
     configured.defer.assert_called_once_with(
-        task_name="version_check",
+        task_name="sample_task",
         args=[],
         kwargs={},
     )
@@ -69,7 +69,7 @@ def test_schedule_cron_uses_configured_timezone_across_dst(monkeypatch):
     for index, (timestamp, case) in enumerate(timestamps):
         job_id = f"dst-{case}-{index}"
         schedule = CustomPeriodicTask.objects.create(
-            name=f"version_check_{index}",
+            name=f"sample_task_{index}",
             schedule="0 3 *",
             task_config={},
             last_run_at=None,

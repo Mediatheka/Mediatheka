@@ -1,7 +1,7 @@
 """Registered YouTube Archivar background task functions."""
 
 from appsettings.src.backup import PostgreSQLBackup
-from appsettings.src.config import AppConfig, ReleaseVersion
+from appsettings.src.config import AppConfig
 from appsettings.src.filesystem import Scanner
 from appsettings.src.manual import ImportFolderScanner
 from appsettings.src.reindex import (
@@ -187,10 +187,6 @@ def index_channel_playlists(self, channel_id):
     return YoutubeChannel(channel_id, task=self).index_channel_playlists()
 
 
-def version_check(self):
-    return ReleaseVersion().check()
-
-
 TASKS = {
     "update_subscribed": update_subscribed,
     "refresh_podcasts": refresh_podcasts,
@@ -205,5 +201,4 @@ TASKS = {
     "thumbnail_check": thumbnail_check,
     "index_playlists": index_channel_playlists,
     "subscribe_to": subscribe_to,
-    "version_check": version_check,
 }

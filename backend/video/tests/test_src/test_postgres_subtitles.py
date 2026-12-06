@@ -7,7 +7,6 @@ from channel.models import Channel
 from common.src.domain import save_video
 from video.models import SubtitleFragment, Video
 from video.src.index import index_new_video
-from video.src.meta_embed import IndexFromEmbed
 from video.src.subtitle import SubtitleParser, YoutubeSubtitle
 
 pytestmark = pytest.mark.django_db(transaction=True)
@@ -170,60 +169,6 @@ def test_index_new_video_saves_before_checking_subtitles(
         2.0,
         "Indexed subtitle",
     )
-
-
-def test_embedded_subtitle_import_replaces_fragments_and_replay_is_idempotent(
-    tmp_path,
-):
-    channel = Channel.objects.create(
-        id="subtitle-embed-channel", name="Channel"
-    )
-    video = save_video(
-        {
-            "youtube_id": "subtitle-embed-video",
-            "channel": {
-                "channel_id": channel.pk,
-                "channel_name": channel.name,
-            },
-            "title": "Embedded test",
-            "vid_type": "videos",
-            "media_url": f"{channel.pk}/subtitle-embed-video.mp4",
-        }
-    )
-    imported = [
-        {
-            "subtitle_channel": channel.name,
-            "subtitle_channel_id": channel.pk,
-            "subtitle_end": "00:00:02.000",
-            "subtitle_fragment_id": f"{video.pk}-en-1",
-            "subtitle_index": 1,
-            "subtitle_lang": "en",
-            "subtitle_last_refresh": 1,
-            "subtitle_line": "Imported line",
-            "subtitle_source": "user",
-            "subtitle_start": "00:00:01.000",
-            "title": video.title,
-            "youtube_id": video.pk,
-        }
-    ]
-    importer = IndexFromEmbed(str(tmp_path / "source.mp4"), media_dir=tmp_path)
-    embed = {"video": {}, "subtitles": imported}
-
-    from video.src.index import YoutubeVideo
-
-    wrapper = YoutubeVideo(video.pk)
-    wrapper.get_from_db()
-    importer.index_subtitles(embed, wrapper)
-    importer.index_subtitles(embed, wrapper)
-
-    rows = list(SubtitleFragment.objects.filter(video=video))
-    assert [(row.position, row.start, row.end, row.text) for row in rows] == [
-        (1, 1.0, 2.0, "Imported line")
-    ]
-    assert not (tmp_path / video.media_url.replace(".mp4", ".en.vtt")).exists()
-    saved = YoutubeSubtitle(video).get_saved_subtitles()[0]
-    assert saved["subtitle_start"] == "00:00:01.000"
-    assert saved["subtitle_end"] == "00:00:02.000"
 
 
 def test_parser_wire_timestamp_strings_replace_database_fragments():

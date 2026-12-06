@@ -1,6 +1,5 @@
 """all API views"""
 
-from appsettings.src.config import ReleaseVersion
 from appsettings.src.reindex import ReindexProgress
 from common.serializers import (
     AsyncTaskResponseSerializer,
@@ -38,8 +37,7 @@ class PingView(ApiBaseView):
         data = {
             "response": "pong",
             "user": request.user.id,
-            "version": ReleaseVersion().get_local_version(),
-            "update": None,
+            "version": settings.APP_VERSION,
             "revision": settings.APP_REVISION,
         }
         serializer = PingSerializer(data)

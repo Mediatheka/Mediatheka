@@ -11,6 +11,25 @@
   helpers and state.
 - `public/img/default-*`: frontend fallback and backend thumbnail placeholders.
 
+## Hot reload on the test instance data
+
+`mise run dev-test` (or `npm run dev:test`) starts the Vite dev server on
+port 3000 (localhost and LAN) with hot reload and proxies `/api` and `/media` to
+your test server. Put its URL and API token into `frontend/.env.local` (gitignored)
+first:
+
+```sh
+ARCHIVAR_DEV_TARGET=https://test.example.com
+ARCHIVAR_DEV_TOKEN=<token from your test server settings>
+```
+
+The dev server adds the token to proxied requests itself; it never reaches the
+browser, and cookies are dropped in both directions. It is reachable on the LAN
+by IP address or this machine's host name, and everyone who reaches it acts as
+that account. Changes made in
+the browser change the test server data. Plain `npm run dev` still expects a local
+backend on port 8000.
+
 Checks (existing npm toolchain):
 
 ```sh

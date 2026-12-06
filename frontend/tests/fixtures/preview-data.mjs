@@ -189,7 +189,7 @@ export function previewData() {
       throttledratelimit: null,
       integrate_sponsorblock: false,
     },
-    application: { enable_snapshot: false, enable_cast: false },
+    application: { enable_cast: false },
   };
   const total = { doc_count: 1, media_size: 4096, duration: 120, duration_str: '00:02:00' };
   return {

@@ -10,6 +10,7 @@ import NewRoutes from '../routes';
 import { PresetMenu } from './PresetMenu';
 import type { PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
+import { adminFilled, adminOutline } from '../lib/adminActions';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { assertResponse, errorMessage, isoDate } from '../videoMetadata';
 
@@ -114,7 +115,7 @@ function ChannelCard({
       },
     );
   const action = (
-    <div className="flex shrink-0 flex-wrap justify-end gap-2">
+    <div className="flex w-full flex-wrap items-start justify-between gap-2">
       <Button
         className="min-h-10"
         variant={followed ? 'secondary' : 'default'}
@@ -130,8 +131,8 @@ function ChannelCard({
       {admin &&
         (channel.channel_subscribed ? (
           <Button
-            className="min-h-10"
-            variant="secondary"
+            className={`min-h-10 ${adminOutline}`}
+            variant="outline"
             size="sm"
             disabled={pending}
             onClick={() =>
@@ -150,10 +151,11 @@ function ChannelCard({
             ariaLabel={`Subscribe to ${channel.channel_name}`}
             disabled={pending}
             onSelect={choice => void subscribe(choice)}
+            className={adminFilled}
           />
         ))}
       {error && (
-        <p className="max-w-48 whitespace-normal text-sm text-destructive" role="alert">
+        <p className="w-full whitespace-normal text-sm text-destructive" role="alert">
           {error}
         </p>
       )}

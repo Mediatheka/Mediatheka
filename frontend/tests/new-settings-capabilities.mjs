@@ -43,14 +43,12 @@ test('validated application saves update shared capabilities only on success', a
       await assert.rejects(saveApplicationSetting('application', 'enable_cast', false));
       assert.equal(useAppSettingsStore.getState().appSettingsConfig, saved);
     }
-    // Retired snapshot endpoint must never be requested.
     const { loadApplicationSettings, loadApiToken, loadCookieState } = await server.ssrLoadModule(
       '/src/new/lib/settingsApplication.ts',
     );
     const fixture = previewData();
     globalThis.fetch = async url => {
       const path = String(url);
-      assert.ok(!path.includes('/snapshot/'));
       const body = path.endsWith('/token/')
         ? { token: 'fixture-token' }
         : path.endsWith('/cookie/')
@@ -59,7 +57,6 @@ test('validated application saves update shared capabilities only on success', a
       return new Response(JSON.stringify(body), { status: 200 });
     };
     const loaded = await loadApplicationSettings();
-    assert.equal(loaded.snapshots, undefined);
     assert.equal(loaded.token, undefined);
     assert.equal(useAppSettingsStore.getState().appSettingsConfig.application.enable_cast, false);
     assert.equal(await loadApiToken(), 'fixture-token');

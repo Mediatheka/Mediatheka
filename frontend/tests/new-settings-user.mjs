@@ -27,12 +27,9 @@ test('accepts valid user configuration and rejects failed or malformed responses
     /invalid/,
   );
 });
-test('page size maps current draft to payload; empty, fractional, nonfinite and unsafe values reject', () => {
+test('page size maps current draft to payload; empty, fractional, nonfinite and out-of-range values reject', () => {
   assert.deepEqual({ ...pageSizePayload('12') }, { page_size: 12 });
-  assert.deepEqual(
-    { ...pageSizePayload('9007199254740991') },
-    { page_size: Number.MAX_SAFE_INTEGER },
-  );
-  for (const invalid of ['', '0', '-1', '1.5', 'NaN', '9007199254740992'])
-    assert.throws(() => pageSizePayload(invalid), /positive safe whole number/);
+  assert.deepEqual({ ...pageSizePayload('1000') }, { page_size: 1000 });
+  for (const invalid of ['', '0', '-1', '1.5', 'NaN', '1001', '9007199254740992'])
+    assert.throws(() => pageSizePayload(invalid), /whole number from 1 to 1000/);
 });

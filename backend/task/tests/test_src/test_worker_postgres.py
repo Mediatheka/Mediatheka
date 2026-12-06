@@ -18,11 +18,11 @@ def test_nested_enqueue_uses_django_transaction_inside_worker(monkeypatch):
     def parent(task):
         child_ids.append(enqueue_task("thumbnail_check"))
 
-    monkeypatch.setitem(task.tasks.TASKS, "version_check", parent)
+    monkeypatch.setitem(task.tasks.TASKS, "sample_task", parent)
     monkeypatch.setitem(
         task.tasks.TASKS, "thumbnail_check", lambda task: "child"
     )
-    enqueue_task("version_check")
+    enqueue_task("sample_task")
     with patch("task.src.notify.Notifications.send"):
         drain_worker()
     assert JobState.objects.get(task_id=str(child_ids[0])).status == "SUCCESS"
@@ -193,8 +193,8 @@ def test_retry_exhaustion_is_terminal_in_both_stores(monkeypatch):
     def retrying(task):
         raise JobRetry(RetryDecision(retry_in={"seconds": 60}))
 
-    monkeypatch.setitem(task.tasks.TASKS, "version_check", retrying)
-    queued = enqueue_task("version_check")
+    monkeypatch.setitem(task.tasks.TASKS, "sample_task", retrying)
+    queued = enqueue_task("sample_task")
     with connection.cursor() as cursor:
         cursor.execute(
             "UPDATE procrastinate_jobs SET attempts=3 WHERE id=%s", [queued]
@@ -220,7 +220,7 @@ def drain_worker():
 
 @pytest.mark.django_db(transaction=True)
 def test_postgres_worker_drains_allowlisted_task_and_honors_queued_stop():
-    task_name = "version_check"
+    task_name = "sample_task"
     with patch("task.src.notify.Notifications.send"):
         queued = enqueue_task(task_name)
     state = JobState.objects.get(task_id=str(queued))
@@ -239,7 +239,7 @@ def test_postgres_worker_stops_running_loop_and_preserves_revoked_state(
 ):
     import task.tasks
 
-    task_name = "version_check"
+    task_name = "sample_task"
     queued = enqueue_task(task_name)
     state = JobState.objects.get(task_id=str(queued))
 
@@ -261,7 +261,7 @@ def test_postgres_worker_retries_job_with_requested_delay(monkeypatch):
     import task.jobs
     import task.tasks
 
-    task_name = "version_check"
+    task_name = "sample_task"
     queued = enqueue_task(task_name)
     state = JobState.objects.get(task_id=str(queued))
 
@@ -287,7 +287,7 @@ def test_postgres_worker_runs_task_and_records_terminal_state(monkeypatch):
     import task.jobs
     import task.tasks
 
-    task_name = "version_check"
+    task_name = "sample_task"
     monkeypatch.setitem(
         task.tasks.TASKS, task_name, lambda task: "worker drained"
     )

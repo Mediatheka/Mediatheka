@@ -14,7 +14,6 @@ Functionality shared between apps.
 
 Defines views on the root `/api/*` path. Has base views to inherit from.
 
-- Connections to ES and Redis
 - Searching
 - URL parser
 - Collection of helper functions
@@ -26,7 +25,7 @@ Defines views at `/api/appsettings/*`.
 
 - Index setup
 - Reindexing
-- Snapshots
+- Native PostgreSQL backups
 - Filesystem Scan
 - Manual import
 
@@ -59,11 +58,11 @@ Builds aggregations views for the statistics dashboard.
 Defines views at `/api/stats/*`.
 
 ### task
-Defines tasks for Celery. 
+Defines Procrastinate tasks.
 
 Defines views at `/api/task/*`.
 
-- Has main `tasks.py` with all shared_task definitions
+- Has main `tasks.py` with all task definitions
 - Has `CustomPeriodicTask` model
 - Implements apprise notifications links
 - Implements schedule functionality

@@ -57,10 +57,7 @@ class Command(BaseCommand):
         if not isinstance(
             filename, str
         ) or not PostgreSQLBackup.FILENAME.fullmatch(filename):
-            raise CommandError(
-                "Invalid native backup filename; legacy ZIP/JSON archives are "
-                "unsupported"
-            )
+            raise CommandError("Invalid native backup filename")
         path = Path(EnvironmentSettings.CACHE_DIR) / "backup" / filename
         if not path.is_file() or path.is_symlink():
             raise CommandError(

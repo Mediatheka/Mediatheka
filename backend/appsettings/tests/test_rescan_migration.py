@@ -15,7 +15,6 @@ from appsettings.serializers import ManualImportConfig, RescanFileSystemConfig
 from appsettings.src.config import AppConfig
 from appsettings.src.filesystem import Scanner
 from channel.models import Channel, ChannelFollow
-from common.src.domain import video_data
 from common.src.env_settings import EnvironmentSettings
 from download.models import Download
 from mutagen.mp4 import MP4, MP4Cover
@@ -40,62 +39,9 @@ def _box(kind, body=b""):
     return struct.pack(">I4s", 8 + len(body), kind) + body
 
 
-def _embedded(video_id):
-    """wire shape as written by `embed_metadata`, with user config set"""
-    return {
-        "video": {
-            "active": True,
-            "category": [],
-            "channel": {
-                "channel_id": CHANNEL,
-                "channel_active": True,
-                "channel_last_refresh": "1",
-                "channel_name": "Embedded channel",
-                "channel_subs": 1,
-                "channel_subscribed": True,
-                "channel_overwrites": {"rolling_window_size": 3},
-                "channel_tabs": ["videos"],
-            },
-            "date_downloaded": 1,
-            "media_size": 1,
-            "media_url": f"{CHANNEL}/{video_id}.mp4",
-            "player": {"duration": 5, "duration_str": "5s", "watched": True},
-            "published": "2026-01-01",
-            "stats": {
-                "view_count": 1,
-                "like_count": 1,
-                "dislike_count": 2,
-                "average_rating": 4.5,
-            },
-            "streams": [],
-            "tags": [],
-            "title": f"Embedded {video_id}",
-            "vid_last_refresh": "1",
-            "vid_thumb_url": "https://example.com/t.jpg",
-            "vid_type": "videos",
-            "youtube_id": video_id,
-        },
-        "subtitles": None,
-        "playlists": None,
-        "version": "test",
-    }
-
-
-def _mp4(path, embed=None, *, previous_format=True):
+def _mp4(path):
     path.parent.mkdir(parents=True, exist_ok=True)
     path.write_bytes(_box(b"ftyp", b"isom\0\0\0\0isom") + _box(b"moov"))
-    if embed:
-        tags = MP4(path)
-        # Fixture from a file embedded before the rename.
-        namespace, key = (
-            ("com.tubearchivist", "ta")
-            if previous_format
-            else ("media.archive", "metadata")
-        )
-        tags[f"----:{namespace}:{key}"] = [json.dumps(embed).encode()]
-        tags[f"----:{namespace}:channel_banner"] = [_image()]
-        tags["covr"] = [MP4Cover(_image(), MP4Cover.FORMAT_PNG)]
-        tags.save()
 
 
 def _digest(path):
@@ -309,7 +255,7 @@ def test_relocated_video_keeps_user_state_and_old_sidecar(
 ):
     root, _ = media
     path = root / CHANNEL / f"{EMBED_ID}.mp4"
-    _mp4(path, _embedded(EMBED_ID))
+    _static_archive(path, EMBED_ID)
     old_path = root / ("UC" + "z" * 22) / path.name
     old_path.parent.mkdir()
     sidecar = old_path.with_suffix(".en.vtt")
@@ -453,83 +399,26 @@ def test_queued_archive_task_accepts_old_kwargs(task_name, runner, serializer):
         handler.return_value.scan.assert_called_once()
 
 
-@pytest.mark.parametrize("legacy_stats", [None, "unusable", {"view_count": 1}])
-def test_embed_only_needs_no_youtube(media, legacy_stats):
+def test_embed_only_needs_no_youtube(media):
     root, guards = media
     path = root / CHANNEL / f"{EMBED_ID}.mp4"
-    embedded = _embedded(EMBED_ID)
-    embedded["video"]["stats"] = legacy_stats
-    embedded["video"]["channel"]["channel_subs"] = "unusable"
-    _mp4(path, embedded)
+    _static_archive(path, EMBED_ID)
 
     scanner = _rescan(ignore_error=True)
 
     assert FakeYtWrap.calls == []
     assert scanner.failed == []
     video = Video.objects.get(pk=EMBED_ID)
-    assert video.title == f"Embedded {EMBED_ID}"
+    assert video.title == "Archived title"
     assert video.media_url == f"{CHANNEL}/{EMBED_ID}.mp4"
-    assert "stats" not in video.metadata
-    assert "channel_subs" not in video.channel.metadata
     assert video.metadata["vid_thumb_url"] == ""
     assert path.exists()
     _assert_no_side_effects(guards)
     with (
         patch("video.src.meta_embed.MP4", side_effect=AssertionError),
-        patch.object(
-            IndexFromEmbed, "index_subtitles", side_effect=AssertionError
-        ),
         patch.object(FakeYtWrap, "extract", side_effect=AssertionError),
     ):
         assert _rescan().failed == []
-
-
-def test_saved_index_names_and_playlist_artwork_on_rescan(media):
-    root, _ = media
-    path = root / CHANNEL / f"{EMBED_ID}.mp4"
-    embedded = _embedded(EMBED_ID)
-    # Previous files could include search index names in serialized metadata.
-    embedded["video"]["_index"] = "ta_video"
-    embedded["video"]["channel"]["_index"] = "ta_channel"
-    ids = ["PL" + "a" * 32, "folder/nested"]
-    embedded["video"]["playlist"] = ids
-    embedded["playlists"] = [
-        {
-            "playlist_id": pk,
-            "playlist_active": True,
-            "playlist_channel": "Channel",
-            "playlist_channel_id": CHANNEL,
-            "playlist_entries": [],
-            "playlist_last_refresh": "1",
-            "playlist_name": "Saved list",
-            "playlist_sort_order": "top",
-            "playlist_subscribed": False,
-            "playlist_thumbnail": "https://example.com/cover.jpg",
-            "playlist_type": "regular",
-            "_index": "ta_playlist",
-        }
-        for pk in ids
-    ]
-    _mp4(path, embedded)
-    tags = MP4(path)
-    for pk in ids:
-        tags[f"----:com.tubearchivist:playlist_{pk}"] = [_image()]
-    tags.save()
-
-    assert _rescan(ignore_error=True).failed == []
-    cache = root.parent / "cache" / "playlists"
-    assert list(cache.iterdir()) == [cache / f"{ids[0]}.jpg"]
-    with Image.open(cache / f"{ids[0]}.jpg") as image:
-        assert (image.format, image.size) == ("JPEG", (16, 9))
-    assert Playlist.objects.get(pk=ids[0]).metadata["_index"] == "playlist"
-    assert not Playlist.objects.filter(pk=ids[1]).exists()
-    video = Video.objects.get(pk=EMBED_ID)
-    assert video.metadata["_index"] == "video"
-    assert video.channel.metadata["_index"] == "channel"
-    # A database upgraded in place can still hold the previous wire value.
-    video.metadata["_index"] = "ta_video"
-    video.save(update_fields=["metadata"])
-    assert video_data(Video.objects.get(pk=video.pk))["_index"] == "video"
 
 
 def test_remote_fallback_when_no_embed(media):
@@ -547,25 +436,9 @@ def test_remote_fallback_when_no_embed(media):
     _assert_no_side_effects(guards)
 
 
-def test_embed_is_used_before_youtube(media):
-    root, guards = media
-    path = root / CHANNEL / f"{EMBED_ID}.mp4"
-    _mp4(path, _embedded(EMBED_ID))
-    tags = MP4(path)
-    tags["----:media.archive:metadata"] = [b"{damaged"]
-    tags.save()
-
-    scanner = _rescan(ignore_error=True)
-
-    assert scanner.failed == []
-    assert Video.objects.filter(pk=EMBED_ID).exists()
-    assert FakeYtWrap.calls == []
-    _assert_no_side_effects(guards)
-
-
 def test_unindexable_files_reported_and_untouched(media):
     root, guards = media
-    _mp4(root / CHANNEL / f"{EMBED_ID}.mp4", _embedded(EMBED_ID))
+    _static_archive(root / CHANNEL / f"{EMBED_ID}.mp4", EMBED_ID)
     gone = root / CHANNEL / f"{GONE_ID}.mp4"
     _mp4(gone)
     broken = root / CHANNEL / f"{BROKEN_ID}.mp4"
@@ -609,20 +482,21 @@ def test_unindexable_file_stops_run_without_ignore_error(media):
 
 def test_clean_run_reports_nothing_failed(media):
     root, _ = media
-    _mp4(root / CHANNEL / f"{EMBED_ID}.mp4", _embedded(EMBED_ID))
+    _static_archive(root / CHANNEL / f"{EMBED_ID}.mp4", EMBED_ID)
 
     scanner = _rescan(ignore_error=True)
 
     assert scanner.build_message() == "All files indexed."
 
 
-@pytest.mark.parametrize("previous_format", [True, False])
-def test_reads_embedded_metadata_and_artwork(tmp_path, previous_format):
+def test_reads_embedded_metadata_and_artwork(tmp_path):
     path = tmp_path / "video.mp4"
-    embedded = _embedded(EMBED_ID)
-    _mp4(path, embedded, previous_format=previous_format)
+    _static_archive(path, EMBED_ID)
+    tags = MP4(path)
+    tags["----:media.archive:channel_banner"] = [_image()]
+    tags.save()
     reader = IndexFromEmbed(str(path))
-    assert reader._get_embedded() == embedded
+    assert reader._get_embedded()["video_id"] == EMBED_ID
     reader.CACHE_DIR = str(tmp_path)
     artwork = tmp_path / "banner.jpg"
     reader._restore_art_item(MP4(path), "channel_banner", str(artwork))

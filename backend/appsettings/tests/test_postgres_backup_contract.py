@@ -46,9 +46,7 @@ def test_automatic_rotation_preserves_configured_count_and_other_files(
 
     monkeypatch.setattr(apps, "get_model", lambda *args: model)
     for stamp in range(1, 5):
-        # Mix pre-rename and current automatic dumps across timestamps.
-        prefix = "ta_backup" if stamp % 2 else "backup"
-        (tmp_path / f"{prefix}-20260101T00000{stamp}Z-auto.dump").write_bytes(
+        (tmp_path / f"backup-20260101T00000{stamp}Z-auto.dump").write_bytes(
             b"dump"
         )
     manual = tmp_path / "backup-20260101T000005Z-manual.dump"
@@ -67,7 +65,7 @@ def test_automatic_rotation_preserves_configured_count_and_other_files(
     ]
     assert automatic == [
         "backup-20260101T000004Z-auto.dump",
-        "ta_backup-20260101T000003Z-auto.dump",
+        "backup-20260101T000003Z-auto.dump",
     ]
     assert manual.exists()
     assert legacy.exists()

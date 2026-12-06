@@ -58,8 +58,6 @@ const routes = [
   ['task', /^\/api\/task\/(by-name|by-id)\/([\w-]+)\/$/, ['GET', 'POST']],
   ['cookie', /^\/api\/appsettings\/cookie\/$/, ['GET', 'POST', 'PUT', 'DELETE']],
   ['token', /^\/api\/appsettings\/token\/$/, ['GET', 'DELETE']],
-  ['snapshot', /^\/api\/appsettings\/snapshot\/$/, ['GET', 'POST']],
-  ['snapshot-item', /^\/api\/appsettings\/snapshot\/([\w-]+)\/$/, ['POST']],
   ['backup', /^\/api\/appsettings\/backup\/$/, ['GET', 'POST']],
   ['backup-download', /^\/api\/appsettings\/backup\/([\w.-]+)\/download\/$/, ['GET', 'HEAD']],
   ['backup-item', /^\/api\/appsettings\/backup\/([\w.-]+)\/$/, ['POST', 'DELETE']],
@@ -407,7 +405,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               'schedule',
               'token',
               'cookie',
-              'snapshot',
               'backup',
               'by-name',
               'by-id',
@@ -448,8 +445,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
           'refresh',
           'cookie',
           'token',
-          'snapshot',
-          'snapshot-item',
           'backup',
           'backup-item',
           'backup-download',
@@ -997,8 +992,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
           case 'token':
             if (write) data.token = 'LOCAL_FIXTURE_TOKEN_REVOKED';
             return send(200, { token: data.token });
-          case 'snapshot':
-            return send(410, { error: 'Snapshots are unsupported. Use database backups.' });
           case 'backup':
             return write ? ok() : send(200, empty ? [] : data.backups);
           case 'backup-download': {
@@ -1017,7 +1010,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               return send(404, { error: 'file not found' });
             data.backups = data.backups.filter(item => item.filename !== match[1]);
             return send(204);
-          case 'snapshot-item':
           case 'maintenance':
             return ok();
           default:

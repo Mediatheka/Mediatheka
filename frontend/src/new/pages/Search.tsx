@@ -80,7 +80,7 @@ export default function Search() {
     );
   return (
     <div className="space-y-4">
-      <h1 className="text-xl font-semibold">Search your archive</h1>
+      <h1 className="sr-only">Search your archive</h1>
       <EmbeddableVideoPlayer videoId={params.get('videoId')} />
       <form
         onSubmit={event => {

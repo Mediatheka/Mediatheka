@@ -17,11 +17,12 @@ import queueReindex from '../../api/actions/queueReindex';
 import updateWatchedState from '../../api/actions/updateWatchedState';
 import updatePlaylistSortOrder from '../../api/actions/updatePlaylistSortOrder';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
-import { useFilterBarTempConf } from '../../stores/FilterbarTempConf';
-import { requestedPage, nextPage } from '../pagination';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { Button } from '../ui/button';
-import VideoFilters from '../components/VideoFilters';
+import CollectionToolbar from '../components/CollectionToolbar';
+import CollectionFooter from '../components/CollectionFooter';
+import { usePagedList } from '../lib/usePagedList';
+import type { VideoType } from '../../pages/Home';
 import { NativeSelect } from '../ui/native-select';
 import { VideoCollection } from '../components/VideoCollection';
 import EmbeddableVideoPlayer from '../components/EmbeddableVideoPlayer';
@@ -31,27 +32,38 @@ export default function Playlist() {
   const { playlistId = '' } = useParams();
   const navigate = useNavigate();
   const { userConfig } = useUserConfigStore();
-  const { filterHeight } = useFilterBarTempConf();
   const isAdmin = useCanManageApp();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const [searchParams] = useSearchParams();
 
-  const page = requestedPage(searchParams.get('page'), userConfig.page_size) ?? 0;
   const videoId = searchParams.get('videoId');
   const [playlist, setPlaylist] = useState<Awaited<ReturnType<typeof loadPlaylistById>>['data']>();
-  const [videoResponse, setVideoResponse] =
-    useState<Awaited<ReturnType<typeof loadVideoListByFilter>>>();
   const [revision, setRevision] = useState(0);
-  const [loadedKey, setLoadedKey] = useState('');
-  const requestKey = JSON.stringify([
-    playlistId,
-    page,
-    videoId,
-    revision,
-    userConfig.hide_watched_playlist,
-    userConfig.vid_type_filter,
-    filterHeight,
-  ]);
-  const videos = loadedKey === requestKey ? videoResponse?.data?.data : undefined;
+  const requestKey = JSON.stringify([playlistId, videoId, revision]);
+  const videoList = usePagedList<VideoType>({
+    query: JSON.stringify([
+      playlistId,
+      userConfig.hide_watched_playlist,
+      userConfig.vid_type_filter,
+    ]),
+    revision: requestKey,
+    failure: 'Could not load playlist videos',
+    load: async page => {
+      const v = await loadVideoListByFilter({
+        playlist: playlistId,
+        page,
+        watch:
+          userConfig.hide_watched_playlist == null
+            ? null
+            : ((userConfig.hide_watched_playlist
+                ? WatchTypesEnum.Watched
+                : WatchTypesEnum.Unwatched) as WatchTypes),
+        type: userConfig.vid_type_filter ?? undefined,
+      });
+      assertResponse(v);
+      if (!Array.isArray(v.data?.data)) throw new Error('Video response missing data');
+      return { items: v.data.data, pagination: v.data.paginate };
+    },
+  });
   const [channelResult, setChannelResult] = useState<{
     key: string;
     data: Awaited<ReturnType<typeof loadChannelById>>['data'];
@@ -70,30 +82,12 @@ export default function Playlist() {
   const refresh = () => setRevision(value => value + 1);
   useEffect(() => {
     let active = true;
-    void Promise.all([
-      loadPlaylistById(playlistId),
-      loadVideoListByFilter({
-        playlist: playlistId,
-        page,
-        watch:
-          userConfig.hide_watched_playlist == null
-            ? null
-            : ((userConfig.hide_watched_playlist
-                ? WatchTypesEnum.Watched
-                : WatchTypesEnum.Unwatched) as WatchTypes),
-        type: userConfig.vid_type_filter ?? undefined,
-        height: filterHeight,
-      }),
-    ])
-      .then(async ([p, v]) => {
+    void loadPlaylistById(playlistId)
+      .then(async p => {
         assertResponse(p);
-        assertResponse(v);
         if (!p.data) throw new Error('Playlist response missing data');
-        if (!Array.isArray(v.data?.data)) throw new Error('Video response missing data');
         if (active) {
           setPlaylist(p.data);
-          setVideoResponse(v);
-          setLoadedKey(requestKey);
           setError('');
         }
         if (p.data?.playlist_type !== 'custom') {
@@ -112,16 +106,7 @@ export default function Playlist() {
     return () => {
       active = false;
     };
-  }, [
-    requestKey,
-    playlistId,
-    page,
-    revision,
-    userConfig.hide_watched_playlist,
-    userConfig.vid_type_filter,
-    filterHeight,
-    videoId,
-  ]);
+  }, [requestKey, playlistId]);
   const mutate = async (action: () => Promise<{ status: number; error?: { error: string } }>) => {
     if (pending) return;
     setPending(true);
@@ -413,67 +398,23 @@ export default function Playlist() {
           <h2 className="font-semibold">Videos ({entries.length})</h2>
         </div>
         <EmbeddableVideoPlayer videoId={videoId} />
-        <VideoFilters hideWatched="hide_watched_playlist" showSort={false} showType />
+        <CollectionToolbar watched="hide_watched_playlist" type view="view_style_home" />
         <VideoCollection
           key={JSON.stringify([
             playlistId,
             userConfig.hide_watched_playlist,
             userConfig.vid_type_filter,
-            filterHeight,
           ])}
-          videos={videos ?? []}
+          videos={videoList.items}
           refresh={refresh}
           playlistId={playlistId}
           reorder={custom}
-          loading={loadedKey !== requestKey}
+          loading={videoList.loading && videoList.items.length === 0}
         />
-        {videoResponse && entries.length === 0 && (
+        {playlist && entries.length === 0 && (
           <p>{custom ? 'Add videos from Home.' : 'No videos in this playlist yet.'}</p>
         )}
-        <nav aria-label="Pagination" className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            disabled={page <= 1}
-            onClick={() =>
-              setSearchParams(params => {
-                if (page <= 2) params.delete('page');
-                else params.set('page', String(page - 1));
-                return params;
-              })
-            }
-          >
-            Previous
-          </Button>
-          <span>
-            Page{' '}
-            {videoResponse?.data && !Array.isArray(videoResponse.data)
-              ? videoResponse.data.paginate?.current_page || page || 1
-              : page || 1}
-          </span>
-          <Button
-            variant="outline"
-            disabled={
-              nextPage(
-                videoResponse?.data && !Array.isArray(videoResponse.data)
-                  ? videoResponse.data.paginate
-                  : undefined,
-              ) === undefined
-            }
-            onClick={() =>
-              setSearchParams(params => {
-                const next = nextPage(
-                  videoResponse?.data && !Array.isArray(videoResponse.data)
-                    ? videoResponse.data.paginate
-                    : undefined,
-                );
-                if (next !== undefined) params.set('page', String(next));
-                return params;
-              })
-            }
-          >
-            Next
-          </Button>
-        </nav>
+        <CollectionFooter list={videoList} noun="videos" />
       </section>
     </div>
   );

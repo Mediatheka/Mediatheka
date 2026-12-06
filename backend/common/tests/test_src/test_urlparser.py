@@ -158,10 +158,9 @@ def test_invalid_domains(invalid_value):
         parser.parse()
 
 
-@pytest.mark.parametrize("prefix", ["playlist_", "TA_playlist_"])
-def test_recognizes_saved_custom_playlist_id(prefix):
-    """Existing saved custom playlist IDs remain valid."""
-    playlist_id = prefix + "a0cf174f-1d38-48a8-9af9-3cd193cd87a1"
+def test_recognizes_saved_custom_playlist_id():
+    """Saved custom playlist IDs remain valid."""
+    playlist_id = "playlist_a0cf174f-1d38-48a8-9af9-3cd193cd87a1"
     assert Parser(playlist_id).parse() == [
         {"type": "playlist", "url": playlist_id, "vid_type": "unknown"}
     ]

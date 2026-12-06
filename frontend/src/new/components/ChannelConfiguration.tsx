@@ -83,6 +83,28 @@ export function ChannelConfiguration({
   const [sponsor, setSponsor] = useState<boolean | null>(values.integrate_sponsorblock ?? null);
   const [validationError, setValidationError] = useState('');
 
+  // Text fields save on Enter or when focus leaves; Escape restores the stored value.
+  const commitKeys =
+    (commit: () => void, restore: () => void) =>
+    (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
+        event.preventDefault();
+        commit();
+      }
+      if (event.key === 'Escape') restore();
+    };
+  const saveFormat = () => {
+    if (format !== (values.download_format ?? ''))
+      void overwrite('download_format', format || null);
+  };
+  const saveSize = (i: number) => {
+    if (sizes[i] !== (values[SIZE_KEYS[i]]?.toString() ?? ''))
+      void saveNumber(SIZE_KEYS[i], sizes[i]);
+  };
+  const saveFilter = () => {
+    if (filter !== (values.auto_ignore_filter ?? ''))
+      void overwrite('auto_ignore_filter', filter || null);
+  };
   const saveNumber = async (key: string, value: string) => {
     try {
       const number = channelNumber(value, key === 'rolling_window_size' ? 1 : 0);
@@ -240,15 +262,14 @@ export function ChannelConfiguration({
         <>
           <label>
             Download format
-            <Input value={format} disabled={pending} onChange={e => setFormat(e.target.value)} />
             <div className="flex gap-2">
-              <Button
-                variant="default"
+              <Input
+                value={format}
                 disabled={pending}
-                onClick={() => void overwrite('download_format', format || null)}
-              >
-                Save
-              </Button>
+                onChange={e => setFormat(e.target.value)}
+                onBlur={saveFormat}
+                onKeyDown={commitKeys(saveFormat, () => setFormat(values.download_format ?? ''))}
+              />
               <Button
                 variant="outline"
                 disabled={pending}
@@ -259,13 +280,6 @@ export function ChannelConfiguration({
                 }}
               >
                 Reset
-              </Button>
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => setFormat(values.download_format ?? '')}
-              >
-                Cancel
               </Button>
             </div>
           </label>
@@ -309,22 +323,26 @@ export function ChannelConfiguration({
           {['Videos', 'Shorts', 'Live streams'].map((name, i) => (
             <label key={name}>
               {name}
-              <Input
-                type="number"
-                min="0"
-                value={sizes[i]}
-                disabled={pending}
-                onChange={e => setSizes(list => list.map((v, n) => (n === i ? e.target.value : v)))}
-              />
               <div className="flex gap-2">
-                <Button
-                  variant="default"
+                <Input
+                  type="number"
+                  min="0"
+                  value={sizes[i]}
                   disabled={pending}
-                  onClick={() => saveNumber(SIZE_KEYS[i], sizes[i])}
-                >
-                  Save
-                </Button>
-
+                  onChange={e =>
+                    setSizes(list => list.map((v, n) => (n === i ? e.target.value : v)))
+                  }
+                  onBlur={() => saveSize(i)}
+                  onKeyDown={commitKeys(
+                    () => saveSize(i),
+                    () =>
+                      setSizes(list =>
+                        list.map((v, n) =>
+                          n === i ? (values[SIZE_KEYS[i]]?.toString() ?? '') : v,
+                        ),
+                      ),
+                  )}
+                />
                 <Button
                   variant="outline"
                   disabled={pending}
@@ -335,17 +353,6 @@ export function ChannelConfiguration({
                   }}
                 >
                   Reset
-                </Button>
-                <Button
-                  variant="outline"
-                  disabled={pending}
-                  onClick={() =>
-                    setSizes(list =>
-                      list.map((v, n) => (n === i ? (values[SIZE_KEYS[i]]?.toString() ?? '') : v)),
-                    )
-                  }
-                >
-                  Cancel
                 </Button>
               </div>
             </label>
@@ -360,6 +367,8 @@ export function ChannelConfiguration({
                 value={filter}
                 disabled={pending}
                 onChange={e => setFilter(e.target.value)}
+                onBlur={saveFilter}
+                onKeyDown={commitKeys(saveFilter, () => setFilter(values.auto_ignore_filter ?? ''))}
               />
             </label>
             <p>
@@ -376,13 +385,6 @@ export function ChannelConfiguration({
             </p>
             <div className="flex gap-2">
               <Button
-                variant="default"
-                disabled={pending}
-                onClick={() => void overwrite('auto_ignore_filter', filter || null)}
-              >
-                Save title filter
-              </Button>
-              <Button
                 variant="outline"
                 disabled={pending}
                 onClick={() => {
@@ -391,13 +393,6 @@ export function ChannelConfiguration({
                 }}
               >
                 Disable title filter
-              </Button>
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => setFilter(values.auto_ignore_filter ?? '')}
-              >
-                Cancel
               </Button>
             </div>
           </>

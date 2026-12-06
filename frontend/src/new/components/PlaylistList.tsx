@@ -7,6 +7,7 @@ import updatePlaylistSubscription from '../../api/actions/updatePlaylistSubscrip
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Button } from '../ui/button';
+import { adminFilled, adminOutline } from '../lib/adminActions';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 
@@ -71,19 +72,20 @@ function PlaylistListItem({
     }
   };
   const playlistHref = NewRoutes.Playlist(playlist.playlist_id);
+  // Playlists have no action for everyone yet; admin actions sit on the right as on channel cards.
   const action = playlist.playlist_type !== 'custom' && isAdmin && (
-    <Button
-      size="sm"
-      variant={playlist.playlist_subscribed ? 'secondary' : 'default'}
-      disabled={pending}
-      onClick={() => void subscribed(!playlist.playlist_subscribed)}
-    >
-      {pending
-        ? 'Saving…'
-        : playlist.playlist_subscribed
-          ? 'Unsubscribe playlist'
-          : 'Subscribe playlist'}
-    </Button>
+    <div className="flex w-full justify-end">
+      <Button
+        size="sm"
+        className={`min-h-10 ${playlist.playlist_subscribed ? adminOutline : adminFilled}`}
+        variant={playlist.playlist_subscribed ? 'outline' : 'default'}
+        disabled={pending}
+        aria-label={`${playlist.playlist_subscribed ? 'Unsubscribe from' : 'Subscribe to'} ${playlist.playlist_name}`}
+        onClick={() => void subscribed(!playlist.playlist_subscribed)}
+      >
+        {pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'}
+      </Button>
+    </div>
   );
   if (view === 'table')
     return (

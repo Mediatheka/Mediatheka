@@ -19,7 +19,6 @@ from PIL import Image
 logger = logging.getLogger(__name__)
 
 ARCHIVE_TAG = "----:media.archive:metadata"
-LEGACY_ARCHIVE_TAG = "----:com.tubearchivist:ta"
 
 
 def _iso_datetime(value):
@@ -192,8 +191,6 @@ def write_archive_tags(path, video, source, *, ytdlp_version, cover):
         tags["covr"] = [cover]
 
     mp4 = MP4(path)
-    if mp4.tags is not None:
-        mp4.tags.pop(LEGACY_ARCHIVE_TAG, None)
     for key, value in tags.items():
         mp4[key] = value
     mp4.save(path)

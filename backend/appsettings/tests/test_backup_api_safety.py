@@ -2,19 +2,14 @@
 
 import pytest
 from appsettings.src.backup import PostgreSQLBackup
-from appsettings.views import (
-    BackupApiView,
-    BackupDownloadView,
-    SnapshotApiListView,
-    SnapshotApiView,
-)
+from appsettings.views import BackupApiView, BackupDownloadView
 from rest_framework.test import APIRequestFactory, force_authenticate
 from user.models import Account
 
 pytestmark = pytest.mark.django_db
 
 
-def test_online_restore_and_legacy_snapshots_fail_closed(monkeypatch):
+def test_online_restore_fails_closed(monkeypatch):
     def forbidden(*args, **kwargs):
         raise AssertionError("online request attempted database restore")
 
@@ -25,11 +20,6 @@ def test_online_restore_and_legacy_snapshots_fail_closed(monkeypatch):
     response = BackupApiView.as_view()(request, filename="legacy.zip")
     assert response.status_code == 409
     assert "restore_backup" in response.data["error"]
-    assert SnapshotApiListView.as_view()(request).status_code == 410
-    assert (
-        SnapshotApiView.as_view()(request, snapshot_id="old").status_code
-        == 410
-    )
 
 
 def test_backup_download_requires_admin_and_valid_filename(

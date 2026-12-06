@@ -51,10 +51,7 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
       throw new Error(`Invalid downloads.${key}.`);
   for (const key of ['subtitle_index', 'cookie_import', 'integrate_sponsorblock'])
     if (typeof downloads[key] !== 'boolean') throw new Error(`Invalid downloads.${key}.`);
-  if (
-    typeof application.enable_snapshot !== 'boolean' ||
-    typeof application.enable_cast !== 'boolean'
-  )
+  if (typeof application.enable_cast !== 'boolean')
     throw new Error('Invalid application settings values.');
   return value as AppSettingsConfigType;
 }

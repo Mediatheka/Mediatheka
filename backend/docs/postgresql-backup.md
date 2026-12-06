@@ -2,7 +2,7 @@
 
 **Local development only. Not DockerMan deployment instructions.**
 
-Web restore is disabled. Existing Elasticsearch ZIP/JSON archives cannot restore PostgreSQL and must not be submitted to restore endpoint.
+Web restore is disabled.
 
 Create a native custom-format backup through admin backup UI or in container:
 

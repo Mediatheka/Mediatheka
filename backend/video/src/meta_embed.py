@@ -16,15 +16,8 @@ from download.src.thumbnails import ThumbManager
 from mutagen import MutagenError
 from mutagen.mp4 import MP4, MP4FreeForm
 from PIL import Image
-from playlist.serializers import PlaylistSerializer
-from playlist.src.index import YoutubePlaylist
-from video.models import Video
-from video.serializers import SubtitleFragmentSerializer, VideoSerializer
-from video.src.archive_metadata import (
-    ARCHIVE_TAG,
-    LEGACY_ARCHIVE_TAG,
-    validate_import_destination,
-)
+from video.serializers import VideoSerializer
+from video.src.archive_metadata import ARCHIVE_TAG, validate_import_destination
 from video.src.index import YoutubeVideo
 from video.src.subtitle import YoutubeSubtitle
 
@@ -34,7 +27,7 @@ class InvalidArchivePath(ValueError):
 
 
 class IndexFromEmbed:
-    """Read current and legacy blocks without modifying source files."""
+    """Read the archive block without modifying source files."""
 
     VIDEOS_BASE = EnvironmentSettings.MEDIA_DIR
     CACHE_DIR = EnvironmentSettings.CACHE_DIR
@@ -51,57 +44,16 @@ class IndexFromEmbed:
     def embedded_video_id(self):
         """Read the candidate identity when a manual filename has none."""
         embedded = self._get_embedded() or {}
-        if "schema_version" in embedded:
-            return embedded.get("video_id")
-        video = embedded.get("video")
-        return video.get("youtube_id") if isinstance(video, dict) else None
-
-    def read_conversion_block(self, youtube_id, *, media_url):
-        """Check every embedded identity before returning a current block."""
-        current = None
-        for key in (ARCHIVE_TAG, LEGACY_ARCHIVE_TAG):
-            metadata = self.mp4.get(key)
-            if metadata is None:
-                continue
-            block = self._decode_metadata(metadata)
-            if "schema_version" in block:
-                self._current_path(block, youtube_id, media_url)
-                if current is not None and block != current[1]:
-                    raise ValueError("Conflicting versioned archive blocks")
-                current = current or (key, block)
-            else:
-                self._legacy_path(block, youtube_id, media_url)
-        return current
+        return embedded.get("video_id")
 
     def read_metadata(self, youtube_id, *, media_url=None):
-        """Validate identity and normalize current and legacy wire shapes."""
+        """Validate identity and build the video from the archive block."""
         embedded = self._get_embedded()
         if embedded is None:
             return None
 
-        if "schema_version" in embedded:
-            path = self._current_path(embedded, youtube_id, media_url)
-            return {
-                "video": self._static_video(embedded, path),
-                "static": True,
-            }
-
-        self._legacy_path(embedded, youtube_id, media_url)
-        return embedded | {"static": False}
-
-    def _legacy_path(self, block, youtube_id, media_url):
-        video = block.get("video")
-        if not isinstance(video, dict):
-            raise ValueError("Missing embedded video metadata")
-        channel = video.get("channel")
-        return self._validate_path(
-            video.get("youtube_id"),
-            channel.get("channel_id") if isinstance(channel, dict) else None,
-            youtube_id,
-            media_url,
-            legacy_path=video.get("media_url"),
-            legacy=True,
-        )
+        path = self._current_path(embedded, youtube_id, media_url)
+        return {"video": self._static_video(embedded, path)}
 
     def _current_path(self, block, youtube_id, media_url):
         version = block.get("schema_version")
@@ -120,22 +72,16 @@ class IndexFromEmbed:
         channel_id,
         youtube_id,
         media_url,
-        *,
-        legacy_path=None,
-        legacy=False,
     ):
         path = f"{channel_id}/{youtube_id}.mp4"
-        label = "legacy archive" if legacy else "archive"
         try:
             validate_import_destination(self.media_dir, channel_id, youtube_id)
-            if (
-                video_id != youtube_id
-                or (media_url is not None and media_url != path)
-                or (legacy and legacy_path != path)
+            if video_id != youtube_id or (
+                media_url is not None and media_url != path
             ):
                 raise ValueError("Archive identity mismatch")
         except ValueError as err:
-            raise InvalidArchivePath(f"Invalid {label} path metadata") from err
+            raise InvalidArchivePath("Invalid archive path metadata") from err
 
         return path
 
@@ -181,17 +127,10 @@ class IndexFromEmbed:
         return values[0] if values else None
 
     def _get_embedded(self):
-        error = None
-        for key in (ARCHIVE_TAG, LEGACY_ARCHIVE_TAG):
-            metadata = self.mp4.get(key)
-            if metadata is not None:
-                try:
-                    return self._decode_metadata(metadata)
-                except ValueError as err:
-                    error = err
-        if error:
-            raise error
-        return None
+        metadata = self.mp4.get(ARCHIVE_TAG)
+        if metadata is None:
+            return None
+        return self._decode_metadata(metadata)
 
     @staticmethod
     def _decode_metadata(metadata):
@@ -211,21 +150,12 @@ class IndexFromEmbed:
             raise ValueError("Invalid embedded metadata object")
         return embedded
 
-    @staticmethod
-    def _read_archive_tag(tags, key):
-        value = tags.get(f"----:media.archive:{key}")
-        if value is not None:
-            return value
-        return tags.get(f"----:com.tubearchivist:{key}")
-
     @transaction.atomic
     def run_index(self, embedded, *, subtitle_files):
         """Index validated metadata, retaining existing user-owned rows."""
         channel = self.index_channel(embedded)
         video = self.index_video(embedded, channel)
-        self.index_subtitles(embedded, video)
         YoutubeSubtitle(video).index_archive_sidecars(subtitle_files)
-        self.index_playlists(embedded)
         self.restore_artwork(video)
         return video
 
@@ -258,7 +188,7 @@ class IndexFromEmbed:
         return channel.json_data
 
     def index_video(self, embedded, channel):
-        """Validate legacy fields and keep embedded URLs out of the index."""
+        """Validate fields and keep embedded URLs out of the index."""
         data = embedded["video"]
         player = data.get("player")
         if not isinstance(player, dict):
@@ -292,54 +222,6 @@ class IndexFromEmbed:
         video.json_data["media_size"] = os.path.getsize(self.file_path)
         video.save_to_db()
         return video
-
-    def index_playlists(self, embedded):
-        """Restore missing legacy regular playlists using safe cache names."""
-        playlists = embedded.get("playlists")
-        if not isinstance(playlists, list):
-            return
-        expected = embedded["video"].get("playlist") or []
-        for data in playlists:
-            if not isinstance(data, dict):
-                continue
-            playlist_id = data.get("playlist_id")
-            if (
-                not isinstance(playlist_id, str)
-                or not re.fullmatch(r"[A-Za-z0-9_-]{1,128}", playlist_id)
-                or playlist_id not in expected
-                or data.get("playlist_type") != "regular"
-            ):
-                continue
-            serializer = PlaylistSerializer(
-                data=data
-                | {
-                    "playlist_subscribed": False,
-                    "playlist_sort_order": "top",
-                    "playlist_thumbnail": "",
-                }
-            )
-            if not serializer.is_valid():
-                continue
-            clean = dict(serializer.data)
-            if not re.fullmatch(
-                r"UC[A-Za-z0-9_-]{22}", clean["playlist_channel_id"]
-            ) or any(
-                not re.fullmatch(r"[A-Za-z0-9_-]{11}", entry["youtube_id"])
-                for entry in clean["playlist_entries"]
-            ):
-                continue
-            playlist = YoutubePlaylist(youtube_id=playlist_id)
-            playlist.get_from_db()
-            if not playlist.json_data:
-                playlist.json_data = clean
-                playlist.save_to_db()
-            self._restore_art_item(
-                self.mp4,
-                f"playlist_{playlist_id}",
-                os.path.join(
-                    self.CACHE_DIR, "playlists", f"{playlist_id}.jpg"
-                ),
-            )
 
     def restore_artwork(self, video):
         """Restore missing cache artwork from validated image data."""
@@ -376,11 +258,7 @@ class IndexFromEmbed:
             or os.path.commonpath((media, resolved)) == media
         ):
             return
-        items = (
-            tags.get(key)
-            if key == "covr"
-            else self._read_archive_tag(tags, key)
-        )
+        items = tags.get(key if key == "covr" else f"----:media.archive:{key}")
         if not items or not isinstance(items, list):
             return
         art = items[0]
@@ -409,30 +287,3 @@ class IndexFromEmbed:
                 os.link(path, target)
             except FileExistsError:
                 pass
-
-    def index_subtitles(self, embedded, video):
-        """Restore legacy search fragments without creating sidecar files."""
-        data = embedded.get("subtitles")
-        if not data:
-            return
-        serializer = SubtitleFragmentSerializer(data=data, many=True)
-        if not serializer.is_valid():
-            raise ValueError("Invalid embedded subtitle fragments")
-
-        stored = Video.objects.get(pk=video.youtube_id)
-        groups = {}
-        for fragment in serializer.data:
-            lang, source = (
-                fragment["subtitle_lang"],
-                fragment["subtitle_source"],
-            )
-            if (
-                not re.fullmatch(r"[A-Za-z0-9_-]{1,32}", lang)
-                or fragment["youtube_id"] != stored.pk
-                or fragment["subtitle_channel_id"] != stored.channel_id
-            ):
-                raise ValueError("Invalid embedded subtitle identity")
-            groups.setdefault((lang, source), []).append(fragment)
-
-        for (lang, source), fragments in groups.items():
-            YoutubeSubtitle.replace_subtitles(stored, fragments, lang, source)

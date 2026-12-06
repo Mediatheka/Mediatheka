@@ -8,7 +8,6 @@ from typing import Literal, TypedDict
 
 from appsettings.models import ApplicationSettings
 from common.src.runtime import RuntimeStore
-from django.conf import settings
 from django.db import transaction
 
 
@@ -43,7 +42,6 @@ class DownloadsConfigType(TypedDict):
 class ApplicationConfigType(TypedDict):
     """describes application config"""
 
-    enable_snapshot: bool
     enable_cast: bool
 
 
@@ -83,7 +81,6 @@ class AppConfig:
             "integrate_sponsorblock": False,
         },
         "application": {
-            "enable_snapshot": False,
             "enable_cast": False,
         },
     }
@@ -197,17 +194,3 @@ class AppConfig:
         row.save(update_fields=["sections"])
 
         return cleared
-
-
-class ReleaseVersion:
-    """Embedded fork build identity; updates are delivered through edge CI."""
-
-    def get_local_version(self) -> str:
-        return settings.APP_VERSION
-
-    def get_update(self):
-        return None
-
-    def check(self):
-        # Drain old queued jobs without contacting upstream.
-        return None

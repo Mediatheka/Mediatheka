@@ -7,8 +7,6 @@ import {
   Tv,
   ListVideo,
   Download as DownloadIcon,
-  Search as SearchIcon,
-  LayoutDashboard,
   Settings as SettingsIcon,
   Monitor,
   Sun,
@@ -22,6 +20,7 @@ import {
   RouterProvider,
   Outlet,
   NavLink,
+  Navigate,
   Link,
   redirect,
   useLocation,
@@ -46,6 +45,7 @@ import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
 import { TaskIndicator } from './components/TaskNotifications';
 import SettingsNav from './components/SettingsNav';
+import { SearchSpotlight } from './components/SearchSpotlight';
 import { Button } from './ui/button';
 import {
   Sheet,
@@ -63,7 +63,6 @@ import Playlists from './pages/Playlists';
 import Playlist from './pages/Playlist';
 import Search from './pages/Search';
 import Download from './pages/Download';
-import SettingsDashboard from './pages/SettingsDashboard';
 import Login from './pages/Login';
 import Settings from './pages/Settings';
 import NotFound from './pages/NotFound';
@@ -144,8 +143,6 @@ function App() {
     ...(canManageApp
       ? [{ label: 'Downloads', href: NewRoutes.Downloads, icon: DownloadIcon }]
       : []),
-    { label: 'Search', href: NewRoutes.Search, icon: SearchIcon },
-    { label: 'Dashboard', href: NewRoutes.Dashboard, icon: LayoutDashboard },
     { label: 'Settings', href: NewRoutes.Settings, icon: SettingsIcon },
   ];
   const navigation = links.map(({ label, href, icon: Icon }) => (
@@ -189,7 +186,7 @@ function App() {
             className="mr-2 inline-flex items-center gap-2 font-semibold tracking-tight"
           >
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
-            YouTube Archivar
+            <span className="sr-only sm:not-sr-only">YouTube Archivar</span>
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
             {navigation}
@@ -213,6 +210,7 @@ function App() {
             </Sheet>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1">
+            <SearchSpotlight />
             {canManageApp && <TaskIndicator />}
             <Tooltip.Provider>
               <HeaderAction label={themeLabel}>
@@ -247,7 +245,7 @@ function App() {
       </main>
       <footer className="mx-auto flex max-w-screen-2xl flex-wrap gap-3 border-t p-4 text-sm">
         <span>
-          YouTube Archivar {auth?.version} — {auth?.revision || 'unknown revision'}
+          YouTube Archivar {auth?.version} — {auth?.revision?.slice(0, 8) || 'unknown revision'}
         </span>
       </footer>
     </>
@@ -285,7 +283,8 @@ const router = createBrowserRouter([
           { path: 'playlist/:playlistId', element: <Playlist /> },
           { path: 'search', element: <Search /> },
           { path: 'downloads', element: <Download /> },
-          { path: 'dashboard', element: <SettingsDashboard /> },
+          // The former Dashboard lives on as Settings → System information.
+          { path: 'dashboard', element: <Navigate to={NewRoutes.SettingsTopic('info')} replace /> },
           { path: 'settings', element: <Settings /> },
           { path: 'settings/:topic', element: <Settings /> },
           ...['user', 'application', 'scheduling', 'actions', 'subscriptions', 'library'].map(

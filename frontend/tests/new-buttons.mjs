@@ -46,12 +46,7 @@ function button(path, label) {
 }
 
 test('constructive actions are primary; utilities and destructive consent stay distinct', () => {
-  for (const label of [
-    'Rescan subscriptions',
-    'Start download',
-    'Add to queue',
-    'Save title filter',
-  ]) {
+  for (const label of ['Rescan subscriptions', 'Start download', 'Add to queue']) {
     const props = button('pages/Download.tsx', label);
     assert.equal(props.variant, '"default"', label);
     assert.match(props.disabled, /pending/);
@@ -63,10 +58,9 @@ test('constructive actions are primary; utilities and destructive consent stay d
     "{request.variant ?? 'destructive'}",
   );
   assert.equal(button('pages/Login.tsx', "{busy ? 'Signing in…' : 'Login'}").variant, '"default"');
-  assert.equal(
-    button('components/ScheduleRow.tsx', "{pending ? 'Saving…' : 'Save schedule'}").variant,
-    '"default"',
-  );
+  // Schedules save on change: no Edit popover, no separate Save button.
+  for (const file of ['components/ScheduleRow.tsx', 'components/ChannelCheckSchedule.tsx'])
+    assert.doesNotMatch(read(file), /Save schedule|>\s*Edit\s*</);
   const toggle = button(
     'components/VideoActions.tsx',
     "{video.player.watched ? 'Mark unwatched' : 'Mark watched'}",
@@ -75,15 +69,47 @@ test('constructive actions are primary; utilities and destructive consent stay d
   assert.equal(toggle['aria-pressed'], undefined);
   const subscription = button(
     'components/PlaylistList.tsx',
-    "{pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe playlist' : 'Subscribe playlist'}",
+    "{pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'}",
   );
-  assert.equal(subscription.variant, "{playlist.playlist_subscribed ? 'secondary' : 'default'}");
+  assert.equal(subscription.variant, "{playlist.playlist_subscribed ? 'outline' : 'default'}");
   assert.equal(subscription['aria-pressed'], undefined);
   const follow = button(
     'components/VideoDetails.tsx',
     "{channel.channel_followed ? 'Unfollow' : 'Follow'}",
   );
   assert.equal(follow.variant, "{channel.channel_followed ? 'secondary' : 'default'}");
+});
+
+test('video cards and the inline player show watched and unwatched apart', () => {
+  for (const [component, watched] of [
+    ['VideoCard', 'video.player.watched'],
+    ['EmbeddableVideoPlayer', 'current.player.watched'],
+  ]) {
+    // Prettier wraps the icon choice in parentheses once the line gets long.
+    const path = `components/${component}.tsx`;
+    const wrapped = /\? \(\s*<Check/.test(read(path));
+    const toggle = button(
+      path,
+      wrapped
+        ? `{${watched} ? ( <Check aria-hidden="true" /> ) : ( <Circle aria-hidden="true" /> )}<span>Watched</span>`
+        : `{${watched} ? <Check aria-hidden="true" /> : <Circle aria-hidden="true" />}<span>Watched</span>`,
+    );
+    assert.equal(toggle.variant, `{${watched} ? 'default' : 'outline'}`);
+    assert.equal(toggle['aria-pressed'], `{${watched}}`);
+  }
+});
+
+test('admin-only actions use the admin color tokens', () => {
+  const actions = read('lib/adminActions.ts');
+  assert.match(actions, /bg-admin text-admin-foreground/);
+  assert.match(actions, /text-admin/);
+  for (const [path, uses] of [
+    ['components/ChannelsList.tsx', /adminOutline[\s\S]*adminFilled/],
+    ['components/PlaylistList.tsx', /adminOutline : adminFilled/],
+    ['pages/Channels.tsx', /<AdminFormDialog[\s\S]*className=\{adminOutline\}/],
+    ['pages/Playlists.tsx', /<AdminFormDialog[\s\S]*<AdminFormDialog/],
+  ])
+    assert.match(read(path), uses, path);
 });
 
 test('database backup deletion stays destructive; download stays utility', () => {
@@ -138,7 +164,7 @@ function rgb([L, C, h]) {
 }
 const luminance = rgb =>
   rgb.reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
-test('primary and destructive button text meets 4.5:1 on page/card/popover, normal and hover, both themes', () => {
+test('primary, destructive and admin button text meets 4.5:1 on page/card/popover, normal and hover, both themes', () => {
   const css = read('style.css');
   assert.match(read('ui/button.tsx'), /text-destructive-foreground.*dark:text-background/);
   for (const [theme, block] of [
@@ -151,7 +177,13 @@ test('primary and destructive button text meets 4.5:1 on page/card/popover, norm
         rgb(value.split(' ').map(Number)),
       ]),
     );
-    for (const variant of ['primary', 'destructive']) {
+    // Outlined admin buttons put admin-colored text on the page surfaces.
+    for (const surface of ['background', 'card', 'popover']) {
+      const values = [luminance(colors.admin), luminance(colors[surface])].sort((a, b) => a - b);
+      const ratio = (values[1] + 0.05) / (values[0] + 0.05);
+      assert.ok(ratio >= 4.5, `${theme} admin text on ${surface}: ${ratio}`);
+    }
+    for (const variant of ['primary', 'destructive', 'admin']) {
       const foreground =
         variant === 'destructive' && theme === 'dark'
           ? colors.background

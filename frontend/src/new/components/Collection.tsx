@@ -1,19 +1,97 @@
-import type { ReactNode } from 'react';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
+import { Children, isValidElement, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Card } from '../ui/card';
-import { collectionBody, collectionCard, collectionGrid } from './collectionLayout';
+import {
+  CollectionCardFocus,
+  collectionBody,
+  collectionCard,
+  collectionGrid,
+} from './collectionLayout';
+
+function moveCardFocus(event: KeyboardEvent<HTMLDivElement>) {
+  if (
+    event.defaultPrevented ||
+    event.altKey ||
+    event.ctrlKey ||
+    event.metaKey ||
+    event.shiftKey ||
+    !(event.target instanceof HTMLElement) ||
+    !event.currentTarget.contains(event.target) ||
+    event.target.closest('input, textarea, select, [contenteditable], [role="checkbox"]')
+  )
+    return;
+  const active = event.target
+    .closest('[data-video-grid-card]')
+    ?.querySelector('[data-inline-video]');
+  if (!active) return;
+
+  const thumbnails = Array.from(
+    event.currentTarget.querySelectorAll<HTMLAnchorElement>(
+      '[data-video-grid-card] [data-inline-video]',
+    ),
+  );
+  const origin = active.getBoundingClientRect();
+  let next: HTMLAnchorElement | undefined;
+  switch (event.key) {
+    case 'Home':
+      next = thumbnails[0];
+      break;
+    case 'End':
+      next = thumbnails.at(-1);
+      break;
+    case 'ArrowLeft':
+    case 'ArrowRight':
+    case 'ArrowUp':
+    case 'ArrowDown': {
+      const vertical = event.key === 'ArrowUp' || event.key === 'ArrowDown';
+      const direction = event.key === 'ArrowUp' || event.key === 'ArrowLeft' ? -1 : 1;
+      next = thumbnails
+        .map(link => {
+          const box = link.getBoundingClientRect();
+          const x = box.left - origin.left;
+          const y = box.top - origin.top;
+          return {
+            link,
+            distance: direction * (vertical ? y : x),
+            offset: Math.abs(vertical ? x : y),
+          };
+        })
+        .filter(({ distance, offset }) => distance > 1 && (vertical || offset < 1))
+        .sort((a, b) => a.distance - b.distance || a.offset - b.offset)[0]?.link;
+      break;
+    }
+    default:
+      return;
+  }
+  event.preventDefault();
+  next?.focus();
+}
 
 export function Collection({ grid, children }: { grid: boolean; children: ReactNode }) {
-  const columns = useUserConfigStore(state => state.userConfig.grid_items);
-  return grid ? (
-    <div
-      className={collectionGrid}
-      style={{ ['--home-columns' as string]: Math.min(7, Math.max(3, columns)) }}
-    >
-      {children}
+  const [activeKey, setActiveKey] = useState<string>();
+  if (!grid) return <ul className="divide-y rounded-xl border">{children}</ul>;
+
+  const items = Children.toArray(children);
+  const currentKey = items.some(item => isValidElement(item) && item.key === activeKey)
+    ? activeKey
+    : items.find(isValidElement)?.key;
+  return (
+    <div className={collectionGrid} onKeyDown={moveCardFocus}>
+      {items.map(item =>
+        isValidElement(item) ? (
+          <CollectionCardFocus.Provider
+            key={item.key}
+            value={{
+              tabIndex: item.key === currentKey ? 0 : -1,
+              activate: () => setActiveKey(item.key ?? undefined),
+            }}
+          >
+            {item}
+          </CollectionCardFocus.Provider>
+        ) : (
+          item
+        ),
+      )}
     </div>
-  ) : (
-    <ul className="divide-y rounded-xl border">{children}</ul>
   );
 }
 
@@ -51,6 +129,7 @@ export function CollectionItem({
   metadata,
   actions,
   children,
+  onVideoFocus,
 }: {
   compact?: boolean;
   media: ReactNode;
@@ -58,13 +137,14 @@ export function CollectionItem({
   metadata?: ReactNode;
   actions?: ReactNode;
   children?: ReactNode;
+  onVideoFocus?: () => void;
 }) {
   const identity = (
     <>
       <div className="shrink-0">{media}</div>
       <div className={compact ? 'min-w-0 flex-1 space-y-1' : collectionBody}>
         <div
-          className={`${compact ? 'line-clamp-1' : 'line-clamp-2'} break-words text-sm font-semibold [&_a]:hover:underline`}
+          className={`${compact ? 'line-clamp-1' : 'line-clamp-2'} rounded-sm break-words text-sm font-semibold has-[a:focus-visible]:inset-ring-[3px] has-[a:focus-visible]:inset-ring-ring/50 [&_a]:focus-visible:outline-none [&_a]:hover:underline`}
         >
           {title}
         </div>
@@ -74,7 +154,7 @@ export function CollectionItem({
           </div>
         )}
         {children}
-        {!compact && actions}
+        {!compact && actions && <div className="mt-auto pt-1">{actions}</div>}
       </div>
     </>
   );
@@ -86,6 +166,14 @@ export function CollectionItem({
       )}
     </li>
   ) : (
-    <Card className={collectionCard}>{identity}</Card>
+    <Card
+      className={collectionCard}
+      data-video-grid-card={onVideoFocus ? '' : undefined}
+      onFocus={event => {
+        if (event.currentTarget.contains(event.target)) onVideoFocus?.();
+      }}
+    >
+      {identity}
+    </Card>
   );
 }

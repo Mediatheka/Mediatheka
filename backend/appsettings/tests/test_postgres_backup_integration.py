@@ -186,10 +186,6 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
             text=True,
             timeout=20,
         )
-        # The offline CLI also accepts a native dump named before the rename.
-        renamed = dump.with_name(f"ta_{dump.name}")
-        dump.rename(renamed)
-        dump = renamed
         # CLI validates quiescence and invokes native pg_restore.
         subprocess.run(
             manage
@@ -258,7 +254,7 @@ def test_native_backup_restore_roundtrip_isolated_database(tmp_path):
                     db,
                     "--quiesced",
                 ],
-                "unsupported",
+                "Invalid native backup filename",
             ),
             ([dump.name, "--target-database", db], "Stop YouTube Archivar"),
         ):

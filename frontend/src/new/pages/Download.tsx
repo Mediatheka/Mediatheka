@@ -20,7 +20,7 @@ import { Textarea } from '../ui/textarea';
 import { Checkbox } from '../ui/checkbox';
 import { NativeSelect } from '../ui/native-select';
 import { Card } from '../ui/card';
-import { ViewStylesEnum, type ViewStylesType } from '../../configuration/constants/ViewStyle';
+import { ViewStylesEnum } from '../../configuration/constants/ViewStyle';
 import {
   assertDownloadResponse,
   downloadPage,
@@ -62,6 +62,7 @@ export function Download() {
   const [titleRegex, setTitleRegex] = useState('');
   const [regexError, setRegexError] = useState('');
   const [regexStatus, setRegexStatus] = useState('');
+  const [regexDirty, setRegexDirty] = useState(false);
   const [regexLoad, setRegexLoad] = useState<{
     channel: string;
     error?: string;
@@ -234,7 +235,7 @@ export function Download() {
     <section className="space-y-3">
       {dialog}
       <header>
-        <h1 className="text-xl font-semibold">
+        <h1 className="sr-only">
           Downloads{channel && list[0] ? ` for ${list[0].channel_name}` : ''}
         </h1>
       </header>
@@ -259,57 +260,6 @@ export function Download() {
       )}
       <TaskNotifications />
       <div className="flex flex-wrap gap-2">
-        <NativeSelect
-          aria-label="Download view"
-          disabled={configPending}
-          value={userConfig.view_style_downloads}
-          onChange={event => {
-            const view = event.target.value as ViewStylesType;
-            if (view !== ViewStylesEnum.Grid && view !== ViewStylesEnum.List) return;
-            setConfigPending(true);
-            void updateUserConfig({ view_style_downloads: view })
-              .then(result => {
-                if (result.error || result.status < 200 || result.status >= 300 || !result.data)
-                  throw new Error(result.error?.error ?? `Request failed (${result.status})`);
-                setUserConfig(result.data);
-              })
-              .catch(caught =>
-                setError(caught instanceof Error ? caught.message : 'Could not update view'),
-              )
-              .finally(() => setConfigPending(false));
-          }}
-        >
-          <option value={ViewStylesEnum.List}>List</option>
-          <option value={ViewStylesEnum.Grid}>Grid</option>
-        </NativeSelect>
-        {userConfig.view_style_downloads === ViewStylesEnum.Grid && (
-          <NativeSelect
-            aria-label="Grid columns"
-            disabled={configPending}
-            value={String(userConfig.grid_items)}
-            onChange={event => {
-              const columns = Number(event.target.value);
-              if (!Number.isInteger(columns) || columns < 3 || columns > 7) return;
-              setConfigPending(true);
-              void updateUserConfig({ grid_items: columns })
-                .then(result => {
-                  if (result.error || result.status < 200 || result.status >= 300 || !result.data)
-                    throw new Error(result.error?.error ?? `Request failed (${result.status})`);
-                  setUserConfig(result.data);
-                })
-                .catch(caught =>
-                  setError(caught instanceof Error ? caught.message : 'Could not update grid'),
-                )
-                .finally(() => setConfigPending(false));
-            }}
-          >
-            {[3, 4, 5, 6, 7].map(columns => (
-              <option key={columns} value={columns}>
-                {columns} columns
-              </option>
-            ))}
-          </NativeSelect>
-        )}
         <Button
           variant="default"
           disabled={pending}
@@ -468,15 +418,14 @@ export function Download() {
                   disabled={!regexReady || pending}
                   onChange={event => {
                     setTitleRegex(event.target.value);
+                    setRegexDirty(true);
                     setRegexError('');
                     setRegexStatus('');
                   }}
-                />
-                <Button
-                  variant="default"
-                  disabled={pending || !regexReady}
-                  onClick={() => {
-                    if (!regexReady) return;
+                  // Saves when focus leaves, like every other setting field.
+                  onBlur={() => {
+                    if (!regexReady || !regexDirty || !channel) return;
+                    setRegexDirty(false);
                     setPending(true);
                     setRegexError('');
                     setRegexStatus('');
@@ -495,9 +444,7 @@ export function Download() {
                       )
                       .finally(() => setPending(false));
                   }}
-                >
-                  Save title filter
-                </Button>
+                />
                 {!regexReady &&
                   (regexLoad?.channel === channel && regexLoad.error ? (
                     <p role="alert">

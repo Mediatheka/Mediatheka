@@ -61,15 +61,7 @@ class AppConfigAppSerializer(
 ):
     """serialize app config"""
 
-    enable_snapshot = serializers.BooleanField()
     enable_cast = serializers.BooleanField()
-
-    def validate_enable_snapshot(self, value):
-        if value:
-            raise serializers.ValidationError(
-                "Snapshots are unsupported. Use PostgreSQL backups."
-            )
-        return value
 
 
 class AppConfigSerializer(ValidateUnknownFieldsMixin, serializers.Serializer):
@@ -106,39 +98,6 @@ class ManualImportConfig(serializers.Serializer):
     """serialize for manual import task"""
 
     ignore_error = serializers.BooleanField()
-
-
-class SnapshotItemSerializer(serializers.Serializer):
-    """serialize snapshot response"""
-
-    id = serializers.CharField()
-    state = serializers.CharField()
-    es_version = serializers.CharField()
-    start_date = serializers.CharField()
-    end_date = serializers.CharField()
-    end_stamp = serializers.IntegerField()
-    duration_s = serializers.IntegerField()
-
-
-class SnapshotListSerializer(serializers.Serializer):
-    """serialize snapshot list response"""
-
-    next_exec = serializers.IntegerField()
-    next_exec_str = serializers.CharField()
-    expire_after = serializers.CharField()
-    snapshots = SnapshotItemSerializer(many=True)
-
-
-class SnapshotCreateResponseSerializer(serializers.Serializer):
-    """serialize new snapshot creating response"""
-
-    snapshot_name = serializers.CharField()
-
-
-class SnapshotRestoreResponseSerializer(serializers.Serializer):
-    """serialize snapshot restore response"""
-
-    accepted = serializers.BooleanField()
 
 
 class TokenResponseSerializer(serializers.Serializer):

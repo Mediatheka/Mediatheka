@@ -5,6 +5,7 @@ import { createAuthService } from "./features/auth/index.ts";
 import { loadAuthSecret } from "./features/auth/secret.ts";
 import { backupJobs, createBackups, parseRestoreArgs, RestoreError, restoreBackup } from "./features/backups/index.ts";
 import { channelTabs } from "./features/channels/index.ts";
+import { indexChannel } from "./features/channels/index-channel.ts";
 import {
 	channelIndexer,
 	type DownloadJobsDeps,
@@ -12,16 +13,24 @@ import {
 	resolveChannelId,
 	videoQueue,
 } from "./features/downloads/index.ts";
-import { keepPlaylistArt, playlistListing } from "./features/playlists/index.ts";
+import { filesystemJobs, maintenanceJobs } from "./features/maintenance/index.ts";
+import { playlistListing } from "./features/playlists/index.ts";
 import { applyStartupDefaults, createSettingsService, getSettings } from "./features/settings/index.ts";
-import { subscriptionJobs } from "./features/subscriptions/index.ts";
-import { readBuildIdentity } from "./features/system/index.ts";
+import {
+	type RollingWindowDeps,
+	reconcileWindow,
+	reconcileWindows,
+	settingsOf,
+	subscriptionJobs,
+} from "./features/subscriptions/index.ts";
+import { readBuildIdentity, uiRoots } from "./features/system/index.ts";
 import { createTaskService, TASK_JOBS } from "./features/tasks/index.ts";
 import { createUsersService } from "./features/users/index.ts";
 import { createSponsorBlockLookup } from "./features/videos/index.ts";
 import { connectPostgres } from "./shared/db/client.ts";
 import { createDjangoConversion } from "./shared/db/django.ts";
 import { migrateAtStartup, StartupRefusedError } from "./shared/db/startup.ts";
+import { PostgresWaitError, waitForPostgres } from "./shared/db/wait.ts";
 import {
 	createBoss,
 	createTaskQueue,
@@ -62,6 +71,8 @@ if (role === "migrate") {
 	// The startup step needs one connection: it runs in one transaction.
 	const database = connectPostgres(env, { max: 1 });
 	try {
+		// The container starts with its database: wait for it like Django's connection command did.
+		await waitForPostgres(database);
 		const convertDjango = createDjangoConversion({ oidcIssuer: env.APP_OIDC_ISSUER, log: (line) => console.log(line) });
 		const { state } = await migrateAtStartup(database, { convertDjango });
 		console.log(`database migrated (found: ${state})`);
@@ -72,7 +83,12 @@ if (role === "migrate") {
 		await loadAuthSecret(database);
 		console.log(`initial administrator: ${await ensureInitialAdmin(database, env)}`);
 	} catch (error) {
-		if (error instanceof StartupRefusedError || error instanceof AccountError || error instanceof StorageError) {
+		if (
+			error instanceof PostgresWaitError ||
+			error instanceof StartupRefusedError ||
+			error instanceof AccountError ||
+			error instanceof StorageError
+		) {
 			fail(error.message);
 		}
 		throw error;
@@ -151,6 +167,7 @@ if (role === "worker") {
 	const boss = createBoss({ settings: env }, { role: "worker" });
 	await boss.start();
 	const queue = createTaskQueue({ database, boss, jobs: TASK_JOBS });
+	const windows: RollingWindowDeps = { database, ytdlp, mediaDir: env.APP_MEDIA_DIR };
 	const downloadDeps: DownloadJobsDeps = {
 		database,
 		ytdlp,
@@ -162,11 +179,13 @@ if (role === "worker") {
 		tools: { env: env.SUBPROCESS_ENV },
 		settings: () => getSettings(database),
 		enqueue: (name, data) => queue.enqueue(name, data),
-		// PendingList reads a playlist the way update_playlist leaves it; playlist artwork is not rendered yet.
+		// PendingList reads a playlist the way update_playlist leaves it.
 		playlist: (playlistId) => playlistListing(playlistDeps, playlistId),
+		reconcileWindows: async (task) => reconcileWindows(windows, await settingsOf(database), task),
 	};
 	const videos = videoQueue(downloadDeps);
-	const playlistDeps = { database, ytdlp, indexChannel: videos.indexChannel, art: keepPlaylistArt };
+	const playlistArt = (playlistId: string, source: string | false) => videos.thumbs.playlistArt(playlistId, source);
+	const playlistDeps = { database, ytdlp, indexChannel: videos.indexChannel, art: playlistArt };
 	const ported = new Map(
 		[
 			...downloadJobs(downloadDeps),
@@ -178,9 +197,36 @@ if (role === "worker") {
 				resolveChannel: (url) => resolveChannelId(database, ytdlp, url),
 				indexChannel: videos.indexChannel,
 				queueVideos: videos.queueVideos,
+				observeChannel: videos.observeChannel,
 				channelTabs: async (channelId) => channelTabs(ytdlp, channelId, (await getSettings(database)).subscriptions),
+				reconcileWindows: (config, task) => reconcileWindows(windows, config, task),
+				// A due check hands its videos-tab listing to the window, which reuses it under the channel's policy lock.
+				reconcileWindow: (channelId, entries, fetchedLimit, config, task) =>
+					reconcileWindow(windows, channelId, config, task, { entries, fetchedLimit }),
+				playlistArt,
 			}),
 			...backupJobs({ backups, postgres: env }),
+			...maintenanceJobs({
+				database,
+				storage,
+				ytdlp,
+				cookieValid: async () => !(await getSettings(database)).downloads.cookie_import || ytdlp.cookies.validate(),
+				thumbs: videos.thumbs,
+				playlistArt,
+				indexChannel: videos.indexChannel,
+			}),
+			...filesystemJobs({
+				database,
+				storage,
+				python: PYTHON,
+				tools: { env: env.SUBPROCESS_ENV },
+				ytdlp,
+				thumbs: videos.thumbs,
+				settings: () => getSettings(database),
+				subtitleSettings: async () => (await getSettings(database)).downloads,
+				indexChannel: (db, channelId, options) =>
+					indexChannel({ ...videos.channelDeps, database: db }, channelId, options),
+			}),
 		].map((job) => [job.name, job]),
 	);
 	const jobs = registry([...TASK_JOBS.values()].map((job) => ported.get(job.name) ?? job));
@@ -220,16 +266,28 @@ if (role === "worker") {
 		await ready();
 		return queue.enqueue(...args);
 	};
+	// change_subscribe and channel_overwrites index a channel that is not indexed yet in the web process; custom
+	// playlists render their artwork there.
+	const webIndexer = channelIndexer({
+		database,
+		ytdlp: webYtdlp,
+		storage,
+		appDir: env.APP_APP_DIR,
+		tools: { env: env.SUBPROCESS_ENV },
+		settings: () => getSettings(database),
+	});
+	const auth = createAuthService(database, env);
 	const app = createApp({
 		build,
 		start: env.APP_START,
-		auth: createAuthService(database, env),
+		auth,
 		// AppConfig.update_config enqueues refresh_podcasts in the update's transaction when detection turns on.
 		settings: createSettingsService(database, {
 			podcastDetectionEnabled: async (tx) => {
 				await enqueue("refresh_podcasts", {}, tx);
 			},
 		}),
+		cookies: webYtdlp.cookies,
 		users: createUsersService(database),
 		timeZone: env.TZ,
 		channels: {
@@ -241,18 +299,16 @@ if (role === "worker") {
 			database,
 			enqueue,
 			timeZone: env.TZ,
-			// change_subscribe and channel_overwrites index a channel that is not indexed yet in the web process.
-			indexChannel: channelIndexer({
-				database,
-				ytdlp: webYtdlp,
-				storage,
-				appDir: env.APP_APP_DIR,
-				tools: { env: env.SUBPROCESS_ENV },
-				settings: () => getSettings(database),
-			}).indexChannel,
+			indexChannel: webIndexer.indexChannel,
 		},
 		stats: { database },
-		playlists: { database, storage, queue: { enqueue } },
+		playlists: {
+			database,
+			storage,
+			queue: { enqueue },
+			art: (playlistId, source) => webIndexer.thumbs.playlistArt(playlistId, source),
+		},
+		filesystem: { queue: { enqueue } },
 		backups: { backups, queue: { enqueue } },
 		media: {
 			storage,
@@ -264,6 +320,7 @@ if (role === "worker") {
 			sponsorBlock: createSponsorBlockLookup({ version: build.version }),
 		},
 		downloads: { database, enqueue },
+		refresh: { database, enqueue },
 		search: { database, storage },
 		tasks: createTaskService({
 			database,
@@ -272,6 +329,7 @@ if (role === "worker") {
 				requestStop: queue.requestStop,
 			},
 		}),
+		ui: { ...uiRoots(env.APP_APP_DIR), csrf: auth.csrf },
 	});
 
 	const server = serve({ fetch: app.fetch, hostname: "0.0.0.0", port: env.APP_PORT }, (info) => {

@@ -3,16 +3,29 @@ import { type AuthService, authRouter } from "./features/auth/index.ts";
 import { type BackupsDeps, backupsRouter } from "./features/backups/index.ts";
 import { type ChannelsDeps, channelsRouter } from "./features/channels/index.ts";
 import { type DownloadsDeps, downloadsRouter } from "./features/downloads/index.ts";
+import {
+	type FilesystemRouterDeps,
+	filesystemRouter,
+	type RefreshRouterDeps,
+	refreshRouter,
+} from "./features/maintenance/index.ts";
 import { mediaRouter } from "./features/media/index.ts";
 import { type PlaylistsDeps, playlistsRouter } from "./features/playlists/index.ts";
 import { type SearchDeps, searchRouter } from "./features/search/index.ts";
-import { type SettingsService, settingsRouter } from "./features/settings/index.ts";
+import { type CookieDeps, cookieRouter, type SettingsService, settingsRouter } from "./features/settings/index.ts";
 import { type StatsDeps, statsRouter } from "./features/stats/index.ts";
 import { channelMethodFallbacks, type SubscriptionsDeps, subscriptionsRouter } from "./features/subscriptions/index.ts";
+import {
+	type BuildIdentity,
+	systemRouter,
+	type UiDeps,
+	uiRouter,
+} from "./features/system/index.ts";
 import { type TaskService, tasksRouter } from "./features/tasks/index.ts";
 import { type UsersService, usersRouter } from "./features/users/index.ts";
 import { type VideosDeps, videosRouter } from "./features/videos/index.ts";
 import { type Authenticate, noAccounts } from "./shared/middleware/auth.ts";
+import { securityHeaders } from "./shared/middleware/security-headers.ts";
 import { startTimestamp } from "./shared/middleware/start-timestamp.ts";
 import type { Storage } from "./shared/storage/index.ts";
 
@@ -25,6 +38,8 @@ export type AppDeps = {
 	authenticate?: Authenticate;
 	/** Application settings; without it /api/appsettings/config/ is not served. */
 	settings?: SettingsService;
+	/** /api/appsettings/cookie/; needs the yt-dlp adapter, which validates cookies against YouTube. */
+	cookies?: CookieDeps["cookies"];
 	/** Channel routes; left out by tests that do not need a library database. */
 	channels?: ChannelsDeps;
 	/** Statistics routes; left out by tests that do not need a library database. */
@@ -35,8 +50,12 @@ export type AppDeps = {
 	playlists?: PlaylistsDeps;
 	/** The download queue; needs pg-boss for the tasks it starts. */
 	downloads?: DownloadsDeps;
+	/** /api/refresh/: the channel and playlist refresh queue; needs the task queue. */
+	refresh?: RefreshRouterDeps;
 	/** Native database backups under /api/appsettings/backup/; need the cache folder and the task queue. */
 	backups?: BackupsDeps;
+	/** Filesystem rescan and manual import under /api/appsettings/; need the task queue. */
+	filesystem?: FilesystemRouterDeps;
 	/** The task API and in-app notifications; needs pg-boss for starting tasks. */
 	tasks?: TaskService;
 	/** Accounts and per-user settings; without it /api/user/account/ and /api/user/me/ are not served. */
@@ -49,6 +68,8 @@ export type AppDeps = {
 	videos?: VideosDeps;
 	/** /api/search/; left out by tests that do not need a library database. */
 	search?: SearchDeps;
+	/** The built web UI and Django's 404 page for every path nothing else answers; mounted last. */
+	ui?: UiDeps;
 };
 
 
@@ -58,23 +79,29 @@ export function createApp({
 	auth,
 	authenticate = auth?.authenticate ?? noAccounts,
 	settings,
+	cookies,
 	channels,
 	subscriptions,
 	stats,
 	playlists,
 	downloads,
 	backups,
+	refresh,
+	filesystem,
 	tasks,
 	users,
 	timeZone = "UTC",
 	media,
 	videos,
 	search,
+	ui,
 }: AppDeps) {
 	const app = new Hono()
+		.use(securityHeaders())
 		.use(startTimestamp(start))
 		.route("/", systemRouter({ build, authenticate }));
 	if (settings) app.route("/", settingsRouter({ service: settings, authenticate }));
+	if (cookies) app.route("/", cookieRouter({ cookies, authenticate }));
 	if (channels) app.route("/", channelsRouter({ ...channels, authenticate }));
 	if (subscriptions) app.route("/", subscriptionsRouter({ ...subscriptions, authenticate }));
 	if (channels && subscriptions) app.route("/", channelMethodFallbacks(authenticate));
@@ -82,12 +109,16 @@ export function createApp({
 	if (playlists) app.route("/", playlistsRouter({ ...playlists, authenticate }));
 	if (downloads) app.route("/", downloadsRouter({ ...downloads, authenticate }));
 	if (backups) app.route("/", backupsRouter({ ...backups, authenticate }));
+	if (refresh) app.route("/", refreshRouter({ ...refresh, authenticate }));
+	if (filesystem) app.route("/", filesystemRouter({ ...filesystem, authenticate }));
 	if (tasks) app.route("/", tasksRouter({ tasks, authenticate, timeZone }));
 	if (users) app.route("/", usersRouter({ service: users, authenticate, timeZone }));
 	if (media) app.route("/", mediaRouter({ ...media, authenticate }));
 	if (videos) app.route("/", videosRouter({ ...videos, authenticate }));
 	if (search) app.route("/", searchRouter({ ...search, authenticate }));
-	return auth ? app.route("/", authRouter(auth)) : app;
+	if (auth) app.route("/", authRouter(auth));
+	if (ui) app.route("/", uiRouter(ui));
+	return app;
 }
 
 export type App = ReturnType<typeof createApp>;

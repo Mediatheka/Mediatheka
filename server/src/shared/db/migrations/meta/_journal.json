@@ -29,6 +29,13 @@
       "when": 1796603632710,
       "tag": "0003_session_credential",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796637819929,
+      "tag": "0004_search_trgm",
+      "breakpoints": true
     }
   ]
 }

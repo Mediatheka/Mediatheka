@@ -225,7 +225,6 @@ export function previewData() {
       },
     ],
     channelChecks: 'auto',
-    notifications: {},
     cookie: { cookie_enabled: false, status: false },
     token: 'LOCAL_FIXTURE_TOKEN_NOT_VALID',
     backups: [

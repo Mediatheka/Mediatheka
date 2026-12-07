@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
-import type { YtDlp } from "../../shared/ytdlp/index.ts";
+import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { KNOWN_TABS, lastChannelVideos, type SubscriptionSizes } from "./remote.ts";
 
 // backend/channel/src/index.py YoutubeChannel.build_json and common/src/domain.py channel_data/save_channel:
@@ -116,7 +116,7 @@ function artUrls(thumbnails: Thumb[]) {
 }
 
 /** get_channel_tabs: the known tabs that list at least one video. */
-async function channelTabs(deps: ChannelIndexDeps, channelId: string): Promise<string[]> {
+async function channelTabs(deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes">, channelId: string): Promise<string[]> {
 	const sizes = await deps.sizes();
 	const tabs: string[] = [];
 	for (const tab of KNOWN_TABS) {
@@ -126,17 +126,23 @@ async function channelTabs(deps: ChannelIndexDeps, channelId: string): Promise<s
 	return tabs;
 }
 
-/** The channel, built from yt-dlp when it is not stored (process_youtube_meta), or null without metadata. */
-async function fromYoutube(deps: ChannelIndexDeps, channelId: string): Promise<ChannelData | null> {
+/**
+ * get_from_youtube and process_youtube_meta: the channel as YouTube shows it now, or yt-dlp's failure, whose message
+ * tells a channel that is gone from one that could not be read.
+ */
+export async function lookupChannel(
+	deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes" | "now">,
+	channelId: string,
+): Promise<{ ok: true; data: ChannelData } | { ok: false; failure: YtDlpFailure }> {
 	const info = await deps.ytdlp.extractInfo(`https://www.youtube.com/channel/${channelId}`, {
 		noPlaylist: false,
 		playlistItems: "0,0",
 	});
-	if (!info.ok) return null;
+	if (!info.ok) return { ok: false, failure: info.failure };
 	const meta = info.value as Record<string, unknown>;
 	const thumbnails = (Array.isArray(meta.thumbnails) ? [...meta.thumbnails] : []).reverse() as Thumb[];
 	const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
-	return {
+	const data: ChannelData = {
 		channel_active: true,
 		channel_description: (meta.description as string | undefined) || null,
 		channel_id: channelId,
@@ -147,6 +153,13 @@ async function fromYoutube(deps: ChannelIndexDeps, channelId: string): Promise<C
 		channel_tabs: await channelTabs(deps, channelId),
 		...artUrls(thumbnails),
 	};
+	return { ok: true, data };
+}
+
+/** The channel, built from yt-dlp when it is not stored (process_youtube_meta), or null without metadata. */
+async function fromYoutube(deps: ChannelIndexDeps, channelId: string): Promise<ChannelData | null> {
+	const found = await lookupChannel(deps, channelId);
+	return found.ok ? found.data : null;
 }
 
 /**

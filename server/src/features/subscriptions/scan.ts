@@ -71,12 +71,13 @@ export function windowSize(overwrites: Record<string, unknown>): number | null {
 	const value = overwrites.rolling_window_size ?? null;
 	if (value === null) return null;
 	if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 2147483647) {
-		throw new Error("rolling_window_size must be 1–2147483647 (integer) or null");
+		// RangeError stands for ValueError: reconcile_windows refuses that channel's cleanup and goes on.
+		throw new RangeError("rolling_window_size must be 1–2147483647 (integer) or null");
 	}
 	return value;
 }
 
-const channelRow = z.object({ id: z.string(), overrides: z.unknown(), tabs: z.unknown() });
+export const channelRow = z.object({ id: z.string(), overrides: z.unknown(), tabs: z.unknown() });
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -118,7 +119,7 @@ async function restoreTabs(deps: ScanDeps, config: Config, channelId: string): P
  * _process_channel_urls: one query per enabled video type of each channel; a channel window replaces the regular
  * video page size and moves that query last.
  */
-async function channelUrls(
+export async function channelUrls(
 	deps: ScanDeps,
 	config: Config,
 	channels: z.infer<typeof channelRow>[],
@@ -176,25 +177,18 @@ async function findMissingPlaylists(deps: ScanDeps, task?: JobContext): Promise<
 	);
 }
 
-/** The check of due channels needs the adaptive plan of channel_schedule.py, which channel scheduling ports. */
-export class DueChannelsNotPortedError extends Error {
-	constructor() {
-		super("checking due channels needs the adaptive check schedule, which is not ported yet (#123)");
-		this.name = "DueChannelsNotPortedError";
-	}
-}
-
 /**
  * SubscriptionScanner.scan: a manual scan (automatic null) checks channels and then playlists; a scheduled playlist
- * scan only playlists; the due-channel pass belongs to the check schedule. Returns how many videos it queued.
+ * scan only playlists. The due-channel pass (automatic "channels") is due.ts' findDue, which the update_subscribed job
+ * calls instead. Returns how many videos it queued.
  */
 export async function scanSubscriptions(
 	deps: ScanDeps,
 	automatic: string | null | undefined,
 	task?: JobContext,
 ): Promise<number> {
+	if (automatic === "channels") throw new Error("due channels are checked by findDue, not by a subscription scan");
 	await task?.progress(["Rescanning channels and playlists."]);
-	if (automatic === "channels") throw new DueChannelsNotPortedError();
 	const config = await settingsOf(deps.database);
 	let added = 0;
 	if (automatic === null || automatic === undefined) added += await findMissingChannels(deps, config, task);

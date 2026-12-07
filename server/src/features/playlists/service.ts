@@ -3,6 +3,7 @@ import { and, asc, eq, exists, inArray, ne, or, type SQL, sql } from "drizzle-or
 import type { AppDatabase, Database } from "../../shared/db/client.ts";
 import { playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
+import { isToolFailure } from "../../shared/media-tools/process.ts";
 import { followedChannels } from "../channels/index.ts";
 import { deleteVideo, findVideoRecord } from "../videos/index.ts";
 import type { CustomAction, SortOrder } from "./schema.ts";
@@ -19,6 +20,20 @@ import { type EntryData, type PlaylistData, videoThumbPath } from "./wire.ts";
  */
 export type PlaylistArt = (playlistId: string, source: string | false) => Promise<void>;
 export const keepPlaylistArt: PlaylistArt = async () => {};
+
+/**
+ * Django renders the artwork with Pillow inside the process, so its renderer is never missing. Here missing or
+ * failing image tools leave the previous artwork and keep the edit instead of failing the request; the log keeps
+ * the cause. Every other failure (a missing cache thumbnail, bytes that are no image) fails as in Django.
+ */
+async function renderArt(art: PlaylistArt, playlistId: string, source: string | false): Promise<void> {
+	try {
+		await art(playlistId, source);
+	} catch (error) {
+		if (!isToolFailure(error)) throw error;
+		console.error(`${playlistId}: playlist artwork not rendered, the previous artwork stays`, error);
+	}
+}
 
 type PlaylistRow = typeof playlist.$inferSelect;
 
@@ -190,7 +205,7 @@ async function setThumbnail(data: PlaylistData, art: PlaylistArt): Promise<void>
 	const first = data.entries[0];
 	const thumbnail = first ? videoThumbPath(first.youtube_id) : false;
 	data.extra.playlist_thumbnail = thumbnail;
-	await art(data.id, thumbnail);
+	await renderArt(art, data.id, thumbnail);
 }
 
 /** YoutubePlaylist.create(): an empty custom playlist named by the caller, under a new playlist_<uuid4> ID. */
@@ -211,7 +226,7 @@ export async function createCustomPlaylist(database: Database, art: PlaylistArt,
 		extra: { playlist_thumbnail: false },
 	};
 	await savePlaylist(database.db, data);
-	await art(data.id, false);
+	await renderArt(art, data.id, false);
 	return data;
 }
 

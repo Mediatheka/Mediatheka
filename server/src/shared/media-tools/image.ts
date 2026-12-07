@@ -86,7 +86,17 @@ export async function videoThumbJpeg(bytes: Uint8Array, tools: ImageTools = {}):
 	return encodeJpeg(bytes, videoThumbFilter(info.width, info.height), tools);
 }
 
-/** Any image as RGB JPEG (channel and playlist art). Null when the bytes are no image. */
+/**
+ * ThumbManager.download_playlist_thumb's rendering: cropped to 16:9 as video thumbnails are, resized to 336×189
+ * with a bicubic filter (Pillow's resize default), RGB JPEG. Null when the bytes are no image.
+ */
+export async function playlistThumbJpeg(bytes: Uint8Array, tools: ImageTools = {}): Promise<Uint8Array | null> {
+	const info = await imageInfo(bytes, tools);
+	if (!info) return null;
+	return encodeJpeg(bytes, `${videoThumbFilter(info.width, info.height)},scale=336:189:flags=bicubic`, tools);
+}
+
+/** Any image as RGB JPEG (channel art). Null when the bytes are no image. */
 export async function rgbJpeg(bytes: Uint8Array, tools: ImageTools = {}): Promise<Uint8Array | null> {
 	if (!(await imageInfo(bytes, tools))) return null;
 	return encodeJpeg(bytes, "null", tools);

@@ -75,6 +75,11 @@ const readAnswer = z.union([
 		day: z.string().nullable(),
 		cover: z.string().nullable(),
 		cover_format: z.enum(["jpeg", "png"]).nullable(),
+		art: z.object({
+			channel_banner: z.string().nullable(),
+			channel_icon: z.string().nullable(),
+			channel_tv: z.string().nullable(),
+		}),
 	}),
 	z.object({ ok: z.literal(false), error: z.string() }),
 ]);
@@ -88,7 +93,13 @@ export type ReadTags = {
 	longDescription: string | null;
 	day: string | null;
 	cover: ArchiveCover | null;
+	/** The freeform "----:media.archive:<key>" channel art atoms, first item each. */
+	art: Record<ArchiveArtKey, Uint8Array | null>;
 };
+
+export type ArchiveArtKey = "channel_banner" | "channel_icon" | "channel_tv";
+
+const fromBase64 = (value: string | null) => (value === null ? null : new Uint8Array(Buffer.from(value, "base64")));
 
 /** The archive tags of an MP4, as IndexFromEmbed reads them. */
 export async function readArchiveTags(python: TagPython, path: string, env?: ToolOptions["env"]): Promise<ReadTags> {
@@ -105,6 +116,11 @@ export async function readArchiveTags(python: TagPython, path: string, env?: Too
 			answer.cover === null || answer.cover_format === null
 				? null
 				: { bytes: new Uint8Array(Buffer.from(answer.cover, "base64")), format: answer.cover_format },
+		art: {
+			channel_banner: fromBase64(answer.art.channel_banner),
+			channel_icon: fromBase64(answer.art.channel_icon),
+			channel_tv: fromBase64(answer.art.channel_tv),
+		},
 	};
 }
 

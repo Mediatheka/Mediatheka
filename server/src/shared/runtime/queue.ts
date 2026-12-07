@@ -53,6 +53,21 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 			return rows.map((row) => String(row.value));
 		},
 
+		/** The highest position queued, or null for an empty queue (RuntimeQueue.max_score). */
+		async maxPosition(): Promise<number | null> {
+			const [row] = await executor.rows(sql`SELECT max(position) AS n FROM runtime_queue_entry WHERE queue = ${name}`);
+			return row?.n === null || row?.n === undefined ? null : Number(row.n);
+		},
+
+		/** How many entries are ahead of value, or null when it is not queued (RuntimeQueue.get_rank). */
+		async rank(value: string): Promise<number | null> {
+			const [row] = await executor.rows(sql`
+				SELECT (SELECT count(*)::int FROM runtime_queue_entry ahead WHERE ahead.queue = ${name} AND ahead.position < entry.position) AS n
+				FROM runtime_queue_entry entry WHERE entry.queue = ${name} AND entry.value = ${value}
+			`);
+			return row === undefined ? null : Number(row.n);
+		},
+
 		async length(): Promise<number> {
 			const [row] = await executor.rows(sql`SELECT count(*)::int AS n FROM runtime_queue_entry WHERE queue = ${name}`);
 			return Number(row?.n ?? 0);

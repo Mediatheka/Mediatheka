@@ -42,6 +42,9 @@ export const channel = pgTable(
 			"gin",
 			sql`to_tsvector('english', coalesce(${t.name}, '') || ' ' || coalesce(${t.description}, ''))`,
 		),
+		// Search: the GiST index answers name trigram matches, prefixes and nearest names.
+		index("channel_name_trgm_gist").using("gist", t.name.op("gist_trgm_ops")),
+		index("channel_description_trgm").using("gin", t.description.op("gin_trgm_ops")),
 		index("channel_id_like_idx").on(t.id.op("varchar_pattern_ops")),
 		index("channel_active_idx").on(t.active),
 		index("channel_subscribed_idx").on(t.subscribed),

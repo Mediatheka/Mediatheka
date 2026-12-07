@@ -19,7 +19,6 @@ import { applyStartupDefaults, createSettingsService } from "../settings/index.t
 import { TASK_JOBS } from "../tasks/index.ts";
 import type { IndexChannel } from "./channel-state.ts";
 import { type SubscriptionJobsDeps, subscriptionJobs } from "./jobs.ts";
-import { DueChannelsNotPortedError } from "./scan.ts";
 import type { QueueUrl } from "./subscribe.ts";
 
 // The task bodies of update_subscribed, subscribe_to and index_playlists (download/src/subscriptions.py,
@@ -74,6 +73,9 @@ function jobs(overrides: Partial<SubscriptionJobsDeps> = {}) {
 		queueVideos: async (urls, options) => {
 			queuedCalls.push({ urls, options });
 			return urls.length;
+		},
+		observeChannel: async () => {
+			throw new Error("unexpected observeChannel");
 		},
 		channelTabs: async () => ["streams"],
 		sleep: async () => {},
@@ -258,10 +260,17 @@ describe("update_subscribed", () => {
 		expect(queuedCalls).toHaveLength(1);
 	});
 
-	it("leaves the due-channel pass to the check schedule (#123)", async () => {
-		await expect(jobs().update_subscribed?.run({ automatic: "channels" }, context())).rejects.toBeInstanceOf(
-			DueChannelsNotPortedError,
-		);
+	it("checks the due channels one by one instead of scanning them all (#123)", async () => {
+		const observed: string[] = [];
+		const result = await jobs({
+			observeChannel: async (urls) => {
+				observed.push(String(urls[0]?.url));
+				return { added: 1, entries: new Map([["videos", []]]), failure: null, discovered: new Set() };
+			},
+		}).update_subscribed?.run({ automatic: "channels" }, context());
+		expect(observed.sort()).toEqual(["UCalpha", "UCbravo", "UCcharlie"]);
+		expect(queuedCalls).toEqual([]);
+		expect(result).toBe("Found 3 videos to add to the queue.");
 	});
 
 	it("fails on a stored window that is no valid size", async () => {

@@ -1,4 +1,4 @@
-import type { YtDlp } from "../../shared/ytdlp/index.ts";
+import { diagnosticReason, type YtDlp } from "../../shared/ytdlp/index.ts";
 
 // backend/channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs.
 
@@ -37,9 +37,20 @@ export function tabQuery(
 
 export type ChannelEntry = Record<string, unknown> & { id: string; vid_type: ChannelTab };
 
+/** A strict listing failed; only a fixed category (diagnostic_reason, "unavailable" or "incomplete") is carried. */
+export class ChannelListingError extends Error {
+	readonly reason: string;
+
+	constructor(reason: string) {
+		super(reason);
+		this.name = "ChannelListingError";
+		this.reason = reason;
+	}
+}
+
 /**
- * get_last_channel_videos without strict mode: a tab whose listing fails contributes nothing. queryFilter
- * null or "unknown" lists every known tab.
+ * get_last_channel_videos: a tab whose listing fails contributes nothing, or with strict (the channel checks of
+ * channel scheduling) throws ChannelListingError. queryFilter null or "unknown" lists every known tab.
  */
 export async function lastChannelVideos(
 	ytdlp: Pick<YtDlp, "listEntries">,
@@ -48,7 +59,13 @@ export async function lastChannelVideos(
 		limit = null,
 		queryFilter = null,
 		sizes,
-	}: { limit?: null | boolean | number; queryFilter?: string | readonly string[] | null; sizes: SubscriptionSizes },
+		strict = false,
+	}: {
+		limit?: null | boolean | number;
+		queryFilter?: string | readonly string[] | null;
+		sizes: SubscriptionSizes;
+		strict?: boolean;
+	},
 ): Promise<ChannelEntry[]> {
 	const tabs: readonly string[] =
 		queryFilter === null || queryFilter === "unknown"
@@ -64,7 +81,11 @@ export async function lastChannelVideos(
 		const listing = await ytdlp.listEntries(`https://www.youtube.com/channel/${channelId}/${query.tab}`, {
 			...(limit !== null ? { playlistItems: `:${query.limit ?? ""}:1` } : {}),
 		});
-		if (!listing.ok) continue;
+		if (!listing.ok) {
+			if (!strict) continue;
+			const { reason, message } = listing.failure;
+			throw new ChannelListingError(reason === "incomplete" ? reason : diagnosticReason(message));
+		}
 		for (const entry of listing.value.entries) entries.push({ ...entry, vid_type: query.tab });
 	}
 	return entries;

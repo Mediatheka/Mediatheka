@@ -1,7 +1,7 @@
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel } from "../../shared/db/schema/index.ts";
-import { rankedMatch } from "../../shared/db/search.ts";
+import { bestRanked, rankedMatch } from "../../shared/db/search.ts";
 import type { ChannelRow } from "./wire.ts";
 
 // The channel part of Django's search (common/src/searching.py _search_channels), for features/search.
@@ -30,12 +30,17 @@ export async function searchChannels(
 			.limit(30);
 		return rows.map((row) => ({ row, score: 1 }));
 	}
-	const { score, matched } = rankedMatch({ id: channel.id, fields: [channel.name, channel.description], terms, fuzzy });
-	const rows = await db
-		.select({ row: channel, score })
-		.from(channel)
-		.where(and(...conditions, matched))
-		.orderBy(sql`${score} desc`, asc(channel.id))
-		.limit(30);
-	return rows.map(({ row, score: value }) => ({ row, score: Number(value) || 0 }));
+	const match = rankedMatch({ id: channel.id, fields: [channel.name, channel.description], terms, fuzzy });
+	const read = (where: SQL, order: SQL) =>
+		db
+			.select({ row: channel, score: match.score })
+			.from(channel)
+			.where(and(...conditions, where))
+			.orderBy(order, asc(channel.id))
+			.limit(30);
+	const indexed = await read(match.indexed, sql`${match.score} desc`);
+	const partial = await read(match.partial, match.nearest);
+	return bestRanked([indexed, partial], ({ row, score }) => ({ score: Number(score) || 0, id: row.id })).map(
+		({ row, score }) => ({ row, score: Number(score) || 0 }),
+	);
 }

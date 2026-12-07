@@ -2,7 +2,7 @@ import { inArray } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { video } from "../../shared/db/schema/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
-import type { YtDlp } from "../../shared/ytdlp/index.ts";
+import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { loadPlaylist, type PlaylistArt, savePlaylist } from "./service.ts";
 import type { EntryData, PlaylistData } from "./wire.ts";
 
@@ -71,13 +71,17 @@ async function scrapePlaylist(
 	deps: PlaylistIndexDeps,
 	playlistId: string,
 	stored: PlaylistData | undefined,
+	onFailure?: (failure: YtDlpFailure) => void,
 ): Promise<{ data: PlaylistData; meta: Listing } | null> {
 	const subscribed = stored?.subscribed ?? false;
 	const sortOrder = stored?.sortOrder ?? "top";
 	const listing = await deps.ytdlp.listEntries(`${PLAYLIST_URL}${playlistId}`, {
 		playlistItems: `::${sortOrder === "top" ? 1 : -1}`,
 	});
-	if (!listing.ok) return null;
+	if (!listing.ok) {
+		onFailure?.(listing.failure);
+		return null;
+	}
 	const meta = listing.value as Listing;
 	const thumbnail = thumbnailOf(meta, playlistId);
 	const channelId = meta.channel_id;
@@ -139,15 +143,16 @@ export async function subscribePlaylist(
 
 /**
  * update_playlist(): scrapes the playlist again, saves it and renders its artwork. With skipOnEmpty a playlist none
- * of whose entries is archived is left unsaved. Null where Django returns False (no listing); otherwise the playlist
- * as scraped and whether it was saved.
+ * of whose entries is archived is left unsaved. Null where Django returns False (no listing), after onFailure got
+ * yt-dlp's failure; otherwise the playlist as scraped and whether it was saved.
  */
 export async function refreshPlaylist(
 	deps: PlaylistIndexDeps,
 	playlistId: string,
-	{ skipOnEmpty = false }: { skipOnEmpty?: boolean } = {},
+	{ skipOnEmpty = false, onFailure }: { skipOnEmpty?: boolean; onFailure?: (failure: YtDlpFailure) => void } = {},
 ): Promise<{ data: PlaylistData; meta: Listing; saved: boolean } | null> {
-	const scraped = await scrapePlaylist(deps, playlistId, await loadPlaylist(deps.database.db, playlistId));
+	const stored = await loadPlaylist(deps.database.db, playlistId);
+	const scraped = await scrapePlaylist(deps, playlistId, stored, onFailure);
 	if (!scraped) return null;
 	const { data, meta } = scraped;
 	if (skipOnEmpty && !data.entries.some((entry) => entry.downloaded)) return { data, meta, saved: false };

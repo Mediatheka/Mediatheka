@@ -6,9 +6,9 @@ import { durationString } from "../../shared/lib/format.ts";
 import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import { getMessage } from "../../shared/runtime/messages.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
-import type { YtDlp } from "../../shared/ytdlp/index.ts";
+import { diagnosticReason, type YtDlp, YtDlpAbortError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
-import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
+import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { ignoreMembersVideo } from "./members.ts";
 import { IGNORE_MEMBERS_ONLY, IGNORE_ROLLING_WINDOW, KNOWN_VIDEO_TYPES } from "./schema.ts";
 import {
@@ -58,7 +58,29 @@ export type PendingOptions = {
 	flat?: boolean;
 	force?: boolean;
 	restoreWindowIgnores?: boolean;
+	/**
+	 * observe_channel, for the channel checks of channel scheduling: listings are strict, failures of one channel are recorded as
+	 * its check result instead of failing the run, and the listed entries carry the publication times of full
+	 * extractions.
+	 */
+	observeChannel?: boolean;
 };
+
+/** One recorded failure of an observed channel check: the stage and a fixed category, never yt-dlp's text. */
+export type ChannelFailure = { stage: "listing" | "channel_details" | "video_details"; reason: string };
+
+/** What an observed channel check saw (channel_entries, channel_failure, channel_discovered). */
+export type ChannelObservation = {
+	added: number;
+	/** The listed entries per video type, in listing order. */
+	entries: Map<string, Record<string, unknown>[]>;
+	failure: ChannelFailure | null;
+	/** Listed IDs that were neither archived, queued nor ignored when the check started. */
+	discovered: Set<string>;
+};
+
+/** ChannelVideoConnectionError: a lost connection during an observed check ends its other videos and tabs. */
+class ChannelVideoConnectionError extends Error {}
 
 type Entry = Record<string, unknown>;
 const ids = z.array(z.object({ id: z.string() }));
@@ -148,6 +170,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	const flat = options.flat ?? false;
 	const force = options.force ?? false;
 	const restoreWindowIgnores = options.restoreWindowIgnores ?? false;
+	const observeChannel = options.observeChannel ?? false;
 	const now = deps.now ?? (() => Date.now() / 1000);
 
 	let targetStatus = "pending";
@@ -159,6 +182,15 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	let missing: ToAdd[] = [];
 	let sleepInterval: number | null = null;
 	let sizes: SubscriptionSizes = { channel_size: 50, live_channel_size: 50, shorts_channel_size: 50 };
+	let channelKnown = new Set<string>();
+	const channelEntries = new Map<string, Record<string, unknown>[]>();
+	const channelDiscovered = new Set<string>();
+	let channelFailure: ChannelFailure | null = null;
+
+	/** _record_channel_failure: one failure per check, a rate limit replacing an earlier one. */
+	function recordChannelFailure(stage: ChannelFailure["stage"], reason: string): void {
+		if (channelFailure === null || reason === "rate_limit") channelFailure = { stage, reason };
+	}
 
 	async function progress(lines: string[], extra: Parameters<JobContext["progress"]>[1] = {}) {
 		if (task) await task.progress(lines, extra);
@@ -193,7 +225,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			}
 			toSkip.add(row.youtube_id);
 		}
-		for (const video of ids.parse(await deps.database.rows(sql`SELECT id FROM video`))) toSkip.add(video.id);
+		const videos = ids.parse(await deps.database.rows(sql`SELECT id FROM video`));
+		for (const video of videos) toSkip.add(video.id);
+		if (observeChannel) {
+			channelKnown = new Set([
+				...videos.map((video) => video.id),
+				...[...allPending, ...allIgnored].map((row) => row.youtube_id),
+			]);
+		}
 		allChannels = new Set(ids.parse(await deps.database.rows(sql`SELECT id FROM channel`)).map((row) => row.id));
 	}
 
@@ -248,7 +287,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	/** _parse_video: a full extraction of one video, with its thumbnail. */
 	async function parseVideo(videoId: string, vidType: string | null, entry?: Entry): Promise<ToAdd | null> {
 		const checkedAt = now();
-		const info = await deps.ytdlp.extractInfo(`https://www.youtube.com/watch?v=${videoId}`);
+		let info: Awaited<ReturnType<PendingDeps["ytdlp"]["extractInfo"]>>;
+		try {
+			info = await deps.ytdlp.extractInfo(`https://www.youtube.com/watch?v=${videoId}`);
+		} catch (error) {
+			if (!observeChannel || !(error instanceof YtDlpAbortError)) throw error;
+			recordChannelFailure("video_details", diagnosticReason(error.message));
+			throw new ChannelVideoConnectionError();
+		}
 		if (!(!info.ok && info.failure.reason === "invalid_cookie")) await randSleep(deps, sleepInterval);
 		if (!info.ok) {
 			const reason = info.failure.reason === "invalid_cookie" ? "auth" : info.failure.reason;
@@ -263,6 +309,8 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 					restoreWindowIgnores,
 				});
 				toSkip.add(videoId);
+			} else if (observeChannel && reason !== "private") {
+				recordChannelFailure("video_details", reason);
 			}
 			console.log(`${videoId}: video metadata extraction failed, skipping`);
 			await progress(["Video extraction failed.", `Reason: ${reason}`], { level: "error" });
@@ -270,9 +318,16 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		}
 		const meta: Entry = { ...info.value };
 		if (!["id", "title", "channel", "channel_id"].every((key) => key in meta)) {
+			recordChannelFailure("video_details", "incomplete");
 			console.log(`${videoId}: video metadata extraction incomplete, skipping`);
 			await progress(["Video extraction failed.", "Metadata extraction incomplete."], { level: "error" });
 			return null;
+		}
+		// _observe_video: the listed entry takes the publication times of the full extraction.
+		if (observeChannel && entry) {
+			for (const key of ["timestamp", "release_timestamp", "upload_date", "live_status"]) {
+				if (key in meta) entry[key] = meta[key];
+			}
 		}
 		meta.vid_type = vidType;
 		const toAdd = await parseEntry(videoId, meta);
@@ -316,16 +371,19 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 
 	/** _parse_channel */
 	async function parseChannel(entry: ParsedUrl & { limit?: number | null }): Promise<void> {
-		const videos = await lastChannelVideos(deps.ytdlp, entry.url, {
-			limit: entry.limit ?? null,
-			queryFilter: entry.vid_type,
-			sizes,
-		});
-		if (videos.length === 0) {
+		const videos = await channelResults(entry);
+		if (!videos?.length) {
 			console.log(`${entry.url}: no videos to add from channel, skipping`);
 			return;
 		}
-		const channel = await deps.channel(entry.url);
+		let channel: ChannelData;
+		try {
+			channel = await deps.channel(entry.url);
+		} catch (error) {
+			if (!observeChannel) throw error;
+			recordChannelFailure("channel_details", diagnosticReason(error instanceof Error ? error.message : error));
+			return;
+		}
 		const total = videos.length;
 		for (const [index, video] of videos.entries()) {
 			const toAdd = await parseChannelVideo(video, entry.vid_type, channel);
@@ -334,6 +392,33 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			missing.push(toAdd);
 			await notifyAdd("channel", channel.channel_name, index + 1, total);
 		}
+	}
+
+	/** _channel_results: an observed check lists strictly and records what it listed. */
+	async function channelResults(entry: ParsedUrl & { limit?: number | null }): Promise<Entry[] | null> {
+		let videos: Entry[];
+		try {
+			videos = await lastChannelVideos(deps.ytdlp, entry.url, {
+				limit: entry.limit ?? null,
+				queryFilter: entry.vid_type,
+				sizes,
+				strict: observeChannel,
+			});
+		} catch (error) {
+			if (!observeChannel) throw error;
+			if (error instanceof ChannelListingError) recordChannelFailure("listing", error.reason);
+			else if (error instanceof YtDlpAbortError) recordChannelFailure("listing", diagnosticReason(error.message));
+			else throw error;
+			return null;
+		}
+		if (observeChannel) {
+			channelEntries.set(entry.vid_type, videos);
+			for (const video of videos) {
+				const id = String(video.id);
+				if (!channelKnown.has(id)) channelDiscovered.add(id);
+			}
+		}
+		return videos;
 	}
 
 	async function parseChannelVideo(video: Entry, vidType: string, channel: ChannelData): Promise<ToAdd | null> {
@@ -345,7 +430,9 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			if (!data.channel_id) data.channel_id = channel.channel_id;
 			return parseEntry(videoId, data);
 		}
-		return parseVideo(videoId, vidType, { ...video, channel_id: channel.channel_id, channel: channel.channel_name });
+		// As in Django the listed entry itself takes the channel, so an observed check reads what the extraction adds.
+		Object.assign(video, { channel_id: channel.channel_id, channel: channel.channel_name });
+		return parseVideo(videoId, vidType, video);
 	}
 
 	/** _parse_playlist */
@@ -421,7 +508,12 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 					const toAdd = await addVideo(entry.url, entry.vid_type);
 					if (toAdd) await notifyAdd("video", toAdd.title, idx, total);
 				} else if (entry.type === "channel") {
-					await parseChannel(entry);
+					try {
+						await parseChannel(entry);
+					} catch (error) {
+						if (error instanceof ChannelVideoConnectionError) break;
+						throw error;
+					}
 				} else if (entry.type === "playlist") {
 					await parsePlaylist(entry.url, entry.limit);
 				} else {
@@ -435,6 +527,10 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 				if (entry.type !== "video") await randSleep(deps, sleepInterval);
 			}
 			return added;
+		},
+		/** What an observed check saw, after parseUrlList. */
+		observation(added: number): ChannelObservation {
+			return { added, entries: channelEntries, failure: channelFailure, discovered: channelDiscovered };
 		},
 	};
 }

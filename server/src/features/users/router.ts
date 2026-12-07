@@ -1,18 +1,11 @@
 import { Hono } from "hono";
 import { drfDateTime } from "../../shared/lib/datetime.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
+import { isHtmlInput } from "../../shared/lib/drf-serializer.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAuth } from "../../shared/middleware/auth.ts";
 import { parseUserConfigUpdate } from "./schema.ts";
 import type { UsersService } from "./service.ts";
-
-// DRF reads these through QueryDict, where "" of a nullable field means null.
-const HTML_MEDIA_TYPES = ["application/x-www-form-urlencoded", "multipart/form-data"];
-
-function isHtmlInput(contentType: string | undefined): boolean {
-	const mediaType = (contentType ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-	return HTML_MEDIA_TYPES.includes(mediaType);
-}
 
 /**
  * /api/user/account/ (UserAccountView) and /api/user/me/ (UserConfigView): every signed-in account,

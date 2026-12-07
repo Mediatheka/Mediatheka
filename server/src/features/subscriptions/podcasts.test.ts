@@ -72,6 +72,9 @@ function jobs(overrides: Partial<SubscriptionJobsDeps> = {}) {
 		resolveChannel: async () => CHANNEL_ID,
 		indexChannel: async () => {},
 		queueVideos: async () => 0,
+		observeChannel: async () => {
+			throw new Error("no channel checks here");
+		},
 		channelTabs: async () => ["videos"],
 		sleep: async () => {},
 		...overrides,

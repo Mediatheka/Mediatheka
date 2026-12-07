@@ -1,10 +1,17 @@
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
-import { dirname, join } from "node:path";
-import { type ImageTools, rgbJpeg, videoThumbJpeg } from "../../shared/media-tools/image.ts";
+import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import {
+	type ImageTools,
+	imageInfo,
+	playlistThumbJpeg,
+	rgbJpeg,
+	videoThumbJpeg,
+} from "../../shared/media-tools/image.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 
-// backend/download/src/thumbnails.py ThumbManager for videos and channels: fetch, convert with ffmpeg (video
-// thumbnails cropped to 16:9), store as JPEG in the cache, with the placeholder artwork as fallback.
+// backend/download/src/thumbnails.py ThumbManager for videos, channels and playlists: fetch, convert with ffmpeg
+// (video thumbnails cropped to 16:9, playlist art also resized), store as JPEG in the cache, with the placeholder
+// artwork as fallback.
 
 export type Fetch = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
 
@@ -104,21 +111,56 @@ export function videoThumbs(deps: ThumbDeps) {
 
 		/**
 		 * download_channel_art: thumb, banner and TV art as RGB JPEG. Existing art stays when nothing new could be
-		 * fetched; missing art gets the placeholder.
+		 * fetched; missing art gets the placeholder. With skipExisting art that exists is not fetched again.
 		 */
 		async channelArt(
 			channelId: string,
 			urls: { thumb?: string | null; banner?: string | null; tvart?: string | null },
+			{ skipExisting = false }: { skipExisting?: boolean } = {},
 		): Promise<void> {
 			for (const artType of ["thumb", "banner", "tvart"] as const) {
 				const target = deps.storage.cachePath({ kind: "channel-art", channelId, artType });
 				const exists = Boolean(await stat(target).catch(() => null));
+				if (skipExisting && exists) continue;
 				let raw = await fetchImage(urls[artType]);
 				if (raw && !(await rgbJpeg(raw, deps.tools).catch(() => null))) raw = null;
 				if (!raw && !exists) raw = await placeholder(join(deps.appDir, CHANNEL_PLACEHOLDERS[artType]));
 				const jpeg = raw && (await rgbJpeg(raw, deps.tools).catch(() => null));
 				if (jpeg) await store(target, jpeg);
 			}
+		},
+
+		/**
+		 * download_playlist_thumb, the PlaylistArt of features/playlists: an http URL (or false) is fetched, falling
+		 * back to the placeholder only while no art exists; any other source is a video thumbnail in the cache.
+		 */
+		async playlistArt(playlistId: string, source: string | false): Promise<void> {
+			const target = deps.storage.cachePath({ kind: "playlist-thumb", playlistId });
+			let raw: Uint8Array | null;
+			if (typeof source !== "string" || source.startsWith("http")) {
+				const exists = Boolean(await stat(target).catch(() => null));
+				raw = await fetchImage(source || null);
+				if (raw && !(await imageInfo(raw, deps.tools))) {
+					console.info(`failed to open thumbnail: ${source}`);
+					raw = null;
+				}
+				if (!raw && !exists) {
+					console.info(`${playlistId}: failed to extract thumbnail, use fallback`);
+					raw = await placeholder(join(deps.appDir, "static/img/default-playlist-thumb.jpg"));
+				}
+			} else {
+				const cache = resolve(deps.storage.cacheDir);
+				const path = resolve(cache, source);
+				const inside = relative(cache, path);
+				if (inside === "" || inside.startsWith("..") || isAbsolute(inside))
+					throw new Error(`not a cache path: ${source}`);
+				// Image.open of a missing cache file raises; the caller sees the failure as in Django.
+				raw = new Uint8Array(await readFile(path));
+			}
+			if (!raw) return;
+			const jpeg = await playlistThumbJpeg(raw, deps.tools);
+			if (!jpeg) throw new Error(`cannot identify image file ${String(source)}`);
+			await store(target, jpeg);
 		},
 
 		/** is_video_placeholder: the default artwork or the cache's rendering of it. */

@@ -188,15 +188,23 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 		const indexes = await strings(
 			database,
 			sql`SELECT indexname || ': ' || indexdef AS value FROM pg_indexes
-				WHERE schemaname = 'public' AND indexdef LIKE '%USING gin%' ORDER BY indexname`,
+				WHERE schemaname = 'public' AND (indexdef LIKE '%USING gin%' OR indexdef LIKE '%USING gist%')
+				ORDER BY indexname`,
 		);
 		expect(indexes.map((line) => line.split(":")[0])).toEqual([
+			"channel_description_trgm",
+			"channel_name_trgm_gist",
 			"channel_text_fts",
+			"playlist_description_trgm",
+			"playlist_name_trgm_gist",
 			"playlist_text_fts",
 			"subtitle_text_fts",
+			"video_description_trgm",
 			"video_text_fts",
 			"video_title_trgm",
+			"video_title_trgm_gist",
 		]);
+		expect(indexes.find((line) => line.startsWith("video_title_trgm_gist"))).toContain("gist_trgm_ops");
 		expect(indexes.find((line) => line.startsWith("video_title_trgm"))).toContain("gin_trgm_ops");
 		expect(indexes.find((line) => line.startsWith("video_text_fts"))).toContain("to_tsvector('english'::regconfig");
 

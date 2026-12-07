@@ -49,6 +49,9 @@ export const video = pgTable(
 			sql`to_tsvector('english', coalesce(${t.title}, '') || ' ' || coalesce(${t.description}, ''))`,
 		),
 		index("video_title_trgm").using("gin", t.title.op("gin_trgm_ops")),
+		// Search: trigram matches and prefixes in descriptions, nearest titles for the 1e-20-ranked rest.
+		index("video_description_trgm").using("gin", t.description.op("gin_trgm_ops")),
+		index("video_title_trgm_gist").using("gist", t.title.op("gist_trgm_ops")),
 		index("video_id_like_idx").on(t.id.op("varchar_pattern_ops")),
 		index("video_published_idx").on(t.published),
 		index("video_downloaded_at_idx").on(t.downloadedAt),

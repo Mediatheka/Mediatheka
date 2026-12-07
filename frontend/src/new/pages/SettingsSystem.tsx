@@ -4,7 +4,6 @@ import { ApiTokenSetting } from '../components/ApiTokenSetting';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { InterfaceSettings } from '../components/InterfaceSettings';
 import { RestoreGuide, SettingsBackups } from '../components/SettingsBackups';
-import { SettingsNotifications } from '../components/SettingsNotifications';
 import { TaskScheduleRow } from '../components/ScheduleRow';
 import {
   SettingsColumns,
@@ -116,11 +115,6 @@ function ManagedSystem() {
         <>
           <InterfaceSettings />
           <Application admin={admin} />
-          {admin && (
-            <SettingsGroup title="Notifications">
-              <SettingsNotifications />
-            </SettingsGroup>
-          )}
         </>
       }
     />

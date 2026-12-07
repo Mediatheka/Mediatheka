@@ -171,6 +171,37 @@ function diff(expected, actual, pointer, ignores, out) {
 	return out;
 }
 
+// A stable text for any JSON value: object keys sorted, so equal values sort alike whatever their key order.
+function canonical(value) {
+	if (Array.isArray(value)) return `[${value.map(canonical).join(',')}]`;
+	if (value && typeof value === 'object') {
+		return `{${Object.keys(value).sort().map(key => `${JSON.stringify(key)}:${canonical(value[key])}`).join(',')}}`;
+	}
+	return JSON.stringify(value);
+}
+
+function sortArraysAt(value, segments) {
+	if (value === null || typeof value !== 'object') return;
+	if (!segments.length) {
+		if (Array.isArray(value)) value.sort((a, b) => (canonical(a) < canonical(b) ? -1 : canonical(a) > canonical(b) ? 1 : 0));
+		return;
+	}
+	const [head, ...rest] = segments;
+	const keys = head === '*' ? Object.keys(value) : [head.replaceAll('~1', '/').replaceAll('~0', '~')];
+	for (const key of keys) if (Object.hasOwn(value, key)) sortArraysAt(value[key], rest);
+}
+
+/**
+ * A copy of an observed answer whose arrays at the given pointers ("*" matches one key or index) are sorted, for
+ * answers whose order is an accepted difference: compared afterwards, the same items in any order are equal.
+ */
+export function withUnordered(answer, pointers) {
+	if (!pointers.length || !answer) return answer;
+	const copy = structuredClone(answer);
+	for (const pointer of pointers) sortArraysAt(copy, pointer.split('/').slice(1));
+	return copy;
+}
+
 /** Differences between an expected and an observed answer, skipping the ignored pointers. */
 export function compare(expect, observed, ignores = []) {
 	if (!expect) return [{ pointer: '(case)', expected: 'recorded expectation', actual: 'none' }];

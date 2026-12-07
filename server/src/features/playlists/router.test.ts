@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { asc, eq, sql } from "drizzle-orm";
 import { fromPglite, type PgBoss } from "pg-boss";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.ts";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
 import { createPgliteDatabase } from "../../shared/db/pglite.ts";
@@ -19,9 +19,11 @@ import {
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { createBoss, createTaskQueue, ensureQueues } from "../../shared/jobs/index.ts";
 import { readTaskRun } from "../../shared/jobs/testing.ts";
+import { ToolError } from "../../shared/media-tools/process.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { insertAccount } from "../auth/accounts.ts";
+import { videoThumbs } from "../downloads/thumbnails.ts";
 import { TASK_JOBS } from "../tasks/index.ts";
 import type { PlaylistArt } from "./index.ts";
 import type { PlaylistList, PlaylistWire } from "./schema.ts";
@@ -44,9 +46,12 @@ let cacheDir: string;
 let admin: number;
 let viewer: number;
 let artCalls: [string, string | false][];
+/** The renderer behind the recorded seam; none keeps the artwork as it is. */
+let renderer: PlaylistArt | undefined;
 
 const art: PlaylistArt = async (playlistId, source) => {
 	artCalls.push([playlistId, source]);
+	await renderer?.(playlistId, source);
 };
 
 function app() {
@@ -187,6 +192,7 @@ beforeEach(async () => {
 		passwordHash: null,
 	});
 	artCalls = [];
+	renderer = undefined;
 	await addChannel(CH_A, "Channel A");
 	await addChannel(CH_B, "Channel B");
 	await addVideo(OLD, CH_A, "Older published");
@@ -623,5 +629,110 @@ describe("permissions and methods", () => {
 		const put = await request("admin", "PUT", `/api/playlist/${REGULAR}/`);
 		expect(put.status).toBe(405);
 		expect(put.headers.get("Allow")).toBe("GET, POST, DELETE, HEAD, OPTIONS");
+	});
+});
+
+describe("playlist artwork that cannot be rendered", () => {
+	async function errorsLogged(work: () => Promise<void>): Promise<unknown[][]> {
+		const logged: unknown[][] = [];
+		const spy = vi.spyOn(console, "error").mockImplementation((...args: unknown[]) => {
+			logged.push(args);
+		});
+		try {
+			await work();
+		} finally {
+			spy.mockRestore();
+		}
+		return logged;
+	}
+
+	it("creates and edits a custom playlist without ffmpeg and ffprobe, logging why the artwork stays", async () => {
+		const appDir = await mkdtemp(join(tmpdir(), "playlists-app-"));
+		try {
+			await mkdir(join(appDir, "static", "img"), { recursive: true });
+			await writeFile(join(appDir, "static", "img", "default-playlist-thumb.jpg"), "placeholder");
+			for (const videoId of [OLD, NEW]) {
+				await mkdir(join(cacheDir, "videos", videoId[0] ?? ""), { recursive: true });
+				await writeFile(join(cacheDir, "videos", videoId[0] ?? "", `${videoId}.jpg`), "jpeg");
+			}
+			const missing = join(appDir, "no-such-tool");
+			renderer = videoThumbs({
+				storage: createStorage({ mediaDir, cacheDir }),
+				appDir,
+				tools: { ffmpeg: missing, ffprobe: missing },
+			}).playlistArt;
+
+			let playlistId = "";
+			const logged = await errorsLogged(async () => {
+				const created = await json<PlaylistWire>(
+					await request("admin", "POST", "/api/playlist/custom/", { playlist_name: "No tools" }),
+				);
+				playlistId = created.playlist_id;
+				for (const videoId of [OLD, NEW]) {
+					await json<PlaylistWire>(
+						await request("admin", "POST", `/api/playlist/custom/${playlistId}/`, {
+							action: "create",
+							video_id: videoId,
+						}),
+					);
+				}
+				const moved = await json<PlaylistWire>(
+					await request("admin", "POST", `/api/playlist/custom/${playlistId}/`, { action: "top", video_id: NEW }),
+				);
+				expect(moved.playlist_entries.map((entry) => entry.youtube_id)).toEqual([NEW, OLD]);
+			});
+			expect(await entryIds(playlistId)).toEqual([NEW, OLD]);
+			expect(artCalls.map(([, source]) => source)).toEqual([
+				false,
+				`videos/o/${OLD}.jpg`,
+				`videos/o/${OLD}.jpg`,
+				`videos/n/${NEW}.jpg`,
+			]);
+			// The placeholder and then the first video's thumbnail went to the missing ffprobe; each failure is logged
+			// with its cause.
+			expect(logged).toHaveLength(4);
+			for (const [message, cause] of logged) {
+				expect(message).toBe(`${playlistId}: playlist artwork not rendered, the previous artwork stays`);
+				expect(cause).toMatchObject({ code: "ENOENT" });
+			}
+			expect(await exists(join(cacheDir, "playlists", `${playlistId}.jpg`))).toBe(false);
+		} finally {
+			await rm(appDir, { recursive: true, force: true });
+		}
+	});
+
+	it("keeps the edit when the renderer fails", async () => {
+		await addPlaylist("playlist_custom", { name: "Mine", owner: "", type: "custom", entries: [[OLD, 0]] });
+		const failure = new ToolError("ffmpeg could not convert the image: broken encoder");
+		renderer = async () => {
+			throw failure;
+		};
+		const logged = await errorsLogged(async () => {
+			const added = await json<PlaylistWire>(
+				await request("admin", "POST", "/api/playlist/custom/playlist_custom/", { action: "create", video_id: NEW }),
+			);
+			expect(added.playlist_entries.map((entry) => entry.youtube_id)).toEqual([OLD, NEW]);
+		});
+		expect(await entryIds("playlist_custom")).toEqual([OLD, NEW]);
+		expect(logged).toEqual([["playlist_custom: playlist artwork not rendered, the previous artwork stays", failure]]);
+	});
+
+	it("still fails the edit, unchanged, on a failure Django has too", async () => {
+		await addPlaylist("playlist_custom", { name: "Mine", owner: "", type: "custom", entries: [[OLD, 0]] });
+		renderer = async () => {
+			throw new Error("cannot identify image file videos/o/oldvideo001.jpg");
+		};
+		const logged = await errorsLogged(async () => {
+			const response = await request("admin", "POST", "/api/playlist/custom/playlist_custom/", {
+				action: "create",
+				video_id: NEW,
+			});
+			expect(response.status).toBe(500);
+		});
+		expect(await entryIds("playlist_custom")).toEqual([OLD]);
+		// Hono's error handler logs the cause of every 500.
+		expect(logged.flat()).toContainEqual(
+			expect.objectContaining({ message: "cannot identify image file videos/o/oldvideo001.jpg" }),
+		);
 	});
 });

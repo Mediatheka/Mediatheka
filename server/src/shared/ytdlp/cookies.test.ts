@@ -5,8 +5,8 @@ import { fails, ok, replayedYtDlp } from "./testing/harness.ts";
 // Ports of backend/download/tests/test_src/test_cookie_lifecycle.py and
 // backend/appsettings/tests/test_cookie_sync.py. Django patched YtWrap.extract;
 // here the replayed driver answers the liked-videos probe, so the adapter's own
-// request path runs. The HTTP layer of /api/appsettings/cookie/ is not wired yet
-// (the job queue with password authentication/account sessions); put(), check(), status() and revoke() are what it calls.
+// request path runs. features/settings/cookie-router.ts serves /api/appsettings/cookie/
+// over put(), check(), status() and revoke(); its tests cover the HTTP layer.
 
 const LL = "https://www.youtube.com/playlist?list=LL";
 const PLAYLIST = ok({ _type: "playlist", id: "LL", title: "Liked videos", entries: [] });

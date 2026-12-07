@@ -20,6 +20,28 @@
 			"dropped": true,
 			"reason": "notification services (Apprise URLs per task) are dropped; in-app task notifications stay at /api/notification/",
 			"decision": "retirement of external task notification services"
+		},
+		{
+			"match": "GET /api/schema/",
+			"dropped": true,
+			"reason": "the OpenAPI document is dropped: the Hono routes carry no OpenAPI annotations to generate it from; a generated schema can return as its own work",
+			"decision": "accepted 2026-12-07"
+		},
+		{
+			"match": "GET /api/docs/",
+			"dropped": true,
+			"reason": "the Swagger UI over the OpenAPI document is dropped",
+			"decision": "accepted 2026-12-07"
+		},
+		{
+			"match": "GET /api/search/",
+			"unordered": [
+				"/json/results/video_results",
+				"/json/results/channel_results",
+				"/json/results/playlist_results"
+			],
+			"reason": "video, channel and playlist search read the pg_trgm and full-text indexes instead of comparing every row; the same results come back, their order may differ",
+			"decision": "accepted 2026-12-07"
 		}
 	]
 }

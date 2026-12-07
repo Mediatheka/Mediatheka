@@ -20,6 +20,36 @@ export async function setMessage(
 	`);
 }
 
+/**
+ * Stores a plain string under key, as RuntimeStore.set_message does for a str (no JSON); it expires after
+ * expireSeconds, or never with null.
+ */
+export async function setText(
+	executor: Executor,
+	key: string,
+	text: string,
+	expireSeconds: number | null,
+): Promise<void> {
+	await executor.rows(sql`
+		INSERT INTO runtime_value (key, value, expires_at)
+		VALUES (${key}, ${text}, CASE WHEN ${expireSeconds}::float8 IS NULL THEN NULL
+			ELSE now() + make_interval(secs => ${expireSeconds}::float8) END)
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value, expires_at = EXCLUDED.expires_at
+	`);
+}
+
+/** The unexpired value under key as stored, or null (RuntimeStore.get_message_str). */
+export async function getText(executor: Executor, key: string): Promise<string | null> {
+	const rows = z.array(z.object({ value: z.string() })).parse(
+		await executor.rows(sql`
+			SELECT value FROM runtime_value WHERE key = ${key} AND (expires_at IS NULL OR expires_at > now())
+		`),
+	);
+	const [row] = rows;
+	if (row === undefined) await executor.rows(sql`DELETE FROM runtime_value WHERE key = ${key} AND expires_at <= now()`);
+	return row?.value ?? null;
+}
+
 /** Unexpired messages whose key starts with prefix, ordered by key (RuntimeStore.list_items). */
 export async function listMessages(executor: Executor, prefix: string): Promise<unknown[]> {
 	const rows = z.array(z.object({ value: z.string() })).parse(

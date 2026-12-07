@@ -1,0 +1,247 @@
+import { sql } from "drizzle-orm";
+import type { Database, Executor } from "../../shared/db/client.ts";
+import type { JobContext } from "../../shared/jobs/index.ts";
+import type { YtDlp } from "../../shared/ytdlp/index.ts";
+import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
+import { deleteAndIgnore, VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
+import { joined } from "../downloads/downloader.ts";
+import { type Config, subscriptionsOf } from "./presets.ts";
+import { windowSize } from "./scan.ts";
+
+// backend/download/src/rolling_window.py: bounded regular-video retention of a subscribed channel (FORK.md, Channel
+// rolling window). It trusts the newest-first order of the videos tab, waits for pending regular downloads, keeps
+// videos of subscribed and custom playlists, and never deletes on a failed or empty lookup.
+
+export type RollingWindowDeps = Readonly<{
+	database: Database;
+	ytdlp: Pick<YtDlp, "listEntries">;
+	mediaDir: string;
+	now?: () => number;
+}>;
+
+/** Entries of a videos-tab lookup the caller already made, with the limit it asked for. */
+export type FetchedEntries = Readonly<{ entries: readonly unknown[]; fetchedLimit: unknown }>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Python's x != 0, which False also fails. */
+function nonZero(value: unknown): boolean {
+	return value !== 0 && value !== false;
+}
+
+/** RollingWindow.enabled: a window is set and the regular-video page size is not 0. */
+function enabled(config: Config, overrides: Record<string, unknown>): boolean {
+	if (windowSize(overrides) === null) return false;
+	const depth = overrides.subscriptions_channel_size ?? subscriptionsOf(config).channel_size;
+	return nonZero(depth);
+}
+
+/** RollingWindow.settings: the stored window only applies while the channel is subscribed. */
+async function subscribedOverrides(executor: Executor, channelId: string): Promise<Record<string, unknown>> {
+	const [row] = await executor.rows(sql`SELECT overrides FROM channel WHERE id = ${channelId} AND subscribed`);
+	return isRecord(row?.overrides) ? row.overrides : {};
+}
+
+/**
+ * RollingWindow.pending_downloads: regular downloads the queue will still process, and the count of failed ones.
+ * A failed row (metadata.message) can stay pending for good, so it must not postpone pruning.
+ */
+export async function pendingDownloads(
+	executor: Executor,
+	channelId: string,
+): Promise<{ downloadable: Set<string>; errored: number }> {
+	const rows = await executor.rows(sql`
+		SELECT id, metadata ? 'message' AS failed FROM download
+		WHERE channel_id = ${channelId} AND status = 'pending' AND video_type = 'videos'
+	`);
+	const downloadable = new Set<string>();
+	let errored = 0;
+	for (const row of rows) {
+		if (row.failed === true) errored += 1;
+		else downloadable.add(String(row.id));
+	}
+	return { downloadable, errored };
+}
+
+/** RollingWindow.pinned: subscribed and custom playlists keep their videos; playlists that are only indexed pin nothing. */
+export async function pinned(executor: Executor, videoIds: ReadonlySet<string>): Promise<Set<string>> {
+	if (!videoIds.size) return new Set();
+	const ids = [...videoIds];
+	const rows = await executor.rows(sql`
+		SELECT DISTINCT entry.video_id FROM playlist_entry entry JOIN playlist ON playlist.id = entry.playlist_id
+		WHERE (playlist.subscribed OR playlist.playlist_type = 'custom')
+			AND entry.video_id IN (${sql.join(
+				ids.map((id) => sql`${id}`),
+				sql`, `,
+			)})
+	`);
+	return new Set(rows.map((row) => String(row.video_id)));
+}
+
+function log(channelId: string, message: string): void {
+	console.log(`${channelId}: rolling window ${message}`);
+}
+
+async function stopped(task?: JobContext): Promise<boolean> {
+	return task !== undefined && (await task.checkpoint());
+}
+
+/** RollingWindow._valid_entries: a non-empty lookup whose every entry has an ID. */
+function validEntries(entries: readonly unknown[]): boolean {
+	return (
+		entries.length > 0 && entries.every((entry) => isRecord(entry) && typeof entry.id === "string" && entry.id !== "")
+	);
+}
+
+/** RollingWindow._fetch: one bounded flat lookup of the videos tab; null when it fails. */
+async function fetchEntries(
+	deps: RollingWindowDeps,
+	channelId: string,
+	config: Config,
+	size: number,
+): Promise<readonly unknown[] | null> {
+	try {
+		return await lastChannelVideos(deps.ytdlp, channelId, {
+			limit: size,
+			queryFilter: "videos",
+			sizes: subscriptionsOf(config) as SubscriptionSizes,
+		});
+	} catch (error) {
+		log(channelId, `skipped, fetch failed: ${error instanceof Error ? error.message : String(error)}`);
+		return null;
+	}
+}
+
+/** RollingWindow._prune: the lookup took long enough to unsubscribe meanwhile. */
+async function prune(deps: RollingWindowDeps, channelId: string, stale: string[]): Promise<number> {
+	const [row] = await deps.database.rows(sql`SELECT 1 AS found FROM channel WHERE id = ${channelId} AND subscribed`);
+	if (!row) {
+		log(channelId, "skipped, no longer subscribed");
+		return 0;
+	}
+	await deleteAndIgnore(deps.database, deps.mediaDir, stale, deps.now);
+	return stale.length;
+}
+
+/** RollingWindow._prune_reused: policy writes must not race the final check and the deletion. */
+async function pruneReused(
+	deps: RollingWindowDeps,
+	config: Config,
+	channelId: string,
+	stale: string[],
+	size: number,
+): Promise<number> {
+	return deps.database.transaction(async (tx) => {
+		const [row] = await tx.rows(sql`SELECT subscribed, overrides FROM channel WHERE id = ${channelId} FOR UPDATE`);
+		const overrides = isRecord(row?.overrides) ? row.overrides : {};
+		if (row?.subscribed !== true || !enabled(config, overrides) || windowSize(overrides) !== size) {
+			log(channelId, "skipped, retention policy changed");
+			return 0;
+		}
+		await deleteAndIgnore(joined(tx, deps.database), deps.mediaDir, stale, deps.now);
+		return stale.length;
+	});
+}
+
+/**
+ * RollingWindow.reconcile of one channel: prunes archived regular videos outside the newest N of its videos tab,
+ * unless the lookup failed or came back empty, a regular download is still pending, or the task was stopped. With
+ * fetched entries (the due-channel check), they replace the lookup if they were fetched with the current N, and the
+ * deletion runs under a lock on the channel's policy. Writes one outcome line.
+ */
+export async function reconcileWindow(
+	deps: RollingWindowDeps,
+	channelId: string,
+	config: Config,
+	task?: JobContext,
+	fetched?: FetchedEntries,
+): Promise<void> {
+	const settings = await subscribedOverrides(deps.database, channelId);
+	if (!enabled(config, settings)) {
+		log(channelId, "skipped, disabled");
+		return;
+	}
+	if (await stopped(task)) {
+		log(channelId, "skipped, stopped");
+		return;
+	}
+	const size = windowSize(settings) as number;
+	let entries: readonly unknown[];
+	if (fetched) {
+		if (fetched.fetchedLimit !== size) {
+			log(channelId, "skipped, stale fetch limit");
+			return;
+		}
+		entries = fetched.entries;
+	} else {
+		const found = await fetchEntries(deps, channelId, config, size);
+		if (found === null) return;
+		entries = found;
+	}
+	if (!validEntries(entries)) {
+		log(channelId, "skipped, empty or invalid fetch");
+		return;
+	}
+	const targets = new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
+	const { downloadable: pending, errored } = await pendingDownloads(deps.database, channelId);
+	// The video model's ordering (newest published first, then ID) decides the deletion order.
+	const archived = (
+		await deps.database.rows(sql`
+			SELECT id FROM video WHERE channel_id = ${channelId} AND video_type = 'videos' ORDER BY published DESC, id
+		`)
+	).map((row) => String(row.id));
+	const pins = await pinned(deps.database, new Set([...archived, ...pending]));
+	if (await stopped(task)) {
+		log(channelId, "skipped, stopped");
+		return;
+	}
+	// A queued playlist video outside the window fills no window slot.
+	if ([...pending].some((id) => !pins.has(id) || targets.has(id))) {
+		log(channelId, "skipped, pending downloads");
+		return;
+	}
+	const outside = archived.filter((id) => !targets.has(id));
+	const kept = outside.filter((id) => pins.has(id));
+	const stale = outside.filter((id) => !pins.has(id));
+	const deleted = fetched
+		? await pruneReused(deps, config, channelId, stale, size)
+		: await prune(deps, channelId, stale);
+	log(
+		channelId,
+		`size=${size} fetched=${entries.length} archived=${archived.length} pinned=${kept.length} deleted=${deleted}` +
+			(errored ? ` errored=${errored}` : ""),
+	);
+}
+
+/** The errors reconcile_windows reports for one channel and goes on with the next (ValueError, TypeError, OSError). */
+function refusal(error: unknown): error is Error {
+	return (
+		error instanceof RangeError ||
+		error instanceof TypeError ||
+		error instanceof VideoNotIndexedError ||
+		(error instanceof Error && "syscall" in error)
+	);
+}
+
+/**
+ * reconcile_windows: after a manual subscription scan and a clean manual download run, every subscribed channel
+ * with a stored window reconciles it with its own lookup.
+ */
+export async function reconcileWindows(deps: RollingWindowDeps, config: Config, task?: JobContext): Promise<void> {
+	const channels = await deps.database.rows(sql`
+		SELECT id, overrides FROM channel WHERE subscribed AND overrides -> 'rolling_window_size' IS NOT NULL
+			AND overrides -> 'rolling_window_size' <> 'null'::jsonb
+		ORDER BY name, id
+	`);
+	for (const row of channels) {
+		const channelId = String(row.id);
+		try {
+			await reconcileWindow(deps, channelId, config, task);
+		} catch (error) {
+			if (!refusal(error)) throw error;
+			console.log(`${channelId}: rolling cleanup refused: ${error.message}`);
+		}
+	}
+}

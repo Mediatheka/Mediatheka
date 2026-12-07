@@ -53,8 +53,6 @@ const routes = [
   ['channel-checks', /^\/api\/task\/channel-checks\/$/, ['GET', 'POST']],
   ['schedule', /^\/api\/task\/schedule\/$/, ['GET']],
   ['schedule-item', /^\/api\/task\/schedule\/([\w-]+)\/$/, ['POST', 'DELETE']],
-  ['apprise', /^\/api\/task\/notification\/$/, ['GET', 'POST', 'DELETE']],
-  ['apprise-test', /^\/api\/task\/notification\/test\/$/, ['POST']],
   ['task', /^\/api\/task\/(by-name|by-id)\/([\w-]+)\/$/, ['GET', 'POST']],
   ['cookie', /^\/api\/appsettings\/cookie\/$/, ['GET', 'POST', 'PUT', 'DELETE']],
   ['token', /^\/api\/appsettings\/token\/$/, ['GET', 'DELETE']],
@@ -439,8 +437,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
           'channel-checks',
           'schedule',
           'schedule-item',
-          'apprise',
-          'apprise-test',
           'task',
           'refresh',
           'cookie',
@@ -483,9 +479,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             method: request.method,
             path,
             query: query.toString(),
-            payload: ['login', 'cookie', 'token', 'apprise', 'apprise-test'].includes(name)
-              ? {}
-              : safePayload(body),
+            payload: ['login', 'cookie', 'token'].includes(name) ? {} : safePayload(body),
           });
         }
         const empty = state.mode === 'empty';
@@ -944,26 +938,6 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
                 config: body.config || {},
                 last_run_at: null,
               });
-            return ok();
-          case 'apprise':
-            if (write) {
-              const name = body.task_name;
-              if (
-                ![
-                  'check_reindex',
-                  'check_video_availability',
-                  'download_pending',
-                  'extract_download',
-                  'update_subscribed',
-                ].includes(name)
-              )
-                return send(400, { error: 'Invalid task' });
-              const task = (data.notifications[name] ||= { title: name, urls: [] });
-              if (request.method === 'DELETE') task.urls = task.urls.filter(u => u !== body.url);
-              else task.urls.push(body.url);
-            }
-            return send(200, data.notifications);
-          case 'apprise-test':
             return ok();
           case 'task':
             if (write && match[1] === 'by-id') {

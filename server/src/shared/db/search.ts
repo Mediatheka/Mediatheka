@@ -39,11 +39,31 @@ export function searchRank(fields: readonly TextColumn[], terms: string): SQL<nu
 }
 
 /**
- * The score and the match condition of _search for terms over (first, ...rest) with the record's primary key:
- * exact ID 4, exact first field 3, a field starting with the terms 2, otherwise full-text rank plus trigram
- * similarity (of the last field that is trigram-similar, else of the first). The condition matches an exact ID, a
- * rank above 0, a prefix or, when fuzzy, trigram similarity. ts_rank is 1e-20, not 0, for most rows of a
- * multi-word query, so like Django this matches nearly every row and cannot be answered from an index.
+ * Every lexeme of the terms as an OR query. A row ts_rank scores above 1e-20 shares at least one lexeme with the query,
+ * so this finds it through the full-text index even when the query's AND or phrase does not match. Lexemes are quoted
+ * for tsquery input: a quote doubled, a backslash escaped.
+ */
+function anyLexeme(terms: string): SQL {
+	return sql`coalesce(array_to_string(array(select '''' || replace(replace(lexeme, '\\', '\\\\'), '''', '''''') || ''''
+		from unnest(tsvector_to_array(to_tsvector('english'::regconfig, ${terms}))) as lexeme), ' | '), '')::tsquery`;
+}
+
+/**
+ * Django's _search for terms over (first, ...rest) with the record's primary key, split into two index-backed reads
+ * whose union is Django's match.
+ *
+ * score: exact ID 4, exact first field 3, a field starting with the terms 2, otherwise full-text rank plus trigram
+ * similarity (of the last field that is trigram-similar, else of the first).
+ *
+ * matched: Django's condition, an exact ID, a rank above 0, a prefix or, when fuzzy, trigram similarity. For an AND
+ * or phrase query ts_rank is 1e-20, not 0, for every row with a non-empty document, so a multi-word query matches
+ * nearly every row.
+ *
+ * indexed: the rows the primary key, full-text and trigram indexes find (exact ID, a shared lexeme, an ILIKE prefix,
+ * %), each rechecked against matched; order them by score. partial: the rest of matched, only rows ranked 1e-20, so
+ * their score is 1e-20 plus the similarity of the first field (none of their fields is trigram-similar). Ordering them
+ * by the trigram distance nearest is ordering by score, which a GiST index answers without reading every row; a
+ * one-time gate skips this read for queries without the 1e-20 rank. The best rows of both reads by score are Django's.
  */
 export function rankedMatch({
 	id,
@@ -55,8 +75,9 @@ export function rankedMatch({
 	fields: readonly [TextColumn, ...TextColumn[]];
 	terms: string;
 	fuzzy: boolean;
-}): { score: SQL<number>; matched: SQL } {
+}): { score: SQL<number>; matched: SQL; indexed: SQL; partial: SQL; nearest: SQL } {
 	const [first, ...rest] = fields;
+	const query = searchQuery(terms);
 	const rank = searchRank(fields, terms);
 	const pattern = `${likeEscape(terms)}%`;
 	const prefix = sql.join(
@@ -73,5 +94,38 @@ export function rankedMatch({
 		sql` or `,
 	);
 	const matched = sql`(${id} = ${terms} or ${rank} > 0 or ${prefix}${fuzzy ? sql` or ${similar}` : sql``})`;
-	return { score, matched };
+	// Index-capable superset of the rows Django scores by more than the 1e-20 rank. ILIKE stands in for upper() LIKE,
+	// which no trigram index answers; matched rechecks Django's exact condition.
+	const found = sql.join(
+		[
+			sql`${id} = ${terms}`,
+			sql`${searchVector(fields)} @@ ${anyLexeme(terms)}`,
+			...fields.map((field) => sql`${field} ilike ${pattern}`),
+			similar,
+		],
+		sql` or `,
+	);
+	return {
+		score,
+		matched,
+		indexed: sql`(${found}) and ${matched}`,
+		// The english configuration lowercases every lexeme, so no query matches 'X': its rank is 1e-20 exactly when the
+		// query gives that rank to every document it does not match.
+		partial: sql`ts_rank('X'::tsvector, ${query}) > 0 and not coalesce(${found}, false) and ${matched}`,
+		nearest: sql`${first} <-> ${terms}`,
+	};
+}
+
+/** The best rows of the indexed and partial reads: score descending, then ID, at most limit. */
+export function bestRanked<T>(
+	reads: readonly (readonly T[])[],
+	key: (row: T) => { score: number; id: string },
+	limit = 30,
+): T[] {
+	return reads
+		.flat()
+		.map((row) => ({ row, ...key(row) }))
+		.sort((a, b) => b.score - a.score || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0))
+		.slice(0, limit)
+		.map(({ row }) => row);
 }

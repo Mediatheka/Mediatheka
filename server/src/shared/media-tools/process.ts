@@ -38,3 +38,17 @@ export function runTool(executable: string, args: readonly string[], options: To
 export class ToolError extends Error {
 	override name = "ToolError";
 }
+
+/**
+ * The tool itself is unavailable: it could not be started (missing or not executable, the spawn error) or it ran
+ * and failed (ToolError). Inputs the tools reject are reported otherwise, for example as an image that is none.
+ */
+export function isToolFailure(error: unknown): boolean {
+	if (error instanceof ToolError) return true;
+	return (
+		error instanceof Error &&
+		"syscall" in error &&
+		typeof error.syscall === "string" &&
+		error.syscall.startsWith("spawn")
+	);
+}

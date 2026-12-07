@@ -1,0 +1,338 @@
+{
+	"config": {
+		"subscriptions": {
+			"channel_size": 50,
+			"live_channel_size": 50,
+			"shorts_channel_size": 50
+		}
+	},
+	"channels": [
+		{
+			"id": "UCwindow",
+			"name": "Window",
+			"subscribed": true,
+			"overrides": {
+				"rolling_window_size": 3
+			}
+		},
+		{
+			"id": "UCpending",
+			"name": "Pending",
+			"subscribed": true,
+			"overrides": {
+				"rolling_window_size": 2
+			}
+		},
+		{
+			"id": "UCgone",
+			"name": "Gone",
+			"subscribed": false,
+			"overrides": {
+				"rolling_window_size": 1
+			}
+		},
+		{
+			"id": "UCempty",
+			"name": "Empty",
+			"subscribed": true,
+			"overrides": {
+				"rolling_window_size": 1
+			}
+		},
+		{
+			"id": "UCfailed",
+			"name": "Failed",
+			"subscribed": true,
+			"overrides": {
+				"rolling_window_size": 1
+			}
+		},
+		{
+			"id": "UCoff",
+			"name": "Off",
+			"subscribed": true,
+			"overrides": {
+				"rolling_window_size": 1,
+				"subscriptions_channel_size": 0
+			}
+		},
+		{
+			"id": "UCall",
+			"name": "All",
+			"subscribed": true,
+			"overrides": {}
+		}
+	],
+	"videos": [
+		{
+			"id": "w1",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": "2026-06-06T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "w2",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": "2026-06-05T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "w3",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": "2026-06-04T00:00:00+00:00",
+			"file": false,
+			"metadata": {
+				"vid_thumb_url": "https://i.ytimg.com/vi/w3/hqdefault.jpg"
+			}
+		},
+		{
+			"id": "w4",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": "2026-06-03T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "w5",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "w6",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": "2026-06-01T12:30:00+00:00",
+			"file": true,
+			"metadata": {
+				"vid_thumb_url": "https://i.ytimg.com/vi/w6/hqdefault.jpg"
+			},
+			"duration": 3725
+		},
+		{
+			"id": "w7",
+			"channel": "UCwindow",
+			"type": "videos",
+			"published": null,
+			"file": false,
+			"metadata": {}
+		},
+		{
+			"id": "ws1",
+			"channel": "UCwindow",
+			"type": "shorts",
+			"published": "2026-01-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "wl1",
+			"channel": "UCwindow",
+			"type": "streams",
+			"published": "2026-01-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "p1",
+			"channel": "UCpending",
+			"type": "videos",
+			"published": "2026-06-03T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "p2",
+			"channel": "UCpending",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "p3",
+			"channel": "UCpending",
+			"type": "videos",
+			"published": "2026-06-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "g1",
+			"channel": "UCgone",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "g2",
+			"channel": "UCgone",
+			"type": "videos",
+			"published": "2026-06-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "e1",
+			"channel": "UCempty",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "e2",
+			"channel": "UCempty",
+			"type": "videos",
+			"published": "2026-06-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "f1",
+			"channel": "UCfailed",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "f2",
+			"channel": "UCfailed",
+			"type": "videos",
+			"published": "2026-06-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "o1",
+			"channel": "UCoff",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "o2",
+			"channel": "UCoff",
+			"type": "videos",
+			"published": "2026-06-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "a1",
+			"channel": "UCall",
+			"type": "videos",
+			"published": "2026-06-02T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		},
+		{
+			"id": "a2",
+			"channel": "UCall",
+			"type": "videos",
+			"published": "2026-06-01T00:00:00+00:00",
+			"file": true,
+			"metadata": {}
+		}
+	],
+	"playlists": [
+		{
+			"id": "PLsubscribed",
+			"subscribed": true,
+			"type": "regular",
+			"entries": ["w5", "wq"]
+		},
+		{
+			"id": "PLindexed",
+			"subscribed": false,
+			"type": "regular",
+			"entries": ["w6", "w1"]
+		},
+		{
+			"id": "PLcustom",
+			"subscribed": false,
+			"type": "custom",
+			"entries": ["w4", "w7"]
+		}
+	],
+	"downloads": [
+		{
+			"id": "werr",
+			"channel_id": "UCwindow",
+			"status": "pending",
+			"video_type": "videos",
+			"timestamp": 100,
+			"metadata": {
+				"message": "Join this channel to get access"
+			}
+		},
+		{
+			"id": "wq",
+			"channel_id": "UCwindow",
+			"status": "pending",
+			"video_type": "videos",
+			"timestamp": 101,
+			"metadata": {}
+		},
+		{
+			"id": "wshort",
+			"channel_id": "UCwindow",
+			"status": "pending",
+			"video_type": "shorts",
+			"timestamp": 102,
+			"metadata": {}
+		},
+		{
+			"id": "w3",
+			"channel_id": "UCwindow",
+			"status": "ignore",
+			"video_type": "videos",
+			"timestamp": 103,
+			"metadata": {
+				"channel_name": "Window"
+			}
+		},
+		{
+			"id": "p4",
+			"channel_id": "UCpending",
+			"status": "pending",
+			"video_type": "videos",
+			"timestamp": 105,
+			"metadata": {}
+		}
+	],
+	"answers": {
+		"https://www.youtube.com/channel/UCwindow/videos": {
+			"entries": ["w1", "w2", "wnew"]
+		},
+		"https://www.youtube.com/channel/UCpending/videos": {
+			"entries": ["p1", "p4"]
+		},
+		"https://www.youtube.com/channel/UCgone/videos": {
+			"entries": ["g1"]
+		},
+		"https://www.youtube.com/channel/UCempty/videos": {
+			"entries": []
+		},
+		"https://www.youtube.com/channel/UCfailed/videos": {
+			"error": "ERROR: [youtube:tab] UCfailed: This channel does not exist."
+		},
+		"https://www.youtube.com/channel/UCoff/videos": {
+			"entries": ["o1"]
+		},
+		"https://www.youtube.com/channel/UCall/videos": {
+			"entries": ["a1"]
+		}
+	}
+}

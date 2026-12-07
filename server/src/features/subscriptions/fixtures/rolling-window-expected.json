@@ -1,0 +1,142 @@
+{
+	"lines": [
+		"UCempty: rolling window skipped, empty or invalid fetch",
+		"UCfailed: rolling window skipped, empty or invalid fetch",
+		"UCoff: rolling window skipped, disabled",
+		"UCpending: rolling window skipped, pending downloads",
+		"UCwindow: rolling window size=3 fetched=3 archived=7 pinned=3 deleted=2 errored=1"
+	],
+	"requests": [
+		{
+			"url": "https://www.youtube.com/channel/UCempty/videos",
+			"playlist_items": ":1:1"
+		},
+		{
+			"url": "https://www.youtube.com/channel/UCfailed/videos",
+			"playlist_items": ":1:1"
+		},
+		{
+			"url": "https://www.youtube.com/channel/UCpending/videos",
+			"playlist_items": ":2:1"
+		},
+		{
+			"url": "https://www.youtube.com/channel/UCwindow/videos",
+			"playlist_items": ":3:1"
+		}
+	],
+	"videos": [
+		"a1",
+		"a2",
+		"e1",
+		"e2",
+		"f1",
+		"f2",
+		"g1",
+		"g2",
+		"o1",
+		"o2",
+		"p1",
+		"p2",
+		"p3",
+		"w1",
+		"w2",
+		"w4",
+		"w5",
+		"w7",
+		"wl1",
+		"ws1"
+	],
+	"files": [
+		"UCall/a1.mp4",
+		"UCall/a2.mp4",
+		"UCempty/e1.mp4",
+		"UCempty/e2.mp4",
+		"UCfailed/f1.mp4",
+		"UCfailed/f2.mp4",
+		"UCgone/g1.mp4",
+		"UCgone/g2.mp4",
+		"UCoff/o1.mp4",
+		"UCoff/o2.mp4",
+		"UCpending/p1.mp4",
+		"UCpending/p2.mp4",
+		"UCpending/p3.mp4",
+		"UCwindow/w1.mp4",
+		"UCwindow/w2.mp4",
+		"UCwindow/w4.mp4",
+		"UCwindow/w5.mp4",
+		"UCwindow/wl1.mp4",
+		"UCwindow/ws1.mp4"
+	],
+	"downloads": [
+		{
+			"id": "p4",
+			"channel_id": "UCpending",
+			"title": "Title p4",
+			"status": "pending",
+			"video_type": "videos",
+			"timestamp": 105,
+			"metadata": {}
+		},
+		{
+			"id": "w3",
+			"channel_id": "UCwindow",
+			"title": "Title w3",
+			"status": "ignore",
+			"video_type": "videos",
+			"timestamp": 103,
+			"metadata": {
+				"channel_name": "Window"
+			}
+		},
+		{
+			"id": "w6",
+			"channel_id": "UCwindow",
+			"title": "Title w6",
+			"status": "ignore",
+			"video_type": "videos",
+			"timestamp": "<now>",
+			"metadata": {
+				"duration": "1h 02m 05s",
+				"published": "2026-06-01T12:30:00+00:00",
+				"channel_name": "Window",
+				"ignore_reason": "rolling_window",
+				"vid_thumb_url": "https://i.ytimg.com/vi/w6/hqdefault.jpg",
+				"channel_indexed": true
+			}
+		},
+		{
+			"id": "werr",
+			"channel_id": "UCwindow",
+			"title": "Title werr",
+			"status": "pending",
+			"video_type": "videos",
+			"timestamp": 100,
+			"metadata": {
+				"message": "Join this channel to get access"
+			}
+		},
+		{
+			"id": "wq",
+			"channel_id": "UCwindow",
+			"title": "Title wq",
+			"status": "pending",
+			"video_type": "videos",
+			"timestamp": 101,
+			"metadata": {}
+		},
+		{
+			"id": "wshort",
+			"channel_id": "UCwindow",
+			"title": "Title wshort",
+			"status": "pending",
+			"video_type": "shorts",
+			"timestamp": 102,
+			"metadata": {}
+		}
+	],
+	"entries": {
+		"PLcustom": ["w4", "w7"],
+		"PLindexed": ["w6", "w1"],
+		"PLsubscribed": ["w5", "wq"]
+	}
+}

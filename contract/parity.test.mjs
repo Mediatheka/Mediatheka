@@ -8,7 +8,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
-import { root } from './lib.mjs';
+import { root, withUnordered } from './lib.mjs';
 
 const work = mkdtempSync(join(tmpdir(), 'parity-test-'));
 let server;
@@ -149,6 +149,7 @@ test('invalid allowlist and ported entries stop before any request', async () =>
 		[{ entries: [{ match: '* /admin/*', dropped: true, reason: 'test' }] }, { routes: [] }, /needs the decision/],
 		[{ entries: [{ match: 'GET /nowhere/', dropped: true, reason: 'test', decision: 'test' }] }, { routes: [] }, /matches no contract route/],
 		[{ entries: [{ match: 'GET /api/health/', ignore: ['/body'], reason: 'test', decision: 'test' }] }, { routes: [] }, /"ignore" must list pointers/],
+		[{ entries: [{ match: 'GET /api/health/', unordered: ['/status'], reason: 'test', decision: 'test' }] }, { routes: [] }, /"unordered" must list pointers into \/json/],
 		[{ entries: [adminDropped] }, { routes: ['GET /api/nowhere/'] }, /is not a contract route/],
 		[{ entries: [adminDropped] }, { routes: ['GET /admin/'] }, /is dropped by the allowlist/],
 		[{ entries: [adminDropped] }, { routes: ['GET /api/health/', 'GET /api/health/'] }, /is listed twice/],
@@ -158,6 +159,23 @@ test('invalid allowlist and ported entries stop before any request', async () =>
 		assert.equal(code, 1, output);
 		assert.match(output, message);
 	}
+});
+
+test('unordered pointers sort only the named arrays, so the same items in another order compare equal', () => {
+	const answer = order => ({
+		status: 200,
+		json: { results: { video_results: order.map(id => ({ youtube_id: id, tags: ['b', 'a'] })), tags: ['b', 'a'] } },
+	});
+	const pointers = ['/json/results/video_results'];
+	const reference = answer(['v2', 'v1', 'v3']);
+	const sorted = withUnordered(reference, pointers);
+	assert.deepEqual(sorted, withUnordered(answer(['v3', 'v1', 'v2']), pointers));
+	assert.deepEqual(sorted.json.results.video_results.map(item => item.youtube_id), ['v1', 'v2', 'v3']);
+	assert.deepEqual(sorted.json.results.video_results[0].tags, ['b', 'a']);
+	assert.deepEqual(sorted.json.results.tags, ['b', 'a']);
+	assert.deepEqual(reference.json.results.video_results.map(item => item.youtube_id), ['v2', 'v1', 'v3']);
+	assert.notDeepEqual(sorted, withUnordered(answer(['v1', 'v2']), pointers));
+	assert.deepEqual(withUnordered({ json: { a: [[2, 1], [1, 0]] } }, ['/json/a/*']), { json: { a: [[1, 2], [0, 1]] } });
 });
 
 test('the committed ported list and allowlist are valid', async () => {

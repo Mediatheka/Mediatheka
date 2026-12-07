@@ -8,7 +8,7 @@
 // cannot answer a case, or when the ported list or the allowlist is invalid.
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { brief, checkCoverage, compare, createClient, loadCaseFiles, loadRoutes, root, routeKeys } from './lib.mjs';
+import { brief, checkCoverage, compare, createClient, loadCaseFiles, loadRoutes, root, routeKeys, withUnordered } from './lib.mjs';
 
 function parseArgs(argv) {
 	const args = {
@@ -35,6 +35,7 @@ function parseArgs(argv) {
 
 const METHOD = /^(GET|POST|PUT|PATCH|DELETE|HEAD|\*) (\/\S*)$/;
 const VIEW_POINTER = /^\/(status|headers|json|bodySha256|bodyBytes)(\/|$)/;
+const JSON_POINTER = /^\/json(\/|$)/;
 
 // "METHOD /path" names one route; a trailing "*" on the path matches every
 // contract path with that prefix, and method "*" every method.
@@ -54,10 +55,11 @@ function loadAllowlist(document, keys) {
 	const problems = [];
 	const entries = Array.isArray(document?.entries) ? document.entries : null;
 	if (!entries) {
-		return { problems: ['allowlist: expected an "entries" array'], dropped: new Map(), ignores: () => [], droppingEntries: 0 };
+		return { problems: ['allowlist: expected an "entries" array'], dropped: new Map(), ignores: () => [], unordered: () => [], droppingEntries: 0 };
 	}
 	const dropped = new Map();
 	const ignoreRules = [];
+	const unorderedRules = [];
 	let droppingEntries = 0;
 	entries.forEach((entry, index) => {
 		const name = `allowlist entry ${index + 1} (${entry?.match ?? 'no match'})`;
@@ -66,19 +68,30 @@ function loadAllowlist(document, keys) {
 		if (typeof entry.reason !== 'string' || !entry.reason.trim()) problems.push(`${name}: needs a reason`);
 		if (typeof entry.decision !== 'string' || !entry.decision.trim()) problems.push(`${name}: needs the decision that justifies it`);
 		const hasIgnore = entry.ignore !== undefined;
-		if ((entry.dropped === true) === hasIgnore) return problems.push(`${name}: set either "dropped": true or "ignore"`);
+		const hasUnordered = entry.unordered !== undefined;
+		if ((entry.dropped === true) === (hasIgnore || hasUnordered)) {
+			return problems.push(`${name}: set either "dropped": true or "ignore" and/or "unordered"`);
+		}
 		const matched = keys.filter(match);
 		if (!matched.length) problems.push(`${name}: matches no contract route`);
 		if (entry.dropped) {
 			droppingEntries += 1;
 			for (const key of matched) dropped.set(key, entry.reason);
 		}
-		else if (!Array.isArray(entry.ignore) || !entry.ignore.length || !entry.ignore.every(p => typeof p === 'string' && VIEW_POINTER.test(p))) {
-			problems.push(`${name}: "ignore" must list pointers into /status, /headers, /json or /bodySha256`);
-		} else ignoreRules.push({ match, pointers: entry.ignore });
+		if (hasIgnore) {
+			if (!Array.isArray(entry.ignore) || !entry.ignore.length || !entry.ignore.every(p => typeof p === 'string' && VIEW_POINTER.test(p))) {
+				problems.push(`${name}: "ignore" must list pointers into /status, /headers, /json or /bodySha256`);
+			} else ignoreRules.push({ match, pointers: entry.ignore });
+		}
+		// Arrays whose order is the accepted difference: both answers are sorted there before comparing.
+		if (hasUnordered) {
+			if (!Array.isArray(entry.unordered) || !entry.unordered.length || !entry.unordered.every(p => typeof p === 'string' && JSON_POINTER.test(p))) {
+				problems.push(`${name}: "unordered" must list pointers into /json`);
+			} else unorderedRules.push({ match, pointers: entry.unordered });
+		}
 	});
-	const ignores = key => ignoreRules.filter(rule => rule.match(key)).flatMap(rule => rule.pointers);
-	return { problems, dropped, ignores, droppingEntries };
+	const pointers = rules => key => rules.filter(rule => rule.match(key)).flatMap(rule => rule.pointers);
+	return { problems, dropped, ignores: pointers(ignoreRules), unordered: pointers(unorderedRules), droppingEntries };
 }
 
 /** Validates the ported list: known, unique, not dropped routes. */
@@ -180,7 +193,14 @@ async function main() {
 			let differences;
 			if (reference.error) differences = [{ pointer: '(django)', expected: 'an answer', actual: reference.error }];
 			else if (candidate.error) differences = [{ pointer: '(server)', expected: 'an answer', actual: candidate.error }];
-			else differences = compare(reference.observed, candidate.observed, [...(testCase.ignore ?? []), ...allowlist.ignores(key)]);
+			else {
+				const unordered = allowlist.unordered(key);
+				differences = compare(
+					withUnordered(reference.observed, unordered),
+					withUnordered(candidate.observed, unordered),
+					[...(testCase.ignore ?? []), ...allowlist.ignores(key)],
+				);
+			}
 			results.get(key).push({
 				testCase,
 				referenceFailed: Boolean(reference.error),

@@ -1,7 +1,7 @@
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel, subtitleFragment, video } from "../../shared/db/schema/index.ts";
-import { icontains, iexact, rankedMatch, searchRank } from "../../shared/db/search.ts";
+import { bestRanked, icontains, iexact, rankedMatch, searchRank } from "../../shared/db/search.ts";
 import { round } from "../../shared/lib/python.ts";
 
 // The video and subtitle parts of Django's search (common/src/searching.py), for features/search.
@@ -33,15 +33,21 @@ export async function searchVideos(
 			.limit(30);
 		return rows.map((row) => ({ id: row.id, score: 1 }));
 	}
-	const { score, matched } = rankedMatch({ id: video.id, fields: [video.title, video.description], terms, fuzzy });
-	const rows = await db
-		.select({ id: video.id, score })
-		.from(video)
-		.innerJoin(channel, eq(channel.id, video.channelId))
-		.where(and(...conditions, matched))
-		.orderBy(sql`${score} desc`, asc(video.id))
-		.limit(30);
-	return rows.map((row) => ({ id: row.id, score: Number(row.score) || 0 }));
+	const match = rankedMatch({ id: video.id, fields: [video.title, video.description], terms, fuzzy });
+	const read = (where: SQL, order: SQL) =>
+		db
+			.select({ id: video.id, score: match.score })
+			.from(video)
+			.innerJoin(channel, eq(channel.id, video.channelId))
+			.where(and(...conditions, where))
+			.orderBy(order, asc(video.id))
+			.limit(30);
+	const indexed = await read(match.indexed, sql`${match.score} desc`);
+	const partial = await read(match.partial, match.nearest);
+	return bestRanked([indexed, partial], (row) => ({ score: Number(row.score) || 0, id: row.id })).map((row) => ({
+		id: row.id,
+		score: Number(row.score) || 0,
+	}));
 }
 
 export type SubtitleSearchFilters = { lang?: string; source?: string; channel?: string };

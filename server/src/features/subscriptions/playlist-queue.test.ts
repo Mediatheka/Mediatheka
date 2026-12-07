@@ -69,6 +69,9 @@ function jobs(entries: string[]) {
 			resolveChannel: async () => OWNER,
 			indexChannel: index,
 			queueVideos: (urls, options, task) => createPendingList(pendingDeps, options, task).parseUrlList(urls),
+			observeChannel: async () => {
+				throw new Error("no channel checks here");
+			},
 			channelTabs: async () => ["videos"],
 			sleep: async () => {},
 		}).map((job) => [job.name, job]),

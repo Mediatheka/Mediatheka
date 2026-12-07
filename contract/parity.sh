@@ -86,6 +86,8 @@ start_django() {
 		# Django's allowed hosts include localhost, never a bare address.
 		DJANGO_URL="http://localhost:${PARITY_DJANGO_PORT:-8000}"
 	fi
+	# A run that was cut off leaves its container behind under this name.
+	docker rm -f "$DJANGO_CONTAINER" >/dev/null 2>&1 || true
 	docker run -d --name "$DJANGO_CONTAINER" "${network_args[@]}" --user 99:100 \
 		--tmpfs /cache:mode=1777 --tmpfs /youtube:mode=1777 \
 		-e POSTGRES_HOST -e POSTGRES_PORT -e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB="$database" \
@@ -103,6 +105,18 @@ prepare_server() {
 	actual=$(bun --version)
 	if [[ "$actual" != "$pinned" ]]; then
 		echo "parity: bun $actual is not the pinned $pinned" >&2
+		return 1
+	fi
+	# The image gives the server these tools; without them it answers differently from the image (playlist art).
+	local tool
+	for tool in ffmpeg ffprobe; do
+		if ! "$tool" -version >/dev/null 2>&1; then
+			echo "parity: $tool is missing; the server needs the image's tools (scripts/install-ffmpeg.sh)" >&2
+			return 1
+		fi
+	done
+	if ! python -c 'import mutagen, yt_dlp' 2>/dev/null; then
+		echo "parity: python lacks yt-dlp or mutagen; install backend/requirements.txt" >&2
 		return 1
 	fi
 	(cd "$REPO_DIR/server" && bun install --frozen-lockfile)
@@ -177,6 +191,9 @@ main() {
 	prepare_server
 	seed_server_database "$DJANGO_DB" "$SERVER_DB"
 	mkdir -p "$WORK_DIR/youtube" "$WORK_DIR/cache" "$WORK_DIR/app"
+	# The web UI and collectstatic output exactly as the Django image serves them (APP_APP_DIR/static, /staticfiles).
+	docker cp "$DJANGO_CONTAINER:/app/static" "$WORK_DIR/app/static"
+	docker cp "$DJANGO_CONTAINER:/app/staticfiles" "$WORK_DIR/app/staticfiles"
 	bash "$REPO_DIR/contract/seed/install-media.sh" "$WORK_DIR/youtube" "$WORK_DIR/cache"
 	start_server "$SERVER_DB" "$WORK_DIR/youtube" "$WORK_DIR/cache"
 	CONTRACT_ADMIN_USER="$ADMIN_USER" CONTRACT_ADMIN_PASSWORD="$ADMIN_PASSWORD" \

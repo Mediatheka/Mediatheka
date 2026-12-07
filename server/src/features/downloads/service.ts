@@ -198,6 +198,27 @@ export async function updateBulk(database: Database, filter: BulkFilter, newStat
 	});
 }
 
+/**
+ * record_download_failure: a retryable failure on a pending row, which keeps it until it is handled; a retry by
+ * the same task keeps its ID so that task tries it again. Nothing when the row is not pending.
+ */
+export async function recordDownloadFailure(
+	executor: Executor,
+	videoId: string,
+	message: string,
+	{ taskId = null, now = Math.trunc(Date.now() / 1000) }: { taskId?: string | null; now?: number } = {},
+): Promise<void> {
+	await executor.rows(sql`
+		UPDATE download SET metadata = (metadata - 'retry_task_id')
+			|| jsonb_build_object('message', ${message}::text,
+				'first_failed_at', coalesce(metadata -> 'first_failed_at', to_jsonb(${now}::bigint)),
+				'last_failed_at', ${now}::bigint)
+			|| CASE WHEN ${taskId}::text IS NULL THEN '{}'::jsonb
+				ELSE jsonb_build_object('retry_task_id', ${taskId}::text) END
+		WHERE id = ${videoId} AND status = 'pending'
+	`);
+}
+
 /** PendingInteract.delete_item: forget a row and its queue entry; nothing when it is gone. */
 export async function deleteDownload(database: Database, videoId: string): Promise<void> {
 	await database.transaction(async (tx) => {

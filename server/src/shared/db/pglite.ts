@@ -12,8 +12,7 @@ export type PgliteDatabase = Database & { readonly client: PGlite };
  * `trgm: false` leaves it out to test that refusal.
  */
 export async function createPgliteDatabase({ trgm = true }: { trgm?: boolean } = {}): Promise<PgliteDatabase> {
-	const client = await PGlite.create({ extensions: { pg_trgm } });
-	if (trgm) await client.exec("CREATE EXTENSION pg_trgm");
+	const client = await PGlite.create({ extensions: { pg_trgm }, loadDataDir: await pristine(trgm) });
 	const db = drizzle(client, { schema });
 	type Target = typeof db | Parameters<Parameters<typeof db.transaction>[0]>[0];
 	const executor = (target: Target): Executor => ({
@@ -27,4 +26,24 @@ export async function createPgliteDatabase({ trgm = true }: { trgm?: boolean } =
 		transaction: (work) => db.transaction((tx) => work(executor(tx))),
 		close: () => client.close(),
 	};
+}
+
+const pristineDataDirs = new Map<boolean, Promise<Blob>>();
+
+// PGlite runs initdb on every create, which costs several times a whole migration. Each process does it once per
+// variant and starts every database from a copy of that freshly initialised data directory, so each test still gets
+// its own empty cluster.
+function pristine(trgm: boolean): Promise<Blob> {
+	let dataDir = pristineDataDirs.get(trgm);
+	if (!dataDir) {
+		dataDir = (async () => {
+			const template = await PGlite.create({ extensions: { pg_trgm } });
+			if (trgm) await template.exec("CREATE EXTENSION pg_trgm");
+			const dump = await template.dumpDataDir("none");
+			await template.close();
+			return dump;
+		})();
+		pristineDataDirs.set(trgm, dataDir);
+	}
+	return dataDir;
 }

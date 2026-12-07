@@ -1,16 +1,11 @@
-import {
-	booleanField,
-	charField,
-	choiceField,
-	type Field,
-	FieldError,
-	integerField,
-	type Json,
-} from "../../shared/lib/drf-fields.ts";
+import { booleanField, charField, choiceField, integerField, type Json } from "../../shared/lib/drf-fields.ts";
+import { type FieldErrors, type Parsed, parseFlat, pyTypeName, type Spec } from "../../shared/lib/drf-serializer.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import type { QueryDict } from "../../shared/lib/python.ts";
 
 // Answers keep Django's shapes (decision 3): playlist/serializers.py, field order included.
+
+export type { FieldErrors, Parsed };
 
 export type PlaylistEntryWire = {
 	youtube_id: string;
@@ -48,66 +43,6 @@ export type SortOrder = (typeof SORT_ORDERS)[number];
 export const PLAYLIST_TYPES = ["regular", "custom"] as const;
 export const CUSTOM_ACTIONS = ["create", "remove", "up", "down", "top", "bottom"] as const;
 export type CustomAction = (typeof CUSTOM_ACTIONS)[number];
-
-/** DRF's validation answer: failing fields with their messages, or nested errors of a list field. */
-export type FieldErrors = Record<string, Json>;
-export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };
-
-type Spec = { field: Field<unknown>; required: boolean; emptyHtml?: unknown };
-
-const EMPTY = Symbol("empty");
-
-/**
- * Serializer(data=…).is_valid() of a flat serializer. html marks QueryDict input (query strings and form bodies),
- * where a missing BooleanField reads as its default_empty_html and "" of an optional field as missing.
- */
-function parseFlat(data: Json, specs: Record<string, Spec>, { html = false } = {}): Parsed<Record<string, unknown>> {
-	if (data === null) return { ok: false, errors: { non_field_errors: ["No data provided"] } };
-	if (typeof data !== "object" || Array.isArray(data)) {
-		return {
-			ok: false,
-			errors: { non_field_errors: [`Invalid data. Expected a dictionary, but got ${pyTypeName(data)}.`] },
-		};
-	}
-	const value: Record<string, unknown> = {};
-	const errors: FieldErrors = {};
-	for (const [name, spec] of Object.entries(specs)) {
-		let raw: Json | typeof EMPTY = name in data ? (data[name] ?? null) : EMPTY;
-		if (html) {
-			if (raw === EMPTY && spec.emptyHtml !== undefined) {
-				value[name] = spec.emptyHtml;
-				continue;
-			}
-			if (raw === "" && spec.field.allowNull) raw = null;
-			else if (raw === "" && !spec.required) raw = EMPTY;
-		}
-		if (raw === EMPTY) {
-			if (spec.required) errors[name] = ["This field is required."];
-			continue;
-		}
-		if (raw === null) {
-			if (spec.field.allowNull) value[name] = null;
-			else errors[name] = ["This field may not be null."];
-			continue;
-		}
-		try {
-			value[name] = spec.field.parse(raw);
-		} catch (error) {
-			if (!(error instanceof FieldError)) throw error;
-			errors[name] = [error.message];
-		}
-	}
-	return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value };
-}
-
-// type(data).__name__ of a decoded JSON value that is not a dict.
-function pyTypeName(data: Json): string {
-	if (data === null) return "NoneType";
-	if (typeof data === "boolean") return "bool";
-	if (typeof data === "number") return Number.isInteger(data) ? "int" : "float";
-	if (typeof data === "string") return "str";
-	return Array.isArray(data) ? "list" : "dict";
-}
 
 function queryData(query: QueryDict, names: readonly string[]): { [key: string]: Json } {
 	const data: { [key: string]: Json } = {};

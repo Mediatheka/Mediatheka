@@ -107,6 +107,15 @@ export function videoQueue(deps: DownloadJobsDeps) {
 			options: { autoStart: boolean; restoreWindowIgnores?: boolean },
 			task?: JobContext,
 		) => createPendingList(pendingDeps, options, task).parseUrlList(urls),
+		/** PendingList(observe_channel=True) for one due channel check: what it added, listed and failed on. */
+		observeChannel: async (
+			urls: readonly (ParsedUrl & { limit?: number | null })[],
+			options: { autoStart: boolean },
+			task?: JobContext,
+		) => {
+			const pending = createPendingList(pendingDeps, { ...options, observeChannel: true }, task);
+			return pending.observation(await pending.parseUrlList(urls));
+		},
 	};
 }
 

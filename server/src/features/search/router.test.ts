@@ -1,20 +1,25 @@
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
-import { sql } from "drizzle-orm";
+import { asc, eq, type SQL, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/postgres-js";
+import postgres from "postgres";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
-import { connectPostgres, type Database } from "../../shared/db/client.ts";
+import { type AppDatabase, connectPostgres, type Database, schema } from "../../shared/db/client.ts";
 import { createPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, playlist, playlistEntry, subtitleFragment, video, videoWatch } from "../../shared/db/schema/index.ts";
-import { searchQuery, searchVector } from "../../shared/db/search.ts";
+import { rankedMatch, searchQuery, searchVector } from "../../shared/db/search.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { holdTestDatabase, postgresSettingsFromUrl, resetDatabase } from "../../shared/db/testing.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { insertAccount } from "../auth/accounts.ts";
+import { searchChannels } from "../channels/index.ts";
 import { applyStartupDefaults } from "../settings/index.ts";
+import { searchVideos } from "../videos/index.ts";
 import { parseSearch } from "./parser.ts";
+import { searchPlaylists } from "./playlists.ts";
 
 // Ported from backend/common/tests/test_postgres_search.py, plus the merge, grouping and index checks of archive search.
 // Runs on PGlite and, when SERVER_TEST_POSTGRES_URL is set (CI), on PostgreSQL 18 as the restricted role.
@@ -283,14 +288,20 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 	});
 
 	it("builds the full-text and trigram expressions the indexes are defined on", async () => {
-		// Django's ranking itself scans: ts_rank > 0 holds for every row of a multi-word query (see shared/db/search.ts).
-		// What the search reads share with the indexes are these expressions; a drift would silently drop them.
+		// Django's condition alone scans: ts_rank > 0 holds for every row of a multi-word query (see shared/db/search.ts).
+		// The search reads split it into reads over these expressions; a drift would silently drop the indexes.
 		const checks: [string, ReturnType<typeof sql>][] = [
 			[
 				"video_text_fts",
 				sql`select id from video where ${searchVector([video.title, video.description])} @@ ${searchQuery("mango")}`,
 			],
 			["video_title_trgm", sql`select id from video where ${video.title} % 'mango'`],
+			["video_description_trgm", sql`select id from video where ${video.description} ilike 'mango%'`],
+			["video_title_trgm_gist", sql`select id from video order by ${video.title} <-> 'mango' limit 30`],
+			["channel_description_trgm", sql`select id from channel where ${channel.description} % 'mango'`],
+			["channel_name_trgm_gist", sql`select id from channel order by ${channel.name} <-> 'mango' limit 30`],
+			["playlist_description_trgm", sql`select id from playlist where ${playlist.description} % 'mango'`],
+			["playlist_name_trgm_gist", sql`select id from playlist order by ${playlist.name} <-> 'mango' limit 30`],
 			[
 				"channel_text_fts",
 				sql`select id from channel where ${searchVector([channel.name, channel.description])} @@ ${searchQuery("mango")}`,
@@ -313,4 +324,195 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 			expect(plan, index).not.toMatch(/Seq Scan/);
 		}
 	});
+});
+
+// on a realistic library every search read is answered from the indexes, and the answer is still Django's: the
+// rows and scores of Django's one query over every row (rankedMatch's matched condition), best 30 by score.
+describe.skipIf(!postgresUrl)("search reads on PostgreSQL 18 with a realistic library", () => {
+	const settings = postgresSettingsFromUrl(postgresUrl ?? "postgres://unused@localhost/unused");
+	let database: Database;
+	let client: ReturnType<typeof postgres>;
+	let logged: AppDatabase;
+	const statements: { query: string; params: unknown[] }[] = [];
+
+	const WORDS = [
+		"garden",
+		"orchard",
+		"mango",
+		"river",
+		"mountain",
+		"kitchen",
+		"bread",
+		"guitar",
+		"piano",
+		"engine",
+		"bicycle",
+		"camera",
+		"winter",
+		"summer",
+		"forest",
+		"desert",
+		"ocean",
+		"castle",
+		"market",
+		"village",
+		"robot",
+		"rocket",
+		"planet",
+		"comet",
+		"violin",
+		"pottery",
+		"weaving",
+		"harbor",
+		"lantern",
+		"meadow",
+		"tunnel",
+		"bridge",
+		"canyon",
+		"glacier",
+		"volcano",
+		"island",
+		"prairie",
+		"lagoon",
+		"tundra",
+		"savanna",
+	];
+	const word = (expression: string) => `(array['${WORDS.join("','")}'])[1 + (${expression}) % ${WORDS.length}]`;
+
+	beforeAll(async () => {
+		database = connectPostgres(settings);
+		await resetDatabase(database);
+		await migrateAtStartup(database);
+		const title = (i: string) => `${word(`${i} * 7`)} || ' ' || ${word(`${i} * 13 + 3`)} || ' ' || ${word(`${i} / 3`)}`;
+		const description = (i: string) =>
+			`'Notes on ' || ${word(`${i} * 11 + 5`)} || ' and ' || ${word(`${i} * 17 + 1`)} || ' number ' || ${i}`;
+		await database.rows(
+			sql.raw(`INSERT INTO channel (id, name, description, active, subscribed, last_refresh, overrides, metadata,
+				subscription_schedule, check_generation, check_policy)
+				SELECT 'UC' || lpad(i::text, 22, '0'), initcap(${title("i")}) || ' Channel', ${description("i")}, true, i % 2 = 0,
+					0, '{}', '{}', '{}', 0, 'auto' FROM generate_series(1, 20000) AS i`),
+		);
+		await database.rows(
+			sql.raw(`INSERT INTO video (id, title, description, last_refresh, video_type, active, duration, media_url,
+				media_size, tags, metadata, channel_id, podcast)
+				SELECT 'v' || lpad(i::text, 10, '0'), initcap(${title("i")}), ${description("i")}, 0, 'videos', i % 10 <> 0, 60,
+					'x.mp4', 1, '[]', '{}', 'UC' || lpad((1 + i % 20000)::text, 22, '0'), false FROM generate_series(1, 40000) AS i`),
+		);
+		await database.rows(
+			sql.raw(`INSERT INTO playlist (id, name, description, channel_id, channel_name, active, subscribed, sort_order,
+				playlist_type, last_refresh, metadata)
+				SELECT 'PL' || lpad(i::text, 32, '0'), initcap(${title("i")}) || ' Mix', ${description("i")}, '', '', true,
+					i % 3 = 0, 'top', 'regular', 0, '{}' FROM generate_series(1, 20000) AS i`),
+		);
+		await database.rows(sql`ANALYZE channel, video, playlist`);
+		client = postgres({
+			host: settings.POSTGRES_HOST,
+			port: settings.POSTGRES_PORT,
+			database: settings.POSTGRES_DB,
+			username: settings.POSTGRES_USER,
+			password: settings.POSTGRES_PASSWORD,
+			max: 1,
+			onnotice: () => {},
+		});
+		logged = drizzle(client, { schema, logger: { logQuery: (query, params) => statements.push({ query, params }) } });
+		// Vitest runs what beforeAll returns once the file's tests are done.
+		return async () => {
+			await client.end();
+			await database.close();
+		};
+	}, 120_000);
+
+	async function plan({ query, params }: { query: string; params: unknown[] }): Promise<string> {
+		const rows = await client.unsafe(`EXPLAIN ${query}`, params as postgres.ParameterOrJSON<never>[]);
+		return rows.map((row) => String(Object.values(row)[0])).join("\n");
+	}
+
+	/** Queries ranking every other document 1e-20 read the nearest rows from the GiST index; the others skip that read. */
+	async function expectPartial(text: string, terms: string, index: string): Promise<void> {
+		const [row] = await client`SELECT ts_rank('X'::tsvector, websearch_to_tsquery('english', ${terms})) > 0 AS gated`;
+		expect(text, terms).toContain(row?.gated ? index : "One-Time Filter: false");
+	}
+
+	const QUERIES = [
+		"garden",
+		"Mango Orchard",
+		"mango orchard sunset",
+		"Orch",
+		"glacer",
+		"quokka zebra",
+		"v0000012345",
+		'"river castle" -winter',
+	];
+
+	it.each(QUERIES.map((terms) => ({ terms })))(
+		"finds Django's videos for $terms from the indexes",
+		async ({ terms }) => {
+			for (const fuzzy of [true, false]) {
+				const match = rankedMatch({ id: video.id, fields: [video.title, video.description], terms, fuzzy });
+				const django = await database.db
+					.select({ id: video.id, score: match.score })
+					.from(video)
+					.innerJoin(channel, eq(channel.id, video.channelId))
+					.where(match.matched)
+					.orderBy(sql`${match.score} desc`, asc(video.id))
+					.limit(30);
+				statements.length = 0;
+				const found = await searchVideos(logged, { terms, fuzzy });
+				expect(found).toEqual(django.map((row) => ({ id: row.id, score: Number(row.score) })));
+				expect(statements).toHaveLength(2);
+				const [indexed = "", partial = ""] = await Promise.all(statements.map(plan));
+				for (const text of [indexed, partial]) expect(text, terms).not.toMatch(/Seq Scan on video\b/);
+				expect(indexed).toContain("video_text_fts");
+				expect(indexed).toContain("video_title_trgm");
+				expect(indexed).toContain("video_description_trgm");
+				await expectPartial(partial, terms, "video_title_trgm_gist");
+			}
+		},
+	);
+
+	it.each(QUERIES.map((terms) => ({ terms })))(
+		"finds Django's channels and playlists for $terms from the indexes",
+		async ({ terms }) => {
+			const cases = [
+				{
+					table: "channel",
+					search: async () =>
+						(await searchChannels(logged, { terms })).map(({ row, score }) => ({ id: row.id, score })),
+					match: rankedMatch({ id: channel.id, fields: [channel.name, channel.description], terms, fuzzy: true }),
+					reference: (where: SQL, score: SQL) =>
+						database.db
+							.select({ id: channel.id, score })
+							.from(channel)
+							.where(where)
+							.orderBy(sql`${score} desc`, asc(channel.id))
+							.limit(30),
+				},
+				{
+					table: "playlist",
+					search: async () =>
+						(await searchPlaylists(logged, { terms })).map(({ row, score }) => ({ id: row.id, score })),
+					match: rankedMatch({ id: playlist.id, fields: [playlist.name, playlist.description], terms, fuzzy: true }),
+					reference: (where: SQL, score: SQL) =>
+						database.db
+							.select({ id: playlist.id, score })
+							.from(playlist)
+							.where(where)
+							.orderBy(sql`${score} desc`, asc(playlist.id))
+							.limit(30),
+				},
+			];
+			for (const { table, search, match, reference } of cases) {
+				const django = await reference(match.matched, match.score);
+				statements.length = 0;
+				expect(await search()).toEqual(django.map((row) => ({ id: row.id, score: Number(row.score) })));
+				expect(statements).toHaveLength(2);
+				const [indexed = "", partial = ""] = await Promise.all(statements.map(plan));
+				for (const text of [indexed, partial])
+					expect(text, `${table} ${terms}`).not.toMatch(new RegExp(`Seq Scan on ${table}\\b`));
+				expect(indexed).toContain(`${table}_text_fts`);
+				expect(indexed).toContain(`${table}_description_trgm`);
+				await expectPartial(partial, terms, `${table}_name_trgm_gist`);
+			}
+		},
+	);
 });

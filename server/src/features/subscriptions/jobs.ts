@@ -9,6 +9,7 @@ import { refreshPodcastsData } from "../tasks/jobs/refresh-podcasts.ts";
 import { subscribeToData } from "../tasks/jobs/subscribe-to.ts";
 import { updateSubscribedData } from "../tasks/jobs/update-subscribed.ts";
 import type { IndexChannel } from "./channel-state.ts";
+import { findDue, type ObserveChannel, type ReconcileWindow } from "./due.ts";
 import { refreshChannelPodcasts, refreshPodcasts } from "./podcasts.ts";
 import { type Enqueue, subscriptionsOf } from "./presets.ts";
 import { randSleep, type ScanDeps, scanSubscriptions } from "./scan.ts";
@@ -27,11 +28,16 @@ export type SubscriptionJobsDeps = Readonly<{
 	resolveChannel: ResolveChannel;
 	indexChannel: IndexChannel;
 	queueVideos: QueueVideos;
+	/** PendingList(observe_channel=True) of one due channel check (features/downloads videoQueue). */
+	observeChannel: ObserveChannel;
 	channelTabs: ScanDeps["channelTabs"];
 	playlistArt?: PlaylistArt;
 	reconcileWindows?: ScanDeps["reconcileWindows"];
 	/** The podcast lookup of one channel; refreshChannelPodcasts over deps.ytdlp unless given. */
 	refreshPodcasts?: ScanDeps["refreshPodcasts"];
+	/** The rolling window of one channel after its due check; metadata refresh's. */
+	reconcileWindow?: ReconcileWindow;
+	clock?: () => Date;
 	sleep?: ScanDeps["sleep"];
 	random?: ScanDeps["random"];
 }>;
@@ -91,7 +97,10 @@ export function subscriptionJobs(deps: SubscriptionJobsDeps): JobDefinition[] {
 	return [
 		defineJob("update_subscribed", updateSubscribedData, async (data, task) => {
 			const autoStart = subscriptionsOf(await settingsOf(deps.database)).auto_start;
-			const added = await scanSubscriptions(scanDeps, data.automatic, task);
+			const added =
+				data.automatic === "channels"
+					? await findDue(scanDeps, task)
+					: await scanSubscriptions(scanDeps, data.automatic, task);
 			if (added && autoStart) await deps.enqueue("download_pending", { auto_only: true });
 			return added ? `Found ${added} videos to add to the queue.` : null;
 		}),

@@ -15,7 +15,14 @@ import type { ChannelData } from "../channels/index-channel.ts";
 import { indexVideo } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
 import { IGNORE_TITLE_FILTER } from "./schema.ts";
-import { COLUMNS, type DownloadData, downloadData, PENDING_QUEUE, selectRows } from "./service.ts";
+import {
+	COLUMNS,
+	type DownloadData,
+	downloadData,
+	PENDING_QUEUE,
+	recordDownloadFailure,
+	selectRows,
+} from "./service.ts";
 import { createSubtitles, type Track } from "./subtitles.ts";
 import type { VideoThumbs } from "./thumbnails.ts";
 
@@ -54,7 +61,7 @@ export type DownloaderDeps = Readonly<{
 }>;
 
 /** A transaction as the Database that indexVideo and the subtitles expect: their work joins it. */
-function joined(tx: Executor, database: Database): Database {
+export function joined(tx: Executor, database: Database): Database {
 	return { ...tx, kind: database.kind, transaction: (work) => work(tx), close: async () => {} };
 }
 
@@ -64,7 +71,7 @@ function typeLabel(vidType: string): string {
 }
 
 /** _build_published of a video document. */
-function buildPublished(meta: Record<string, unknown>, videoId: string): number | string {
+export function buildPublished(meta: Record<string, unknown>, videoId: string): number | string {
 	const timestamp = meta.timestamp;
 	if (typeof timestamp === "number" && timestamp) return Math.trunc(timestamp);
 	if (typeof timestamp === "string" && timestamp && Number.isFinite(Number(timestamp))) {
@@ -189,16 +196,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	/** record_download_failure: the row stays pending with its message; a daily retry keeps no job ID. */
 	async function setDownloadError(videoId: string, message: string, dailyRetry: boolean) {
 		const taskId = dailyRetry || !task ? null : task.taskId;
-		const current = now();
-		await deps.database.rows(sql`
-			UPDATE download SET metadata = (metadata - 'retry_task_id')
-				|| jsonb_build_object('message', ${message}::text,
-					'first_failed_at', coalesce(metadata -> 'first_failed_at', to_jsonb(${current}::bigint)),
-					'last_failed_at', ${current}::bigint)
-				|| CASE WHEN ${taskId}::text IS NULL THEN '{}'::jsonb
-					ELSE jsonb_build_object('retry_task_id', ${taskId}::text) END
-			WHERE id = ${videoId} AND status = 'pending'
-		`);
+		await recordDownloadFailure(deps.database, videoId, message, { taskId, now: now() });
 	}
 
 	/** _dl_single_vid: the yt-dlp metadata of the download, or null after recording the failure. */

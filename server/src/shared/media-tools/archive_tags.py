@@ -9,7 +9,8 @@ sends one JSON request on stdin; the answer is one JSON line on stdout.
 write: {"action": "write", "path": ..., "title": ..., "channel_name": ...,
         "description": ..., "published": ... or null, "block": {...},
         "cover": base64 or null, "cover_format": "jpeg" | "png"}
-read:  {"action": "read", "path": ...}
+read:  {"action": "read", "path": ...}; the answer carries the text tags, the
+       cover and the channel art atoms (base64), as IndexFromEmbed reads them
 """
 
 import base64
@@ -45,6 +46,15 @@ def write(request):
 	return {"ok": True}
 
 
+ART_KEYS = ("channel_banner", "channel_icon", "channel_tv")
+
+
+def first_bytes(items):
+	if not items or not isinstance(items, list) or not isinstance(items[0], bytes):
+		return None
+	return base64.b64encode(bytes(items[0])).decode()
+
+
 def text(mp4, key):
 	values = mp4.get(key)
 	return values[0] if values else None
@@ -66,6 +76,8 @@ def read(request):
 	covers = mp4.get("covr") or []
 	cover = covers[0] if covers else None
 	return {
+		# IndexFromEmbed._restore_art_item reads the first item of each art atom when it is bytes.
+		"art": {key: first_bytes(mp4.get(f"----:media.archive:{key}")) for key in ART_KEYS},
 		"ok": True,
 		# The block stays text: the reader decodes and validates it.
 		"block": block,

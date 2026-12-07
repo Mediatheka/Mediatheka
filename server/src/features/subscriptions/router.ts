@@ -3,6 +3,7 @@ import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import type { Database } from "../../shared/db/client.ts";
 import { type Json, ServerError } from "../../shared/lib/drf-fields.ts";
+import { isHtmlInput } from "../../shared/lib/drf-serializer.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
@@ -14,6 +15,14 @@ import {
 	type IndexChannel,
 	setOverwrites,
 } from "./channel-state.ts";
+import {
+	describeChannelPolicy,
+	describeGlobalPolicy,
+	PolicyError,
+	savePolicy,
+	UnknownChannelError,
+	validatePolicy,
+} from "./check-policy.ts";
 import { applyDefault, applyPreset, type Config, defaultPreset, type Enqueue } from "./presets.ts";
 import {
 	ChannelAddressError,
@@ -54,13 +63,15 @@ export type SubscriptionsDeps = {
 	 * process. features/channels' indexChannel provides it; without it such a request fails with 500.
 	 */
 	indexChannel?: IndexChannel;
+	/** The clock of policy changes (timezone.now). */
+	now?: () => Date;
 };
 
 // Django's URL converters.
 const CHANNEL_ID = ":channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)[-a-zA-Z0-9_]+}";
 const REQUEST_ID = ":request_id{[0-9]+}";
+const SLUG = ":channel_id{[-a-zA-Z0-9_]+}";
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const HTML_MEDIA_TYPES = ["application/x-www-form-urlencoded", "multipart/form-data"];
 
 // django.views.defaults.server_error without a 500 template: the page of every uncaught exception.
 const SERVER_ERROR_PAGE =
@@ -70,11 +81,6 @@ const SERVER_ERROR_PAGE =
 const adminWriteOnly = createMiddleware<AuthEnv>(async (c, next) =>
 	SAFE_METHODS.has(c.req.method) ? next() : requireAdmin(c, next),
 );
-
-function isHtmlInput(c: Context): boolean {
-	const mediaType = (c.req.header("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-	return HTML_MEDIA_TYPES.includes(mediaType);
-}
 
 /** request.data of DRF, or its parse error. */
 async function requestData(c: Context): Promise<{ data: Json } | { response: Response }> {
@@ -98,6 +104,7 @@ export function subscriptionsRouter({
 	enqueue,
 	timeZone,
 	indexChannel = cannotIndexChannel,
+	now = () => new Date(),
 	authenticate,
 }: SubscriptionsDeps & { authenticate: Authenticate }) {
 	const auth = requireAuth(authenticate);
@@ -115,6 +122,35 @@ export function subscriptionsRouter({
 		`);
 		const { preset } = defaultPreset(await settingsOf(database));
 		return { count: Number(row?.count ?? 0), with_window: Number(row?.with_window ?? 0), default_preset: preset };
+	}
+
+	/** ChannelCheckScheduleView.post: validates first, so an invalid policy for an unknown channel answers 400. */
+	async function changePolicy(c: Context, channelId?: string): Promise<Response> {
+		const body = await requestData(c);
+		if ("response" in body) return body.response;
+		// request.data.get("schedule"): a JSON list, string or number has no get and counts as no schedule.
+		const value = isObject(body.data) ? body.data.schedule : undefined;
+		let policy: string;
+		try {
+			policy = validatePolicy(value, { channel: channelId !== undefined });
+		} catch (error) {
+			if (error instanceof PolicyError) return c.json({ error: error.message } satisfies ErrorBody, 400);
+			throw error;
+		}
+		try {
+			await savePolicy(database, { policy, channelId, timeZone, now: now() });
+		} catch (error) {
+			if (error instanceof UnknownChannelError) return c.json({ detail: "Not found." }, 404);
+			throw error;
+		}
+		return describePolicy(c, channelId);
+	}
+
+	/** ChannelCheckScheduleView.get */
+	async function describePolicy(c: Context, channelId?: string): Promise<Response> {
+		if (channelId === undefined) return c.json(await describeGlobalPolicy(database, timeZone));
+		const described = await describeChannelPolicy(database, channelId, timeZone);
+		return described ? c.json(described) : c.json({ detail: "Not found." }, 404);
 	}
 
 	return (
@@ -179,7 +215,7 @@ export function subscriptionsRouter({
 				if (!found) return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
 				const body = await requestData(c);
 				if ("response" in body) return body.response;
-				const parsed = parseChannelUpdate(body.data, isHtmlInput(c));
+				const parsed = parseChannelUpdate(body.data, isHtmlInput(c.req.header("Content-Type")));
 				if (!parsed.ok) return c.json(parsed.errors, 400);
 				const update = parsed.value;
 				const wasSubscribed = found.subscribed === true;
@@ -218,6 +254,13 @@ export function subscriptionsRouter({
 				return c.json(summary);
 			})
 			.all("/api/channel/subscribe-all/", auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+			// The global channel check policy and one channel's own (ChannelCheckScheduleView).
+			.get("/api/task/channel-checks/", auth, requireAdmin, (c) => describePolicy(c))
+			.post("/api/task/channel-checks/", auth, requireAdmin, (c) => changePolicy(c))
+			.all("/api/task/channel-checks/", auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+			.get(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, (c) => describePolicy(c, c.req.param("channel_id")))
+			.post(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, (c) => changePolicy(c, c.req.param("channel_id")))
+			.all(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
 			.get("/api/channel/request/", auth, async (c) =>
 				c.json({ data: await ownRequests(database, c.get("userId"), timeZone) } satisfies RequestList),
 			)

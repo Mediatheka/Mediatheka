@@ -6,7 +6,7 @@ import { CHANNEL_CHECKS } from "../../shared/jobs/index.ts";
 import { scheduleCrontab } from "../../shared/jobs/schedules.ts";
 
 // backend/channel/src/index.py YoutubeChannel.change_subscribe and channel_overwrites, with the check-plan seeding of
-// channel/src/check_schedule.py they need. The adaptive plan itself (channel_schedule.schedule) is channel scheduling's.
+// channel/src/check_schedule.py they need. The policies are check-policy.ts', the adaptive plan check-plan.ts'.
 
 /**
  * YoutubeChannel.build_json(upload=True): makes sure the channel is indexed, from yt-dlp with its artwork when it is
@@ -33,7 +33,7 @@ export function nextCheck(policy: string, at: Date, timeZone: string): Date | nu
 const scheduleRow = z.object({ schedule: z.string() });
 
 /** lock_global_policy: the channel_checks row, created as "auto" when missing, locked until the transaction ends. */
-async function lockGlobalPolicy(tx: Executor): Promise<string> {
+export async function lockGlobalPolicy(tx: Executor): Promise<string> {
 	await tx.rows(sql`
 		INSERT INTO task_schedule (name, schedule, task_config) VALUES (${CHANNEL_CHECKS}, 'auto', '{}'::jsonb)
 		ON CONFLICT (name) DO NOTHING

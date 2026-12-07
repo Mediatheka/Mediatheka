@@ -58,7 +58,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
         if (topic === 'system') assert.match(html, /Theme/);
         if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual import/);
         if (!account.can_administer)
-          assert.doesNotMatch(html, /Database backups|Notifications|API token|YouTube access/);
+          assert.doesNotMatch(html, /Database backups|API token|YouTube access/);
       }
       const nav = render('/settings/downloads/', createElement(SettingsNav));
       if (!account.can_manage_app) {

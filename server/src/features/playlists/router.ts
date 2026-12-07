@@ -3,6 +3,7 @@ import { createMiddleware } from "hono/factory";
 import type { Database } from "../../shared/db/client.ts";
 import type { TaskQueue } from "../../shared/jobs/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
+import { isHtmlInput as isHtmlContentType } from "../../shared/lib/drf-serializer.ts";
 import { PageWindowError, pageWindow } from "../../shared/lib/pagination.ts";
 import { QueryDict } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
@@ -48,7 +49,6 @@ const DETAIL_ID = ":playlist_id{(?!custom$)[-a-zA-Z0-9_]+}";
 
 const NOT_FOUND = { error: "playlist not found" } satisfies ErrorBody;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
-const HTML_MEDIA_TYPES = ["application/x-www-form-urlencoded", "multipart/form-data"];
 
 /** DRF's AdminWriteOnly after requireAuth: reads for every account, writes for administrators. */
 const adminWriteOnly = createMiddleware<AuthEnv>(async (c, next) =>
@@ -61,10 +61,7 @@ function methodNotAllowed(allow: string) {
 }
 
 // DRF reads form bodies through QueryDict, where missing booleans and "" of optional fields differ from JSON.
-function isHtmlInput(c: Context): boolean {
-	const mediaType = (c.req.header("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
-	return HTML_MEDIA_TYPES.includes(mediaType);
-}
+const isHtmlInput = (c: Context) => isHtmlContentType(c.req.header("Content-Type"));
 
 /** request.data of DRF, or its parse error. */
 async function requestData(c: Context): Promise<{ data: Json } | { response: Response }> {

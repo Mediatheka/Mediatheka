@@ -1,7 +1,9 @@
-import { readFile, stat } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, readFile, stat } from "node:fs/promises";
+import { basename, join } from "node:path";
+import { isDeepStrictEqual } from "node:util";
 import { sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
+import { length } from "../../shared/lib/python.ts";
 import { pyRound } from "../../shared/media-tools/image.ts";
 import { YtDlpAbortError } from "../../shared/ytdlp/errors.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
@@ -246,6 +248,31 @@ export function selectLanguages(options: readonly string[], all: readonly string
 	return [...new Set(requested)];
 }
 
+/** YoutubeSubtitle.sidecar_language: the language code of an archived WebVTT file name, or null. */
+export function sidecarLanguage(path: string): string | null {
+	if (!path.endsWith(".vtt")) return null;
+	const name = basename(path).slice(0, basename(path).endsWith(".vtt") ? -4 : undefined);
+	const at = name.lastIndexOf(".");
+	if (at === -1) return null;
+	const lang = name.slice(at + 1);
+	return /^[A-Za-z0-9_-]{1,32}$/.test(lang) ? lang : null;
+}
+
+const MAX_SIDECAR = 16 * 1024 * 1024;
+
+/** A sidecar as index_archive_sidecars reads it: no link, no other file type, UTF-8, at most 16 MiB, no NUL. */
+async function readSidecar(path: string): Promise<string | null> {
+	try {
+		if (!(await lstat(path)).isFile()) return null;
+		const bytes = await readFile(path);
+		const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
+		if (text.length > MAX_SIDECAR && length(text) > MAX_SIDECAR) return null;
+		return text.includes("\0") ? null : text;
+	} catch {
+		return null;
+	}
+}
+
 export function createSubtitles(deps: SubtitleDeps) {
 	const now = deps.now ?? (() => Math.trunc(Date.now() / 1000));
 
@@ -416,6 +443,47 @@ export function createSubtitles(deps: SubtitleDeps) {
 				}
 			}
 			return selectLanguages(languages, [...available.keys()]).map((lang) => available.get(lang) as Track);
+		},
+
+		/**
+		 * index_archive_sidecars: rebuilds the local tracks and their search cues from sidecars without writing
+		 * them. With repair the recorded tracks stay and the sidecars add to them. Returns the new track list, or
+		 * null when it equals the recorded one; the caller stores it.
+		 */
+		async indexArchiveSidecars(
+			video: SubtitleVideo,
+			paths: readonly string[],
+			{ repair = false }: { repair?: boolean } = {},
+		): Promise<Track[] | null> {
+			const previous = new Map(video.existing.map((track) => [track.lang, track]));
+			const tracks = new Map(repair ? previous : []);
+			for (const path of paths) {
+				const lang = sidecarLanguage(path);
+				if (!lang) continue;
+				const text = await readSidecar(path);
+				if (text === null) continue;
+				const recorded = previous.get(lang);
+				const source = recorded?.source === "user" || recorded?.source === "auto" ? recorded.source : "file";
+				const parser = SubtitleParser.fromVtt(text, lang, source);
+				if (parser.cues.length === 0) continue;
+				if (deps.settings.subtitle_index) {
+					await indexTrack(video, parser);
+					await deps.database.rows(sql`
+						DELETE FROM subtitle_fragment WHERE video_id = ${video.youtubeId} AND language = ${lang}
+							AND source <> ${source}
+					`);
+				}
+				tracks.set(lang, {
+					ext: "vtt",
+					lang,
+					media_url: mediaUrl(video, lang),
+					name: recorded?.name || lang,
+					source,
+					url: null,
+				});
+			}
+			const indexed = [...tracks.values()];
+			return isDeepStrictEqual(indexed, video.existing) ? null : indexed;
 		},
 
 		/** check_subtitles after a download: the tracks to record and the languages that failed. */

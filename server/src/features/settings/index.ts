@@ -1,3 +1,4 @@
+export { type CookieDeps, cookieRouter } from "./cookie-router.ts";
 export { settingsRouter } from "./router.ts";
 export {
 	type AppSettings,

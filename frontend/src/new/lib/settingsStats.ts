@@ -1,3 +1,4 @@
+/** @public Loaded by new-settings.mjs through VM. */
 export function statsProgress(value: number): string {
   return new Intl.NumberFormat(undefined, { style: 'percent', maximumFractionDigits: 1 }).format(
     value,

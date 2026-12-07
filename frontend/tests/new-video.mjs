@@ -12,9 +12,11 @@ const source = ts.transpileModule(
   readFileSync(new URL('../src/new/pages/Video.tsx', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
 ).outputText;
+const videoMetadata = require('../src/new/videoMetadata.ts');
+const routes = require('../src/new/routes.ts');
 
 // Exercise page rendering with loaded API state; effects/network stay outside this seam.
-function renderVideo(video) {
+function renderVideo(video, similar = []) {
   const exports = {};
   let state = 0;
   runInNewContext(source, {
@@ -24,15 +26,28 @@ function renderVideo(video) {
       if (path === 'react/jsx-runtime') return require(path);
       if (path === 'react')
         return {
-          useState: initial => [
-            state++ === 0 ? video : typeof initial === 'function' ? initial() : initial,
-            () => {},
-          ],
+          useState: initial => {
+            const index = state++;
+            if (index === 0) return [video, () => {}];
+            if (index === 2) return [similar, () => {}];
+            return [typeof initial === 'function' ? initial() : initial, () => {}];
+          },
           useEffect: () => {},
           useRef: current => ({ current }),
         };
       if (path === 'react-router-dom')
-        return { useParams: () => ({ videoId: video.youtube_id }), useNavigate: () => {} };
+        return {
+          Link: ({ children }) => children,
+          useParams: () => ({ videoId: video.youtube_id }),
+          useNavigate: () => {},
+        };
+      if (path === '../components/Collection')
+        return {
+          Collection: ({ children }) => children,
+          CollectionItem: ({ children }) => children,
+        };
+      if (path === '../routes') return routes;
+      if (path === '../videoMetadata') return videoMetadata;
       if (path.endsWith('/AppSettingsStore'))
         return {
           useAppSettingsStore: () => ({
@@ -49,4 +64,20 @@ test('video page renders without a comments section', () => {
   const html = renderVideo(previewData().videos[0]);
   assert.match(html, /Local fixture video/);
   assert.doesNotMatch(html, /Comments/);
+});
+
+test('video page renders clock lengths for the current video and similar videos', () => {
+  const [video] = previewData().videos;
+  const current = {
+    ...video,
+    player: { ...video.player, duration: 1578, duration_str: '26m 18s' },
+  };
+  const similar = {
+    ...video,
+    youtube_id: 'similar',
+    player: { ...video.player, duration: 3600, duration_str: '1h' },
+  };
+  const html = renderVideo(current, [similar]);
+  assert.match(html, /Duration: 26:18/);
+  assert.match(html, /1:00:00 · Unwatched/);
 });

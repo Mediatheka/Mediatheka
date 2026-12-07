@@ -14,7 +14,9 @@ import { CollectionImage } from './Collection';
 
 const QUEUE_PREVIEW = 5;
 
-function useTaskStop() {
+export type StoppableTask = Pick<Task, 'id' | 'title' | 'api_stop' | 'command'>;
+
+export function useTaskStop() {
   const [stopping, setStopping] = useState<string>();
   const [error, setError] = useState('');
   const stop = async (id: string) => {
@@ -34,7 +36,7 @@ function useTaskStop() {
       setStopping(undefined);
     }
   };
-  const controls = (task: Task) =>
+  const controls = (task: StoppableTask) =>
     task.api_stop &&
     task.command !== 'STOP' &&
     task.command !== 'KILL' && (

@@ -104,6 +104,7 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
 }
 
 // Custom approval: the channel is indexed later, so there is nothing to configure yet.
+/** @public Loaded by new-channel-requests.mjs through SSR. */
 export function CustomApprovalNotice({
   url,
   channelId,

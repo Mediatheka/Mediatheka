@@ -92,7 +92,7 @@ function scheduleData(
 
 /**
  * /api/task/by-name/, /by-name/<name>/, /by-id/<id>/, /schedule/, /schedule/<name>/ (django:task/views.py) and
- * /api/notification/ (common/views.py). timeZone is Django's TIME_ZONE, the TZ variable.
+ * /api/notification/ (common/views.py), plus the admin task list /api/task/runs/. timeZone is Django's TIME_ZONE, the TZ variable.
  */
 export function tasksRouter({
 	tasks,
@@ -107,6 +107,9 @@ export function tasksRouter({
 	// Django's slug path converter: other IDs and names never reach the task views.
 	return new Hono<AuthEnv>()
 		.get("/api/task/by-name/", ...admin, async (c) => c.json(await tasks.list()))
+		.get("/api/task/runs/", ...admin, async (c) =>
+			c.json(c.req.query("grouped") === "1" ? await tasks.groupedRuns() : await tasks.runs()),
+		)
 		.get("/api/task/by-name/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
 			const name = c.req.param("task_name");
 			if (!tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);

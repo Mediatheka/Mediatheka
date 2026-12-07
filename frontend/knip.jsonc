@@ -1,0 +1,7 @@
+{
+  "entry": ["src/new/main.tsx", "tests/*.mjs", "tests/fixtures/new-scheduling-browser.mjs"],
+  "project": ["src/**/*.{ts,tsx,mts,cts,js,jsx,mjs,cjs,css}"],
+  "includeEntryExports": true,
+  // scripts/format-frontend.mjs runs the pinned frontend installation from outside this package.
+  "ignoreDependencies": ["prettier"],
+}

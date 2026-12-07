@@ -2,7 +2,7 @@ import { PaginationType } from '../../components/Pagination';
 import APIClient from '../../functions/APIClient';
 import { PlaylistType } from './loadPlaylistById';
 
-export type PlaylistsResponseType = {
+type PlaylistsResponseType = {
   data?: PlaylistType[];
   paginate?: PaginationType;
 };

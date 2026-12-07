@@ -26,6 +26,9 @@ import {
 } from "./process.ts";
 import { type CookieStore, getJson, KEYS } from "./state.ts";
 
+// yt-dlp's wording for a channel tab that does not exist ("… a streams tab", "… a podcasts tab").
+const NO_TAB = "This channel does not have a";
+
 export type Logger = Pick<Console, "debug" | "info" | "warn">;
 
 export type YtDlpConfig = Readonly<{
@@ -162,6 +165,8 @@ export function createYtDlp(config: YtDlpConfig) {
 				signal: request.signal,
 				onProgress: request.onProgress,
 				onLog: (entry) => {
+					// A channel without the asked tab is an ordinary answer (settle's no_tab), not a failure to report.
+					if (entry.message.includes(NO_TAB)) return;
 					const reason = diagnosticReason(entry.message);
 					if (entry.level === "error") log.warn(`yt-dlp failure: reason=${reason}`);
 					else log.warn(`yt-dlp warning: reason=${reason}`);
@@ -187,7 +192,7 @@ export function createYtDlp(config: YtDlpConfig) {
 			log.warn(`yt-dlp text fetch failed: reason=${diagnosticReason(message)}`);
 			return { ok: false, failure: failure(message) };
 		}
-		if (result.error_type === "download" && !context.download && message.includes("This channel does not have a")) {
+		if (result.error_type === "download" && !context.download && message.includes(NO_TAB)) {
 			const podcasts = message.trim().endsWith(NO_PODCASTS_TAB);
 			return { ok: false, failure: { kind: "other", reason: "no_tab", message: podcasts ? NO_PODCASTS_TAB : "" } };
 		}

@@ -8,7 +8,7 @@ type Schedules = {
   zone: string;
 };
 
-export function validateSchedules(value: unknown): ScheduleResponseType {
+function validateSchedules(value: unknown): ScheduleResponseType {
   if (
     !Array.isArray(value) ||
     !value.every(

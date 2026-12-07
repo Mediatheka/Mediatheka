@@ -9,6 +9,7 @@ export function pageSizePayload(value: string): { page_size: number } {
   return { page_size: pageSize };
 }
 
+/** @public Loaded by new-settings-user.mjs through VM. */
 export function checkedUserConfig(response: Response): UserConfigType {
   if (response.status < 200 || response.status >= 300 || response.error || !response.data)
     throw new Error(

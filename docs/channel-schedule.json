@@ -33,5 +33,15 @@
     "name": "late wake without evidence is not a miss",
     "input": {"checked_at":1767625200,"history":{},"discovered":{},"prediction":[1767603600,1767610800,false]},
     "output": {"checked_at":1767625200,"prediction":[1767603600,1767610800,false],"discovered":{},"outcome":"late","next_at":1767639000,"next_prediction":null,"reason":"fallback"}
+  },
+  {
+    "name": "an empty window already retried keeps being checked hourly for a quarter of the interval",
+    "input": {"checked_at":1767615300,"history":{"a":"2026-01-01T10:00:00Z","b":"2026-01-02T10:00:00Z","c":"2026-01-03T10:00:00Z","d":"2026-01-04T10:00:00Z"},"discovered":{},"prediction":[1767603600,1767610800,true]},
+    "output": {"checked_at":1767615300,"prediction":[1767603600,1767610800,true],"discovered":{},"outcome":"quiet","next_at":1767618900,"next_prediction":[1767603600,1767610800,true],"reason":"empty_retry"}
+  },
+  {
+    "name": "a whole-day window is checked after the usual upload time of day",
+    "input": {"checked_at":1767542400,"history":{"a":"2026-01-01T10:00:00Z","b":"2026-01-02T15:00:00Z","c":"2026-01-03T10:00:00Z","d":"2026-01-04T15:00:00Z"},"discovered":{"d":"2026-01-04T15:00:00Z"}},
+    "output": {"checked_at":1767542400,"prediction":null,"discovered":{"d":"2026-01-04T15:00:00Z"},"outcome":"surprise","next_at":1767611700,"next_prediction":[1767571200,1767657600,false],"reason":"window"}
   }
 ]

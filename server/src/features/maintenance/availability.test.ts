@@ -128,6 +128,41 @@ describe("availability needs an explicit reason", () => {
 });
 
 describe("batches", () => {
+	it("paces the one-time inactive backlog across seven daily runs, then resumes the ordinary cap", async () => {
+		const alreadyChecked = new Date("2026-11-30T00:00:00+01:00");
+		await database.db
+			.update(video)
+			.set({ active: false, availabilityCheckedAt: alreadyChecked })
+			.where(eq(video.id, VID));
+		const archived = await row(VID);
+		const backlog = Array.from({ length: 314 }, (_, i) => `backlog${String(i).padStart(4, "0")}`);
+		await database.db.insert(video).values(
+			backlog.map((id, i) => ({
+				...archived,
+				id,
+				mediaUrl: `${CH}/${id}.mp4`,
+				availabilityCheckedAt: i === 0 ? new Date(alreadyChecked.getTime() - 1) : null,
+			})),
+		);
+		let now = new Date("2026-12-07T12:00:00Z");
+		const availability = deps(ok(null), { now: () => now });
+		const checksPerRun = [];
+		for (let day = 0; day < 7; day += 1) {
+			checksPerRun.push(await checkAvailability(availability));
+			now = new Date(now.getTime() + 24 * 60 * 60 * 1000);
+		}
+
+		expect(checksPerRun).toEqual([50, 50, 50, 50, 50, 50, 14]);
+		expect([...lookups].sort()).toEqual(backlog);
+		expect(events).toEqual(lookups.flatMap((id) => [id, 5]));
+		expect(await row(VID)).toMatchObject({ active: false, availabilityCheckedAt: alreadyChecked });
+		expect(await checkAvailability(availability)).toBe(0);
+
+		now = new Date("2027-03-15T12:00:00Z");
+		expect(await checkAvailability(availability)).toBe(INACTIVE_BATCH_SIZE);
+		expect(lookups[314]).toBe(VID);
+	});
+
 	it("bounds inactive checks and preserves archived metadata", async () => {
 		const lastRefresh = Math.trunc(Date.now() / 1000);
 		await database.db.update(channel).set({ lastRefresh }).where(eq(channel.id, CH));

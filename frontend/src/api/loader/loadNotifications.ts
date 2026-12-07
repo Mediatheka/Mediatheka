@@ -1,6 +1,6 @@
 import APIClient from '../../functions/APIClient';
 
-export type NotificationPages = 'download' | 'settings' | 'channel' | 'all';
+type NotificationPages = 'download' | 'settings' | 'channel' | 'all';
 
 type NotificationType = {
   title: string;

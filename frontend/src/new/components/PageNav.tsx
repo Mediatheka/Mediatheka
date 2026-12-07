@@ -4,7 +4,7 @@ import { nextPage } from '../pagination';
 import { Button } from '../ui/button';
 
 // Shared pager for collections; the page lives in the ?page= search parameter.
-export function PageNav({
+function PageNav({
   pagination,
   page,
   noun,

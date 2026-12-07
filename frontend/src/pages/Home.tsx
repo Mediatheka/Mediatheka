@@ -1,6 +1,6 @@
 import type { ChannelType } from './Channels';
 
-export type PlayerType = {
+type PlayerType = {
   watched: boolean;
   duration: number;
   duration_str: string;
@@ -8,7 +8,7 @@ export type PlayerType = {
   position: number;
 };
 
-export type StreamType = {
+type StreamType = {
   type: string;
   index: number;
   codec: string;
@@ -17,7 +17,7 @@ export type StreamType = {
   bitrate: number;
 };
 
-export type Subtitles = {
+type Subtitles = {
   ext: string;
   url: string;
   name: string;
@@ -48,7 +48,7 @@ export type VideoType = {
   youtube_id: string;
 };
 
-export type DownloadsType = {
+type DownloadsType = {
   limit_speed: boolean;
   sleep_interval: number;
   format: boolean;

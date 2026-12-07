@@ -9,7 +9,7 @@ import updateUserConfig from '../api/actions/updateUserConfig';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import { Collection } from './components/Collection';
 import VideoCard from './components/VideoCard';
-import VideoCollection, { VideoCollectionSkeleton } from './components/VideoCollection';
+import { VideoCollection, VideoCollectionSkeleton } from './components/VideoCollection';
 import EmbeddableVideoPlayer from './components/EmbeddableVideoPlayer';
 import { Button } from './ui/button';
 import CollectionToolbar from './components/CollectionToolbar';
@@ -329,5 +329,3 @@ export function Home() {
     </div>
   );
 }
-
-export default Home;

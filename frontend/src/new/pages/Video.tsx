@@ -28,7 +28,7 @@ import {
 } from '../ui/alert-dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { playerMediaUrl } from '../lib/player';
-import { isoDate } from '../videoMetadata';
+import { duration, isoDate } from '../videoMetadata';
 
 function dataOrThrow<T>(response: ApiResponseType<T>): T | undefined {
   if (response.error || response.status < 200 || response.status >= 300)
@@ -156,7 +156,12 @@ export default function Video() {
             </p>
           )}
           <div className="flex flex-wrap items-start justify-between gap-3">
-            <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{current.title}</h1>
+            <div>
+              <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{current.title}</h1>
+              <p className="text-sm text-muted-foreground">
+                Duration: {duration(current.player.duration)}
+              </p>
+            </div>
             {appSettingsConfig.application.enable_cast && (
               <GoogleCast video={current} setRefresh={refresh} onWatchStateChanged={refresh} />
             )}
@@ -257,7 +262,8 @@ export default function Video() {
                     {item.channel.channel_name}
                   </Link>
                   <p className="text-sm">
-                    {item.player.duration_str} · {item.player.watched ? 'Watched' : 'Unwatched'}
+                    {duration(item.player.duration)} ·{' '}
+                    {item.player.watched ? 'Watched' : 'Unwatched'}
                   </p>
                   <p className="text-sm text-muted-foreground">{isoDate(item.published)}</p>
                   <Progress

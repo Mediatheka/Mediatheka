@@ -1,7 +1,7 @@
 import APIClient from '../../functions/APIClient';
 import deleteVideoProgressById from './deleteVideoProgressById';
 
-export type Watched = {
+type Watched = {
   id: string;
   is_watched: boolean;
 };

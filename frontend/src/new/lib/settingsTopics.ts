@@ -3,6 +3,7 @@ import NewRoutes from '../routes';
 export const settingsTopics = [
   { slug: 'downloads', label: 'Downloads', manage: true },
   { slug: 'system', label: 'System', manage: false },
+  { slug: 'tasks', label: 'Tasks', manage: true },
   { slug: 'info', label: 'System information', manage: false },
 ] as const;
 

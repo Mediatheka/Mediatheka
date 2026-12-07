@@ -36,7 +36,7 @@ import { useTaskStore } from '../lib/tasks';
 
 import type { DownloadResponseType } from '../lib/download';
 
-export function Download() {
+function Download() {
   const { confirm, dialog } = useConfirm();
   const admin = useCanManageApp();
   const { userConfig, setUserConfig } = useUserConfigStore();

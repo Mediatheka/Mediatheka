@@ -4,8 +4,8 @@ import type { Database } from "../../shared/db/client.ts";
 import { isTaskName, TASK_CONFIG, type TaskConfig, type TaskQueue } from "../../shared/jobs/index.ts";
 import { listMessages } from "../../shared/runtime/messages.ts";
 import { createScheduleService } from "./schedules.ts";
-import type { Notification, TaskResult } from "./schema.ts";
-import { taskRow } from "./schema.ts";
+import type { FinishedRunGroup, GroupedTaskRuns, Notification, TaskResult, TaskRun, TaskRuns } from "./schema.ts";
+import { runProgress, taskRow, taskRunRow } from "./schema.ts";
 
 // Python's datetime.isoformat() of the UTC value Django reads: microseconds only when there are any.
 const ROWS = sql`
@@ -61,6 +61,55 @@ export function serializeNotification(item: Record<string, unknown>): Notificati
 	return out;
 }
 
+// Runs not done yet: queued (PENDING), waiting to resume after worker loss (RETRY), or working (STARTED).
+const UNFINISHED = ["PENDING", "RETRY", "STARTED"];
+const FINISHED_ROW_LIMIT = 50;
+// Bound the history returned by the query even when many runs form one disclosure.
+const FINISHED_RUN_LIMIT = 1000;
+
+function groupFinished(runs: TaskRun[]): FinishedRunGroup[] {
+	const groups: FinishedRunGroup[] = [];
+	for (const run of runs) {
+		const previous = groups.at(-1);
+		if (previous && run.status !== "FAILURE" && previous[0].status === run.status && previous[0].name === run.name) {
+			previous.push(run);
+		} else {
+			if (groups.length === FINISHED_ROW_LIMIT) break;
+			groups.push([run]);
+		}
+	}
+	return groups;
+}
+
+async function selectRuns(database: Database, where: SQL): Promise<TaskRun[]> {
+	const rows = await database.rows(sql`
+		SELECT task_id, name, status, command, progress, result, traceback,
+			to_char(date_done AT TIME ZONE 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.MS"Z"') AS date_done
+		FROM task_run ${where}
+	`);
+	return z
+		.array(taskRunRow)
+		.parse(rows)
+		.map((row) => {
+			const config = isTaskName(row.name) ? TASK_CONFIG[row.name] : undefined;
+			// The last progress message the run wrote (JobContext.progress); a run that wrote none has none.
+			const progress = runProgress.safeParse(row.progress).data;
+			return {
+				task_id: row.task_id,
+				name: row.name,
+				title: progress?.title ?? config?.title ?? row.name,
+				status: row.status,
+				command: row.command,
+				api_stop: config?.api_stop ?? false,
+				messages: progress?.messages ?? [],
+				progress: typeof progress?.progress === "number" ? progress.progress : null,
+				result: row.result,
+				traceback: row.traceback,
+				date_done: row.date_done,
+			};
+		});
+}
+
 export type TaskService = ReturnType<typeof createTaskService>;
 
 /** The task API (django:task/views.py, task_manager.py) and the in-app notifications (common/views.py). */
@@ -71,6 +120,21 @@ export function createTaskService({
 	database: Database;
 	queue: Pick<TaskQueue, "enqueue" | "requestStop">;
 }) {
+	async function selectTaskRuns(finishedLimit: number): Promise<TaskRuns> {
+		const [unfinished, finished] = await Promise.all([
+			selectRuns(database, sql`WHERE status IN ${UNFINISHED} ORDER BY id`),
+			selectRuns(
+				database,
+				sql`WHERE status NOT IN ${UNFINISHED} ORDER BY date_done DESC NULLS LAST, id DESC LIMIT ${finishedLimit}`,
+			),
+		]);
+		return {
+			waiting: unfinished.filter((run) => run.status !== "STARTED"),
+			running: unfinished.filter((run) => run.status === "STARTED"),
+			finished,
+		};
+	}
+
 	return {
 		/** The stored task schedules (/api/task/schedule/). */
 		schedules: createScheduleService(database),
@@ -87,6 +151,12 @@ export function createTaskService({
 			return queue.enqueue(name, {});
 		},
 		stop: (taskId: string) => queue.requestStop(taskId),
+		/** The admin task list: unfinished runs in queue order and the most recent finished ones. */
+		runs: () => selectTaskRuns(FINISHED_ROW_LIMIT),
+		async groupedRuns(): Promise<GroupedTaskRuns> {
+			const { finished, ...active } = await selectTaskRuns(FINISHED_RUN_LIMIT);
+			return { ...active, finished: groupFinished(finished) };
+		},
 		/** RuntimeStore.list_items("message:") filtered by group prefix; only admins see task progress. */
 		async notifications(filter: string | undefined, isAdmin: boolean): Promise<Notification[]> {
 			const items = await listMessages(database, "message:");

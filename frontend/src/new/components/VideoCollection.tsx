@@ -361,5 +361,3 @@ export function VideoCollection({
     </div>
   );
 }
-
-export default VideoCollection;

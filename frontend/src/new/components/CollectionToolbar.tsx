@@ -58,7 +58,7 @@ const settingNames: Partial<Record<ConfigKey, string>> = {
 
 // One filter, sort and view bar for every collection. Each control is opt-in and writes the
 // user config key it is given; filter and sort changes go back to the first page.
-export function CollectionToolbar({
+function CollectionToolbar({
   watched,
   type = false,
   sort = false,

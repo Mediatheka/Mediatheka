@@ -3,14 +3,6 @@ import getApiUrl from '../../configuration/getApiUrl';
 import getFetchCredentials from '../../configuration/getFetchCredentials';
 import getCookie from '../../functions/getCookie';
 
-export type LoginResponseType = {
-  token?: string;
-  user_id: number;
-  is_superuser: boolean;
-  is_staff: boolean;
-  user_groups: [];
-};
-
 const signIn = async (username: string, password: string, saveLogin: boolean) => {
   // works differently, response status is checked
   const apiUrl = getApiUrl();

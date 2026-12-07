@@ -20,6 +20,9 @@ const routes = load('../src/new/routes.ts').default;
 const { safeReturnTo, loginHref } = load('../src/new/lib/navigation.ts', {
   '../routes': { default: routes },
 });
+const { settingsTopics } = load('../src/new/lib/settingsTopics.ts', {
+  '../routes': { default: routes },
+});
 
 test('known routes preserve query and hash', () => {
   for (const path of [
@@ -58,6 +61,12 @@ test('known routes preserve query and hash', () => {
     const path = `/settings/${section}/?tab=advanced#legacy`;
     assert.equal(safeReturnTo(path), path);
   }
+  // Every settings topic survives sign-in: the Tasks page once returned to Home.
+  for (const { slug } of settingsTopics) {
+    const path = routes.SettingsTopic(slug);
+    assert.equal(safeReturnTo(path), path);
+  }
+  assert.equal(safeReturnTo(routes.ChannelConfiguration('UC123')), '/channel/UC123/configuration/');
   assert.equal(safeReturnTo('/about/'), '/');
   assert.equal(safeReturnTo('/channel/UC123/about/'), '/channel/UC123/about/');
 });

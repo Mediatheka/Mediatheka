@@ -8,7 +8,7 @@ export type ChannelDiscoverItem = {
   channel_followed: boolean;
 };
 
-export type ChannelDiscoverResponse = {
+type ChannelDiscoverResponse = {
   data: ChannelDiscoverItem[];
   paginate: PaginationType;
 };

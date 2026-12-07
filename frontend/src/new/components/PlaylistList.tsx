@@ -146,5 +146,3 @@ function PlaylistListItem({
     </CollectionItem>
   );
 }
-
-export default PlaylistList;

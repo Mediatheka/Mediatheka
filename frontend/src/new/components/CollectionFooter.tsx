@@ -6,7 +6,7 @@ import PageNav from './PageNav';
 
 // Below a collection: the pager when paging is on, otherwise loading the next batch as the
 // end of the list scrolls into view. The buttons support keyboard loading and retries.
-export function CollectionFooter<T>({ list, noun }: { list: PagedList<T>; noun: string }) {
+function CollectionFooter<T>({ list, noun }: { list: PagedList<T>; noun: string }) {
   const sentinel = useRef<HTMLDivElement>(null);
   const { paging, hasMore, loadMore, loading, items } = list;
   useEffect(() => {

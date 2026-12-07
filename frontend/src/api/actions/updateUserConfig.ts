@@ -2,20 +2,7 @@ import { ViewStylesType } from '../../configuration/constants/ViewStyle';
 import APIClient from '../../functions/APIClient';
 import { SortByType, SortOrderType, VideoTypes } from '../loader/loadVideoListByPage';
 
-export type ColourVariants =
-  | 'dark.css'
-  | 'light.css'
-  | 'matrix.css'
-  | 'midnight.css'
-  | 'custom.css';
-
-export const ColourConstant = {
-  Dark: 'dark.css',
-  Light: 'light.css',
-  Matrix: 'matrix.css',
-  Midnight: 'midnight.css',
-  Custom: 'custom.css',
-};
+type ColourVariants = 'dark.css' | 'light.css' | 'matrix.css' | 'midnight.css' | 'custom.css';
 
 export type UserConfigType = {
   stylesheet: ColourVariants;

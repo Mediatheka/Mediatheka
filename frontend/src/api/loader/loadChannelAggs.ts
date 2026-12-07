@@ -1,6 +1,6 @@
 import APIClient from '../../functions/APIClient';
 
-export type ChannelAggsType = {
+type ChannelAggsType = {
   total_items: {
     value: number;
   };

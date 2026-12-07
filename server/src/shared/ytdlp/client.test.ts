@@ -68,14 +68,15 @@ describe("recorded yt-dlp output", () => {
 		expect(logLines).toContain("yt-dlp metadata fetch failed: reason=unavailable");
 	});
 
-	it("reports a missing podcasts tab", async () => {
-		const { ytdlp, driver } = replayedYtDlp();
+	it("reports a missing podcasts tab without logging a failure", async () => {
+		const { ytdlp, driver, logLines } = replayedYtDlp();
 		driver.answer(fixture("no-podcasts-tab.jsonl"));
 		const result = await ytdlp.listEntries("https://www.youtube.com/channel/UC4QobU6STFB0P71PMvOGN5A/podcasts");
 		expect(result).toEqual({
 			ok: false,
 			failure: { kind: "other", reason: "no_tab", message: "This channel does not have a podcasts tab" },
 		});
+		expect(logLines).toEqual([]);
 	});
 });
 

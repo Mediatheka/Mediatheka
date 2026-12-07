@@ -55,7 +55,7 @@ import {
   SheetDescription,
   SheetTrigger,
 } from './ui/sheet';
-import Home from './Home';
+import { Home } from './Home';
 import Video from './pages/Video';
 import Channels from './pages/Channels';
 import Channel from './pages/Channel';

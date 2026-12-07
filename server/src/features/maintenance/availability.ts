@@ -1,4 +1,4 @@
-import { sql } from "drizzle-orm";
+import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
@@ -13,6 +13,9 @@ import { isConfirmedUnavailable } from "./gone.ts";
 
 export const ACTIVE_MAX_BATCH_SIZE = 9999;
 export const INACTIVE_BATCH_SIZE = 10;
+// At 50 per daily run, the 314 remaining checks fit in seven runs with room for a small backlog increase.
+const INACTIVE_BACKLOG_BATCH_SIZE = 50;
+const INACTIVE_BACKLOG_SINCE = "2026-11-30T00:00:00+01:00";
 const RECHECK_DAYS = 90;
 
 export type AvailabilityDeps = Readonly<{
@@ -46,20 +49,29 @@ export async function checkAvailability(deps: AvailabilityDeps, task?: JobContex
 	const now = deps.now ?? (() => new Date());
 	const cutoff = new Date(now().getTime() - RECHECK_DAYS * 24 * 60 * 60 * 1000).toISOString();
 	const [counted] = await deps.database.rows(sql`SELECT count(*)::int AS n FROM video WHERE active`);
-	const limits: [boolean, number][] = [
-		[true, activeBatchSize(Number(counted?.n ?? 0), deps.activeMaxBatchSize)],
-		[false, deps.inactiveBatchSize ?? INACTIVE_BATCH_SIZE],
-	];
-	// Both cohorts are read before a lookup can move a row between them.
-	const batches: [boolean, z.infer<typeof dueRow>[]][] = [];
-	for (const [active, limit] of limits) {
+	const dueVideos = async (active: boolean, due: SQL, limit: number) => {
 		const rows = await deps.database.rows(sql`
 			SELECT id, availability_checked_at::text AS checked_at FROM video
-			WHERE active = ${active} AND (availability_checked_at IS NULL OR availability_checked_at <= ${cutoff}::timestamptz)
+			WHERE active = ${active} AND (availability_checked_at IS NULL OR ${due})
 			ORDER BY availability_checked_at ASC NULLS FIRST, id LIMIT ${limit}
 		`);
-		batches.push([active, z.array(dueRow).parse(rows)]);
-	}
+		return z.array(dueRow).parse(rows);
+	};
+	// Both cohorts are read before a lookup can move a row between them.
+	const due = sql`availability_checked_at <= ${cutoff}::timestamptz`;
+	const active = await dueVideos(true, due, activeBatchSize(Number(counted?.n ?? 0), deps.activeMaxBatchSize));
+	const backlog = await dueVideos(
+		false,
+		sql`availability_checked_at < ${INACTIVE_BACKLOG_SINCE}::timestamptz`,
+		deps.inactiveBatchSize ?? INACTIVE_BACKLOG_BATCH_SIZE,
+	);
+	const inactive = backlog.length
+		? backlog
+		: await dueVideos(false, due, deps.inactiveBatchSize ?? INACTIVE_BATCH_SIZE);
+	const batches = [
+		[true, active],
+		[false, inactive],
+	] as const;
 	const interval = (await getSettings(deps.database)).downloads.sleep_interval || 0;
 	// rand_sleep starts at half the interval, so two seconds keep at least one second between lookups.
 	const pacing = { downloads: { sleep_interval: Math.max(2, interval) } };

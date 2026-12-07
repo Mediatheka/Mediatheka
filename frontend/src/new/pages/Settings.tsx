@@ -11,10 +11,12 @@ import { Button } from '../ui/button';
 import SettingsDownloads from './SettingsDownloads';
 import SettingsSystem from './SettingsSystem';
 import SettingsInfo from './SettingsInfo';
+import SettingsTasks from './SettingsTasks';
 
 const pages: Record<SettingsTopic, () => React.ReactNode> = {
   downloads: SettingsDownloads,
   system: SettingsSystem,
+  tasks: SettingsTasks,
   info: SettingsInfo,
 };
 

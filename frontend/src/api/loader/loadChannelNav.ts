@@ -1,6 +1,6 @@
 import APIClient from '../../functions/APIClient';
 
-export type ChannelNavResponseType = {
+type ChannelNavResponseType = {
   has_streams: boolean;
   has_shorts: boolean;
   has_podcasts: boolean;

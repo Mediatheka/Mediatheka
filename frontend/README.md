@@ -36,6 +36,7 @@ Checks (existing npm toolchain):
 npm run build
 node --test tests/*.mjs
 npm run lint
+npm run check:reachability
 ```
 
 `tests/classic-buttons.mjs` retired with classic markup and styles. Modern

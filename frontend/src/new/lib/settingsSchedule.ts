@@ -60,6 +60,7 @@ export function scheduleTimestamp(value: string | null | undefined): string {
 }
 
 /** One-line description of a stored schedule. */
+/** @public Loaded by new-settings.mjs through VM. */
 export function scheduleSummary(schedule: string): string {
   const { mode, time, weekday, cron } = scheduleDraft(schedule);
   if (mode === 'daily') return `Daily ${time}`;

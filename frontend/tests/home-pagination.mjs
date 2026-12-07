@@ -62,6 +62,12 @@ test('video metadata handles index date/timestamp formats and bounded progress',
   assert.equal(isoDate('2024-02-09'), '2024-02-09');
   assert.equal(isoDate('1707436800'), '2024-02-09');
   assert.equal(duration(3661), '1:01:01');
+  // Leading parts that carry nothing are omitted: no hour for a video under one hour.
+  assert.equal(duration(82800), '23:00:00');
+  assert.equal(duration(3600), '1:00:00');
+  assert.equal(duration(1390), '23:10');
+  assert.equal(duration(1578), '26:18');
+  assert.equal(duration(45), '0:45');
   assert.equal(duration(NaN), '0:00');
   assert.equal(progress(200, 100), 100);
   assert.equal(progress(10, 0), 0);

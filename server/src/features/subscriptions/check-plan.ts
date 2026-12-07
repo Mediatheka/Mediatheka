@@ -1,7 +1,8 @@
 import { createHash } from "node:crypto";
 
-// django:download/src/channel_schedule.py: the adaptive plan of one channel check, in epoch seconds (UTC). The
-// replays in docs/channel-schedule.json pin its outputs; check-plan.test.ts runs them unchanged.
+// django:download/src/channel_schedule.py: the adaptive plan of one channel check, in epoch seconds (UTC), extended by
+// late upload detection to find late uploads within hours (docs/channel-check-observations.md). The replays in
+// docs/channel-schedule.json pin its outputs; check-plan.test.ts runs them unchanged.
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;
@@ -85,29 +86,89 @@ export function fallbackDue(now: number, channelId: string): number {
 
 type Cadence = [anchor: number, interval: number, daily: boolean];
 
-function fitCadence(samples: Iterable<number>, now: number, daily: boolean): Cadence | null {
-	const times = [...new Set(samples)]
+/** The newest eight distinct samples of the last 90 days, oldest first. */
+function recent(samples: Iterable<number>, now: number): number[] {
+	return [...new Set(samples)]
 		.filter((t) => now - 90 * DAY <= t && t <= now)
 		.sort((a, b) => a - b)
 		.slice(-8);
+}
+
+function fitCadence(samples: Iterable<number>, now: number, daily: boolean): Cadence | null {
+	const times = recent(samples, now);
 	const gaps = times.slice(1).map((t, i) => t - (times[i] as number));
 	if (gaps.length < 3) return null;
-	const tolerance = daily ? DAY : HOUR;
-	// Hold out the newest two gaps: both must match predictions made using only the earlier gaps.
+	// Hold out the newest two gaps: both must match predictions made using only the earlier gaps. A precise fit
+	// allows an eighth of the interval (at least an hour) of upload-time jitter, as a daily channel publishing
+	// between 16:00 and 20:00 shows; a wider spread falls back to whole-day windows.
 	for (const i of [gaps.length - 2, gaps.length - 1]) {
-		if (Math.abs((gaps[i] as number) - medianLow(gaps.slice(0, i))) > tolerance) return null;
+		const expected = medianLow(gaps.slice(0, i));
+		const tolerance = daily ? DAY : Math.max(HOUR, expected / 8);
+		if (Math.abs((gaps[i] as number) - expected) > tolerance) return null;
 	}
 	const interval = medianLow(gaps);
 	if (interval < (daily ? DAY : 4 * HOUR)) return null;
 	return [times.at(-1) as number, interval, daily];
 }
 
-function cadenceOf(history: Publications, now: number): Cadence | null {
+function recentValues(history: Publications, now: number): string[] {
 	const oldest = Math.floor((now - 90 * DAY) / DAY) * DAY;
-	const values = Object.values(history).filter((v): v is string => Boolean(v) && epochDay(v as string) >= oldest);
-	const precise = values.filter((v) => v.length > 10).map((v) => Math.trunc(isoSeconds(v)));
-	const days = values.map((v) => epochDay(v));
-	return fitCadence(precise, now, false) ?? fitCadence(days, now, true);
+	return Object.values(history).filter((v): v is string => Boolean(v) && epochDay(v as string) >= oldest);
+}
+
+function preciseTimes(values: readonly string[]): number[] {
+	return values.filter((v) => v.length > 10).map((v) => Math.trunc(isoSeconds(v)));
+}
+
+function cadenceOf(history: Publications, now: number): Cadence | null {
+	const values = recentValues(history, now);
+	return fitCadence(preciseTimes(values), now, false) ?? fitCadence(values.map(epochDay), now, true);
+}
+
+/** The usual UTC time of day of the channel's recent precise uploads in seconds, null without any. */
+function usualTimeOfDay(history: Publications, now: number): number | null {
+	const times = recent(preciseTimes(recentValues(history, now)), now);
+	return times.length ? medianLow(times.map((t) => mod(t, DAY))) : null;
+}
+
+/** True for a whole-day window of the daily fit; precise windows span two hours. */
+function wholeDay(prediction: Prediction): boolean {
+	return prediction[1] - prediction[0] >= DAY;
+}
+
+/** Hours a daily window keeps being checked after the usual upload time: a quarter of the day. */
+const DAILY_FOLLOW_UP = DAY / 4;
+
+/**
+ * The next check of a window that has not ended: a quarter hour after its end, or for a whole-day window first an
+ * hour and a quarter after the usual upload time of day, then hourly for a quarter of the day. A channel
+ * without precise upload times keeps the check after the day ends.
+ */
+function windowCheck(prediction: Prediction, now: number, history: Publications): number {
+	const close = prediction[1] + HOUR / 4;
+	const usual = wholeDay(prediction) ? usualTimeOfDay(history, now) : null;
+	if (usual === null) return close;
+	const first = prediction[0] + usual + HOUR + HOUR / 4;
+	if (now < first) return Math.min(first, close);
+	const next = first + (Math.floor((now - first) / HOUR) + 1) * HOUR;
+	return next <= first + DAILY_FOLLOW_UP && next < close ? next : close;
+}
+
+/**
+ * The next follow-up after an empty precise window that was already retried once: every hour (every two for
+ * cadences longer than two days) while a quarter of the interval since the window's end has not passed, so a late
+ * upload is found within hours instead of a whole interval later. Null when the follow-ups are over or the
+ * cycle's upload has been found outside the window.
+ */
+function followUp(prediction: Prediction, now: number, history: Publications): number | null {
+	if (wholeDay(prediction) || now < prediction[1]) return null;
+	const cadence = cadenceOf(history, now);
+	if (!cadence || cadence[2]) return null;
+	const [anchor, interval] = cadence;
+	// An upload of this cycle just outside the window was found already: nothing is late.
+	if (anchor > prediction[0] - interval / 2) return null;
+	const next = now + (interval > 2 * DAY ? 2 * HOUR : HOUR);
+	return next <= prediction[1] + interval / 4 ? next : null;
 }
 
 function matches(value: string | null, start: number, end: number): boolean {
@@ -130,9 +191,10 @@ function outcomeOf(
 	if (failed) return "error";
 	if (prediction && Object.values(discovered).some((v) => matches(v, prediction[0], prediction[1]))) return "hit";
 	if (Object.keys(discovered).length) return "surprise";
-	if (!prediction || now < prediction[1]) return "quiet";
+	// A retried window was already counted as a miss; its follow-ups are quiet however late they run.
+	if (!prediction || now < prediction[1] || prediction[2]) return "quiet";
 	if (now > prediction[1] + 2 * HOUR) return "late";
-	return prediction[2] ? "quiet" : "miss";
+	return "miss";
 }
 
 function nextWindow(now: number, history: Publications): [Prediction | null, number, PlanReason] {
@@ -144,7 +206,8 @@ function nextWindow(now: number, history: Publications): [Prediction | null, num
 	const [before, after] = daily ? [0, DAY] : [HOUR, HOUR];
 	const center = anchor + Math.max(1, Math.floor((now - anchor - after) / interval) + 1) * interval;
 	const end = center + after;
-	return [[center - before, end, false], end + HOUR / 4 - now, "window"];
+	const upcoming: Prediction = [center - before, end, false];
+	return [upcoming, windowCheck(upcoming, now, history) - now, "window"];
 }
 
 export type ScheduleInput = {
@@ -174,6 +237,7 @@ export function schedule({
 		!prediction[2] &&
 		prediction[1] <= now &&
 		now <= prediction[1] + 2 * HOUR;
+	const following = outcome === "quiet" && prediction?.[2] ? followUp(prediction, now, history) : null;
 	let upcoming: Prediction | null;
 	let delay: number;
 	let reason: PlanReason;
@@ -181,11 +245,15 @@ export function schedule({
 		upcoming = retry && prediction ? [prediction[0], prediction[1], true] : prediction;
 		delay = HOUR;
 		reason = retry ? "empty_retry" : "error_retry";
+	} else if (following !== null && prediction) {
+		upcoming = prediction;
+		delay = following - now;
+		reason = "empty_retry";
 	} else {
 		[upcoming, delay, reason] = nextWindow(now, history);
 		if (prediction && now < prediction[1] && (outcome === "quiet" || outcome === "skipped")) {
 			upcoming = prediction;
-			delay = prediction[1] + HOUR / 4 - now;
+			delay = windowCheck(prediction, now, history) - now;
 			reason = "window";
 		}
 	}

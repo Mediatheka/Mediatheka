@@ -1,6 +1,6 @@
 import APIClient from '../../functions/APIClient';
 
-export type PlaylistEntryType = {
+type PlaylistEntryType = {
   youtube_id: string;
   title: string;
   uploader: string;
@@ -25,7 +25,7 @@ export type PlaylistType = {
   _score: number;
 };
 
-export type PlaylistResponseType = PlaylistType;
+type PlaylistResponseType = PlaylistType;
 
 const loadPlaylistById = async (playlistId: string | undefined) => {
   return APIClient<PlaylistResponseType>(`/api/playlist/${playlistId}/`);

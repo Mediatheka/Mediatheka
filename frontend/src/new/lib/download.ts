@@ -1,5 +1,5 @@
 // Why an ignored row is ignored; absent means the user ignored it.
-export type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter';
+type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter';
 const IGNORE_LABELS: Record<IgnoreReason, string> = {
   rolling_window: 'Ignored by rolling window',
   members_only: 'Members-only',

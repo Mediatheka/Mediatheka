@@ -4,6 +4,7 @@ import type { CookieStateType } from '../../api/loader/loadCookie';
 import { useAppSettingsStore } from '../../stores/AppSettingsStore';
 
 type ApiResponse<T> = { status: number; data?: T; error?: { error?: string } };
+/** @public Loaded by new-settings-application.mjs through VM. */
 export function requireData<T>(response: ApiResponse<T>, name: string): T {
   if (
     response.status < 200 ||
@@ -22,6 +23,7 @@ function record(value: unknown, name: string): Record<string, unknown> {
 function nullableNumber(value: unknown) {
   return value === null || (typeof value === 'number' && Number.isFinite(value));
 }
+/** @public Loaded by new-settings-application.mjs through VM. */
 export function validateAppSettings(value: unknown): AppSettingsConfigType {
   const root = record(value, 'application settings');
   const subscriptions = record(root.subscriptions, 'subscriptions');
@@ -55,6 +57,7 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
     throw new Error('Invalid application settings values.');
   return value as AppSettingsConfigType;
 }
+/** @public Loaded by new-settings-application.mjs through VM. */
 export function validateCookie(value: unknown): CookieStateType {
   const cookie = record(value, 'cookie');
   if (

@@ -2,21 +2,13 @@ import { ConfigType, VideoType } from '../../pages/Home';
 import { PaginationType } from '../../components/Pagination';
 import APIClient from '../../functions/APIClient';
 
-export type VideoListByFilterResponseType = {
+type VideoListByFilterResponseType = {
   data?: VideoType[];
   config?: ConfigType;
   paginate?: PaginationType;
 };
 
 export type SortByType = 'published' | 'downloaded' | 'duration' | 'mediasize' | 'width' | 'height';
-export const SortByEnum = {
-  Published: 'published',
-  Downloaded: 'downloaded',
-  Duration: 'duration',
-  'Media Size': 'mediasize',
-  Width: 'width',
-  Height: 'height',
-};
 
 export type SortOrderType = 'asc' | 'desc';
 export const SortOrderEnum = {

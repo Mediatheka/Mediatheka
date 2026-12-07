@@ -7,5 +7,5 @@ export {
 	validateConfig,
 	validateCron,
 } from "./schedules.ts";
-export type { Notification, StartedTask, TaskResult } from "./schema.ts";
+export type { Notification, StartedTask, TaskResult, TaskRun, TaskRuns } from "./schema.ts";
 export { createTaskService, type TaskService } from "./service.ts";

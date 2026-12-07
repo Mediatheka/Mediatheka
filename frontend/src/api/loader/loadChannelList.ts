@@ -3,7 +3,7 @@ import APIClient from '../../functions/APIClient';
 import { ChannelType } from '../../pages/Channels';
 import { ConfigType } from '../../pages/Home';
 
-export type ChannelsListResponse = {
+type ChannelsListResponse = {
   data: ChannelType[];
   paginate: PaginationType;
   config?: ConfigType;

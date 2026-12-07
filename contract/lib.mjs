@@ -1,5 +1,4 @@
-// The contract replay shared by run.mjs (one backend against the recording) and
-// parity.mjs (Django against the new server). See contract/README.md.
+// The contract replay behind run.mjs and its test. See contract/README.md.
 import { createHash } from 'node:crypto';
 import { readFileSync, readdirSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
@@ -8,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 export const root = dirname(fileURLToPath(import.meta.url));
 
 // Credentials of the seeded accounts. The administrator is the container's
-// APP_USERNAME/APP_PASSWORD account; the rest comes from contract/seed/seed.sql.
+// APP_USERNAME/APP_PASSWORD account; the rest comes from the contract seed in contract/seed/django.sql.
 const actors = {
 	anonymous: {},
 	'admin-session': {
@@ -218,6 +217,87 @@ export function compare(expect, observed, ignores = []) {
 		actualView.bodyBytes = observed.bodyBytes;
 	}
 	return diff(expectedView, actualView, '', ignores, []);
+}
+
+const METHOD = /^(GET|POST|PUT|PATCH|DELETE|HEAD|\*) (\/\S*)$/;
+const VIEW_POINTER = /^\/(status|headers|json|bodySha256|bodyBytes)(\/|$)/;
+const JSON_POINTER = /^\/json(\/|$)/;
+
+// "METHOD /path" names one route; a trailing "*" on the path matches every
+// contract path with that prefix, and method "*" every method.
+function matcher(pattern) {
+	const [, method, path] = METHOD.exec(pattern) ?? [];
+	if (!path) return null;
+	const prefix = path.endsWith('*') ? path.slice(0, -1) : null;
+	return key => {
+		const [keyMethod, keyPath] = key.split(' ');
+		if (method !== '*' && method !== keyMethod) return false;
+		return prefix === null ? keyPath === path : keyPath.startsWith(prefix);
+	};
+}
+
+/** Validates the allowlist against the contract routes; every entry needs a reason and the decision behind it. */
+export function loadAllowlist(document, keys) {
+	const problems = [];
+	const entries = Array.isArray(document?.entries) ? document.entries : null;
+	if (!entries) {
+		return { problems: ['allowlist: expected an "entries" array'], dropped: new Map(), ignores: () => [], unordered: () => [], droppingEntries: 0 };
+	}
+	const dropped = new Map();
+	const ignoreRules = [];
+	const unorderedRules = [];
+	let droppingEntries = 0;
+	entries.forEach((entry, index) => {
+		const name = `allowlist entry ${index + 1} (${entry?.match ?? 'no match'})`;
+		const match = typeof entry?.match === 'string' ? matcher(entry.match) : null;
+		if (!match) return problems.push(`${name}: "match" must be "METHOD /path" with an optional trailing *`);
+		if (typeof entry.reason !== 'string' || !entry.reason.trim()) problems.push(`${name}: needs a reason`);
+		if (typeof entry.decision !== 'string' || !entry.decision.trim()) problems.push(`${name}: needs the decision that justifies it`);
+		const hasIgnore = entry.ignore !== undefined;
+		const hasUnordered = entry.unordered !== undefined;
+		if ((entry.dropped === true) === (hasIgnore || hasUnordered)) {
+			return problems.push(`${name}: set either "dropped": true or "ignore" and/or "unordered"`);
+		}
+		const matched = keys.filter(match);
+		if (!matched.length) problems.push(`${name}: matches no contract route`);
+		if (entry.dropped) {
+			droppingEntries += 1;
+			for (const key of matched) dropped.set(key, entry.reason);
+		}
+		if (hasIgnore) {
+			if (!Array.isArray(entry.ignore) || !entry.ignore.length || !entry.ignore.every(p => typeof p === 'string' && VIEW_POINTER.test(p))) {
+				problems.push(`${name}: "ignore" must list pointers into /status, /headers, /json or /bodySha256`);
+			} else ignoreRules.push({ match, pointers: entry.ignore });
+		}
+		// Arrays whose order is the accepted difference: both answers are sorted there before comparing.
+		if (hasUnordered) {
+			if (!Array.isArray(entry.unordered) || !entry.unordered.length || !entry.unordered.every(p => typeof p === 'string' && JSON_POINTER.test(p))) {
+				problems.push(`${name}: "unordered" must list pointers into /json`);
+			} else unorderedRules.push({ match, pointers: entry.unordered });
+		}
+	});
+	const pointers = rules => key => rules.filter(rule => rule.match(key)).flatMap(rule => rule.pointers);
+	return { problems, dropped, ignores: pointers(ignoreRules), unordered: pointers(unorderedRules), droppingEntries };
+}
+
+// Printed differences are bounded and mask credential-like fields, so a CI log never carries a token or password.
+const SECRET = /token|key|password|secret|csrf|session|cookie|nonce|verifier|authorization/i;
+const SHOWN_CHARACTERS = 400;
+
+export function isSecret(name) {
+	return SECRET.test(name ?? '');
+}
+
+function mask(value) {
+	if (Array.isArray(value)) return value.map(mask);
+	if (value && typeof value === 'object') {
+		return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, isSecret(name) ? '<masked>' : mask(item)]));
+	}
+	return value;
+}
+
+export function shown(value) {
+	return brief(mask(value));
 }
 
 export function loadCaseFiles() {

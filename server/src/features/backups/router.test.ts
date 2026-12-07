@@ -9,7 +9,7 @@ import type { TaskName } from "../../shared/jobs/index.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { createBackups } from "./service.ts";
 
-// Ported from backend/appsettings/tests/test_backup_api_safety.py plus the views of appsettings/views.py; the
+// Ported from django:appsettings/tests/test_backup_api_safety.py plus the views of appsettings/views.py; the
 // contract cases in contract/cases/20-admin-reads.json and 60-mutations.json check the same answers against Django.
 
 const NAME = "backup-20261026T120000Z-manual.dump";
@@ -191,7 +191,7 @@ describe("tasks", () => {
 			const response = await request("admin", "POST", `${LIST}${name}/`);
 			expect(response.status).toBe(409);
 			expect(((await response.json()) as { error: string }).error).toMatch(
-				/^Online restore is disabled\. .*restore_backup/,
+				/^Online restore is disabled\. .*bun src\/index\.ts restore .*--quiesced/,
 			);
 		}
 		expect(started).toEqual([]);

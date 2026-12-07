@@ -43,7 +43,7 @@ export function searchRank(fields: readonly TextColumn[], terms: string): SQL<nu
  * so this finds it through the full-text index even when the query's AND or phrase does not match. Lexemes are quoted
  * for tsquery input: a quote doubled, a backslash escaped.
  */
-function anyLexeme(terms: string): SQL {
+export function anyLexeme(terms: string): SQL {
 	return sql`coalesce(array_to_string(array(select '''' || replace(replace(lexeme, '\\', '\\\\'), '''', '''''') || ''''
 		from unnest(tsvector_to_array(to_tsvector('english'::regconfig, ${terms}))) as lexeme), ' | '), '')::tsquery`;
 }

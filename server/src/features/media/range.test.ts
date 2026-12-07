@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseRange } from "./range.ts";
 
-// Expectations from backend/common/src/streaming.py and its tests (common/tests/test_streaming.py).
+// Expectations from django:common/src/streaming.py and its tests (common/tests/test_streaming.py).
 describe("parseRange", () => {
 	it("serves the whole file without a usable single byte range", () => {
 		for (const header of [
@@ -43,7 +43,7 @@ describe("parseRange", () => {
 	});
 
 	it("answers Django's own streaming cases alike", () => {
-		// backend/common/tests/test_src/test_streaming.py
+		// django:common/tests/test_src/test_streaming.py
 		const ranges: [string, number, [number, number]][] = [
 			["bytes=0-0", 1000, [0, 0]],
 			["bytes=0-499", 1000, [0, 499]],

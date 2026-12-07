@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineJob, notPortedYet } from "../../../shared/jobs/index.ts";
 
-// Data as Django's task takes it (backend/task/tasks.py check_reindex). The body is ported by a later issue.
+// Data as Django's task takes it (django:task/tasks.py check_reindex). The body is ported by a later issue.
 export const checkReindexData = z.object({
 	data: z.union([z.literal(false), z.record(z.string(), z.unknown())]).optional(),
 	extract_videos: z.boolean().optional(),

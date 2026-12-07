@@ -8,5 +8,11 @@ export {
 	SETTINGS_DEFAULTS,
 	type SubscriptionsSettings,
 } from "./schema.ts";
-export { createSettingsService, getSettings, type SettingsHooks, type SettingsService } from "./service.ts";
+export {
+	createSettingsService,
+	getSettings,
+	readStoredSettings,
+	type SettingsHooks,
+	type SettingsService,
+} from "./service.ts";
 export { applyStartupDefaults } from "./startup.ts";

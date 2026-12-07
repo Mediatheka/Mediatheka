@@ -1,4 +1,4 @@
-// Fixed diagnostic categories, ported from diagnostic_reason in backend/download/src/yt_dlp_base.py.
+// Fixed diagnostic categories, ported from diagnostic_reason in django:download/src/yt_dlp_base.py.
 // The first matching category wins, so the order is part of the contract.
 const CATEGORIES = [
 	["bot", ["not a bot", "bot detection"]],

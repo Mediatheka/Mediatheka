@@ -1,6 +1,6 @@
 import { diagnosticReason, type YtDlp } from "../../shared/ytdlp/index.ts";
 
-// backend/channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs.
+// django:channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs.
 
 export const KNOWN_TABS = ["videos", "streams", "shorts"] as const;
 export type ChannelTab = (typeof KNOWN_TABS)[number];

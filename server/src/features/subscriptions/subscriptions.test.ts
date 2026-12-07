@@ -20,7 +20,7 @@ import { derivePreset, setWindow } from "./presets.ts";
 import { fulfilRequests, MAX_PENDING_PER_USER } from "./requests.ts";
 import { type SubscribeToData, subscriptionHandler } from "./subscribe.ts";
 
-// Ported from backend/channel/tests/test_presets.py, test_bulk_actions.py and test_requests.py. As there, the network
+// Ported from django:channel/tests/test_presets.py, test_bulk_actions.py and test_requests.py. As there, the network
 // boundary is the only double: indexing a channel that is not indexed creates the row change_subscribe would save.
 
 const CH = `UC${"a".repeat(22)}`;

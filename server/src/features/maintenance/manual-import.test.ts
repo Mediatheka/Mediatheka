@@ -10,7 +10,7 @@ import { mediaTools } from "../../shared/media-tools/testing.ts";
 import { detectBaseName, idFromFilename, manualImport, matchFiles, splitext } from "./manual-import.ts";
 import { checksums, DJ, FIXTURES, ffmpeg, maintenanceDeps, mediaSamples, NEW, type Samples } from "./testing.ts";
 
-// backend/appsettings/src/manual.py: matching, identification and the import of a file with an intact archive
+// django:appsettings/src/manual.py: matching, identification and the import of a file with an intact archive
 // block (moved unchanged) and of a converted file with its .info.json, cover and subtitle (tagged, then moved).
 
 const { python, available } = mediaTools();

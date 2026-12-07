@@ -2,8 +2,8 @@ import { diagnosticReason, YtDlpAbortError } from "./errors.ts";
 import type { DownloadSettings } from "./options.ts";
 import { type CookieStore, type CookieTransaction, getJson, KEYS, type RuntimeValues, setJson } from "./state.ts";
 
-// Port of CookieHandler (backend/download/src/yt_dlp_base.py) and the cookie view
-// (backend/appsettings/views.py CookieView). Cookie text is never logged.
+// Port of CookieHandler (django:download/src/yt_dlp_base.py) and the cookie view
+// (django:appsettings/views.py CookieView). Cookie text is never logged.
 
 export const COOKIE_EMPTY = "# Netscape HTTP Cookie File\n";
 const LOGIN_COOKIES = ["__Secure-3PSID", "__Secure-1PSID", "SID"] as const;

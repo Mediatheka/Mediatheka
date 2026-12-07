@@ -5,7 +5,7 @@ import { nextOccurrence } from "../../shared/jobs/crontab.ts";
 import { CHANNEL_CHECKS } from "../../shared/jobs/index.ts";
 import { scheduleCrontab } from "../../shared/jobs/schedules.ts";
 
-// backend/channel/src/index.py YoutubeChannel.change_subscribe and channel_overwrites, with the check-plan seeding of
+// django:channel/src/index.py YoutubeChannel.change_subscribe and channel_overwrites, with the check-plan seeding of
 // channel/src/check_schedule.py they need. The policies are check-policy.ts', the adaptive plan check-plan.ts'.
 
 /**

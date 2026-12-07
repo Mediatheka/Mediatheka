@@ -3,7 +3,7 @@ import { z } from "zod";
 import { pyRound } from "./image.ts";
 import { runTool, ToolError, type ToolOptions } from "./process.ts";
 
-// The MP4 archive tags of backend/video/src/archive_metadata.py. ffmpeg cannot write the freeform
+// The MP4 archive tags of django:video/src/archive_metadata.py. ffmpeg cannot write the freeform
 // "----:media.archive:metadata" atom (spike f), so archive_tags.py writes and reads them with mutagen on the image's
 // Python; this module is the one seam a TypeScript ilst writer could replace.
 

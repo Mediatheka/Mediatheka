@@ -169,7 +169,7 @@ const jobArgs = z.object({
 	kwargs: z.record(z.string(), z.unknown()),
 });
 
-// Django's interruption rules (backend/task/jobs.py recover_stalled_jobs, ported in shared/jobs/recovery.ts): the
+// Django's interruption rules (django:task/jobs.py recover_stalled_jobs, ported in shared/jobs/recovery.ts): the
 // worker is stopped for the cutover, so a job still marked doing lost its worker.
 const TERMINAL: ReadonlySet<string> = new Set(["SUCCESS", "FAILURE", "REVOKED"]);
 const DOWNLOAD_TASK = "download_pending";

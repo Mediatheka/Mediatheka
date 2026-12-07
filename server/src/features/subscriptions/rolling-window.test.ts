@@ -21,10 +21,10 @@ import {
 } from "./rolling-window.ts";
 import { scanSubscriptions, windowSize } from "./scan.ts";
 
-// Ported from backend/download/tests/test_src/test_rolling_window.py and test_rolling_hooks.py. As there, yt-dlp is
+// Ported from django:download/tests/test_src/test_rolling_window.py and test_rolling_hooks.py. As there, yt-dlp is
 // the only double; deletion runs the real video removal against a temporary media directory. The scenario test
-// replays fixtures/rolling-window-scenario.json, which fixtures/django_rolling_window.py ran through Django's
-// reconcile_windows to write rolling-window-expected.json.
+// replays fixtures/rolling-window-scenario.json, which Django's reconcile_windows (v2026.12.07.1)
+// ran to write rolling-window-expected.json.
 
 const FIXTURES = join(dirname(fileURLToPath(import.meta.url)), "fixtures");
 const CONFIG = { subscriptions: { channel_size: 50, live_channel_size: 50, shorts_channel_size: 50 } };

@@ -9,7 +9,7 @@ import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { PENDING_QUEUE } from "./service.ts";
 
-// Ported from the queue_interact behaviour of backend/download: status changes by hand, their queue entries
+// Ported from the queue_interact behaviour of django:download: status changes by hand, their queue entries
 // and ignore reasons. The answers themselves are compared with Django by the parity harness.
 
 const CH = `UC${"a".repeat(22)}`;

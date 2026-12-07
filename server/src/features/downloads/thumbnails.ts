@@ -9,7 +9,7 @@ import {
 } from "../../shared/media-tools/image.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 
-// backend/download/src/thumbnails.py ThumbManager for videos, channels and playlists: fetch, convert with ffmpeg
+// django:download/src/thumbnails.py ThumbManager for videos, channels and playlists: fetch, convert with ffmpeg
 // (video thumbnails cropped to 16:9, playlist art also resized), store as JPEG in the cache, with the placeholder
 // artwork as fallback.
 

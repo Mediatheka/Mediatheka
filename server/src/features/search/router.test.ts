@@ -9,7 +9,7 @@ import { createApp } from "../../app.ts";
 import { type AppDatabase, connectPostgres, type Database, schema } from "../../shared/db/client.ts";
 import { createPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, playlist, playlistEntry, subtitleFragment, video, videoWatch } from "../../shared/db/schema/index.ts";
-import { rankedMatch, searchQuery, searchVector } from "../../shared/db/search.ts";
+import { icontains, iexact, rankedMatch, searchQuery, searchRank, searchVector } from "../../shared/db/search.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { holdTestDatabase, postgresSettingsFromUrl, resetDatabase } from "../../shared/db/testing.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
@@ -17,11 +17,11 @@ import { createStorage } from "../../shared/storage/index.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { searchChannels } from "../channels/index.ts";
 import { applyStartupDefaults } from "../settings/index.ts";
-import { searchVideos } from "../videos/index.ts";
+import { searchSubtitles, searchVideos } from "../videos/index.ts";
 import { parseSearch } from "./parser.ts";
 import { searchPlaylists } from "./playlists.ts";
 
-// Ported from backend/common/tests/test_postgres_search.py, plus the merge, grouping and index checks of archive search.
+// Ported from django:common/tests/test_postgres_search.py, plus the merge, grouping and index checks of archive search.
 // Runs on PGlite and, when SERVER_TEST_POSTGRES_URL is set (CI), on PostgreSQL 18 as the restricted role.
 // The answers equal Django's on the contract corpus (contract/cases/15-search.json, parity harness).
 
@@ -377,6 +377,7 @@ describe.skipIf(!postgresUrl)("search reads on PostgreSQL 18 with a realistic li
 		"tundra",
 		"savanna",
 	];
+	const FRAGMENTS = 300_000;
 	const word = (expression: string) => `(array['${WORDS.join("','")}'])[1 + (${expression}) % ${WORDS.length}]`;
 
 	beforeAll(async () => {
@@ -404,7 +405,15 @@ describe.skipIf(!postgresUrl)("search reads on PostgreSQL 18 with a realistic li
 				SELECT 'PL' || lpad(i::text, 32, '0'), initcap(${title("i")}) || ' Mix', ${description("i")}, '', '', true,
 					i % 3 = 0, 'top', 'regular', 0, '{}' FROM generate_series(1, 20000) AS i`),
 		);
-		await database.rows(sql`ANALYZE channel, video, playlist`);
+		// about seven subtitle fragments per video, in two languages, each a short spoken line.
+		const line = (i: string) =>
+			`'so the ' || ${word(`${i} * 7`)} || ' near the ' || ${word(`${i} * 13 + 3`)} || ' was ' || ${word(`${i} / 7`)} || ' ' || ${i}`;
+		await database.rows(
+			sql.raw(`INSERT INTO subtitle_fragment (language, source, position, start, "end", text, metadata, video_id)
+				SELECT CASE WHEN i % 5 = 0 THEN 'de' ELSE 'en' END, 'auto', i / 40000, i / 40000 * 2.5, i / 40000 * 2.5 + 2,
+					${line("i")}, '{}', 'v' || lpad((1 + i % 40000)::text, 10, '0') FROM generate_series(0, ${FRAGMENTS - 1}) AS i`),
+		);
+		await database.rows(sql`ANALYZE channel, video, playlist, subtitle_fragment`);
 		client = postgres({
 			host: settings.POSTGRES_HOST,
 			port: settings.POSTGRES_PORT,
@@ -420,7 +429,7 @@ describe.skipIf(!postgresUrl)("search reads on PostgreSQL 18 with a realistic li
 			await client.end();
 			await database.close();
 		};
-	}, 120_000);
+	}, 300_000);
 
 	async function plan({ query, params }: { query: string; params: unknown[] }): Promise<string> {
 		const rows = await client.unsafe(`EXPLAIN ${query}`, params as postgres.ParameterOrJSON<never>[]);
@@ -515,4 +524,57 @@ describe.skipIf(!postgresUrl)("search reads on PostgreSQL 18 with a realistic li
 			}
 		},
 	);
+	it.each(
+		[...QUERIES, "12345", "Orchard Num"].flatMap((terms) => [
+			{ terms, lang: "" },
+			{ terms, lang: "DE" },
+		]),
+	)("finds Django's subtitle fragments for $terms (lang $lang) from the indexes", async ({ terms, lang }) => {
+		// Django's _search_subtitles over every row: a rank above 0 or text__icontains, best 30.
+		const rank = searchRank([subtitleFragment.text], terms);
+		const django = await database.db
+			.select({
+				id: sql<string>`${subtitleFragment.videoId} || '-' || ${subtitleFragment.language} || '-' || ${subtitleFragment.position}`,
+				score: rank,
+			})
+			.from(subtitleFragment)
+			.innerJoin(video, eq(video.id, subtitleFragment.videoId))
+			.innerJoin(channel, eq(channel.id, video.channelId))
+			.where(
+				sql`(${rank} > 0 or ${icontains(subtitleFragment.text, terms)})${lang ? sql` and ${iexact(subtitleFragment.language, lang)}` : sql``}`,
+			)
+			.orderBy(
+				sql`${rank} desc`,
+				asc(subtitleFragment.videoId),
+				asc(subtitleFragment.language),
+				asc(subtitleFragment.position),
+			)
+			.limit(30);
+		statements.length = 0;
+		const found = await searchSubtitles(logged, { terms, filters: lang ? { lang } : {} });
+		expect(found.map((row) => ({ id: row.subtitle_fragment_id, score: row._score }))).toEqual(
+			django.map((row) => ({ id: row.id, score: Number(row.score) || 1 })),
+		);
+		expect(statements).toHaveLength(1);
+		const text = await plan(statements[0] ?? { query: "", params: [] });
+		expect(text, terms).not.toMatch(/Seq Scan on subtitle_fragment\b/);
+		expect(text, terms).toContain("subtitle_text_fts");
+		expect(text, terms).toContain("subtitle_text_upper_trgm");
+		// A language filter lets the planner walk another index of the same order; both read only what they return.
+		if (!lang) await expectPartial(text, terms, "subtitle_fragment_order_idx");
+	});
+
+	it("lists subtitle fragments without terms in index order", async () => {
+		statements.length = 0;
+		const found = await searchSubtitles(logged, { terms: "" });
+		expect(found).toHaveLength(30);
+		expect(found.map((row) => row.subtitle_fragment_id).slice(0, 3)).toEqual([
+			"v0000000001-de-0",
+			"v0000000001-de-1",
+			"v0000000001-de-2",
+		]);
+		const text = await plan(statements[0] ?? { query: "", params: [] });
+		expect(text).not.toMatch(/Seq Scan on subtitle_fragment\b/);
+		expect(text).toContain("subtitle_fragment_order_idx");
+	});
 });

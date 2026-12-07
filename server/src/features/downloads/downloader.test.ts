@@ -22,14 +22,11 @@ import { PENDING_QUEUE } from "./service.ts";
 import { answers, recordedYtDlp } from "./testing.ts";
 import { videoThumbs } from "./thumbnails.ts";
 
-// backend/download/src/yt_dlp_handler.py VideoDownloader with recorded yt-dlp answers: the download itself copies
+// django:download/src/yt_dlp_handler.py VideoDownloader with recorded yt-dlp answers: the download itself copies
 // a generated MP4 where yt-dlp would write it. ffmpeg, ffprobe and a Python with mutagen run for real
 // (YTDLP_PYTHON) and skip visibly where they are missing, except in CI; the title filter needs none of them.
-// ARCHIVE_DJANGO_PYTHON also reads the published file with Django's rescan reader.
 
 const { python, available } = mediaTools();
-const djangoPython = process.env.ARCHIVE_DJANGO_PYTHON;
-const BACKEND = join(import.meta.dirname, "../../../../backend");
 const CH = "UC4QobU6STFB0P71PMvOGN5A";
 const VIDEO = "jNQXAC9IVRw";
 const TITLE = "PODCAST: The Joy of Why";
@@ -88,10 +85,6 @@ beforeEach(async () => {
 		await database.rows(sql.raw(`DELETE FROM ${table}`));
 	}
 });
-
-function lastLine(text: string): string {
-	return text.trim().split("\n").at(-1) ?? "";
-}
 
 type Task = JobContext & { lines: string[][]; stop: boolean };
 
@@ -263,38 +256,6 @@ describe.runIf(available)("download pending", () => {
 		expect(tags.cover?.format).toBe("jpeg");
 		expect(run.lines).toContainEqual(["Processing Video: Me at the zoo", "Move downloaded file to archive"]);
 		expect(run.lines).toContainEqual(["Me at the zoo", "50.0%"]);
-
-		if (djangoPython) {
-			const script = [
-				"import json, sys, django",
-				"django.setup()",
-				"from video.src.meta_embed import IndexFromEmbed",
-				"data = IndexFromEmbed(sys.argv[1], media_dir=sys.argv[2]).read_metadata(sys.argv[3])",
-				"print(json.dumps(data['video']))",
-			].join("\n");
-			const read = JSON.parse(
-				// Django prints its dotenv notice first; the answer is the last line.
-				lastLine(
-					execFileSync(djangoPython, ["-c", script, published, h.storage.mediaDir, VIDEO], {
-						cwd: BACKEND,
-						env: { ...process.env, DJANGO_SETTINGS_MODULE: "config.settings", PYTHONPATH: BACKEND },
-					}).toString(),
-				),
-			);
-			const stored = metadata as Record<string, unknown>;
-			expect(read).toMatchObject({
-				youtube_id: VIDEO,
-				title: "Me at the zoo",
-				media_url: `${CH}/${VIDEO}.mp4`,
-				vid_type: "videos",
-				tags: ["me at the zoo", "jawed karim", "first youtube video"],
-				category: ["Film & Animation"],
-				description: answers()[`https://www.youtube.com/watch?v=${VIDEO}`]?.description,
-				published: "2005-04-24T03:31:52+00:00",
-				channel: { channel_id: CH, channel_name: "jawed" },
-				streams: stored.streams,
-			});
-		}
 	}, 60_000);
 
 	it("keeps a failed download pending with its message and skips it until it is due", async () => {

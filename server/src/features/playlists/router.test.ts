@@ -28,8 +28,8 @@ import { TASK_JOBS } from "../tasks/index.ts";
 import type { PlaylistArt } from "./index.ts";
 import type { PlaylistList, PlaylistWire } from "./schema.ts";
 
-// Ported from backend/playlist/tests/ (API contracts, membership, query building) plus the view rules of
-// backend/playlist/views.py: the custom playlist edits, subscribing, sort order, deleting and the library scope.
+// Ported from django:playlist/tests/ (API contracts, membership, query building) plus the view rules of
+// django:playlist/views.py: the custom playlist edits, subscribing, sort order, deleting and the library scope.
 
 const CH_A = `UC${"a".repeat(22)}`;
 const CH_B = `UC${"b".repeat(22)}`;

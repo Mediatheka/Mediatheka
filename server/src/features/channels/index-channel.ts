@@ -4,7 +4,7 @@ import type { Database, Executor } from "../../shared/db/client.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { KNOWN_TABS, lastChannelVideos, type SubscriptionSizes } from "./remote.ts";
 
-// backend/channel/src/index.py YoutubeChannel.build_json and common/src/domain.py channel_data/save_channel:
+// django:channel/src/index.py YoutubeChannel.build_json and common/src/domain.py channel_data/save_channel:
 // a channel comes from PostgreSQL, else from yt-dlp, else from the video that names it.
 
 /** The domain dict of a channel (channel_data), as Django's video documents embed it. */

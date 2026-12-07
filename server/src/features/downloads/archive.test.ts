@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -8,14 +8,10 @@ import { probeMedia } from "../../shared/media-tools/probe.ts";
 import { mediaTools } from "../../shared/media-tools/testing.ts";
 import { ArchiveCoverError, archiveBlock, isoDatetime, prepareArchive, publishArchive } from "./archive.ts";
 
-// Ported from backend/video/tests of archive_metadata: the block, the tags, the chapters and the staging rules.
+// Ported from django:video/tests of archive_metadata: the block, the tags, the chapters and the staging rules.
 // Needs ffmpeg, ffprobe and a Python with mutagen (YTDLP_PYTHON); CI installs them, elsewhere they skip visibly.
-// ARCHIVE_DJANGO_PYTHON=<python with backend/requirements.txt> also writes the same file with Django's
-// stage_archive_metadata and requires both files to be byte-identical.
 
 const { python, available } = mediaTools();
-const djangoPython = process.env.ARCHIVE_DJANGO_PYTHON;
-const BACKEND = join(import.meta.dirname, "../../../../backend");
 
 const VIDEO = {
 	youtube_id: "abcdefghijk",
@@ -147,28 +143,5 @@ describe.runIf(available)("archive tags", () => {
 		await publishArchive(media, target);
 		expect(readFileSync(target).length).toBeGreaterThan(0);
 		expect(() => readFileSync(media)).toThrow();
-	});
-
-	it.runIf(djangoPython)("is byte-identical to the file Django writes", async () => {
-		const { dir, media, cover } = fixtures();
-		const djangoCopy = join(dir, "django", "abcdefghijk.mp4");
-		mkdirSync(join(dir, "django"));
-		copyFileSync(media, djangoCopy);
-		writeFileSync(join(dir, "fixture.json"), JSON.stringify({ video: VIDEO, source: SOURCE }));
-		const script = [
-			"import json, shutil, sys, django",
-			"django.setup()",
-			"from video.src.archive_metadata import stage_archive_metadata",
-			"fx = json.load(open(sys.argv[1]))",
-			"with stage_archive_metadata(sys.argv[2], fx['video'], fx['source'], sys.argv[3], ytdlp_version='2026.08.19') as (staged, _):",
-			"    shutil.copyfile(staged, sys.argv[4])",
-		].join("\n");
-		const djangoOut = join(dir, "django.mp4");
-		execFileSync(djangoPython ?? "python", ["-c", script, join(dir, "fixture.json"), djangoCopy, cover, djangoOut], {
-			cwd: BACKEND,
-			env: { ...process.env, DJANGO_SETTINGS_MODULE: "config.settings", PYTHONPATH: BACKEND },
-		});
-		await prepareArchive(deps, media, VIDEO, SOURCE, cover, { ytdlpVersion: "2026.08.19" });
-		expect(readFileSync(media).equals(readFileSync(djangoOut))).toBe(true);
 	});
 });

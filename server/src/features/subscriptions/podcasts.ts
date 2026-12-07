@@ -15,7 +15,7 @@ import type { Config } from "./presets.ts";
 import { subscriptionsOf } from "./presets.ts";
 import { settingsOf } from "./subscribe.ts";
 
-// backend/channel/src/podcasts.py and the refresh_podcasts task of backend/task/tasks.py: podcast marks from the
+// django:channel/src/podcasts.py and the refresh_podcasts task of django:task/tasks.py: podcast marks from the
 // playlists a creator lists on the channel's Podcasts tab (FORK.md, Podcast detection).
 
 export type PodcastDeps = Readonly<{

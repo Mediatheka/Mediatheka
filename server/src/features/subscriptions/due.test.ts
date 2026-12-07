@@ -18,7 +18,7 @@ import { savePolicy } from "./check-policy.ts";
 import { type DueDeps, findDue, OBSERVATION_PREFIX } from "./due.ts";
 import { scanSubscriptions } from "./scan.ts";
 
-// Ported from backend/download/tests/test_src/test_scheduled_subscriptions.py: the due-channel pass with the real
+// Ported from django:download/tests/test_src/test_scheduled_subscriptions.py: the due-channel pass with the real
 // PendingList, plan and routes on PostgreSQL (PGlite). yt-dlp is the only double, answering like Django's YtWrap mock:
 // one entry per channel tab, "broken" channels fail.
 
@@ -577,7 +577,7 @@ describe("plans of converted channels", () => {
 	it("writes observations the documented query reads from runtime_value", async () => {
 		await addChannel("new");
 		await findDue(deps());
-		// backend/docs/channel-check-observations.md with the new table name and the psql variables filled in.
+		// docs/channel-check-observations.md with the psql variables filled in.
 		const rows = await database.rows(sql`
 			WITH observations AS MATERIALIZED (
 				SELECT value::jsonb AS observation

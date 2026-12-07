@@ -12,7 +12,7 @@ import { createPendingList, extractPublished, type PendingDeps } from "./pending
 import { PENDING_QUEUE } from "./service.ts";
 import { FIXTURES, recordedYtDlp } from "./testing.ts";
 
-// The extract task against Django: fixtures/django_rows.py ran Django's PendingList on the same recorded yt-dlp
+// The extract task against Django: Django's PendingList (v2026.12.07.1) ran on the same recorded yt-dlp
 // answers and scenarios and wrote expected-rows.json; every scenario must leave the same rows and queue here.
 
 type Scenario = {

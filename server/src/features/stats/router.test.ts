@@ -16,7 +16,7 @@ import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { downloadHistory } from "./service.ts";
 
-// Ported from backend/stats/tests: the statistics answers and their follow scoping (common/src/visibility.py).
+// Ported from django:stats/tests: the statistics answers and their follow scoping (common/src/visibility.py).
 
 const CH_A = `UC${"a".repeat(22)}`;
 const CH_B = `UC${"b".repeat(22)}`;

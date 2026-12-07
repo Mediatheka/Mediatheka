@@ -6,7 +6,7 @@ import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { loadPlaylist, type PlaylistArt, savePlaylist } from "./service.ts";
 import type { EntryData, PlaylistData } from "./wire.ts";
 
-// backend/playlist/src/index.py YoutubePlaylist.build_json, change_subscribe and update_playlist: an indexed playlist
+// django:playlist/src/index.py YoutubePlaylist.build_json, change_subscribe and update_playlist: an indexed playlist
 // comes from PostgreSQL, or from one flat yt-dlp listing of its YouTube page.
 
 export type PlaylistIndexDeps = Readonly<{

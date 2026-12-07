@@ -200,3 +200,48 @@ describe("guessType", () => {
 		expect(guessType("README")).toEqual({ type: null, encoding: null });
 	});
 });
+
+// Django's APPEND_SLASH (shared/middleware/append-slash.ts) on the assembled app, beside the web UI's own paths.
+describe("trailing slash", () => {
+	it.each(["GET", "HEAD", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"])(
+		"redirects %s of a known API route without its slash, query kept",
+		async (method) => {
+			const response = await app.request("/api/health?verbose=1&x=%2F", { method });
+			expect(response.status).toBe(301);
+			expect(response.headers.get("location")).toBe("/api/health/?verbose=1&x=%2F");
+			expect(response.headers.get("content-type")).toBe("text/html; charset=utf-8");
+			expect(response.headers.get("x-content-type-options")).toBe("nosniff");
+			expect(response.headers.get("x-start-timestamp")).toBe("s1");
+			expect(await response.text()).toBe("");
+		},
+	);
+
+	it("redirects a parameterised route only when the slashed path matches it", async () => {
+		expect((await app.request("/api/ping")).headers.get("location")).toBe("/api/ping/");
+		for (const path of ["/api/health/x", "/api/not-a-route", "/api"]) {
+			const response = await app.request(path);
+			expect(response.status, path).toBe(404);
+			expect(response.headers.get("location"), path).toBeNull();
+		}
+		expect(await sha256(await app.request("/api/not-a-route"))).toBe(NOT_FOUND_SHA);
+	});
+
+	it("returns 404 for removed routes", async () => {
+		const response = await app.request("/api/debug/issues");
+		expect(response.status).toBe(404);
+	});
+
+	it("leaves the web UI, static files and media alone", async () => {
+		for (const [path, status] of [
+			["/video/abc", 200],
+			["/apix", 200],
+			["/css/missing.css", 404],
+			["/static/missing.css", 404],
+			["/media/thumb/video/abc", 404],
+		] as const) {
+			const response = await app.request(path);
+			expect(response.status, path).toBe(status);
+			expect(response.headers.get("location"), path).toBeNull();
+		}
+	});
+});

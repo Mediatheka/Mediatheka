@@ -63,7 +63,7 @@ export function serializeNotification(item: Record<string, unknown>): Notificati
 
 export type TaskService = ReturnType<typeof createTaskService>;
 
-/** The task API (backend/task/views.py, task_manager.py) and the in-app notifications (common/views.py). */
+/** The task API (django:task/views.py, task_manager.py) and the in-app notifications (common/views.py). */
 export function createTaskService({
 	database,
 	queue,

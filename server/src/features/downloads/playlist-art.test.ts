@@ -1,5 +1,5 @@
-import { execFileSync, spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
@@ -9,12 +9,8 @@ import { createStorage } from "../../shared/storage/index.ts";
 import { videoThumbs } from "./thumbnails.ts";
 
 // ThumbManager.download_playlist_thumb rendered with ffmpeg instead of Pillow: 16:9 crop, 336×189, RGB JPEG.
-// With ARCHIVE_DJANGO_PYTHON (a Python with backend/requirements.txt) Django renders the same sources with Pillow
-// and both images must agree to a PSNR of at least 30 dB (JPEG encoders and resampling filters differ in detail).
 
 const { available } = mediaTools();
-const djangoPython = process.env.ARCHIVE_DJANGO_PYTHON;
-const BACKEND = join(import.meta.dirname, "../../../../backend");
 const PLAYLIST = "PL0123456789abcdef";
 
 const ffmpeg = (...args: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args]);
@@ -69,35 +65,6 @@ function setup() {
 	};
 }
 
-/** Django's rendering of the same source, by its own ThumbManager. */
-function djangoArt(cacheDir: string, appDir: string, source: string, output: string) {
-	const script = [
-		"import os, shutil, sys, django",
-		"django.setup()",
-		"from download.src.thumbnails import ThumbManager",
-		"url = False if sys.argv[1] == 'False' else sys.argv[1]",
-		"ThumbManager(sys.argv[2], item_type='playlist').download_playlist_thumb(url)",
-		"shutil.copyfile(os.path.join(os.environ['APP_CACHE_DIR'], 'playlists', sys.argv[2] + '.jpg'), sys.argv[3])",
-	].join("\n");
-	execFileSync(djangoPython as string, ["-c", script, source, PLAYLIST, output], {
-		cwd: BACKEND,
-		env: {
-			...process.env,
-			DJANGO_SETTINGS_MODULE: "config.settings",
-			PYTHONPATH: BACKEND,
-			APP_CACHE_DIR: cacheDir,
-			APP_APP_DIR: appDir,
-		},
-	});
-}
-
-function psnr(a: string, b: string): number {
-	const result = spawnSync("ffmpeg", ["-v", "info", "-i", a, "-i", b, "-lavfi", "psnr", "-f", "null", "-"]);
-	const match = /average:([0-9.]+|inf)/.exec(result.stderr.toString());
-	if (!match) throw new Error(`no PSNR: ${result.stderr.toString()}`);
-	return match[1] === "inf" ? Number.POSITIVE_INFINITY : Number(match[1]);
-}
-
 describe.skipIf(!available)("playlist art", () => {
 	it("renders a cached video thumbnail and a fetched image at 336×189", async () => {
 		const h = setup();
@@ -126,31 +93,5 @@ describe.skipIf(!available)("playlist art", () => {
 		expect(placeholder).toBeGreaterThan(0);
 		await expect(h.thumbs.playlistArt(PLAYLIST, "videos/z/zzzzzzzzzzz.jpg")).rejects.toThrow();
 		await expect(h.thumbs.playlistArt(PLAYLIST, "../outside.jpg")).rejects.toThrow("not a cache path");
-	});
-
-	it.skipIf(!djangoPython)("matches Django's Pillow rendering closely", async () => {
-		const h = setup();
-		const results: Record<string, number> = {};
-		mkdirSync(join(h.storage.cacheDir, "videos/w"), { recursive: true });
-		ffmpeg("-i", join(h.sources, "wide.png"), "-q:v", "2", join(h.storage.cacheDir, "videos/w/widewidewid.jpg"));
-		for (const [name, source] of [
-			["cached 4:3", "videos/a/abcdefghijk.jpg"],
-			["cached 2.4:1", "videos/w/widewidewid.jpg"],
-			["placeholder", "False"],
-		] as const) {
-			const ours = join(h.base, `ours-${Object.keys(results).length}.jpg`);
-			const theirs = join(h.base, `theirs-${Object.keys(results).length}.jpg`);
-			await h.thumbs.playlistArt(PLAYLIST, source === "False" ? false : source);
-			copyFileSync(h.target, ours);
-			const djangoCache = mkdtempSync(join(tmpdir(), "playlist-art-django-"));
-			execFileSync("cp", ["-R", join(h.storage.cacheDir, "videos"), join(djangoCache, "videos")]);
-			mkdirSync(join(djangoCache, "playlists"), { recursive: true });
-			djangoArt(djangoCache, h.appDir, source, theirs);
-			results[name] = psnr(ours, theirs);
-			// The placeholder case needs no art: start over for the next source.
-			execFileSync("rm", ["-f", h.target]);
-		}
-		console.log(`playlist art PSNR against Pillow (dB): ${JSON.stringify(results)}`);
-		for (const value of Object.values(results)) expect(value).toBeGreaterThanOrEqual(30);
 	});
 });

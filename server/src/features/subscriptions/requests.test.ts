@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { parseChannelInput } from "./requests.ts";
 
-// The address forms of backend/channel/tests/test_requests.py; parsing needs no network and no database.
+// The address forms of django:channel/tests/test_requests.py; parsing needs no network and no database.
 
 const CH = `UC${"a".repeat(22)}`;
 

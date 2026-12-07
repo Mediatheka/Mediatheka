@@ -199,12 +199,14 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 			"playlist_name_trgm_gist",
 			"playlist_text_fts",
 			"subtitle_text_fts",
+			"subtitle_text_upper_trgm",
 			"video_description_trgm",
 			"video_text_fts",
 			"video_title_trgm",
 			"video_title_trgm_gist",
 		]);
 		expect(indexes.find((line) => line.startsWith("video_title_trgm_gist"))).toContain("gist_trgm_ops");
+		expect(indexes.find((line) => line.startsWith("subtitle_text_upper_trgm"))).toContain("upper(text) gin_trgm_ops");
 		expect(indexes.find((line) => line.startsWith("video_title_trgm"))).toContain("gin_trgm_ops");
 		expect(indexes.find((line) => line.startsWith("video_text_fts"))).toContain("to_tsvector('english'::regconfig");
 

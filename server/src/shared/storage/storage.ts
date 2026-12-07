@@ -2,7 +2,7 @@ import { mkdir, stat as statPath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 
 // The media layout <channel_id>/<video_id>.mp4 under APP_MEDIA_DIR and the cache layout under APP_CACHE_DIR,
-// as backend/download/src/thumbnails.py and backend/common/views_static.py build them.
+// as django:download/src/thumbnails.py and django:common/views_static.py build them.
 
 /** An identifier that cannot name a file of the layout; the message is Django's (common/views_base.py). */
 export class StorageKeyError extends Error {

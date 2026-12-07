@@ -7,7 +7,7 @@ import { length, strip } from "../../shared/lib/python.ts";
 import { ScheduleRuleError, validateCron } from "../tasks/index.ts";
 import { lockGlobalPolicy, nextCheck } from "./channel-state.ts";
 
-// backend/channel/src/check_schedule.py: the global channel check policy (the channel_checks row of task_schedule,
+// django:channel/src/check_schedule.py: the global channel check policy (the channel_checks row of task_schedule,
 // "auto" when missing) and each channel's own policy or "inherit". "auto" follows the adaptive plan, "off" never
 // checks, a fixed policy is a "minute hour day_of_week" schedule in the TZ zone.
 

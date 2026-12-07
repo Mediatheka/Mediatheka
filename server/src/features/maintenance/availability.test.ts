@@ -11,7 +11,7 @@ import { type AvailabilityDeps, activeBatchSize, checkAvailability, INACTIVE_BAT
 import { maintenanceJobs } from "./jobs.ts";
 import { addChannel, addVideo, CH, taskContext, VID } from "./testing.ts";
 
-// Ported from backend/appsettings/tests/test_video_availability.py: the availability check through the real yt-dlp
+// Ported from django:appsettings/tests/test_video_availability.py: the availability check through the real yt-dlp
 // adapter, whose driver answers with recorded output in yt-dlp's error format.
 
 let database: PgliteDatabase;

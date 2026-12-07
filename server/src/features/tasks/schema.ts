@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-// Response shapes of backend/task/serializers.py and common/serializers.py; Django's answers stay unchanged
+// Response shapes of django:task/serializers.py and common/serializers.py; Django's answers stay unchanged
 // (epic the server rewrite, decision 3), so these are not the stack's { data, error } envelope.
 
 /** TaskResultSerializer: date_done is the ISO time in UTC, or the string "False" for a run not done yet. */

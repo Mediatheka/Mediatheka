@@ -6,9 +6,15 @@ import type { CookieStore, CookieTransaction } from "../ytdlp/index.ts";
 // The yt-dlp adapter's cookie port over Django's tables: runtime_value rows and downloads.cookie_import in
 // app_settings (CookieHandler, AppConfig.update_config).
 
+/**
+ * Locks the app_settings row inside the transaction, creating it with the defaults when missing, as
+ * AppConfig.update_config does through get_or_create. features/settings owns the defaults, so index.ts injects it.
+ */
+export type LockSettingsRow = (tx: Executor) => Promise<unknown>;
+
 const valueRows = z.array(z.object({ value: z.string() }));
 
-function transactionOn(tx: Executor): CookieTransaction {
+function transactionOn(tx: Executor, lockSettingsRow: LockSettingsRow): CookieTransaction {
 	const read = async (key: string, lock: boolean) => {
 		const rows = valueRows.parse(
 			await tx.rows(sql`
@@ -33,6 +39,7 @@ function transactionOn(tx: Executor): CookieTransaction {
 			await tx.rows(sql`DELETE FROM runtime_value WHERE key = ${key}`);
 		},
 		async setCookieImport(enabled) {
+			await lockSettingsRow(tx);
 			await tx.rows(sql`
 				UPDATE app_settings SET sections = jsonb_set(sections, '{downloads,cookie_import}', to_jsonb(${enabled}::boolean))
 				WHERE id = 1
@@ -41,8 +48,8 @@ function transactionOn(tx: Executor): CookieTransaction {
 	};
 }
 
-export function postgresCookieStore(database: Database): CookieStore {
+export function postgresCookieStore(database: Database, lockSettingsRow: LockSettingsRow): CookieStore {
 	return {
-		transaction: (work) => database.transaction((tx) => work(transactionOn(tx))),
+		transaction: (work) => database.transaction((tx) => work(transactionOn(tx, lockSettingsRow))),
 	};
 }

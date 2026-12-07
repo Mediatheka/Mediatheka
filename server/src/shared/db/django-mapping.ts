@@ -279,7 +279,7 @@ export const PROCRASTINATE_TYPES = [
 	"procrastinate_job_event_type",
 ] as const;
 
-/** Tasks `task.execute` may run (backend/task/tasks.py TASKS); an outstanding one moves into task_run.payload. */
+/** Tasks `task.execute` may run (django:task/tasks.py TASKS); an outstanding one moves into task_run.payload. */
 export const ALLOWED_TASKS: ReadonlySet<string> = new Set([
 	"update_subscribed",
 	"refresh_podcasts",

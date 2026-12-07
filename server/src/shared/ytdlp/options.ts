@@ -1,7 +1,7 @@
 import { join, resolve } from "node:path";
 
 // The downloads section of the application settings, as Django stores it in
-// app_settings.sections (backend/appsettings/src/config.py, DownloadsConfigType).
+// app_settings.sections (django:appsettings/src/config.py, DownloadsConfigType).
 // features/settings owns reading it; the adapter only consumes it.
 export type DownloadSettings = Readonly<{
 	limit_speed: number | null;

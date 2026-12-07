@@ -8,8 +8,8 @@ import {
 	ServerError,
 } from "../../shared/lib/drf-fields.ts";
 
-// Port of backend/user/src/user_config.py (UserConfigType, _DEFAULT_USER_SETTINGS) and
-// backend/user/serializers.py (UserMeConfigSerializer).
+// Port of django:user/src/user_config.py (UserConfigType, _DEFAULT_USER_SETTINGS) and
+// django:user/serializers.py (UserMeConfigSerializer).
 
 const STYLESHEETS = ["dark.css", "light.css", "matrix.css", "midnight.css", "custom.css"] as const;
 // SortEnum.names(), OrderEnum.values() and VideoTypeEnum.values_known() (video/src/constants.py).

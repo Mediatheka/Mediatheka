@@ -442,5 +442,65 @@
 				"content-type": "text/html"
 			}
 		}
+	},
+	{
+		"id": "append-slash-get",
+		"method": "GET",
+		"route": "/api/health/",
+		"path": "/api/health?probe=1",
+		"as": "anonymous",
+		"expect": {
+			"status": 301,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/api/health/?probe=1"
+			}
+		}
+	},
+	{
+		"id": "append-slash-detail",
+		"method": "GET",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV01",
+		"as": "anonymous",
+		"expect": {
+			"status": 301,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/api/video/contractV01/"
+			}
+		}
+	},
+	{
+		"id": "append-slash-post",
+		"method": "POST",
+		"route": "/api/user/login/",
+		"path": "/api/user/login",
+		"as": "anonymous",
+		"body": {
+			"username": "viewer",
+			"password": "viewer-contract-only"
+		},
+		"expect": {
+			"status": 301,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/api/user/login/"
+			}
+		}
+	},
+	{
+		"id": "append-slash-delete",
+		"method": "DELETE",
+		"route": "/api/video/{video_id}/",
+		"path": "/api/video/contractV01",
+		"as": "viewer-token",
+		"expect": {
+			"status": 301,
+			"headers": {
+				"content-type": "text/html",
+				"location": "/api/video/contractV01/"
+			}
+		}
 	}
 ]

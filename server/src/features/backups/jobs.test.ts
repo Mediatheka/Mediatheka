@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { backupJobs } from "./jobs.ts";
 
-// backend/task/tasks.py run_backup and run_restore_backup; the worker running run_backup on PostgreSQL 18 is in
+// django:task/tasks.py run_backup and run_restore_backup; the worker running run_backup on PostgreSQL 18 is in
 // restore.test.ts.
 
 function harness() {

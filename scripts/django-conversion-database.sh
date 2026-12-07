@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
-# Builds the Django database that server/src/shared/db/django.test.ts converts: a fresh database owned by the
-# application role, migrated by Django from source, with the contract administrator and seed. It drops and
-# recreates the database, so it accepts only a name starting with disposable_, drops an existing one only if it
-# carries the comment the server tests require (server/src/shared/db/testing.ts), and marks the new one with it.
+# Restores the recorded Django database (contract/seed/django.sql) into a fresh database owned by the application
+# role: the schema Django 6.0.9 migrated at v2026.12.07.1, its startup rows and the contract seed. The server's
+# conversion tests and the contract replay convert it. It drops and recreates the database, so it accepts only a name
+# starting with disposable_, drops an existing one only if it carries the comment the server tests require
+# (server/src/shared/db/testing.ts), and marks the new one with it.
 # Usage: scripts/django-conversion-database.sh disposable_<name>
 #
 # Environment:
@@ -10,7 +11,6 @@
 #                          the restricted application role
 #   PG_ADMIN_USER, PG_ADMIN_PASSWORD, PG_ADMIN_DB
 #                          the bootstrap administrator that creates the database
-#   PYTHON                 interpreter with requirements-dev.txt installed (default python)
 set -euo pipefail
 
 REPO_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)
@@ -43,14 +43,8 @@ main() {
 	PGPASSWORD="$PG_ADMIN_PASSWORD" "${admin[@]}" -d "$PG_ADMIN_DB" \
 		-c "COMMENT ON DATABASE \"$database\" IS '$marker';"
 	PGPASSWORD="$PG_ADMIN_PASSWORD" "${admin[@]}" -d "$database" -c "CREATE EXTENSION pg_trgm;"
-
-	export POSTGRES_DB=$database DJANGO_SETTINGS_MODULE=config.settings PYTHONPATH="$REPO_DIR/backend"
-	"${PYTHON:-python}" "$REPO_DIR/backend/manage.py" migrate --noinput
-	# The seed expects the administrator the container creates from APP_USERNAME and APP_PASSWORD.
-	"${PYTHON:-python}" "$REPO_DIR/backend/manage.py" shell -c \
-		"from user.models import Account; Account.objects.create_superuser('ci', 'ci-test-only')"
 	PGPASSWORD="$POSTGRES_PASSWORD" psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$POSTGRES_USER" -d "$database" \
-		-v ON_ERROR_STOP=1 -q -o /dev/null -f "$REPO_DIR/contract/seed/seed.sql"
+		-v ON_ERROR_STOP=1 -q -o /dev/null -f "$REPO_DIR/contract/seed/django.sql"
 }
 
 main "$@"

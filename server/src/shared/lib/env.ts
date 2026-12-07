@@ -2,8 +2,8 @@ import { randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
 
-// The variable names and defaults are the Django contract (backend/common/src/env_settings.py,
-// backend/config/settings.py, the envcheck command); production sets them, so none is renamed.
+// The variable names and defaults are the Django contract (django:common/src/env_settings.py,
+// django:config/settings.py, the envcheck command); production sets them, so none is renamed.
 
 export type Env = Readonly<{
 	TZ: string;

@@ -9,7 +9,7 @@ import { getSettings } from "../settings/index.ts";
 import { ensureFollow } from "./channel-state.ts";
 import { applyDefault, applyPreset, type Config, type Enqueue } from "./presets.ts";
 
-// backend/channel/src/request.py and the request views of channel/views.py: accounts ask admins to add a channel;
+// django:channel/src/request.py and the request views of channel/views.py: accounts ask admins to add a channel;
 // duplicates merge into one pending row whose requesters all follow the channel once it is indexed.
 
 export const MAX_PENDING_PER_USER = 20;

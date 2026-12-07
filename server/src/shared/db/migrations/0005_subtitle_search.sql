@@ -1,0 +1,2 @@
+CREATE INDEX "subtitle_text_upper_trgm" ON "subtitle_fragment" USING gin (upper("text") gin_trgm_ops);--> statement-breakpoint
+CREATE INDEX "subtitle_fragment_order_idx" ON "subtitle_fragment" USING btree ("video_id","language","position");

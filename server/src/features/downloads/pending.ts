@@ -20,7 +20,7 @@ import {
 	updateStatus,
 } from "./service.ts";
 
-// backend/download/src/queue.py PendingList as the extract_download task runs it: every URL becomes queue rows,
+// django:download/src/queue.py PendingList as the extract_download task runs it: every URL becomes queue rows,
 // skipping what is indexed, queued or ignored; flat (fast add) takes channel and playlist listings as they are.
 
 export const MEMBERS_RECHECK_SECONDS = 7 * 24 * 60 * 60;

@@ -16,7 +16,7 @@ import type {
 	WatchStats,
 } from "./schema.ts";
 
-// backend/stats/src/aggs.py. Every aggregation runs in PostgreSQL with one query per answer, and covers only
+// django:stats/src/aggs.py. Every aggregation runs in PostgreSQL with one query per answer, and covers only
 // what the account follows (common/src/visibility.py): stats are follow-scoped for admins too, except the
 // download queue, which admins see whole.
 

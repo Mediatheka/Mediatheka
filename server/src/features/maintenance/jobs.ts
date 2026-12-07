@@ -16,7 +16,7 @@ import { createReindex, queueOutdated, queueRefresh } from "./refresh.ts";
 import { rescanFilesystem } from "./rescan.ts";
 import { cleanUpThumbnails, type ThumbnailCheckDeps, validateThumbnails } from "./thumbnails.ts";
 
-// The check_reindex, check_video_availability and thumbnail_check handlers (backend/task/tasks.py); the worker swaps
+// The check_reindex, check_video_availability and thumbnail_check handlers (django:task/tasks.py); the worker swaps
 // them in for the "not ported" definitions of features/tasks, which keep names, schemas and arguments.
 
 export type MaintenanceJobsDeps = Readonly<{

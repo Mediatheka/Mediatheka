@@ -37,7 +37,7 @@ import { EmbedError } from "./embed-error.ts";
 import { long2short, short2long } from "./iso639.ts";
 import { videoFromMetadata } from "./youtube.ts";
 
-// backend/appsettings/src/manual.py: files dropped into <cache>/import are grouped by name, identified (ID in the
+// django:appsettings/src/manual.py: files dropped into <cache>/import are grouped by name, identified (ID in the
 // file name, the embedded block, or a .info.json), prepared (cover, subtitles, MP4) and moved into the archive as
 // <channel_id>/<video_id>.mp4. A file with an intact archive block is indexed from it and moved unchanged.
 

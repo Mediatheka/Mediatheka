@@ -15,7 +15,12 @@ import {
 } from "./features/downloads/index.ts";
 import { filesystemJobs, maintenanceJobs } from "./features/maintenance/index.ts";
 import { playlistListing } from "./features/playlists/index.ts";
-import { applyStartupDefaults, createSettingsService, getSettings } from "./features/settings/index.ts";
+import {
+	applyStartupDefaults,
+	createSettingsService,
+	getSettings,
+	readStoredSettings,
+} from "./features/settings/index.ts";
 import {
 	type RollingWindowDeps,
 	reconcileWindow,
@@ -143,7 +148,7 @@ const ytdlpFor = (sysPath: readonly string[]) =>
 		python: PYTHON,
 		cacheDir: env.APP_CACHE_DIR,
 		settings: async () => (await getSettings(database)).downloads,
-		store: postgresCookieStore(database),
+		store: postgresCookieStore(database, (tx) => readStoredSettings(tx, { lock: true })),
 		sysPath,
 		env: env.SUBPROCESS_ENV,
 	});
@@ -155,7 +160,7 @@ const backups = createBackups({
 });
 
 if (role === "worker") {
-	// docker_assets/run.sh updated yt-dlp before the worker started; APP_AUTO_UPDATE_YTDLP keeps that contract.
+	// Django's run.sh updated yt-dlp before the worker started; APP_AUTO_UPDATE_YTDLP keeps that contract.
 	const prepared = await prepareYtDlp({
 		python: PYTHON,
 		update: env.APP_AUTO_UPDATE_YTDLP,

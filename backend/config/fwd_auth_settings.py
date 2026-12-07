@@ -1,6 +1,0 @@
-from os import environ
-
-APP_AUTH_PROXY_USERNAME_HEADER = (
-    environ.get("APP_AUTH_PROXY_USERNAME_HEADER") or "HTTP_REMOTE_USER"
-)
-APP_AUTH_PROXY_LOGOUT_URL = environ.get("APP_AUTH_PROXY_LOGOUT_URL")

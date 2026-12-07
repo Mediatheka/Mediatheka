@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 
-// backend/download/src/channel_schedule.py: the adaptive plan of one channel check, in epoch seconds (UTC). The
-// replays in backend/docs/channel-schedule.json pin its outputs; check-plan.test.ts runs them unchanged.
+// django:download/src/channel_schedule.py: the adaptive plan of one channel check, in epoch seconds (UTC). The
+// replays in docs/channel-schedule.json pin its outputs; check-plan.test.ts runs them unchanged.
 
 const HOUR = 3600;
 const DAY = 24 * HOUR;

@@ -11,7 +11,7 @@ import { maintenanceJobs } from "./jobs.ts";
 import { createReindex, queueOutdated, queueRefresh, REINDEX_QUEUES, type RefreshDeps } from "./refresh.ts";
 import { addChannel, addPlaylist, addVideo, CH, taskContext, VID } from "./testing.ts";
 
-// Ported from the refresh tests of backend/appsettings/tests/test_video_availability.py and
+// Ported from the refresh tests of django:appsettings/tests/test_video_availability.py and
 // test_postgres_settings.py: channels and playlists refresh from recorded yt-dlp answers; videos are never looked up.
 
 const PL = `PL${"a".repeat(20)}`;

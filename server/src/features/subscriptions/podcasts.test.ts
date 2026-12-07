@@ -25,7 +25,7 @@ import { createSponsorBlockLookup, indexVideo } from "../videos/index.ts";
 import { type SubscriptionJobsDeps, subscriptionJobs } from "./jobs.ts";
 import { refreshChannelPodcasts } from "./podcasts.ts";
 
-// backend/channel/tests/test_podcasts.py on PGlite. Every yt-dlp request goes through the real adapter and is
+// django:channel/tests/test_podcasts.py on PGlite. Every yt-dlp request goes through the real adapter and is
 // answered with driver output in the shape of the recorded fixtures (shared/ytdlp/fixtures).
 
 const CHANNEL_ID = `UC${"a".repeat(22)}`;

@@ -12,12 +12,12 @@ import { type Config, subscriptionsOf } from "./presets.ts";
 import { channelUrls, type ScanDeps } from "./scan.ts";
 import { settingsOf } from "./subscribe.ts";
 
-// backend/download/src/subscriptions.py due_channels, ChannelSubscription.find_due, _record_check and
+// django:download/src/subscriptions.py due_channels, ChannelSubscription.find_due, _record_check and
 // _observe_auto_check: the scheduled channel pass. The dispatcher (shared/jobs/schedules.ts) files update_subscribed
 // with automatic "channels" once a subscribed channel is due; this checks each due channel once and plans its next
 // check: the adaptive plan under "auto", the next fixed slot otherwise.
 
-/** Observations of completed "auto" checks stay eight days (backend/docs/channel-check-observations.md). */
+/** Observations of completed "auto" checks stay eight days (docs/channel-check-observations.md). */
 export const OBSERVATION_PREFIX = "channel-check-observation:";
 const OBSERVATION_SECONDS = 8 * 24 * 3600;
 const HISTORY_SIZE = 128;

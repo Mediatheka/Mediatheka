@@ -3,7 +3,7 @@ import { CrontabError, matchesMinute, nextOccurrence, parseCrontab, wallClock } 
 import recorded from "./schedule-fixtures.json" with { type: "json" };
 import { isDue, scheduleCrontab } from "./schedules.ts";
 
-// schedule-fixtures.json holds croniter's own answers (scripts/record-schedule-fixtures.py): the due rule of
+// schedule-fixtures.json holds croniter's own answers (recorded from Django at v2026.12.07.1): the due rule of
 // Django's dispatch_schedules for schedules in four zones, around their clock changes and on ordinary days, with no
 // last run, recent last runs and last runs up to two years back.
 

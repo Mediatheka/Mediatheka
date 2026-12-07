@@ -23,11 +23,11 @@ const PATHS = {
 
 const NOT_FOUND = { error: "file not found" };
 
-// BackupApiView.post, word for word: the HTTP contract records this text (contract/cases/60-mutations.json).
+// The HTTP contract records this text (contract/cases/60-mutations.json); it names the server's offline restore.
 const RESTORE_DISABLED = {
 	error:
-		"Online restore is disabled. Stop app and workers, then run python manage.py restore_backup <filename> " +
-		"--quiesced --target-database <database>. See backend/docs/postgresql-backup.md.",
+		"Online restore is disabled. Stop the web process and every worker, then run bun src/index.ts restore " +
+		"<filename> --target-database <database> --quiesced. See docs/postgresql-backup.md.",
 };
 
 const filename = (c: Context) => c.req.param("filename") ?? "";

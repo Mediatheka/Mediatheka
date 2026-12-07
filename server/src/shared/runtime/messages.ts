@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "../db/client.ts";
 
-// Django's RuntimeStore (backend/common/src/runtime.py) as the job runner and playback progress need it: JSON
+// Django's RuntimeStore (django:common/src/runtime.py) as the job runner and playback progress need it: JSON
 // messages in runtime_value, optionally expiring. The value column holds JSON text, as Django writes it.
 
 /** Stores a message under key; it expires after expireSeconds, or never with null (RuntimeStore.set_message). */

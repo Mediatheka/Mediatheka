@@ -4,8 +4,8 @@ import type { Database } from "../../shared/db/client.ts";
 import { CHANNEL_CHECKS, CrontabError, parseCrontab } from "../../shared/jobs/index.ts";
 import { split } from "../../shared/lib/python.ts";
 
-// Stored task schedules: backend/task/src/config_schedule.py (ScheduleBuilder, CrontabValidator) and the schedule
-// views of backend/task/views.py. The worker's dispatcher (shared/jobs/schedules.ts) reads the same rows every
+// Stored task schedules: django:task/src/config_schedule.py (ScheduleBuilder, CrontabValidator) and the schedule
+// views of django:task/views.py. The worker's dispatcher (shared/jobs/schedules.ts) reads the same rows every
 // minute, so a change here takes effect without a restart.
 
 /** ScheduleBuilder.SCHEDULES: what "auto" sets a task's schedule to. */

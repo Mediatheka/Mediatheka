@@ -10,7 +10,7 @@ export type BackupJobsDeps = {
 	postgres: Pick<PostgresSettings, "POSTGRES_DB">;
 };
 
-/** The worker's run_backup and restore_backup (backend/task/tasks.py), in place of their not-ported handlers. */
+/** The worker's run_backup and restore_backup (django:task/tasks.py), in place of their not-ported handlers. */
 export function backupJobs({ backups, postgres }: BackupJobsDeps): JobDefinition[] {
 	return [
 		// Returns the new file's path, the task result Django shows.

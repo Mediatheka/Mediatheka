@@ -103,7 +103,7 @@ export function replayedYtDlp(settings: Partial<DownloadSettings> = {}) {
 
 /**
  * The Python with yt-dlp for tests that run the real driver: YTDLP_PYTHON, else
- * "python". CI installs backend/requirements.txt into its Python, so there a
+ * "python". CI installs docker_assets/server-requirements.txt into its Python, so there a
  * missing yt-dlp fails the run instead of skipping.
  */
 export function ytDlpPython(): { python: PythonCommand; available: boolean } {

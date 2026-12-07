@@ -9,7 +9,7 @@ import { createTaskQueue, registry, type TaskQueue } from "./queue.ts";
 import { cleanupTaskHistory, dispatchSchedules } from "./schedules.ts";
 import { readJobs, testJob } from "./testing.ts";
 
-// Ports of backend/task/tests/test_src/test_schedule.py with the clock injected: each dispatch is handed the
+// Ports of django:task/tests/test_src/test_schedule.py with the clock injected: each dispatch is handed the
 // minute it dispatches, as Procrastinate handed Django's dispatcher its periodic timestamp.
 
 let database: PgliteDatabase;
@@ -117,7 +117,7 @@ describe("dispatchSchedules", () => {
 	});
 
 	it("fires a schedule missed while the container was down once, at the first minute after", async () => {
-		// Today's rule (backend/task/src/schedule.py): with a last run, a schedule is due when its next occurrence
+		// Today's rule (django:task/src/schedule.py): with a last run, a schedule is due when its next occurrence
 		// after that run has come, so a period missed while no worker ran fires once when the worker is back, however
 		// many occurrences it missed, and then keeps its times. Without a last run it waits for an exact match.
 		await addSchedule("check_reindex", "0 3 *", "2025-01-03T03:00:00Z");

@@ -7,8 +7,8 @@ import { isTaskName, type TaskName } from "./catalog.ts";
 import { type Crontab, CrontabError, matchesMinute, nextOccurrence, parseCrontab } from "./crontab.ts";
 import type { TaskQueue } from "./queue.ts";
 
-// The scheduler, ported from backend/task/src/schedule.py dispatch_schedules and the periodic tasks of
-// backend/config/management/commands/worker.py. It is no process of its own: the worker files one
+// The scheduler, ported from django:task/src/schedule.py dispatch_schedules and the periodic tasks of
+// django:config/management/commands/worker.py. It is no process of its own: the worker files one
 // dispatch_schedules job a minute through pg-boss's cron, which one instance claims per pass and files once per
 // minute however many workers run. The stored schedules stay in task_schedule and are read here each minute, so an
 // API change takes effect at the next minute; translating them into pg-boss schedules was rejected in the record

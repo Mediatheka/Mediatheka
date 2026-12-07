@@ -1,5 +1,3 @@
--r backend/requirements.txt
+# The Python of CI and local checks: the image's yt-dlp and mutagen, and pre-commit.
+-r docker_assets/server-requirements.txt
 pre-commit==4.6.2
-pytest-django==4.14.0
-pytest==9.1.1
-python-dotenv==1.2.4

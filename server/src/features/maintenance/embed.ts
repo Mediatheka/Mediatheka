@@ -20,7 +20,7 @@ import { channelFromEmbed, videoFromEmbed } from "./serializers.ts";
 
 export { EmbedError };
 
-// backend/video/src/meta_embed.py IndexFromEmbed: restores the index and the cache artwork from the archive block
+// django:video/src/meta_embed.py IndexFromEmbed: restores the index and the cache artwork from the archive block
 // an MP4 carries, without ever writing to the file. The tags are read by the mutagen helper of download processing
 // (shared/media-tools/archive_tags.py), the archive format being mutagen's.
 

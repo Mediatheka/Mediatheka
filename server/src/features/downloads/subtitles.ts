@@ -9,7 +9,7 @@ import { YtDlpAbortError } from "../../shared/ytdlp/errors.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { publishNew } from "./archive.ts";
 
-// backend/video/src/subtitle.py as a download uses it: choose the configured tracks, fetch them through yt-dlp,
+// django:video/src/subtitle.py as a download uses it: choose the configured tracks, fetch them through yt-dlp,
 // publish each as a <video>.<lang>.vtt sidecar that is never replaced, and optionally index their cues.
 
 export type Track = { ext: string; lang: string; media_url: string; name: string; source: string; url: string | null };

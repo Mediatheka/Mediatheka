@@ -36,6 +36,13 @@
       "when": 1796637819929,
       "tag": "0004_search_trgm",
       "breakpoints": true
+    },
+    {
+      "idx": 5,
+      "version": "7",
+      "when": 1796647017503,
+      "tag": "0005_subtitle_search",
+      "breakpoints": true
     }
   ]
 }

@@ -1,7 +1,7 @@
 // A port of the part of croniter 7.0.0 (Django's cron library, through procrastinate) that Django's schedules use:
-// croniter._expand for unix expressions, and the due rule of backend/task/src/schedule.py. Errors carry croniter's
-// messages, which the schedule API returns. schedule-fixtures.json holds croniter's own answers for both halves;
-// scripts/record-schedule-fixtures.py records them.
+// croniter._expand for unix expressions, and the due rule of django:task/src/schedule.py. Errors carry croniter's
+// messages, which the schedule API returns. schedule-fixtures.json holds croniter's own answers for both halves,
+// recorded from Django at v2026.12.07.1.
 
 const RANGES = [
 	[0, 59],

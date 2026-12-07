@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "./client.ts";
 
-// Django's "connection" command, which docker_assets/run.sh ran before migrate: PostgreSQL may still be starting
+// Django's "connection" command, which Django's run.sh ran before migrate: PostgreSQL may still be starting
 // when the container starts, so the startup step retries for a bounded time and accepts only PostgreSQL 18.
 
 export const POSTGRES_WAIT_MS = 120_000;

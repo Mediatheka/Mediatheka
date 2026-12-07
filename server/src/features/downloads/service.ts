@@ -14,7 +14,7 @@ import {
 	type VideoType,
 } from "./schema.ts";
 
-// The download table and the "download:pending" work list: backend/download/src/queue_interact.py,
+// The download table and the "download:pending" work list: django:download/src/queue_interact.py,
 // common/src/domain.py (download_data, save_download) and the queries of download/views.py.
 
 export const PENDING_QUEUE = "download:pending";

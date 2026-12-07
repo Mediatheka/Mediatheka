@@ -2,8 +2,8 @@ import { describe, expect, it } from "vitest";
 import { EXPIRED_TITLE } from "./cookies.ts";
 import { fails, ok, replayedYtDlp } from "./testing/harness.ts";
 
-// Ports of backend/download/tests/test_src/test_cookie_lifecycle.py and
-// backend/appsettings/tests/test_cookie_sync.py. Django patched YtWrap.extract;
+// Ports of django:download/tests/test_src/test_cookie_lifecycle.py and
+// django:appsettings/tests/test_cookie_sync.py. Django patched YtWrap.extract;
 // here the replayed driver answers the liked-videos probe, so the adapter's own
 // request path runs. features/settings/cookie-router.ts serves /api/appsettings/cookie/
 // over put(), check(), status() and revoke(); its tests cover the HTTP layer.

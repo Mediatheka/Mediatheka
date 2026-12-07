@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# Install the image's pinned, checksummed FFmpeg build (docker_assets/ffmpeg_download.py, as the Dockerfile uses it)
+# Install the image's pinned, checksummed FFmpeg build (docker_assets/ffmpeg_download.py, as Dockerfile.server uses it)
 # into a directory for linux-x64 CI jobs: <directory>/ffmpeg/ffmpeg and <directory>/ffprobe/ffprobe, so the new
 # server runs outside the image with the tools the image has.
 # Usage: scripts/install-ffmpeg.sh <directory>

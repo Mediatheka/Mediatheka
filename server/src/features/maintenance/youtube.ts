@@ -8,7 +8,7 @@ import type { MaintenanceDeps } from "./deps.ts";
 import { archiveMedia, type EmbeddedVideo } from "./embed.ts";
 import { EmbedError } from "./embed-error.ts";
 
-// backend/video/src/index.py YoutubeVideo.build_json(download_metadata=...) for a local file: the document from
+// django:video/src/index.py YoutubeVideo.build_json(download_metadata=...) for a local file: the document from
 // yt-dlp metadata (or an import's .info.json), the channel, and the file's own streams and duration.
 
 /** get_duration_sec: ffprobe's format duration in whole seconds, 0 for N/A; a failing ffprobe throws. */

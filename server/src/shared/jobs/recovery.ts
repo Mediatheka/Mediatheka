@@ -6,7 +6,7 @@ import { endClaim, sendNext, type Transact } from "./claim.ts";
 import { envelope } from "./queue.ts";
 import { TERMINAL } from "./run.ts";
 
-// Worker loss, ported from backend/task/jobs.py recover_stalled_jobs.
+// Worker loss, ported from django:task/jobs.py recover_stalled_jobs.
 // A worker refreshes heartbeat_on of every claim it holds (worker.ts); a claim counts as stalled once
 // its heartbeat is older than 120 seconds, because the heartbeat shares the worker's event loop, which lags for tens
 // of seconds under download load. The worker running the pass passes the jobs it holds itself, which are never

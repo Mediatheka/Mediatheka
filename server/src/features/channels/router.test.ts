@@ -24,7 +24,7 @@ import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { followedChannelIds } from "./index.ts";
 
-// Ported from backend/channel/tests/test_follows.py: the channel routes and the follow scoping they own.
+// Ported from django:channel/tests/test_follows.py: the channel routes and the follow scoping they own.
 // Video, playlist, stats, search and media cases of that file belong to those features' ports.
 
 const CH_A = `UC${"a".repeat(22)}`;

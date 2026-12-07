@@ -1,0 +1,19 @@
+# Git
+.git
+.gitignore
+.worktrees
+
+# Python caches
+**/__pycache__
+
+# Frontend development
+frontend/node_modules
+
+# Python
+.env/
+.venv/
+venv/
+
+# The new server (Dockerfile.server): dependencies come from its lockfile, tests stay out of the image
+server/node_modules
+server/**/*.test.ts

@@ -8,7 +8,7 @@ import type { Storage } from "../../shared/storage/index.ts";
 import type { ChannelArt } from "../channels/index-channel.ts";
 import type { PlaylistArt } from "../playlists/index.ts";
 
-// backend/download/src/thumbnails.py ThumbValidator: missing artwork of active videos, pending downloads, active
+// django:download/src/thumbnails.py ThumbValidator: missing artwork of active videos, pending downloads, active
 // channels and active playlists is fetched again; cached artwork of items no longer indexed is deleted.
 
 export type ThumbnailCheckDeps = Readonly<{

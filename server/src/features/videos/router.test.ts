@@ -25,8 +25,8 @@ import { applyStartupDefaults } from "../settings/index.ts";
 import { indexVideo, searchSubtitles, searchVideos } from "./index.ts";
 import { createSponsorBlockLookup } from "./sponsorblock.ts";
 
-// Ported from backend/video/tests/ (test_user_watched.py, test_public_postgres_contracts.py,
-// test_sponsorblock.py) and the video cases of backend/channel/tests/test_follows.py.
+// Ported from django:video/tests/ (test_user_watched.py, test_public_postgres_contracts.py,
+// test_sponsorblock.py) and the video cases of django:channel/tests/test_follows.py.
 
 const CH_A = `UC${"a".repeat(22)}`;
 const CH_B = `UC${"b".repeat(22)}`;

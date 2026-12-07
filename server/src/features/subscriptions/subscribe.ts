@@ -12,7 +12,7 @@ import { changeChannelSubscribe, ensureFollow, type IndexChannel } from "./chann
 import { applyDefault, applyPreset, type Config, type Enqueue, subscriptionsOf } from "./presets.ts";
 import { fulfilRequests } from "./requests.ts";
 
-// backend/download/src/subscriptions.py SubscriptionHandler, the body of the subscribe_to task.
+// django:download/src/subscriptions.py SubscriptionHandler, the body of the subscribe_to task.
 
 /** A URL of the queue's extraction (ParsedURLType): limit null lists everything, a number the newest that many. */
 export type QueueUrl = {

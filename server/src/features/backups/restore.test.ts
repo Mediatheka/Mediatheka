@@ -17,7 +17,7 @@ import { TASK_JOBS } from "../tasks/index.ts";
 import { dumpGeneration, dumpTables, parseRestoreArgs, RestoreError, restoreBackup } from "./restore.ts";
 import { createBackups } from "./service.ts";
 
-// Ported from backend/appsettings/tests/test_postgres_backup_integration.py and the refusals of
+// Ported from django:appsettings/tests/test_postgres_backup_integration.py and the refusals of
 // config/management/commands/restore_backup.py, plus the generation rule of the server migration design.
 
 const TOC = `;
@@ -504,7 +504,7 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 	it("migrates after the documented restore only when it restored a new-server dump", {
 		timeout: 120_000,
 	}, async () => {
-		const doc = await readFile(join(SERVER, "..", "backend", "docs", "postgresql-backup.md"), "utf8");
+		const doc = await readFile(join(SERVER, "..", "docs", "postgresql-backup.md"), "utf8");
 		const block = /```sh\n(dump=[^\n]*\n[\s\S]*?src\/index\.ts migrate)\n```/.exec(doc)?.[1];
 		expect(block).toBeDefined();
 		const documented = (database: string) => {

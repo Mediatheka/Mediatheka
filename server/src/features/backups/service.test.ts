@@ -8,7 +8,7 @@ import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { BackupDirError } from "./files.ts";
 import { backupStamp, createBackups } from "./service.ts";
 
-// Ported from backend/appsettings/tests/test_postgres_backup_contract.py and the rules of
+// Ported from django:appsettings/tests/test_postgres_backup_contract.py and the rules of
 // appsettings/src/backup.py; pg_dump is a recording stand-in here, the real one runs in restore.test.ts.
 
 const POSTGRES = {

@@ -3,7 +3,7 @@ import { type Json, pyInt, pyStr, ServerError } from "../../shared/lib/drf-field
 import recorded from "./fixtures/django-serializer.json" with { type: "json" };
 import { mergeSettings, parseSettingsUpdate, SETTINGS_DEFAULTS, settingsFor } from "./schema.ts";
 
-// Answers of Django's AppConfigSerializer, recorded by fixtures/record.py.
+// Answers of Django's AppConfigSerializer, recorded at v2026.12.07.1.
 type Outcome = { valid: Json } | { errors: Json } | { crash: string };
 type Answer = { answer: Json } | { crash: string };
 const fixture = recorded as {

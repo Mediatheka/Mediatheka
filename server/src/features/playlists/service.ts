@@ -9,7 +9,7 @@ import { deleteVideo, findVideoRecord } from "../videos/index.ts";
 import type { CustomAction, SortOrder } from "./schema.ts";
 import { type EntryData, type PlaylistData, videoThumbPath } from "./wire.ts";
 
-// backend/playlist/src/index.py (YoutubePlaylist) and common/src/domain.py (playlist_data, save_playlist) on the
+// django:playlist/src/index.py (YoutubePlaylist) and common/src/domain.py (playlist_data, save_playlist) on the
 // Drizzle tables. features/videos supplies video records and the video delete; whether an entry's video is archived
 // and whether an account watched it are read from video and video_watch directly until it exports such reads.
 

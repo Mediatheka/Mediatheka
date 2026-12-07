@@ -9,7 +9,7 @@ import { videoThumbs } from "../downloads/thumbnails.ts";
 import { addChannel, addDownload, addPlaylist, addVideo, CH, taskContext, VID } from "./testing.ts";
 import { cleanUpThumbnails, type ThumbnailCheckDeps, validateThumbnails } from "./thumbnails.ts";
 
-// Ported from backend/download/src/thumbnails.py ThumbValidator and test_failed_channel_art_keeps_the_existing_images:
+// Ported from django:download/src/thumbnails.py ThumbValidator and test_failed_channel_art_keeps_the_existing_images:
 // missing artwork is fetched again, existing artwork stays, orphaned artwork is deleted.
 
 let database: PgliteDatabase;

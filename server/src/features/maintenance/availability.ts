@@ -7,7 +7,7 @@ import { getSettings } from "../settings/index.ts";
 import { randSleep } from "../subscriptions/scan.ts";
 import { isConfirmedUnavailable } from "./gone.ts";
 
-// backend/appsettings/src/reindex.py VideoAvailability: a bounded, paced batch of active and of inactive videos is
+// django:appsettings/src/reindex.py VideoAvailability: a bounded, paced batch of active and of inactive videos is
 // looked up on YouTube. Only an explicit reason deactivates an active video, only its own metadata reactivates an
 // inactive one; every lookup records availability_checked_at and nothing else of the archived video changes.
 

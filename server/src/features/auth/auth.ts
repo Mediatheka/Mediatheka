@@ -90,7 +90,7 @@ async function verify({ hash, password }: { hash: string; password: string }): P
 	return matches;
 }
 
-// Provider tokens stay transient (backend/docs/oidc.md): every account write drops them.
+// Provider tokens stay transient (docs/oidc.md): every account write drops them.
 const PROVIDER_TOKENS = [
 	"accessToken",
 	"refreshToken",
@@ -127,7 +127,7 @@ export function createAuth(db: AppDatabase, settings: AuthSettings, oidc: Oidc, 
 		}),
 		telemetry: { enabled: false },
 		// Better Auth passes request data along with its messages (an OIDC state, a received issuer): print only
-		// its fixed message text, and during an OIDC sign-in not even that (backend/docs/oidc.md: no callback data in logs).
+		// its fixed message text, and during an OIDC sign-in not even that (docs/oidc.md: no callback data in logs).
 		logger: {
 			level: "warn",
 			log: (level, message) => {

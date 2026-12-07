@@ -8,7 +8,7 @@ import type { Config } from "./presets.ts";
 import { subscriptionsOf } from "./presets.ts";
 import { type QueueUrl, type QueueVideos, queuePlaylists, settingsOf } from "./subscribe.ts";
 
-// backend/download/src/subscriptions.py ChannelSubscription.find_missing, PlaylistSubscription and
+// django:download/src/subscriptions.py ChannelSubscription.find_missing, PlaylistSubscription and
 // SubscriptionScanner: the body of the update_subscribed task for manual and scheduled playlist scans.
 
 export type ScanDeps = Readonly<{

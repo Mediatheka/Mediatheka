@@ -91,7 +91,7 @@ function scheduleData(
 }
 
 /**
- * /api/task/by-name/, /by-name/<name>/, /by-id/<id>/, /schedule/, /schedule/<name>/ (backend/task/views.py) and
+ * /api/task/by-name/, /by-name/<name>/, /by-id/<id>/, /schedule/, /schedule/<name>/ (django:task/views.py) and
  * /api/notification/ (common/views.py). timeZone is Django's TIME_ZONE, the TZ variable.
  */
 export function tasksRouter({

@@ -1,4 +1,4 @@
-// The allowlisted tasks with their titles and groups (backend/task/src/task_config.py). The task API and the
+// The allowlisted tasks with their titles and groups (django:task/src/task_config.py). The task API and the
 // progress messages show these values, so they stay exactly as Django has them.
 
 export type TaskConfig = Readonly<{ title: string; group: string; api_start: boolean; api_stop: boolean }>;
@@ -54,7 +54,7 @@ export function isTaskName(name: string): name is TaskName {
 
 /**
  * Tasks of which only one runs at a time; a further start is accepted and waits until the running one ends
- * (Procrastinate's lock "task:<name>", backend/task/jobs.py SINGLETON_TASKS). Only extract_download runs in parallel.
+ * (Procrastinate's lock "task:<name>", django:task/jobs.py SINGLETON_TASKS). Only extract_download runs in parallel.
  */
 export const EXCLUSIVE_TASKS: ReadonlySet<TaskName> = new Set<TaskName>([
 	"update_subscribed",

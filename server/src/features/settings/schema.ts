@@ -10,8 +10,8 @@ import {
 	ServerError,
 } from "../../shared/lib/drf-fields.ts";
 
-// Port of backend/appsettings/src/config.py (CONFIG_DEFAULTS, the TypedDicts) and
-// backend/appsettings/serializers.py (AppConfigSerializer and its sections).
+// Port of django:appsettings/src/config.py (CONFIG_DEFAULTS, the TypedDicts) and
+// django:appsettings/serializers.py (AppConfigSerializer and its sections).
 
 export const PRESETS = ["archive_all", "keep_latest", "custom"] as const;
 export type Preset = (typeof PRESETS)[number];

@@ -26,7 +26,7 @@ export type PrepareOptions = Readonly<{
 }>;
 
 /**
- * The startup step of docker_assets/run.sh: with APP_AUTO_UPDATE_YTDLP set to
+ * The startup step of Django's run.sh: with APP_AUTO_UPDATE_YTDLP set to
  * release or nightly, install the newest yt-dlp into `targetDir` and use it ahead
  * of the bundled one. Any failure, including an update that cannot be imported,
  * falls back to the bundled version. Reports the version in use either way.

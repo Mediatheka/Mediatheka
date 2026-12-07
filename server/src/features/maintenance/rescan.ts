@@ -19,7 +19,7 @@ import {
 import { EmbedError } from "./embed-error.ts";
 import { videoFromMetadata } from "./youtube.ts";
 
-// backend/appsettings/src/filesystem.py Scanner: the media folder is the archive and the database its index
+// django:appsettings/src/filesystem.py Scanner: the media folder is the archive and the database its index
 //. The rescan reads only <channel_id>/<video_id>.mp4 and its WebVTT sidecars, never follows links and never
 // writes to a media file. New files are indexed from their embedded block, else from YouTube; rows whose file is
 // gone are dropped unless an account watched them; files that cannot be indexed are reported and left alone.

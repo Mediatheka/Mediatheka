@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { defineJob, notPortedYet } from "../../../shared/jobs/index.ts";
 
-// Data as Django's task takes it (backend/task/tasks.py extrac_dl). The body is ported by a later issue.
+// Data as Django's task takes it (django:task/tasks.py extrac_dl). The body is ported by a later issue.
 export const extractDownloadData = z.object({
 	youtube_ids: z.union([z.string(), z.array(z.record(z.string(), z.unknown()))]),
 	// The add route passes None when ?autostart= is given empty, as Django's view does.

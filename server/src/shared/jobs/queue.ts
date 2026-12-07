@@ -55,7 +55,7 @@ export function createTaskQueue({ database, boss, jobs }: { database: Database; 
 	return {
 		/**
 		 * Queues an allowlisted task with validated data and records it as PENDING in one transaction
-		 * (backend/task/jobs.py enqueue_task); returns the task ID, which is also the pg-boss ID of the run's first job.
+		 * (django:task/jobs.py enqueue_task); returns the task ID, which is also the pg-boss ID of the run's first job.
 		 */
 		async enqueue(name: TaskName, data: unknown = {}, executor?: Executor): Promise<string> {
 			const definition = jobs.get(name);

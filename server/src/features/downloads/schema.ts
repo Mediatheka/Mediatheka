@@ -11,7 +11,7 @@ import {
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { type QueryDict, strip } from "../../shared/lib/python.ts";
 
-// Request and answer shapes of backend/download/serializers.py, field order and DRF messages included (decision 3).
+// Request and answer shapes of django:download/serializers.py, field order and DRF messages included (decision 3).
 
 export const VIDEO_TYPES = ["videos", "streams", "shorts", "unknown"] as const;
 export const KNOWN_VIDEO_TYPES = ["videos", "streams", "shorts"] as const;

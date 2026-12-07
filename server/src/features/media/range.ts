@@ -1,4 +1,4 @@
-// Port of backend/common/src/streaming.py: one byte range (RFC 9110 section 14), multipart ranges unsupported.
+// Port of django:common/src/streaming.py: one byte range (RFC 9110 section 14), multipart ranges unsupported.
 
 export type ByteRange = { start: number; end: number };
 

@@ -1,6 +1,6 @@
 """Read and write the MP4 archive tags with mutagen, as Django does.
 
-The archive format is mutagen's: backend/video/src/archive_metadata.py writes
+The archive format is mutagen's: django:video/src/archive_metadata.py writes
 the iTunes ilst atoms below and a freeform "----:media.archive:metadata" atom
 that ffmpeg can neither copy nor write. The TypeScript side starts this file
 with the image's Python (the one that runs yt-dlp, which brings mutagen) and

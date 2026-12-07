@@ -26,7 +26,7 @@ import {
 import { createSubtitles, type Track } from "./subtitles.ts";
 import type { VideoThumbs } from "./thumbnails.ts";
 
-// backend/download/src/yt_dlp_handler.py VideoDownloader and video/src/index.py index_new_video: lease the next
+// django:download/src/yt_dlp_handler.py VideoDownloader and video/src/index.py index_new_video: lease the next
 // pending row, download it, build and store the video document, tag the MP4 and publish it as
 // <channel_id>/<video_id>.mp4. A failure stays on the pending row and the queue skips it until it is handled.
 

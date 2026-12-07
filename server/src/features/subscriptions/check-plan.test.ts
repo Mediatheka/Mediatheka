@@ -2,7 +2,7 @@ import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { fallbackDue, isoSeconds, type Prediction, type Publications, schedule } from "./check-plan.ts";
 
-// The language-neutral replays of backend/docs/channel-schedule.json, read unchanged.
+// The language-neutral replays of docs/channel-schedule.json, read unchanged.
 type Replay = {
 	name: string;
 	input: {
@@ -16,7 +16,7 @@ type Replay = {
 };
 
 const replays = JSON.parse(
-	readFileSync(new URL("../../../../backend/docs/channel-schedule.json", import.meta.url), "utf8"),
+	readFileSync(new URL("../../../../docs/channel-schedule.json", import.meta.url), "utf8"),
 ) as Replay[];
 
 describe("channel check plan", () => {

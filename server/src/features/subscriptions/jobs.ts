@@ -16,7 +16,7 @@ import { randSleep, type ScanDeps, scanSubscriptions } from "./scan.ts";
 import { type QueueVideos, settingsOf, subscriptionHandler } from "./subscribe.ts";
 
 // The update_subscribed, subscribe_to, index_playlists and refresh_podcasts handlers with what they need
-// (backend/task/tasks.py); the worker swaps them in for the "not ported" definitions of features/tasks, which keep
+// (django:task/tasks.py); the worker swaps them in for the "not ported" definitions of features/tasks, which keep
 // names, schemas and arguments.
 
 export type SubscriptionJobsDeps = Readonly<{

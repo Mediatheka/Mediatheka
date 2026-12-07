@@ -8,7 +8,7 @@ import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { postgresCookieStore } from "../../shared/runtime/cookie-store.ts";
 import { createYtDlp } from "../../shared/ytdlp/index.ts";
 import { captureLog, fails, ok, replay } from "../../shared/ytdlp/testing/harness.ts";
-import { getSettings } from "./service.ts";
+import { getSettings, readStoredSettings } from "./service.ts";
 import { applyStartupDefaults } from "./startup.ts";
 
 // The cookie routes over the real runtime_value and app_settings tables; only YouTube is replayed, through the
@@ -52,7 +52,7 @@ beforeEach(async () => {
 		python: driver.python,
 		cacheDir: driver.dir,
 		settings: async () => (await getSettings(database)).downloads,
-		store: postgresCookieStore(database),
+		store: postgresCookieStore(database, (tx) => readStoredSettings(tx, { lock: true })),
 		log: captured.log,
 		sleep: async () => {},
 	});
@@ -201,6 +201,28 @@ describe("POST", () => {
 		expect(await first.json()).toMatchObject({ cookie_enabled: false, status: true });
 		expect((await request("POST", "admin")).status).toBe(200);
 		expect(probes()).toHaveLength(1);
+	});
+});
+
+describe("without a settings row", () => {
+	const stored = async () =>
+		(
+			await database.rows(sql`SELECT sections->'downloads'->'cookie_import' AS value FROM app_settings WHERE id = 1`)
+		)[0];
+
+	it("creates the row with the switch on when a cookie is imported", async () => {
+		await database.rows(sql`DELETE FROM app_settings`);
+		driver.answer([PLAYLIST]);
+		expect((await put({ cookie: cookie() })).status).toBe(200);
+		expect(await stored()).toEqual({ value: true });
+	});
+
+	it("creates the row with the switch off when the cookie is revoked", async () => {
+		driver.answer([PLAYLIST]);
+		expect((await put({ cookie: cookie() })).status).toBe(200);
+		await database.rows(sql`DELETE FROM app_settings`);
+		expect((await request("DELETE", "admin")).status).toBe(204);
+		expect(await stored()).toEqual({ value: false });
 	});
 });
 

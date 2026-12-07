@@ -184,7 +184,7 @@ const FIXTURE = [
 		('501', 'extract_download', 'PENDING', 0, NULL),
 		('505', 'rescan_filesystem', 'STARTED', 0, NULL),
 		('506', 'download_pending', 'RETRY', 5, NULL)`,
-	// The crash window of backend/task/jobs.py: the run is marked SUCCESS, the worker dies before Procrastinate hears.
+	// The crash window of django:task/jobs.py: the run is marked SUCCESS, the worker dies before Procrastinate hears.
 	sql`INSERT INTO task_jobstate (task_id, name, status, result, date_done, interruptions)
 		VALUES ('504', 'run_backup', 'SUCCESS', 'backup written', '2026-01-03T00:00:00Z', 0)`,
 	sql`INSERT INTO procrastinate_workers (id, last_heartbeat) OVERRIDING SYSTEM VALUE VALUES (1, '2026-01-01T00:00:00Z')`,

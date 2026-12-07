@@ -107,6 +107,10 @@ export const subtitleFragment = pgTable(
 		check("subtitle_fragment_position_check", sql`${t.position} >= 0`),
 		unique("subtitle_fragment_identity").on(t.videoId, t.language, t.source, t.position),
 		index("subtitle_text_fts").using("gin", sql`to_tsvector('english', coalesce(${t.text}, ''))`),
+		// The text__icontains of full-text search (shared/db/search.ts icontains compares upper() of both sides).
+		index("subtitle_text_upper_trgm").using("gin", sql`upper(${t.text}) gin_trgm_ops`),
+		// The order of subtitle search results after their rank.
+		index("subtitle_fragment_order_idx").on(t.videoId, t.language, t.position),
 		index("subtitle_fragment_video_id_idx").on(t.videoId),
 		index("subtitle_fragment_video_id_like_idx").on(t.videoId.op("varchar_pattern_ops")),
 	],

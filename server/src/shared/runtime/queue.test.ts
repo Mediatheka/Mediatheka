@@ -4,7 +4,7 @@ import { createPgliteDatabase } from "../db/pglite.ts";
 import { migrateAtStartup } from "../db/startup.ts";
 import { runtimeQueue } from "./queue.ts";
 
-// Ported from backend/common/tests of RuntimeQueue: order, deduplication and fenced claims.
+// Ported from django:common/tests of RuntimeQueue: order, deduplication and fenced claims.
 
 let database: Database;
 beforeAll(async () => {

@@ -49,7 +49,7 @@ import {
 } from "./schema.ts";
 import { settingsOf } from "./subscribe.ts";
 
-// The writing channel routes of backend/channel/views.py: subscribing with presets (POST /api/channel/ and
+// The writing channel routes of django:channel/views.py: subscribing with presets (POST /api/channel/ and
 // /api/channel/{id}/), subscribe-all and channel requests. features/channels serves the reads and follows.
 
 export type SubscriptionsDeps = {

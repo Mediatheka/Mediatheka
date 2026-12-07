@@ -12,7 +12,7 @@ import { getSettings } from "../settings/index.ts";
 import { randSleep } from "../subscriptions/scan.ts";
 import { isConfirmedGone } from "./gone.ts";
 
-// backend/appsettings/src/reindex.py ReindexPopulate, ReindexManual, Reindex, ChannelFullScan and ReindexProgress:
+// django:appsettings/src/reindex.py ReindexPopulate, ReindexManual, Reindex, ChannelFullScan and ReindexProgress:
 // channels and playlists queue in runtime_queue_entry and are refreshed one by one from YouTube. Videos are never
 // refreshed; their availability is check_video_availability's (availability.ts).
 

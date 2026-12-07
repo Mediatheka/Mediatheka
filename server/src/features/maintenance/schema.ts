@@ -2,7 +2,7 @@ import { charField, choiceField, FieldError, type Json } from "../../shared/lib/
 import type { QueryDict } from "../../shared/lib/python.ts";
 import { REINDEX_KINDS, type ReindexKind } from "./refresh.ts";
 
-// RefreshQuerySerializer and RefreshAddDataSerializer of backend/common/serializers.py with DRF's messages.
+// RefreshQuerySerializer and RefreshAddDataSerializer of django:common/serializers.py with DRF's messages.
 
 export type FieldErrors = Record<string, Json>;
 export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: FieldErrors };

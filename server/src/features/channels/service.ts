@@ -9,7 +9,7 @@ import { getSettings } from "../settings/index.ts";
 import type { ChannelAggs, ChannelNav } from "./schema.ts";
 import { type ChannelRow, channelWire } from "./wire.ts";
 
-// Library scoping (backend/common/src/visibility.py). channel_follow is the single source of truth;
+// Library scoping (django:common/src/visibility.py). channel_follow is the single source of truth;
 // channel.subscribed stays the admin's download switch. This is not access control: any signed-in
 // account opens any indexed channel by ID. Lists, feeds and stats of every account, admins included,
 // cover only followed channels; the channel list itself shows every channel with the caller's follow

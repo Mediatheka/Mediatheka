@@ -147,7 +147,7 @@ export function taskContext(name: JobContext["name"], stopAfter = Number.POSITIV
 }
 
 // Fixtures of the rescan and import tests: a media folder with archives written by Django (the committed
-// fixtures/django-written.mp4, see make_django_fixture.py) and by the new server's writer, files outside
+// fixtures/django-written.mp4, written by Django's archive code at v2026.12.07.1) and by the new server's writer, files outside
 // the layout, and the dependencies of the maintenance code with recorded yt-dlp answers.
 
 export const FIXTURES = join(import.meta.dirname, "fixtures");

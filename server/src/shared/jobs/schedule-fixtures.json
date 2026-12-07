@@ -1,5 +1,5 @@
 {
-	"$comment": "Recorded by scripts/record-schedule-fixtures.py from Django's validator and croniter; do not edit.",
+	"$comment": "Recorded from Django's validator and croniter at v2026.12.07.1; do not edit.",
 	"validation_columns": ["schedule", "error"],
 	"validation": [
 		["", null],

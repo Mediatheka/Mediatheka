@@ -22,7 +22,7 @@ example credentials for local use.
 
 Every `main` build is published to the private Gitea registry's `edge` track;
 dated releases (`vYYYY.MM.DD`, or `vYYYY.MM.DD.N` for a further release that day) promote a tested build to `latest`. See
-[backend guides](backend/docs/) for PostgreSQL backup and restore, importing
-existing media, and OIDC sign-in.
+existing media, and the [guides](docs/) for PostgreSQL backup and restore and
+OIDC sign-in.
 
 YouTube Archivar is derived from [TubeArchivist](https://github.com/tubearchivist/tubearchivist).

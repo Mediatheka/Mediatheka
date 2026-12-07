@@ -42,7 +42,7 @@ const ID = ":video_id{[-a-zA-Z0-9_]+}";
 
 const NOT_FOUND = { error: "Download item not found" } as const;
 
-/** /api/download/: the download queue, administrators only (backend/download/views.py). */
+/** /api/download/: the download queue, administrators only (django:download/views.py). */
 export function downloadsRouter({ database, enqueue, authenticate }: DownloadsDeps & { authenticate: Authenticate }) {
 	const auth = requireAuth(authenticate);
 	return new Hono<AuthEnv>()

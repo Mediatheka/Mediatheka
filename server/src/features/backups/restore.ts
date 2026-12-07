@@ -134,7 +134,7 @@ function cleanTargetSteps(postgres: PostgresSettings): string {
 		`A dump restores only into a database of its own generation holding nothing the dump lacks, or into a clean ` +
 		`target: the database administrator drops and recreates ${postgres.POSTGRES_DB} owned by ` +
 		`${postgres.POSTGRES_USER} and installs pg_trgm, then run this command again. Database unchanged. ` +
-		`See backend/docs/postgresql-backup.md.`
+		`See docs/postgresql-backup.md.`
 	);
 }
 

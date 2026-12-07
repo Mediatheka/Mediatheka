@@ -5,7 +5,7 @@ import { csrfFailureResponse, notFoundResponse } from "../../shared/lib/django-p
 import { type CsrfPolicy, csrfProblem } from "../../shared/middleware/csrf.ts";
 import { guessType } from "./mimetypes.ts";
 
-// Serving the built web UI like backend/common/views_frontend.py and the last patterns of backend/config/urls.py.
+// Serving the built web UI like django:common/views_frontend.py and the last patterns of django:config/urls.py.
 
 export type UiDeps = {
 	/** Vite's build output, Django's FRONTEND_ROOT. */

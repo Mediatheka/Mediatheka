@@ -26,10 +26,10 @@ test('every preset combination survives the round trip', () => {
   assert.equal(seen.size, videoQualities.length * audioQualities.length * codecChoices.length);
 });
 
-// backend/download/tests/test_src/test_format_presets.py runs these strings through yt-dlp.
+// scripts/test-format-presets.py runs these strings through yt-dlp.
 test('presets produce the strings verified against yt-dlp', () => {
   const python = readFileSync(
-    new URL('../../backend/download/tests/test_src/test_format_presets.py', import.meta.url),
+    new URL('../../scripts/test-format-presets.py', import.meta.url),
     'utf8',
   ).replace(/"\s*\n\s*"/g, '');
   for (const preset of [

@@ -10,7 +10,7 @@ import {
 } from "../../shared/media-tools/archive-tags.ts";
 import { type ImageTools, imageInfo, rgbJpeg } from "../../shared/media-tools/image.ts";
 
-// backend/video/src/archive_metadata.py: the static, versioned metadata written into an archive MP4 once at
+// django:video/src/archive_metadata.py: the static, versioned metadata written into an archive MP4 once at
 // download, staged beside the input so a failure leaves it intact, then published by one atomic rename.
 
 /** The staged MP4 could not be prepared for archiving. */

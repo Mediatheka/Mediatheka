@@ -10,7 +10,7 @@ import {
 	USER_CONFIG_DEFAULTS,
 } from "./schema.ts";
 
-// Answers of Django's UserMeConfigSerializer, recorded by fixtures/record.py.
+// Answers of Django's UserMeConfigSerializer, recorded at v2026.12.07.1.
 type Outcome = { valid: Json } | { errors: Json } | { crash: string };
 type Answer = { answer: Json } | { crash: string };
 const fixture = recorded as unknown as {

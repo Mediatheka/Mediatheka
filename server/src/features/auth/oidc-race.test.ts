@@ -7,7 +7,7 @@ import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { holdTestDatabase, postgresSettingsFromUrl, resetDatabase } from "../../shared/db/testing.ts";
 import { resolveOidcAccount } from "./accounts.ts";
 
-// backend/user/tests/test_oidc_race.py: concurrent first logins cannot orphan or duplicate federated accounts.
+// django:user/tests/test_oidc_race.py: concurrent first logins cannot orphan or duplicate federated accounts.
 // On PGlite in every run and on PostgreSQL 18 as the restricted role when SERVER_TEST_POSTGRES_URL is set (CI).
 
 const postgresUrl = process.env.SERVER_TEST_POSTGRES_URL;

@@ -4,7 +4,7 @@ import { channel, video } from "../../shared/db/schema/index.ts";
 import type { TaskQueue } from "../../shared/jobs/index.ts";
 import { truthy } from "../../shared/lib/python.ts";
 
-// backend/channel/src/presets.py: named shortcuts over the per-channel overrides. archive_all and keep_latest only touch
+// django:channel/src/presets.py: named shortcuts over the per-channel overrides. archive_all and keep_latest only touch
 // rolling_window_size; the shown preset is derived from the stored overrides, so no preset state exists. custom
 // changes nothing.
 

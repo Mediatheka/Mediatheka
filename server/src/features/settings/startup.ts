@@ -3,7 +3,7 @@ import type { Database } from "../../shared/db/client.ts";
 import { runtimeValue, taskSchedule } from "../../shared/db/schema/index.ts";
 import { readStoredSettings } from "./service.ts";
 
-// Port of what backend/config/management/commands/startup.py stores in the database; Django runs it
+// Port of what django:config/management/commands/startup.py stores in the database; Django runs it
 // after its migrations on every start. Repeat-safe, so a converted Django database keeps what it has.
 // The command's cache folders belong to the cache layout of shared/storage.
 

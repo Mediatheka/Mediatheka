@@ -24,6 +24,7 @@ import {
 import { type TaskService, tasksRouter } from "./features/tasks/index.ts";
 import { type UsersService, usersRouter } from "./features/users/index.ts";
 import { type VideosDeps, videosRouter } from "./features/videos/index.ts";
+import { appendSlash } from "./shared/middleware/append-slash.ts";
 import { type Authenticate, noAccounts } from "./shared/middleware/auth.ts";
 import { securityHeaders } from "./shared/middleware/security-headers.ts";
 import { startTimestamp } from "./shared/middleware/start-timestamp.ts";
@@ -96,9 +97,12 @@ export function createApp({
 	search,
 	ui,
 }: AppDeps) {
-	const app = new Hono()
+	const base = new Hono();
+	// use and route register on base and return it, so base.routes lists every route registered below.
+	const app = base
 		.use(securityHeaders())
 		.use(startTimestamp(start))
+		.use(appendSlash(() => base.routes))
 		.route("/", systemRouter({ build, authenticate }));
 	if (settings) app.route("/", settingsRouter({ service: settings, authenticate }));
 	if (cookies) app.route("/", cookieRouter({ cookies, authenticate }));

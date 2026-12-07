@@ -8,7 +8,7 @@ import { type Claim, claimNext, endClaim, holdsClaim, sendNext, type Transact } 
 import { type JobContext, type JobDefinition, type ProgressOptions, RetryJob } from "./job.ts";
 import { envelope, type JobRegistry } from "./queue.ts";
 
-// The task_run lifecycle of one run, ported from backend/task/jobs.py execute() and TaskContext:
+// The task_run lifecycle of one run, ported from django:task/jobs.py execute() and TaskContext:
 // PENDING → STARTED → SUCCESS, FAILURE, REVOKED or RETRY. A delivery starts in the transaction that claims its job,
 // and its outcome commits in one transaction with the end of the claim, so pg-boss and task_run never disagree
 // about whether a run ended. Every write is fenced to the claim (claim.ts).
@@ -180,7 +180,7 @@ async function settleError(
 }
 
 /**
- * The handler context: TaskContext.send_progress and is_stopped of backend/task/jobs.py. Once the claim is gone,
+ * The handler context: TaskContext.send_progress and is_stopped of django:task/jobs.py. Once the claim is gone,
  * progress writes nothing and checkpoint reports a stop, so a worker that was taken over ends its handler.
  */
 export function createContext(transact: Transact, { name, taskId, claim, attempt }: Delivery): JobContext {

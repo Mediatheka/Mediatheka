@@ -1,4 +1,4 @@
-// The native backup files of backend/appsettings/src/backup.py: custom-format pg_dump archives in <cache>/backup.
+// The native backup files of django:appsettings/src/backup.py: custom-format pg_dump archives in <cache>/backup.
 
 /** PostgreSQLBackup.FILENAME, matched in full: the only names that are listed, downloaded, deleted or restored. */
 export const BACKUP_FILENAME = /^backup-([0-9]{8}T[0-9]{6}Z)-(auto|manual|update)\.dump$/;

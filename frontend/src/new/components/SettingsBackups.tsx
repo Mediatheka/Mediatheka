@@ -153,16 +153,16 @@ export function RestoreGuide() {
             cannot restore PostgreSQL.
           </li>
           <li>
-            Stop all YouTube Archivar web replicas, Procrastinate workers and scheduler. Ensure no
-            other database clients remain connected.
+            Stop the YouTube Archivar web process and every worker. Ensure no other database clients
+            remain connected.
           </li>
           <li>
             With PostgreSQL 18 server and client, run{' '}
             <code className="break-all">
-              python manage.py restore_backup &lt;filename&gt; --target-database
+              bun src/index.ts restore &lt;filename&gt; --target-database
               &lt;configured-database&gt; --quiesced
             </code>{' '}
-            in the application maintenance environment.
+            in /app/server of the application image.
           </li>
           <li>
             Validate restored data before restarting. Dumps include queue state; restored pending
@@ -170,8 +170,8 @@ export function RestoreGuide() {
           </li>
         </ol>
         <p>
-          Operator procedure: <code>backend/docs/postgresql-backup.md</code>. Media files require a
-          separate backup.
+          Operator procedure: <code>docs/postgresql-backup.md</code>. Media files require a separate
+          backup.
         </p>
       </div>
     </details>

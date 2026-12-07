@@ -6,7 +6,7 @@ import { deleteVideo, findVideoRecord, videoData } from "../videos/index.ts";
 import { IGNORE_ROLLING_WINDOW } from "./schema.ts";
 import { COLUMNS, saveDownload, selectRows } from "./service.ts";
 
-// backend/download/src/queue.py delete_and_ignore: the rolling window's prune. The ignore row is written before the
+// django:download/src/queue.py delete_and_ignore: the rolling window's prune. The ignore row is written before the
 // media goes, and carries the reason that lets a subscribed playlist bring the video back.
 
 /** YoutubeVideo.delete_media_file's FileNotFoundError: the video to prune is not indexed (any more). */

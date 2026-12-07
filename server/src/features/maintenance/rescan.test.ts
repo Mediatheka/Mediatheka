@@ -1,4 +1,3 @@
-import { execFileSync } from "node:child_process";
 import { cpSync, existsSync, mkdtempSync, readdirSync, rmSync, statSync, unlinkSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, relative } from "node:path";
@@ -9,7 +8,6 @@ import { createPgliteDatabase } from "../../shared/db/pglite.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { mediaTools } from "../../shared/media-tools/testing.ts";
 import { createStorage } from "../../shared/storage/index.ts";
-import { FIXTURES as DOWNLOAD_FIXTURES } from "../downloads/testing.ts";
 import { createScanner, RescanError, rescanFilesystem } from "./rescan.ts";
 import {
 	RECORDED_CHANNEL as CH,
@@ -23,16 +21,11 @@ import {
 	type Samples,
 } from "./testing.ts";
 
-// backend/appsettings/src/filesystem.py Scanner on a fixture media folder with archives written by Django and by
+// django:appsettings/src/filesystem.py Scanner on a fixture media folder with archives written by Django and by
 // the new server. ffmpeg, ffprobe and a Python with mutagen (YTDLP_PYTHON) run for real and skip visibly where
-// they are missing, except in CI. With ARCHIVE_DJANGO_PYTHON (a Python with backend/requirements.txt) and
-// RESCAN_DJANGO_POSTGRES_URL (a disposable, Django-migrated database) Django's own rescan indexes a copy of the
-// same folder and both indexes must be equal.
+// they are missing, except in CI.
 
 const { python, available } = mediaTools();
-const djangoPython = process.env.ARCHIVE_DJANGO_PYTHON;
-const djangoDatabase = process.env.RESCAN_DJANGO_POSTGRES_URL;
-const BACKEND = join(import.meta.dirname, "../../../../backend");
 
 let database: Database;
 let samples: Samples;
@@ -68,7 +61,7 @@ function files(dir: string): string[] {
 		.sort();
 }
 
-/** The index as django_rescan.py prints it. */
+/** The index a rescan leaves: the rows and cache files it wrote. */
 async function snapshot(cacheDir: string, message: string) {
 	const rows = (statement: ReturnType<typeof sql>) => database.rows(statement);
 	return {
@@ -90,16 +83,6 @@ async function snapshot(cacheDir: string, message: string) {
 		downloads: await rows(sql`SELECT id, status FROM download ORDER BY id COLLATE "C"`),
 		cache: files(cacheDir),
 	};
-}
-
-/** Stamps of the run itself (refresh times of what came from YouTube) as "<now>". */
-function withoutNow(value: unknown, from: number, to: number): unknown {
-	if (typeof value === "number" && value >= from && value <= to) return "<now>";
-	if (Array.isArray(value)) return value.map((item) => withoutNow(item, from, to));
-	if (typeof value === "object" && value !== null) {
-		return Object.fromEntries(Object.entries(value).map(([key, item]) => [key, withoutNow(item, from, to)]));
-	}
-	return value;
 }
 
 const EXPECTED_FAILURES = [
@@ -246,43 +229,4 @@ describe.skipIf(!available)("filesystem rescan", () => {
 			{ id: "djWritten01", status: "ignore" },
 		]);
 	}, 120_000);
-
-	it.skipIf(!djangoPython || !djangoDatabase)(
-		"leaves the same index as Django's rescan of the same folder",
-		async () => {
-			const from = Math.trunc(Date.now() / 1000) - 5;
-			const storage = folder();
-			const { deps } = maintenanceDeps(database, python, samples, { storage });
-			const message = await rescanFilesystem(deps, true);
-			const ours = await snapshot(storage.cacheDir, message);
-
-			const copy = folder();
-			const url = new URL(djangoDatabase as string);
-			const output = execFileSync(
-				djangoPython as string,
-				[join(import.meta.dirname, "fixtures/django_rescan.py"), join(DOWNLOAD_FIXTURES, "answers.json")],
-				{
-					cwd: BACKEND,
-					env: {
-						...process.env,
-						DJANGO_SETTINGS_MODULE: "config.settings",
-						PYTHONPATH: BACKEND,
-						APP_MEDIA_DIR: copy.mediaDir,
-						APP_CACHE_DIR: copy.cacheDir,
-						POSTGRES_HOST: url.hostname,
-						POSTGRES_PORT: url.port || "5432",
-						POSTGRES_DB: url.pathname.slice(1),
-						POSTGRES_USER: decodeURIComponent(url.username),
-						POSTGRES_PASSWORD: decodeURIComponent(url.password),
-						TZ: "UTC",
-					},
-					maxBuffer: 64 * 1024 * 1024,
-				},
-			).toString();
-			const theirs = JSON.parse(output.trim().split("\n").at(-1) ?? "{}");
-			const to = Math.trunc(Date.now() / 1000) + 5;
-			expect(withoutNow(ours, from, to)).toEqual(withoutNow(theirs, from, to));
-		},
-		180_000,
-	);
 });

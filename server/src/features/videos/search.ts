@@ -1,7 +1,17 @@
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { unionAll } from "drizzle-orm/pg-core";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel, subtitleFragment, video } from "../../shared/db/schema/index.ts";
-import { bestRanked, icontains, iexact, rankedMatch, searchRank } from "../../shared/db/search.ts";
+import {
+	anyLexeme,
+	bestRanked,
+	icontains,
+	iexact,
+	rankedMatch,
+	searchQuery,
+	searchRank,
+	searchVector,
+} from "../../shared/db/search.ts";
 import { round } from "../../shared/lib/python.ts";
 
 // The video and subtitle parts of Django's search (common/src/searching.py), for features/search.
@@ -88,7 +98,14 @@ function timestamp(seconds: number): string {
 	return `${pad(hours)}:${pad(minutes)}:${pad(whole)}.${pad(rest - whole * 1000, 3)}`;
 }
 
-/** Subtitle fragments for full-text search (_search_subtitles), matches highlighted; at most 30. */
+/**
+ * Subtitle fragments for full-text search (_search_subtitles), matches highlighted; at most 30.
+ *
+ * Django matches a rank above 0 or text__icontains and orders by rank, video, language and position. Like
+ * rankedMatch, the match is split into two index-backed reads: rows sharing a lexeme with the terms (subtitle_text_fts)
+ * or containing them (subtitle_text_upper_trgm), and, only for queries that rank every other non-empty fragment 1e-20,
+ * the first other matches in subtitle_fragment_order_idx order. PostgreSQL merges both, so ties order by its collation.
+ */
 export async function searchSubtitles(
 	db: AppDatabase,
 	{ terms, filters = {} }: { terms: string; filters?: SubtitleSearchFilters },
@@ -98,22 +115,35 @@ export async function searchSubtitles(
 	if (filters.source) conditions.push(iexact(subtitleFragment.source, filters.source));
 	if (filters.channel) conditions.push(icontains(channel.name, filters.channel));
 	const rank = terms ? searchRank([subtitleFragment.text], terms) : sql<number>`1`;
-	if (terms) conditions.push(sql`(${rank} > 0 or ${icontains(subtitleFragment.text, terms)})`);
+	const read = (where: SQL | undefined, order: SQL[]) =>
+		db
+			.select({
+				fragment: subtitleFragment,
+				title: video.title,
+				channelName: channel.name,
+				channelId: video.channelId,
+				rank: sql<number>`${rank}`.as("rank"),
+			})
+			.from(subtitleFragment)
+			.innerJoin(video, eq(video.id, subtitleFragment.videoId))
+			.innerJoin(channel, eq(channel.id, video.channelId))
+			.where(and(...conditions, where))
+			.orderBy(...order)
+			.limit(30);
 	const order = [asc(subtitleFragment.videoId), asc(subtitleFragment.language), asc(subtitleFragment.position)];
-	const rows = await db
-		.select({
-			fragment: subtitleFragment,
-			title: video.title,
-			channelName: channel.name,
-			channelId: video.channelId,
-			rank,
-		})
-		.from(subtitleFragment)
-		.innerJoin(video, eq(video.id, subtitleFragment.videoId))
-		.innerJoin(channel, eq(channel.id, video.channelId))
-		.where(conditions.length ? and(...conditions) : undefined)
-		.orderBy(...(terms ? [sql`${rank} desc`, ...order] : order))
-		.limit(30);
+	let rows: Awaited<ReturnType<typeof read>>;
+	if (terms) {
+		const contains = icontains(subtitleFragment.text, terms);
+		const matched = sql`(${rank} > 0 or ${contains})`;
+		const found = sql`(${searchVector([subtitleFragment.text])} @@ ${anyLexeme(terms)} or ${contains})`;
+		// The english configuration lowercases every lexeme, so no query matches 'X' (see rankedMatch).
+		const partial = sql`ts_rank('X'::tsvector, ${searchQuery(terms)}) > 0 and not coalesce(${found}, false) and ${matched}`;
+		rows = await unionAll(read(sql`${found} and ${matched}`, [sql`${rank} desc`, ...order]), read(partial, order))
+			.orderBy(sql`"rank" desc`, sql`"video_id"`, sql`"language"`, sql`"position"`)
+			.limit(30);
+	} else {
+		rows = await read(undefined, order);
+	}
 	const highlight = terms ? new RegExp(htmlEscape(terms).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu") : undefined;
 	return rows.map(({ fragment, title, channelName, channelId, rank: value }) => {
 		let line = htmlEscape(fragment.text);

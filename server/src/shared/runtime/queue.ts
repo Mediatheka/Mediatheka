@@ -3,7 +3,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../db/client.ts";
 
-// Django's RuntimeQueue (backend/common/src/runtime.py): an ordered, deduplicating work list in
+// Django's RuntimeQueue (django:common/src/runtime.py): an ordered, deduplicating work list in
 // runtime_queue_entry with fenced, expiring claims. Claims are remembered by the instance that took them, so
 // only that instance can renew, release or acknowledge them.
 

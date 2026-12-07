@@ -4,7 +4,9 @@ services:
     container_name: youtube-archivar
     restart: unless-stopped
     image: youtube-archivar-dev
-    build: .
+    build:
+      context: .
+      dockerfile: Dockerfile.server
     pull_policy: never
     ports:
       - 8000:8000

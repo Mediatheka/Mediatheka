@@ -15,7 +15,7 @@ import { length } from "../../shared/lib/python.ts";
 import { CUSTOM, KEEP_LATEST } from "./presets.ts";
 import type { RequestWire } from "./requests.ts";
 
-// Request bodies as backend/channel/serializers.py validates them, with DRF's messages and error shapes (decision 3).
+// Request bodies as django:channel/serializers.py validates them, with DRF's messages and error shapes (decision 3).
 
 export const PRESET_CHOICES = ["archive_all", KEEP_LATEST, CUSTOM] as const;
 export type PresetChoice = (typeof PRESET_CHOICES)[number];

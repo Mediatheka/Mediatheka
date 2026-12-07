@@ -91,8 +91,8 @@ export function quote(value: string): string {
 	return out;
 }
 
-/** channel_data and _process_channel_wire: the channel inside a processed video document. */
-function channelDocument(row: ChannelRow): Doc {
+/** channel_data and _process_channel_wire: the channel inside a processed video document and in search. */
+export function channelDocument(row: ChannelRow): Doc {
 	const data: Doc = {
 		...indexMetadata(extra(record(row.metadata, `channel ${row.id} metadata`), RETIRED_CHANNEL_METADATA), "channel"),
 		channel_id: row.id,

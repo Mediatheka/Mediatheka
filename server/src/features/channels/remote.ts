@@ -1,0 +1,84 @@
+import type { YtDlp } from "../../shared/ytdlp/index.ts";
+
+// backend/channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs.
+
+export const KNOWN_TABS = ["videos", "streams", "shorts"] as const;
+export type ChannelTab = (typeof KNOWN_TABS)[number];
+
+export type SubscriptionSizes = { channel_size: number; live_channel_size: number; shorts_channel_size: number };
+
+const SIZE_KEYS: Record<ChannelTab, { config: keyof SubscriptionSizes; overwrite: string }> = {
+	videos: { config: "channel_size", overwrite: "subscriptions_channel_size" },
+	shorts: { config: "shorts_channel_size", overwrite: "subscriptions_shorts_channel_size" },
+	streams: { config: "live_channel_size", overwrite: "subscriptions_live_channel_size" },
+};
+
+/**
+ * VideoQueryBuilder.build_query_type: null limit lists everything; true takes the channel overwrite or the
+ * subscription setting, where 0 skips the tab; a number is the limit itself. Null when the tab is skipped.
+ */
+export function tabQuery(
+	tab: ChannelTab,
+	limit: null | boolean | number,
+	sizes: SubscriptionSizes,
+	overwrites: Record<string, unknown> = {},
+): { tab: ChannelTab; limit: number | null } | null {
+	if (limit === null || limit === false) return { tab, limit: null };
+	if (limit === true) {
+		const overwrite = overwrites[SIZE_KEYS[tab].overwrite];
+		if (overwrite === 0) return null;
+		if (typeof overwrite === "number" && overwrite) return { tab, limit: overwrite };
+		const configured = sizes[SIZE_KEYS[tab].config];
+		if (configured === 0) return null;
+		return { tab, limit: configured || null };
+	}
+	return { tab, limit };
+}
+
+export type ChannelEntry = Record<string, unknown> & { id: string; vid_type: ChannelTab };
+
+/**
+ * get_last_channel_videos without strict mode: a tab whose listing fails contributes nothing. queryFilter
+ * null or "unknown" lists every known tab.
+ */
+export async function lastChannelVideos(
+	ytdlp: Pick<YtDlp, "listEntries">,
+	channelId: string,
+	{
+		limit = null,
+		queryFilter = null,
+		sizes,
+	}: { limit?: null | boolean | number; queryFilter?: string | readonly string[] | null; sizes: SubscriptionSizes },
+): Promise<ChannelEntry[]> {
+	const tabs: readonly string[] =
+		queryFilter === null || queryFilter === "unknown"
+			? KNOWN_TABS
+			: typeof queryFilter === "string"
+				? [queryFilter]
+				: queryFilter;
+	const entries: ChannelEntry[] = [];
+	for (const name of tabs) {
+		if (!(KNOWN_TABS as readonly string[]).includes(name)) continue;
+		const query = tabQuery(name as ChannelTab, limit, sizes);
+		if (!query) continue;
+		const listing = await ytdlp.listEntries(`https://www.youtube.com/channel/${channelId}/${query.tab}`, {
+			...(limit !== null ? { playlistItems: `:${query.limit ?? ""}:1` } : {}),
+		});
+		if (!listing.ok) continue;
+		for (const entry of listing.value.entries) entries.push({ ...entry, vid_type: query.tab });
+	}
+	return entries;
+}
+
+/** YoutubeChannel.get_channel_tabs: the known tabs, in VideoTypeEnum's order, that list at least one video. */
+export async function channelTabs(
+	ytdlp: Pick<YtDlp, "listEntries">,
+	channelId: string,
+	sizes: SubscriptionSizes,
+): Promise<ChannelTab[]> {
+	const tabs: ChannelTab[] = [];
+	for (const tab of KNOWN_TABS) {
+		if ((await lastChannelVideos(ytdlp, channelId, { limit: 1, queryFilter: tab, sizes })).length) tabs.push(tab);
+	}
+	return tabs;
+}

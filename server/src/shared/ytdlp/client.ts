@@ -38,6 +38,8 @@ export type YtDlpConfig = Readonly<{
 	store: CookieStore;
 	/** Directories searched before the bundled yt-dlp, from the APP_AUTO_UPDATE_YTDLP update. */
 	sysPath?: readonly string[];
+	/** The whole environment of the yt-dlp process (env.SUBPROCESS_ENV). */
+	env?: Readonly<Record<string, string>>;
 	sleep?: (ms: number) => Promise<void>;
 	random?: () => number;
 	now?: () => Date;
@@ -156,6 +158,7 @@ export function createYtDlp(config: YtDlpConfig) {
 			config.python,
 			{ action: request.action, url: request.url, params, cookie: jarText, sys_path: sysPath },
 			{
+				env: config.env,
 				signal: request.signal,
 				onProgress: request.onProgress,
 				onLog: (entry) => {
@@ -329,7 +332,11 @@ export function createYtDlp(config: YtDlpConfig) {
 
 		/** The yt-dlp in use: the updated one when APP_AUTO_UPDATE_YTDLP succeeded, else the bundled one. */
 		async version(): Promise<Version> {
-			const reply = (await runDriver(config.python, { action: "version", sys_path: sysPath })) as DriverVersion;
+			const reply = (await runDriver(
+				config.python,
+				{ action: "version", sys_path: sysPath },
+				{ env: config.env },
+			)) as DriverVersion;
 			return {
 				version: reply.version,
 				channel: reply.channel,

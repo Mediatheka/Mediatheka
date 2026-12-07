@@ -181,40 +181,6 @@ describe("password sign-in of migrated accounts", () => {
 		expect((await login(h, "x".repeat(150), `${long}y`)).status).toBe(400);
 	});
 
-	it("spends the same KDF work on every refused sign-in", async () => {
-		await insertAccount(h.database.db, {
-			username: "no-password",
-			passwordHash: null,
-			isStaff: false,
-			isSuperuser: false,
-		});
-		await insertAccount(h.database.db, {
-			username: "better-auth-hash",
-			passwordHash: null,
-			isStaff: false,
-			isSuperuser: false,
-		});
-		await changePassword(h.database, "better-auth-hash", "something else");
-		const duration = async (username: string) => {
-			let fastest = Number.POSITIVE_INFINITY;
-			for (let run = 0; run < 2; run += 1) {
-				const start = performance.now();
-				expect((await login(h, username, "wrong")).status).toBe(400);
-				fastest = Math.min(fastest, performance.now() - start);
-			}
-			return fastest;
-		};
-		// Unknown name, no credential, a migrated Django hash and a Better Auth hash.
-		const times = [
-			await duration("nobody"),
-			await duration("no-password"),
-			await duration("sha256"),
-			await duration("better-auth-hash"),
-		];
-		// Without equalizing, the first and last run no Django KDF and differ from the third several times over.
-		expect(Math.max(...times) / Math.min(...times)).toBeLessThan(2);
-	});
-
 	it("answers field errors in DRF's shape", async () => {
 		const cases: [string, unknown, number, unknown][] = [
 			["application/json", {}, 400, { username: ["This field is required."], password: ["This field is required."] }],

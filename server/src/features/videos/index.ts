@@ -2,5 +2,6 @@ export { indexVideo, type VideoDocument } from "./index-video.ts";
 export { type VideosDeps, videosRouter } from "./router.ts";
 export type { PlayerWire, VideoWire } from "./schema.ts";
 export { type RankedVideo, type SubtitleResult, searchSubtitles, searchVideos } from "./search.ts";
-export { deleteVideo, findVideoRecord, videoDocuments, videoWires } from "./service.ts";
+export { deleteVideo, findVideoRecord, findVideoRecords, videoDocuments, videoWires } from "./service.ts";
 export { createSponsorBlockLookup, type SponsorBlockLookup } from "./sponsorblock.ts";
+export { channelDocument } from "./wire.ts";

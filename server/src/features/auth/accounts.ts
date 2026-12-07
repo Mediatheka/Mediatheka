@@ -1,10 +1,10 @@
-import { randomUUID } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
-import { and, asc, eq, sql } from "drizzle-orm";
+import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { AppDatabase, Database } from "../../shared/db/client.ts";
-import { appUser, authAccount, authSession } from "../../shared/db/schema/index.ts";
+import { appUser, authAccount, authSession, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
 
-export type InitialAdminSettings = { APP_USERNAME: string | null; APP_PASSWORD: string };
+export type InitialAdminSettings = { APP_USERNAME: string | null; APP_PASSWORD: string; APP_OIDC_ISSUER: string };
 
 export class AccountError extends Error {
 	constructor(message: string) {
@@ -55,6 +55,44 @@ export async function insertAccount(db: Writer, account: NewAccount): Promise<nu
 	return row.id;
 }
 
+type Reader = Pick<AppDatabase, "select">;
+
+/**
+ * Why the account named APP_USERNAME cannot be the password fallback while OIDC is on,
+ * or null when it can: it exists, is an administrator (check_admin: is_staff or the group "admin"),
+ * has a password and no provider identity. Checked at startup and at every sign-in, so a demotion counts.
+ */
+export async function fallbackAdminProblem(db: Reader, username: string): Promise<string | null> {
+	const [user] = await db
+		.select({ id: appUser.id, isStaff: appUser.isStaff })
+		.from(appUser)
+		.where(eq(appUser.username, username))
+		.limit(1);
+	if (!user) return "does not exist";
+	const [group] = await db
+		.select({ id: userGroupMember.id })
+		.from(userGroupMember)
+		.innerJoin(userGroup, eq(userGroup.id, userGroupMember.groupId))
+		.where(and(eq(userGroupMember.userId, user.id), eq(userGroup.name, "admin")))
+		.limit(1);
+	if (!user.isStaff && !group) return "is not an administrator";
+	const [credential] = await db
+		.select({ id: authAccount.id })
+		.from(authAccount)
+		.where(
+			and(eq(authAccount.userId, user.id), eq(authAccount.providerId, "credential"), isNotNull(authAccount.password)),
+		)
+		.limit(1);
+	if (!credential) return "has no password";
+	const [identity] = await db
+		.select({ id: authAccount.id })
+		.from(authAccount)
+		.where(and(eq(authAccount.userId, user.id), ne(authAccount.providerId, "credential")))
+		.limit(1);
+	if (identity) return "signs in through the OIDC provider";
+	return null;
+}
+
 /**
  * envcheck's _create_superuser: creates the APP_USERNAME administrator once no superuser exists. With OIDC
  * it is the password fallback while the provider is down; Django skipped it then.
@@ -66,6 +104,20 @@ export async function ensureInitialAdmin(database: Database, settings: InitialAd
 	const passwordHash = await hashPassword(settings.APP_PASSWORD);
 	return database.transaction(async ({ db, rows }) => {
 		await rows(sql`SELECT pg_advisory_xact_lock(${LOCK})`);
+		if (settings.APP_OIDC_ISSUER) {
+			// With OIDC the fallback is exactly the named account: another superuser does not stand in for it,
+			// and an ordinary account of that name must not become a way around the provider.
+			const problem = await fallbackAdminProblem(db, name);
+			if (problem === null) return `fallback administrator ${name} exists`;
+			if (problem !== "does not exist") {
+				throw new AccountError(
+					`APP_USERNAME "${name}" ${problem}, so it cannot be the password fallback while OIDC is configured; ` +
+						"rename that account or choose another APP_USERNAME",
+				);
+			}
+			await insertAccount(db, { username: name, passwordHash, isStaff: true, isSuperuser: true });
+			return `new superuser with name ${name} created`;
+		}
 		const superusers = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.isSuperuser, true)).limit(1);
 		if (superusers.length > 0) return "superuser already created";
 		const taken = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, name)).limit(1);
@@ -76,6 +128,65 @@ export async function ensureInitialAdmin(database: Database, settings: InitialAd
 		await insertAccount(db, { username: name, passwordHash, isStaff: true, isSuperuser: true });
 		return `new superuser with name ${name} created`;
 	});
+}
+
+/** user/oidc.py new_account's name: "oidc-" and 24 random bytes in hex, three tries as Django retries a taken one. */
+async function freeOidcUsername(db: Reader): Promise<string> {
+	for (let attempt = 0; attempt < 3; attempt += 1) {
+		const name = `oidc-${randomBytes(24).toString("hex")}`;
+		const taken = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, name)).limit(1);
+		if (taken.length === 0) return name;
+	}
+	throw new AccountError("Unable to allocate account name");
+}
+
+async function identityOwner(db: Reader, providerId: string, subject: string): Promise<number | undefined> {
+	const [row] = await db
+		.select({ userId: authAccount.userId })
+		.from(authAccount)
+		.where(and(eq(authAccount.providerId, providerId), eq(authAccount.accountId, subject)))
+		.limit(1);
+	return row?.userId;
+}
+
+class IdentityTaken extends Error {}
+
+/**
+ * user/oidc.py resolve_account: the account of a provider identity, created with its identity in one
+ * transaction on first login. A concurrent first login that loses the insert rolls back its account and
+ * signs in as the winner, so no account is orphaned or duplicated. Better Auth then only finds the identity.
+ */
+export async function resolveOidcAccount(
+	database: Database,
+	providerId: string,
+	subject: string,
+	testing: { beforeCreate?: () => Promise<void> } = {},
+): Promise<number> {
+	const existing = await identityOwner(database.db, providerId, subject);
+	if (existing !== undefined) return existing;
+	await testing.beforeCreate?.();
+	try {
+		return await database.transaction(async ({ db }) => {
+			const userId = await insertAccount(db, {
+				username: await freeOidcUsername(db),
+				passwordHash: null,
+				isStaff: false,
+				isSuperuser: false,
+			});
+			const [identity] = await db
+				.insert(authAccount)
+				.values({ userId, providerId, accountId: subject })
+				.onConflictDoNothing({ target: [authAccount.providerId, authAccount.accountId] })
+				.returning({ id: authAccount.id });
+			if (!identity) throw new IdentityTaken();
+			return userId;
+		});
+	} catch (error) {
+		if (!(error instanceof IdentityTaken)) throw error;
+		const winner = await identityOwner(database.db, providerId, subject);
+		if (winner === undefined) throw new AccountError("OIDC identity vanished during sign-in");
+		return winner;
+	}
 }
 
 /**

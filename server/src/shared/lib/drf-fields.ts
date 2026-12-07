@@ -10,7 +10,7 @@ export class FieldError extends Error {}
 export class ServerError extends Error {}
 
 // Python's str.isspace() characters, which str.strip(), int() and the regex \s use.
-const PY_SPACE = "\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000";
+export const PY_SPACE = "\t\n\v\f\r\x1c-\x1f \x85\xa0\u1680\u2000-\u200a\u2028\u2029\u202f\u205f\u3000";
 const STRIP = new RegExp(`^[${PY_SPACE}]+|[${PY_SPACE}]+$`, "gu");
 // IntegerField.re_decimal: "1.0" counts as an integer, "1.2" does not.
 const DECIMAL_TAIL = new RegExp(`\\.0*[${PY_SPACE}]*$`, "u");

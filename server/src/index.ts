@@ -3,7 +3,18 @@ import { createApp } from "./app.ts";
 import { AccountError, changePassword, ensureInitialAdmin } from "./features/auth/accounts.ts";
 import { createAuthService } from "./features/auth/index.ts";
 import { loadAuthSecret } from "./features/auth/secret.ts";
-import { applyStartupDefaults, createSettingsService } from "./features/settings/index.ts";
+import { backupJobs, createBackups, parseRestoreArgs, RestoreError, restoreBackup } from "./features/backups/index.ts";
+import { channelTabs } from "./features/channels/index.ts";
+import {
+	channelIndexer,
+	type DownloadJobsDeps,
+	downloadJobs,
+	resolveChannelId,
+	videoQueue,
+} from "./features/downloads/index.ts";
+import { keepPlaylistArt, playlistListing } from "./features/playlists/index.ts";
+import { applyStartupDefaults, createSettingsService, getSettings } from "./features/settings/index.ts";
+import { subscriptionJobs } from "./features/subscriptions/index.ts";
 import { readBuildIdentity } from "./features/system/index.ts";
 import { createTaskService, TASK_JOBS } from "./features/tasks/index.ts";
 import { createUsersService } from "./features/users/index.ts";
@@ -11,13 +22,23 @@ import { createSponsorBlockLookup } from "./features/videos/index.ts";
 import { connectPostgres } from "./shared/db/client.ts";
 import { createDjangoConversion } from "./shared/db/django.ts";
 import { migrateAtStartup, StartupRefusedError } from "./shared/db/startup.ts";
-import { createBoss, createTaskQueue, ensureQueues, startScheduler, startWorker } from "./shared/jobs/index.ts";
+import {
+	createBoss,
+	createTaskQueue,
+	ensureQueues,
+	registry,
+	startScheduler,
+	startWorker,
+} from "./shared/jobs/index.ts";
 import { EnvError, loadEnv } from "./shared/lib/env.ts";
+import { postgresCookieStore } from "./shared/runtime/cookie-store.ts";
 import { createStorage, StorageError } from "./shared/storage/index.ts";
+import { createYtDlp, type PythonCommand, prepareYtDlp } from "./shared/ytdlp/index.ts";
 
 // One entry for every process role; "migrate" is the one-shot startup step, "worker" works the task queues.
-// "change-password <username> <password>" is the offline reset of Django's change_password command.
-const ROLES = ["web", "worker", "migrate", "change-password"] as const;
+// "change-password <username> <password>" is the offline reset of Django's change_password command, and
+// "restore <filename> --target-database <database> --quiesced" the offline restore of its restore_backup command.
+const ROLES = ["web", "worker", "migrate", "change-password", "restore"] as const;
 
 function fail(message: string): never {
 	console.error(message);
@@ -80,20 +101,93 @@ if (role === "change-password") {
 	process.exit(0);
 }
 
+if (role === "restore") {
+	const request = parseRestoreArgs(process.argv.slice(3));
+	if ("usage" in request) fail(request.usage);
+	try {
+		const generation = await restoreBackup(request, {
+			cacheDir: env.APP_CACHE_DIR,
+			postgres: env,
+			subprocessEnv: env.SUBPROCESS_ENV,
+		});
+		console.log(`restored ${request.filename} (${generation} database) into ${request.targetDatabase}`);
+	} catch (error) {
+		if (error instanceof RestoreError) fail(error.message);
+		throw error;
+	}
+	process.exit(0);
+}
+
 const database = connectPostgres(env);
+// The image's Python: it runs yt-dlp and the mutagen tag helper; its PATH comes from the minimal subprocess env.
+const PYTHON: PythonCommand = ["python"];
+const storage = createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR });
+const ytdlpFor = (sysPath: readonly string[]) =>
+	createYtDlp({
+		python: PYTHON,
+		cacheDir: env.APP_CACHE_DIR,
+		settings: async () => (await getSettings(database)).downloads,
+		store: postgresCookieStore(database),
+		sysPath,
+		env: env.SUBPROCESS_ENV,
+	});
+const backups = createBackups({
+	cacheDir: env.APP_CACHE_DIR,
+	database,
+	postgres: env,
+	subprocessEnv: env.SUBPROCESS_ENV,
+});
 
 if (role === "worker") {
+	// docker_assets/run.sh updated yt-dlp before the worker started; APP_AUTO_UPDATE_YTDLP keeps that contract.
+	const prepared = await prepareYtDlp({
+		python: PYTHON,
+		update: env.APP_AUTO_UPDATE_YTDLP,
+		targetDir: "/tmp/yt-dlp",
+		env: env.SUBPROCESS_ENV,
+	});
+	console.log(`yt-dlp ${prepared.version} (${prepared.source})`);
+	const ytdlp = ytdlpFor(prepared.sysPath);
 	const boss = createBoss({ settings: env }, { role: "worker" });
 	await boss.start();
-	const worker = await startWorker({ database, boss, jobs: TASK_JOBS });
-	// The worker fires the stored schedules (the Django worker ran its scheduler the same way).
-	const scheduler = await startScheduler({
+	const queue = createTaskQueue({ database, boss, jobs: TASK_JOBS });
+	const downloadDeps: DownloadJobsDeps = {
 		database,
-		boss,
-		queue: createTaskQueue({ database, boss, jobs: TASK_JOBS }),
+		ytdlp,
+		storage,
+		appDir: env.APP_APP_DIR,
+		cacheDir: env.APP_CACHE_DIR,
 		timeZone: env.TZ,
-	});
-	console.log(`worker started (${TASK_JOBS.size} task queues, scheduler in ${env.TZ})`);
+		python: PYTHON,
+		tools: { env: env.SUBPROCESS_ENV },
+		settings: () => getSettings(database),
+		enqueue: (name, data) => queue.enqueue(name, data),
+		// PendingList reads a playlist the way update_playlist leaves it; playlist artwork is not rendered yet.
+		playlist: (playlistId) => playlistListing(playlistDeps, playlistId),
+	};
+	const videos = videoQueue(downloadDeps);
+	const playlistDeps = { database, ytdlp, indexChannel: videos.indexChannel, art: keepPlaylistArt };
+	const ported = new Map(
+		[
+			...downloadJobs(downloadDeps),
+			...subscriptionJobs({
+				database,
+				enqueue: queue.enqueue,
+				timeZone: env.TZ,
+				ytdlp,
+				resolveChannel: (url) => resolveChannelId(database, ytdlp, url),
+				indexChannel: videos.indexChannel,
+				queueVideos: videos.queueVideos,
+				channelTabs: async (channelId) => channelTabs(ytdlp, channelId, (await getSettings(database)).subscriptions),
+			}),
+			...backupJobs({ backups, postgres: env }),
+		].map((job) => [job.name, job]),
+	);
+	const jobs = registry([...TASK_JOBS.values()].map((job) => ported.get(job.name) ?? job));
+	const worker = await startWorker({ database, boss, jobs });
+	// The worker fires the stored schedules (the Django worker ran its scheduler the same way).
+	const scheduler = await startScheduler({ database, boss, queue, timeZone: env.TZ });
+	console.log(`worker started (${jobs.size} task queues, scheduler in ${env.TZ})`);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) {
 		process.once(signal, async () => {
 			await scheduler.stop();
@@ -120,21 +214,46 @@ if (role === "worker") {
 	};
 	const queue = createTaskQueue({ database, boss, jobs: TASK_JOBS });
 	const build = readBuildIdentity(env.APP_APP_DIR);
+	// The web process uses the bundled yt-dlp; only the worker installs APP_AUTO_UPDATE_YTDLP updates.
+	const webYtdlp = ytdlpFor([]);
 	const enqueue: typeof queue.enqueue = async (...args) => {
 		await ready();
 		return queue.enqueue(...args);
 	};
-	const storage = createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR });
 	const app = createApp({
 		build,
 		start: env.APP_START,
 		auth: createAuthService(database, env),
-		settings: createSettingsService(database),
+		// AppConfig.update_config enqueues refresh_podcasts in the update's transaction when detection turns on.
+		settings: createSettingsService(database, {
+			podcastDetectionEnabled: async (tx) => {
+				await enqueue("refresh_podcasts", {}, tx);
+			},
+		}),
 		users: createUsersService(database),
 		timeZone: env.TZ,
-		channels: { database, mediaDir: env.APP_MEDIA_DIR },
+		channels: {
+			database,
+			mediaDir: env.APP_MEDIA_DIR,
+			resolveChannel: (url) => resolveChannelId(database, webYtdlp, url),
+		},
+		subscriptions: {
+			database,
+			enqueue,
+			timeZone: env.TZ,
+			// change_subscribe and channel_overwrites index a channel that is not indexed yet in the web process.
+			indexChannel: channelIndexer({
+				database,
+				ytdlp: webYtdlp,
+				storage,
+				appDir: env.APP_APP_DIR,
+				tools: { env: env.SUBPROCESS_ENV },
+				settings: () => getSettings(database),
+			}).indexChannel,
+		},
 		stats: { database },
 		playlists: { database, storage, queue: { enqueue } },
+		backups: { backups, queue: { enqueue } },
 		media: {
 			storage,
 			staticAuthDisabled: env.DISABLE_STATIC_AUTH,
@@ -144,6 +263,8 @@ if (role === "worker") {
 			mediaDir: env.APP_MEDIA_DIR,
 			sponsorBlock: createSponsorBlockLookup({ version: build.version }),
 		},
+		downloads: { database, enqueue },
+		search: { database, storage },
 		tasks: createTaskService({
 			database,
 			queue: {

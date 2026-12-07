@@ -1,0 +1,420 @@
+import { execFileSync } from "node:child_process";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sql } from "drizzle-orm";
+import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import type { Database } from "../../shared/db/client.ts";
+import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { migrateAtStartup } from "../../shared/db/startup.ts";
+import type { JobContext } from "../../shared/jobs/index.ts";
+import { parseYoutubeUrls } from "../../shared/lib/url-parser.ts";
+import { readArchiveTags } from "../../shared/media-tools/archive-tags.ts";
+import { mediaTools } from "../../shared/media-tools/testing.ts";
+import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { createStorage } from "../../shared/storage/index.ts";
+import { failure } from "../../shared/ytdlp/errors.ts";
+import { DOWNLOAD_SETTINGS_DEFAULTS, type DownloadSettings } from "../../shared/ytdlp/index.ts";
+import { type ChannelIndexDeps, indexChannel } from "../channels/index-channel.ts";
+import { CHANNEL_QUEUE, createDownloader, type DownloaderDeps, RETRY_GAP_SECONDS, VIDEO_QUEUE } from "./downloader.ts";
+import { createPendingList } from "./pending.ts";
+import { PENDING_QUEUE } from "./service.ts";
+import { answers, recordedYtDlp } from "./testing.ts";
+import { videoThumbs } from "./thumbnails.ts";
+
+// backend/download/src/yt_dlp_handler.py VideoDownloader with recorded yt-dlp answers: the download itself copies
+// a generated MP4 where yt-dlp would write it. ffmpeg, ffprobe and a Python with mutagen run for real
+// (YTDLP_PYTHON) and skip visibly where they are missing, except in CI; the title filter needs none of them.
+// ARCHIVE_DJANGO_PYTHON also reads the published file with Django's rescan reader.
+
+const { python, available } = mediaTools();
+const djangoPython = process.env.ARCHIVE_DJANGO_PYTHON;
+const BACKEND = join(import.meta.dirname, "../../../../backend");
+const CH = "UC4QobU6STFB0P71PMvOGN5A";
+const VIDEO = "jNQXAC9IVRw";
+const TITLE = "PODCAST: The Joy of Why";
+
+let database: Database;
+let sample: string;
+let png: Uint8Array;
+let appDir: string;
+
+beforeAll(async () => {
+	database = await createPgliteDatabase();
+	await migrateAtStartup(database);
+	const dir = mkdtempSync(join(tmpdir(), "downloader-fixtures-"));
+	sample = join(dir, "sample.mp4");
+	png = new Uint8Array();
+	appDir = join(dir, "app");
+	if (available) {
+		const ffmpeg = (...args: string[]) => execFileSync("ffmpeg", ["-v", "error", "-y", ...args]);
+		ffmpeg(
+			"-f",
+			"lavfi",
+			"-i",
+			"testsrc=size=320x180:rate=25",
+			"-f",
+			"lavfi",
+			"-i",
+			"sine=frequency=440",
+			"-t",
+			"2",
+			"-c:v",
+			"libx264",
+			"-pix_fmt",
+			"yuv420p",
+			"-c:a",
+			"aac",
+			"-shortest",
+			sample,
+		);
+		ffmpeg("-f", "lavfi", "-i", "testsrc=size=640x480", "-frames:v", "1", join(dir, "thumb.png"));
+		png = new Uint8Array(readFileSync(join(dir, "thumb.png")));
+		mkdirSync(join(appDir, "static/img"), { recursive: true });
+		ffmpeg(
+			"-f",
+			"lavfi",
+			"-i",
+			"color=gray:size=320x180",
+			"-frames:v",
+			"1",
+			join(appDir, "static/img/default-video-thumb.jpg"),
+		);
+	}
+});
+
+beforeEach(async () => {
+	for (const table of ["subtitle_fragment", "video", "channel", "download", "runtime_queue_entry", "runtime_value"]) {
+		await database.rows(sql.raw(`DELETE FROM ${table}`));
+	}
+});
+
+function lastLine(text: string): string {
+	return text.trim().split("\n").at(-1) ?? "";
+}
+
+type Task = JobContext & { lines: string[][]; stop: boolean };
+
+function task(retryCount = 0): Task {
+	const state: Task = {
+		taskId: "task-1",
+		name: "download_pending",
+		retryCount,
+		lines: [],
+		stop: false,
+		progress: async (lines) => {
+			state.lines.push([...lines]);
+		},
+		checkpoint: async () => state.stop,
+	};
+	return state;
+}
+
+type Download = (
+	videoId: string,
+) => { ok: true; value: Record<string, unknown> } | { ok: false; failure: ReturnType<typeof failure> };
+
+function harness(options: { download?: Download; settings?: Partial<DownloadSettings>; clock?: { now: number } } = {}) {
+	const base = mkdtempSync(join(tmpdir(), "downloader-"));
+	const storage = createStorage({ mediaDir: join(base, "media"), cacheDir: join(base, "cache") });
+	const recorded = recordedYtDlp();
+	const thumbs = videoThumbs({
+		storage,
+		appDir,
+		tools: {},
+		fetch: async () => new Response(png),
+		sleep: async () => {},
+	});
+	const subtitleText = "WEBVTT\n\n00:00.000 --> 00:01.000\nHello <b>zoo</b> &amp; friends\n";
+	const ytdlp = {
+		...recorded,
+		async download(videoId: string, { onProgress }: { onProgress?: (progress: never) => void } = {}) {
+			const answer = options.download?.(videoId);
+			if (answer && !answer.ok) return answer;
+			mkdirSync(join(base, "cache", "download"), { recursive: true });
+			copyFileSync(sample, join(base, "cache", "download", `${videoId}.mp4`));
+			onProgress?.({
+				videoId,
+				title: "Me at the zoo",
+				status: "downloading",
+				fraction: 0.5,
+				message: "50.0%",
+			} as never);
+			const info = answer?.value ?? answers()[`https://www.youtube.com/watch?v=${videoId}`];
+			return {
+				ok: true as const,
+				value: {
+					...info,
+					chapters: [{ start_time: 0, end_time: 2, title: "All of it" }],
+					subtitles: { en: [{ ext: "vtt", url: "https://example.com/en.vtt", name: "English" }] },
+				} as never,
+			};
+		},
+		async version() {
+			return { version: "2026.08.19", channel: null, releaseGitHead: null, path: "" };
+		},
+		async fetchText() {
+			return { ok: true as const, value: subtitleText };
+		},
+	};
+	const channelDeps: ChannelIndexDeps = {
+		database,
+		ytdlp,
+		sizes: async () => ({ channel_size: 50, live_channel_size: 50, shorts_channel_size: 50 }),
+		channelArt: (channelId, urls) => thumbs.channelArt(channelId, urls),
+	};
+	const deps: DownloaderDeps = {
+		database,
+		ytdlp,
+		mediaDir: storage.mediaDir,
+		cacheDir: storage.cacheDir,
+		settings: async () => ({
+			...DOWNLOAD_SETTINGS_DEFAULTS,
+			sleep_interval: null,
+			subtitle: "en",
+			subtitle_index: true,
+			...options.settings,
+		}),
+		thumbs,
+		python,
+		tools: {},
+		indexChannel: (db, channelId, fallback) => indexChannel({ ...channelDeps, database: db }, channelId, { fallback }),
+		...(options.clock ? { now: () => options.clock?.now ?? 0 } : {}),
+	};
+	return { base, storage, deps, ytdlp, thumbs };
+}
+
+async function queueVideo(ids = VIDEO, autoStart = false) {
+	const entries = await parseYoutubeUrls(ids, async () => "");
+	await createPendingList(
+		{
+			database,
+			ytdlp: recordedYtDlp(),
+			settings: async () => ({
+				sleepInterval: null,
+				sizes: { channel_size: 1, live_channel_size: 1, shorts_channel_size: 1 },
+			}),
+			videoThumb: async () => {},
+			channel: async () => ({ channel_id: CH, channel_name: "jawed" }),
+			playlist: async () => null,
+			isShorts: async () => false,
+			timeZone: "UTC",
+		},
+		{ autoStart },
+	).parseUrlList(entries);
+}
+
+async function pendingRow(id = VIDEO) {
+	const [row] = await database.rows(sql`SELECT status, metadata FROM download WHERE id = ${id}`);
+	return row as { status: string; metadata: Record<string, unknown> } | undefined;
+}
+
+describe.runIf(available)("download pending", () => {
+	it("downloads, indexes, tags and publishes <channel_id>/<video_id>.mp4", async () => {
+		await queueVideo();
+		const h = harness();
+		const run = task();
+		expect(await createDownloader(h.deps, run).runQueue()).toEqual([1, 0]);
+
+		const published = join(h.storage.mediaDir, CH, `${VIDEO}.mp4`);
+		expect(existsSync(published)).toBe(true);
+		expect(existsSync(join(h.storage.cacheDir, "download", `${VIDEO}.mp4`))).toBe(false);
+		expect(await pendingRow()).toBeUndefined();
+		expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual([]);
+		expect(await runtimeQueue(database, CHANNEL_QUEUE).getAll()).toEqual([CH]);
+		expect(await runtimeQueue(database, VIDEO_QUEUE).getAll()).toEqual([VIDEO]);
+
+		const [channel] = await database.rows(sql`SELECT name, active FROM channel WHERE id = ${CH}`);
+		expect(channel).toEqual({ name: "jawed", active: true });
+		const [video] = await database.rows(
+			sql`SELECT title, video_type, media_url, metadata FROM video WHERE id = ${VIDEO}`,
+		);
+		expect(video).toMatchObject({ title: "Me at the zoo", video_type: "videos", media_url: `${CH}/${VIDEO}.mp4` });
+		const metadata = (video as { metadata: Record<string, unknown> }).metadata;
+		expect(metadata.subtitles).toEqual([
+			{
+				ext: "vtt",
+				lang: "en",
+				media_url: `${CH}/${VIDEO}.en.vtt`,
+				name: "English",
+				source: "user",
+				url: "https://example.com/en.vtt",
+			},
+		]);
+		expect(readFileSync(join(h.storage.mediaDir, CH, `${VIDEO}.en.vtt`), "utf8")).toContain("Hello <b>zoo</b>");
+		const [fragment] = await database.rows(sql`SELECT text, position FROM subtitle_fragment WHERE video_id = ${VIDEO}`);
+		expect(fragment).toEqual({ text: "Hello zoo & friends", position: 1 });
+		expect(existsSync(h.thumbs.path(VIDEO))).toBe(true);
+		expect(existsSync(h.storage.cachePath({ kind: "channel-art", channelId: CH, artType: "thumb" }))).toBe(true);
+
+		const tags = await readArchiveTags(python, published);
+		const block = JSON.parse(tags.block ?? "{}");
+		expect(block).toMatchObject({
+			schema_version: 1,
+			video_id: VIDEO,
+			channel_id: CH,
+			channel_name: "jawed",
+			channel_handle: "@jawed",
+			published: "2005-04-24T03:31:52Z",
+			video_type: "videos",
+			yt_dlp_version: "2026.08.19",
+		});
+		expect(tags).toMatchObject({ title: "Me at the zoo", artist: "jawed", day: "2005-04-24T03:31:52Z" });
+		expect(tags.cover?.format).toBe("jpeg");
+		expect(run.lines).toContainEqual(["Processing Video: Me at the zoo", "Move downloaded file to archive"]);
+		expect(run.lines).toContainEqual(["Me at the zoo", "50.0%"]);
+
+		if (djangoPython) {
+			const script = [
+				"import json, sys, django",
+				"django.setup()",
+				"from video.src.meta_embed import IndexFromEmbed",
+				"data = IndexFromEmbed(sys.argv[1], media_dir=sys.argv[2]).read_metadata(sys.argv[3])",
+				"print(json.dumps(data['video']))",
+			].join("\n");
+			const read = JSON.parse(
+				// Django prints its dotenv notice first; the answer is the last line.
+				lastLine(
+					execFileSync(djangoPython, ["-c", script, published, h.storage.mediaDir, VIDEO], {
+						cwd: BACKEND,
+						env: { ...process.env, DJANGO_SETTINGS_MODULE: "config.settings", PYTHONPATH: BACKEND },
+					}).toString(),
+				),
+			);
+			const stored = metadata as Record<string, unknown>;
+			expect(read).toMatchObject({
+				youtube_id: VIDEO,
+				title: "Me at the zoo",
+				media_url: `${CH}/${VIDEO}.mp4`,
+				vid_type: "videos",
+				tags: ["me at the zoo", "jawed karim", "first youtube video"],
+				category: ["Film & Animation"],
+				description: answers()[`https://www.youtube.com/watch?v=${VIDEO}`]?.description,
+				published: "2005-04-24T03:31:52+00:00",
+				channel: { channel_id: CH, channel_name: "jawed" },
+				streams: stored.streams,
+			});
+		}
+	}, 60_000);
+
+	it("keeps a failed download pending with its message and skips it until it is due", async () => {
+		await queueVideo();
+		const clock = { now: 2_000_000_000 };
+		const h = harness({
+			clock,
+			download: () => ({ ok: false, failure: failure("ERROR: [youtube] jNQXAC9IVRw: Video unavailable") }),
+		});
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([0, 1]);
+		const failed = await pendingRow();
+		expect(failed).toEqual({
+			status: "pending",
+			metadata: expect.objectContaining({
+				message: "ERROR: [youtube] jNQXAC9IVRw: Video unavailable",
+				first_failed_at: clock.now,
+				last_failed_at: clock.now,
+				retry_task_id: "task-1",
+			}),
+		});
+		expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual([VIDEO]);
+
+		// Not due yet, and an automatic run never retries failures.
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([0, 0]);
+		expect(await createDownloader(h.deps, task()).runQueue(true)).toEqual([0, 0]);
+		// A retry of the same job takes it again.
+		expect(await createDownloader(h.deps, task(1)).runQueue()).toEqual([0, 1]);
+
+		// The daily retry: no new failure, no job id, first failure kept.
+		clock.now += RETRY_GAP_SECONDS + 60;
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([0, 0]);
+		const retried = await pendingRow();
+		expect(retried?.metadata).toMatchObject({ first_failed_at: 2_000_000_000, last_failed_at: clock.now });
+		expect(retried?.metadata).not.toHaveProperty("retry_task_id");
+	});
+
+	it("stops after three new failures in a row", async () => {
+		await queueVideo("jNQXAC9IVRw abcdefghijk shortsvid01");
+		await database.rows(sql`
+			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+			VALUES ('zzzzzzzzzzz', ${CH}, 'Fourth', 'pending', 'videos', 9, '{"channel_name": "jawed"}')
+		`);
+		await runtimeQueue(database, PENDING_QUEUE).add("zzzzzzzzzzz");
+		const attempts: string[] = [];
+		const h = harness({
+			download: (id) => {
+				attempts.push(id);
+				return { ok: false, failure: failure("ERROR: HTTP Error 403: Forbidden") };
+			},
+		});
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([0, 3]);
+		expect(attempts).toHaveLength(3);
+	});
+
+	it("releases the lease without counting a failure when stopped", async () => {
+		await queueVideo();
+		const h = harness();
+		const run = task();
+		run.stop = true;
+		expect(await createDownloader(h.deps, run).runQueue()).toEqual([0, 0]);
+		expect((await pendingRow())?.status).toBe("pending");
+		expect((await pendingRow())?.metadata).not.toHaveProperty("message");
+	});
+
+	it("records an unusable cover as the failure and leaves nothing published", async () => {
+		await queueVideo();
+		const h = harness();
+		const deps = { ...h.deps, thumbs: { ...h.thumbs, isPlaceholder: async () => true } };
+		expect(await createDownloader(deps, task()).runQueue()).toEqual([0, 1]);
+		expect((await pendingRow())?.metadata.message).toBe("No usable video thumbnail to archive");
+		expect(existsSync(join(h.storage.mediaDir, CH, `${VIDEO}.mp4`))).toBe(false);
+		const videos = await database.rows(sql`SELECT id FROM video`);
+		expect(videos).toEqual([]);
+	});
+});
+
+// test_auto_ignore.py: the channel's title filter is a Python re.search, checked right before each download.
+describe("title filter", () => {
+	const cases: [string | null, string | null, boolean][] = [
+		[TITLE, `New episode | ${TITLE}`, true],
+		[TITLE, "A mathematics video", false],
+		[`^${TITLE}`, `New episode | ${TITLE}`, false],
+		[`(?i)${TITLE}`, TITLE.toLowerCase(), true],
+		[TITLE, TITLE.toLowerCase(), false],
+		["", TITLE, false],
+		[null, TITLE, false],
+		["[", TITLE, false],
+		[".*", null, false],
+	];
+	for (const [pattern, title, expected] of cases) {
+		it(`${JSON.stringify(pattern)} on ${JSON.stringify(title)} ignores: ${expected}`, async () => {
+			await database.rows(sql`
+				INSERT INTO channel (id, name, description, active, subscribed, last_refresh, overrides, metadata,
+					subscription_schedule, check_generation, check_policy)
+				VALUES (${CH}, 'jawed', '', true, false, 0, ${JSON.stringify(pattern === null ? {} : { auto_ignore_filter: pattern })}::jsonb,
+					'{}'::jsonb, '{}'::jsonb, 0, 'inherit')
+			`);
+			await database.rows(sql`
+				INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+				VALUES ('podcastid01', ${CH}, ${title ?? ""}, 'pending', 'videos', 1, '{"channel_name": "jawed"}')
+			`);
+			await runtimeQueue(database, PENDING_QUEUE).add("podcastid01");
+			const downloads: string[] = [];
+			const h = harness({
+				download: (id) => {
+					downloads.push(id);
+					return { ok: false, failure: failure("ERROR: stop here") };
+				},
+			});
+			const [downloaded] = await createDownloader(h.deps, task()).runQueue();
+			expect(downloaded).toBe(0);
+			const row = await pendingRow("podcastid01");
+			if (expected) {
+				expect(row).toEqual({ status: "ignore", metadata: { channel_name: "jawed", ignore_reason: "title_filter" } });
+				expect(downloads).toEqual([]);
+				expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual([]);
+			} else {
+				expect(row?.status).toBe("pending");
+				expect(downloads).toEqual(["podcastid01"]);
+			}
+		});
+	}
+});

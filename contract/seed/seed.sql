@@ -16,7 +16,7 @@ INSERT INTO authtoken_token (key, created, user_id)
 VALUES ('contract0viewer0token0000000000000000000', '2026-01-01T00:00:00Z', 1001);
 
 INSERT INTO channel_channel (id, name, description, active, subscribed, last_refresh, overrides, metadata, next_subscription_check, subscription_schedule, check_generation, check_policy) VALUES
-('UCcontractAAAAAAAAAAAAAA', 'Contract Channel A', 'First channel of the contract seed.', true, true, 1767225600, '{}', '{"channel_thumb_url":"https://example.com/a-thumb.jpg","channel_banner_url":"https://example.com/a-banner.jpg","channel_tvart_url":"https://example.com/a-tvart.jpg","channel_views":1000,"channel_tags":["contract","alpha"],"channel_tabs":["videos","shorts"]}', NULL, '{}', 0, 'inherit'),
+('UCcontractAAAAAAAAAAAAAA', 'Contract Channel A', 'First channel of the contract seed.', true, true, 1767225600, '{}', '{"channel_thumb_url":"https://example.com/a-thumb.jpg","channel_banner_url":"https://example.com/a-banner.jpg","channel_tvart_url":"https://example.com/a-tvart.jpg","channel_views":1000,"channel_tags":["contract","alpha"],"channel_tabs":["videos","shorts"]}', '2099-01-01T00:00:00Z', '{}', 0, 'inherit'),
 ('UCcontractBBBBBBBBBBBBBB', 'Contract Channel B', NULL, true, false, 1767225600, '{"rolling_window_size": 5}', '{"channel_thumb_url":"https://example.com/b-thumb.jpg","channel_banner_url":false,"channel_tvart_url":false,"channel_views":10,"channel_tags":[],"channel_tabs":["videos"]}', NULL, '{}', 0, 'inherit');
 
 INSERT INTO video_video (id, title, description, published, downloaded_at, last_refresh, video_type, active, duration, media_url, media_size, tags, metadata, channel_id, availability_checked_at, podcast) VALUES
@@ -57,6 +57,12 @@ INSERT INTO video_videowatch (id, watched_at, account_id, video_id) VALUES
 INSERT INTO channel_channelrequest (id, channel_id, url, status, reason, created_at, decided_at, followed_at, decided_by_id, requested_by_id, preset, preset_size) VALUES
 (1, 'UCcontractRequest0000001', 'https://www.youtube.com/channel/UCcontractRequest0000001', 'pending', '', '2026-01-01T00:00:00Z', NULL, NULL, NULL, 1001, NULL, NULL);
 INSERT INTO channel_channelrequest_requesters (id, channelrequest_id, account_id) VALUES (1, 1, 1001);
+
+-- Django's worker dispatches whatever is due every minute, so a seed that leaves work due makes the answers depend
+-- on when the replay crosses a minute boundary. Channel A (subscribed, global auto policy) waits for its next check
+-- and the daily schedules that startup created count as run, both far in the future, so no dispatch starts during a
+-- replay.
+UPDATE task_customperiodictask SET last_run_at = '2099-01-01T00:00:00Z';
 
 -- Keep identity sequences ahead of the explicit seed ids.
 SELECT setval('user_account_id_seq', GREATEST((SELECT max(id) FROM user_account), 1001));

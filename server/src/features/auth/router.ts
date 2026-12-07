@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { type Context, Hono } from "hono";
 import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { readBody } from "../../shared/lib/request-body.ts";
@@ -6,6 +5,7 @@ import { type AuthEnv, requireAdmin, requireAuth } from "../../shared/middleware
 import { rotateCsrfCookie } from "../../shared/middleware/csrf.ts";
 import { SESSION_COOKIE } from "./auth.ts";
 import { CALLBACK_PATH, SILENT_ERRORS, safeNext } from "./oidc.ts";
+import { TRANSACTION_SECONDS } from "./oidc-transactions.ts";
 import { parseLogin } from "./schema.ts";
 import type { AuthService } from "./service.ts";
 
@@ -13,15 +13,12 @@ import type { AuthService } from "./service.ts";
 const NEVER_CACHE = "max-age=0, no-cache, no-store, must-revalidate, private";
 // Better Auth redirects every refused callback here; the callback route answers with Django's redirects instead.
 const OIDC_FAILED = "/login/?oidc_error=1";
-// Marks a prompt=none sign-in, bound to its state like Django's oidc_silent_state session key.
-const SILENT_COOKIE = "oidc_silent";
+// The browser's sign-in in progress, signed: its state and whether it asked with prompt=none (oidc-transactions.ts).
+const TRANSACTION_COOKIE = "oidc_transaction";
+const TRANSACTION_COOKIE_PATH = "/api/user/oidc/";
 
 function forwardCookies(c: Context, source: Headers): void {
 	for (const cookie of source.getSetCookie()) c.header("Set-Cookie", cookie, { append: true });
-}
-
-function sha256(value: string): string {
-	return createHash("sha256").update(value).digest("hex");
 }
 
 function redirect(c: Context, location: string): Response {
@@ -72,6 +69,8 @@ export function authRouter(service: AuthService) {
 			const parsed = parseLogin(body.data);
 			if ("errors" in parsed) return policy.kind === "only" ? disabled() : c.json(parsed.errors, 400);
 			if (policy.kind === "only" && parsed.body.username !== policy.username) return disabled();
+			// The name alone is not enough: only a local administrator with a password is the fallback.
+			if (policy.kind === "only" && !(await service.isFallbackAdmin(policy.username))) return disabled();
 			const cookies = await service.signIn(c, parsed.body);
 			if (!cookies) return policy.kind === "only" ? disabled() : c.json({ error: "Invalid credentials" }, 400);
 			forwardCookies(c, cookies);
@@ -90,6 +89,8 @@ export function authRouter(service: AuthService) {
 			if (!oidc.enabled) return unavailable(c);
 			try {
 				const silent = c.req.query("prompt") === "none";
+				const transactions = service.oidcTransactions;
+				await transactions.begin((await transactions.read(getCookie(c, TRANSACTION_COOKIE)))?.state ?? null);
 				const { api } = await service.auth();
 				const { headers, response } = await oidc.run(() =>
 					api.signInSocial({
@@ -107,16 +108,14 @@ export function authRouter(service: AuthService) {
 				if (!response.url) return failure(c);
 				const state = new URL(response.url).searchParams.get("state") ?? "";
 				forwardCookies(c, headers);
-				// One sign-in at a time per browser; a newer one replaces the marker of an older one.
-				if (silent) {
-					setCookie(c, SILENT_COOKIE, sha256(state), {
-						path: CALLBACK_PATH,
-						httpOnly: true,
-						sameSite: "Lax",
-						secure: service.csrf.secureCookie,
-						maxAge: 300,
-					});
-				} else deleteCookie(c, SILENT_COOKIE, { path: CALLBACK_PATH });
+				// One sign-in at a time per browser: the next start deletes this one's state.
+				setCookie(c, TRANSACTION_COOKIE, await transactions.cookie(state, silent), {
+					path: TRANSACTION_COOKIE_PATH,
+					httpOnly: true,
+					sameSite: "Lax",
+					secure: service.csrf.secureCookie,
+					maxAge: TRANSACTION_SECONDS,
+				});
 				c.header("Cache-Control", NEVER_CACHE);
 				return c.redirect(response.url, 302);
 			} catch {
@@ -126,13 +125,17 @@ export function authRouter(service: AuthService) {
 		.get(CALLBACK_PATH, async (c) => {
 			if (!oidc.enabled) return unavailable(c);
 			const query = new URL(c.req.url).searchParams;
-			const silentMarker = getCookie(c, SILENT_COOKIE);
-			deleteCookie(c, SILENT_COOKIE, { path: CALLBACK_PATH });
+			const transaction = await service.oidcTransactions.read(getCookie(c, TRANSACTION_COOKIE));
 			if (["state", "code", "error"].some((key) => query.getAll(key).length > 1)) return failure(c);
 			const state = query.get("state") ?? "";
 			if (!state || state.length > 256) return failure(c);
+			// This browser's sign-in, claimed by exactly one request before any code exchange (user/oidc.py's fence).
+			if (transaction?.state !== state) return failure(c);
+			// Malformed callbacks above leave the sign-in to the real one, as Django's fence does.
+			deleteCookie(c, TRANSACTION_COOKIE, { path: TRANSACTION_COOKIE_PATH });
 			let answer: Response;
 			try {
+				if (!(await service.oidcTransactions.claim(state))) return failure(c);
 				const { api } = await service.auth();
 				answer = await oidc.run(() =>
 					api.callbackOAuth({
@@ -158,12 +161,7 @@ export function authRouter(service: AuthService) {
 			// A provider error passes through Better Auth unchanged only once the state checked out.
 			const providerError = query.get("error");
 			const reported = location ? new URL(location, "http://local").searchParams.get("error") : null;
-			if (
-				providerError &&
-				SILENT_ERRORS.has(providerError) &&
-				reported === providerError &&
-				silentMarker === sha256(state)
-			) {
+			if (providerError && SILENT_ERRORS.has(providerError) && reported === providerError && transaction.silent) {
 				return redirect(c, "/login/?oidc_silent=1");
 			}
 			return failure(c);

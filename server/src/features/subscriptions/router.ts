@@ -1,0 +1,303 @@
+import { sql } from "drizzle-orm";
+import { type Context, Hono } from "hono";
+import { createMiddleware } from "hono/factory";
+import type { Database } from "../../shared/db/client.ts";
+import { type Json, ServerError } from "../../shared/lib/drf-fields.ts";
+import { truthy } from "../../shared/lib/python.ts";
+import { readBody } from "../../shared/lib/request-body.ts";
+import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
+import {
+	cannotIndexChannel,
+	changeChannelSubscribe,
+	ensureFollow,
+	type IndexChannel,
+	setOverwrites,
+} from "./channel-state.ts";
+import { applyDefault, applyPreset, type Config, defaultPreset, type Enqueue } from "./presets.ts";
+import {
+	ChannelAddressError,
+	createRequest,
+	decide,
+	fulfilRequests,
+	lockRequest,
+	ownRequests,
+	PENDING,
+	pendingRequests,
+	requestWire,
+	TooManyRequestsError,
+} from "./requests.ts";
+import {
+	channelUpdateWire,
+	type ErrorBody,
+	parseChannelUpdate,
+	parseDecision,
+	parsePreset,
+	parseRequestCreate,
+	type RequestList,
+	type RequestResult,
+	type SubscribeAllSummary,
+} from "./schema.ts";
+import { settingsOf } from "./subscribe.ts";
+
+// The writing channel routes of backend/channel/views.py: subscribing with presets (POST /api/channel/ and
+// /api/channel/{id}/), subscribe-all and channel requests. features/channels serves the reads and follows.
+
+export type SubscriptionsDeps = {
+	database: Database;
+	/** Starts subscribe_to, extract_download and index_playlists. */
+	enqueue: Enqueue;
+	/** Django's TIME_ZONE (the TZ variable): request timestamps and fixed channel check plans. */
+	timeZone: string;
+	/**
+	 * Indexes a channel that is not indexed yet, as Django's change_subscribe and channel_overwrites do in the web
+	 * process. features/channels' indexChannel provides it; without it such a request fails with 500.
+	 */
+	indexChannel?: IndexChannel;
+};
+
+// Django's URL converters.
+const CHANNEL_ID = ":channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)[-a-zA-Z0-9_]+}";
+const REQUEST_ID = ":request_id{[0-9]+}";
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+const HTML_MEDIA_TYPES = ["application/x-www-form-urlencoded", "multipart/form-data"];
+
+// django.views.defaults.server_error without a 500 template: the page of every uncaught exception.
+const SERVER_ERROR_PAGE =
+	'\n<!doctype html>\n<html lang="en">\n<head>\n  <title>Server Error (500)</title>\n</head>\n<body>\n  <h1>Server Error (500)</h1><p></p>\n</body>\n</html>\n';
+
+/** DRF's AdminWriteOnly after requireAuth: reads for every account, writes for administrators. */
+const adminWriteOnly = createMiddleware<AuthEnv>(async (c, next) =>
+	SAFE_METHODS.has(c.req.method) ? next() : requireAdmin(c, next),
+);
+
+function isHtmlInput(c: Context): boolean {
+	const mediaType = (c.req.header("Content-Type") ?? "").split(";")[0]?.trim().toLowerCase() ?? "";
+	return HTML_MEDIA_TYPES.includes(mediaType);
+}
+
+/** request.data of DRF, or its parse error. */
+async function requestData(c: Context): Promise<{ data: Json } | { response: Response }> {
+	const body = await readBody(c.req.raw);
+	if ("status" in body) return { response: c.json({ detail: body.detail }, body.status) };
+	return { data: body.data as Json };
+}
+
+function isObject(value: Json): value is { [key: string]: Json } {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** Python's data[key] on decoded JSON: a list, string or number has no such key and raises, so Django answers 500. */
+function item(data: Json, key: string): Json | undefined {
+	if (!isObject(data)) throw new ServerError(`request data has no key ${key}`);
+	return Object.hasOwn(data, key) ? data[key] : undefined;
+}
+
+export function subscriptionsRouter({
+	database,
+	enqueue,
+	timeZone,
+	indexChannel = cannotIndexChannel,
+	authenticate,
+}: SubscriptionsDeps & { authenticate: Authenticate }) {
+	const auth = requireAuth(authenticate);
+	const subscribeDeps = { database, indexChannel, timeZone };
+
+	async function presetContext() {
+		return { executor: database, enqueue, config: await settingsOf(database) };
+	}
+
+	/** ChannelSubscribeAllApiView._summary: unsubscribed channels not marked gone, and how many keep a window. */
+	async function subscribeAllSummary(): Promise<SubscribeAllSummary> {
+		const [row] = await database.rows(sql`
+			SELECT count(*) AS count, count(*) FILTER (WHERE overrides ? 'rolling_window_size') AS with_window
+			FROM channel WHERE NOT subscribed AND active
+		`);
+		const { preset } = defaultPreset(await settingsOf(database));
+		return { count: Number(row?.count ?? 0), with_window: Number(row?.with_window ?? 0), default_preset: preset };
+	}
+
+	return (
+		new Hono<AuthEnv>()
+			.onError((error, c) => {
+				console.error(error);
+				return c.html(SERVER_ERROR_PAGE, 500);
+			})
+			// Subscribe and unsubscribe a list of channels (ChannelApiListView.post); GET is features/channels'.
+			.post("/api/channel/", auth, requireAdmin, async (c) => {
+				const body = await requestData(c);
+				if ("response" in body) return body.response;
+				const data = body.data;
+				const toAdd = item(data, "data");
+				if (toAdd === undefined) {
+					console.log("missing expected data key");
+					return c.json({ message: "missing expected data key" }, 400);
+				}
+				const input = data as { [key: string]: Json };
+				const preset = parsePreset(
+					Object.fromEntries(
+						["preset", "keep_latest"].filter((key) => key in input).map((key) => [key, input[key] ?? null]),
+					),
+				);
+				if (!preset.ok) return c.json(preset.errors, 400);
+				// Python iterates whatever data holds: a string by characters, an object by keys; indexing those fails.
+				const items: Json[] = Array.isArray(toAdd)
+					? toAdd
+					: typeof toAdd === "string"
+						? [...toAdd]
+						: isObject(toAdd)
+							? Object.keys(toAdd)
+							: (() => {
+									throw new ServerError("data is not iterable");
+								})();
+				const pending: string[] = [];
+				for (const channelItem of items) {
+					const channelId = item(channelItem, "channel_id");
+					const subscribed = item(channelItem, "channel_subscribed");
+					if (channelId === undefined || subscribed === undefined) throw new ServerError("missing channel key");
+					if (truthy(subscribed)) pending.push(String(channelId));
+					else {
+						console.log(`[${String(channelId)}] unsubscribe from channel`);
+						await changeChannelSubscribe(subscribeDeps, String(channelId), false);
+					}
+				}
+				if (pending.length) {
+					await enqueue("subscribe_to", {
+						url_str: pending.join(" "),
+						expected_type: "channel",
+						preset: preset.value.preset ?? null,
+						keep_latest: preset.value.keep_latest ?? null,
+						account_id: c.get("userId"),
+					});
+				}
+				return c.json(data);
+			})
+			// Subscription, preset and overrides of one channel (ChannelApiView.post); GET and DELETE are features/channels'.
+			.post(`/api/channel/${CHANNEL_ID}/`, auth, requireAdmin, async (c) => {
+				const channelId = c.req.param("channel_id");
+				const [found] = await database.rows(sql`SELECT subscribed, overrides FROM channel WHERE id = ${channelId}`);
+				if (!found) return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
+				const body = await requestData(c);
+				if ("response" in body) return body.response;
+				const parsed = parseChannelUpdate(body.data, isHtmlInput(c));
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				const update = parsed.value;
+				const wasSubscribed = found.subscribed === true;
+				const overrides = found.overrides;
+				if (update.channel_subscribed !== undefined) {
+					await changeChannelSubscribe(subscribeDeps, channelId, update.channel_subscribed);
+				}
+				// The subscribing admin follows it; unfollowing stays possible.
+				if (update.channel_subscribed && !wasSubscribed) await ensureFollow(database, c.get("userId"), channelId);
+				// An explicit preset (Configuration tab or subscribe menu); otherwise a fresh subscription gets the default.
+				if (update.preset) {
+					await applyPreset(await presetContext(), channelId, update.preset, update.keep_latest ?? null);
+				} else if (update.channel_subscribed && !(wasSubscribed || truthy(overrides))) {
+					await applyDefault(await presetContext(), channelId);
+				}
+				const overwrites = update.channel_overwrites;
+				if (overwrites && Object.keys(overwrites).length) {
+					await setOverwrites(subscribeDeps, channelId, overwrites);
+					if (overwrites.index_playlists) await enqueue("index_playlists", { channel_id: channelId });
+				}
+				return c.json(channelUpdateWire(update));
+			})
+			.get("/api/channel/subscribe-all/", auth, requireAdmin, async (c) => c.json(await subscribeAllSummary()))
+			// Every unsubscribed channel not marked gone, with the global default preset; it takes no preset, because a
+			// window for all of them would delete most of an imported library.
+			.post("/api/channel/subscribe-all/", auth, requireAdmin, async (c) => {
+				const summary = await subscribeAllSummary();
+				const rows = await database.rows(sql`SELECT id FROM channel WHERE NOT subscribed AND active ORDER BY name, id`);
+				if (rows.length) {
+					await enqueue("subscribe_to", {
+						url_str: rows.map((row) => String(row.id)).join(" "),
+						expected_type: "channel",
+						account_id: c.get("userId"),
+					});
+				}
+				return c.json(summary);
+			})
+			.all("/api/channel/subscribe-all/", auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+			.get("/api/channel/request/", auth, async (c) =>
+				c.json({ data: await ownRequests(database, c.get("userId"), timeZone) } satisfies RequestList),
+			)
+			// Ask admins to add a channel; an indexed channel is followed at once instead.
+			.post("/api/channel/request/", auth, async (c) => {
+				const body = await requestData(c);
+				if ("response" in body) return body.response;
+				const parsed = parseRequestCreate(body.data);
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				let created: Awaited<ReturnType<typeof createRequest>>;
+				try {
+					created = await createRequest(database, c.get("userId"), parsed.value.url);
+				} catch (error) {
+					if (error instanceof ChannelAddressError) return c.json({ error: error.message } satisfies ErrorBody, 400);
+					if (error instanceof TooManyRequestsError) {
+						return c.json({ error: "too many pending channel requests" } satisfies ErrorBody, 429);
+					}
+					throw error;
+				}
+				if (created.kind === "indexed") {
+					return c.json({ result: "indexed", channel_id: created.channelId, request: null } satisfies RequestResult);
+				}
+				const request = await requestWire(database, created.requestId, timeZone, false);
+				return c.json(
+					{ result: created.kind, channel_id: request.channel_id, request } satisfies RequestResult,
+					created.kind === "created" ? 201 : 200,
+				);
+			})
+			.all("/api/channel/request/", auth, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+			.get("/api/channel/request/pending/", auth, requireAdmin, async (c) =>
+				c.json({ data: await pendingRequests(database, timeZone) } satisfies RequestList),
+			)
+			.all("/api/channel/request/pending/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
+			.post(`/api/channel/request/${REQUEST_ID}/:decision{approve|reject}/`, auth, requireAdmin, async (c) => {
+				const approved = c.req.param("decision") === "approve";
+				const requestId = Number(c.req.param("request_id"));
+				const body = await requestData(c);
+				if ("response" in body) return body.response;
+				const parsed = parseDecision(body.data);
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				const outcome = await database.transaction(async (tx) => {
+					const found = await lockRequest(tx, requestId);
+					if (!found) return "missing" as const;
+					if (found.status !== PENDING) return "decided" as const;
+					await decide(tx, requestId, c.get("userId"), {
+						approved,
+						reason: parsed.value.reason,
+						preset: parsed.value.preset,
+						keepLatest: parsed.value.keep_latest,
+					});
+					// The same subscribe_to task as the admin's Subscribe action.
+					if (approved) {
+						await enqueue("subscribe_to", { url_str: found.channel_id ?? found.url, expected_type: "channel" }, tx);
+					}
+					return found;
+				});
+				if (outcome === "missing") return c.json({ detail: "Not found." }, 404);
+				if (outcome === "decided") return c.json({ error: "already decided" } satisfies ErrorBody, 409);
+				if (approved && outcome.channel_id) {
+					// Already indexed meanwhile: followers need not wait for the task.
+					const [indexed] = await database.rows(sql`SELECT 1 FROM channel WHERE id = ${outcome.channel_id}`);
+					if (indexed) await fulfilRequests({ database, enqueue }, outcome.channel_id);
+				}
+				return c.json(await requestWire(database, requestId, timeZone, true));
+			})
+			.all(
+				`/api/channel/request/${REQUEST_ID}/:decision{approve|reject}/`,
+				auth,
+				requireAdmin,
+				methodNotAllowed("POST, OPTIONS"),
+			)
+	);
+}
+
+/** Answers unsupported methods of the channel list and detail routes once both routers are mounted. */
+export function channelMethodFallbacks(authenticate: Authenticate) {
+	const auth = requireAuth(authenticate);
+	return new Hono<AuthEnv>()
+		.all("/api/channel/", auth, adminWriteOnly, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+		.all(`/api/channel/${CHANNEL_ID}/`, auth, adminWriteOnly, methodNotAllowed("GET, POST, DELETE, HEAD, OPTIONS"));
+}
+
+export type { Config };

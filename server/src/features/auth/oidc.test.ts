@@ -1,8 +1,16 @@
+import { createHash } from "node:crypto";
 import { eq } from "drizzle-orm";
 import type { JWTPayload } from "jose";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { oidcProviderId } from "../../shared/db/django.ts";
-import { appUser, authAccount, authSession, channel, channelFollow } from "../../shared/db/schema/index.ts";
+import {
+	appUser,
+	authAccount,
+	authSession,
+	authVerification,
+	channel,
+	channelFollow,
+} from "../../shared/db/schema/index.ts";
 import { insertAccount } from "./accounts.ts";
 import { CLIENT_ID, createFakeIssuer, ISSUER, OIDC_SETTINGS, ORIGIN, REDIRECT_URI } from "./fake-issuer.ts";
 import { safeNext } from "./oidc.ts";
@@ -173,6 +181,10 @@ describe("OIDC sign-in", () => {
 		["another issuer", { claims: { iss: `${ORIGIN}/application/o/other/` } }],
 		["an expired token", { claims: { exp: Math.floor(Date.now() / 1000) - 1 } }],
 		["an over-long subject", { claims: { sub: "s".repeat(256) } }],
+		["an issuance in the future", { claims: { iat: Math.floor(Date.now() / 1000) + 60 } }],
+		["another authorized party", { claims: { azp: "other-client" } }],
+		["several audiences without an authorized party", { claims: { aud: [CLIENT_ID, "other-client"] as string[] } }],
+		["a wrong access token hash", { claims: { at_hash: "AAAAAAAAAAAAAAAAAAAAAA" } }],
 	] as const) {
 		it(`refuses ${name} without a session`, async () => {
 			fake.tamper = tamper;
@@ -184,6 +196,93 @@ describe("OIDC sign-in", () => {
 			expect(await userOf("tampered")).toBeUndefined();
 		});
 	}
+
+	it("accepts a matching access token hash and several audiences with this client as authorized party", async () => {
+		// The double issues "provider-access-token"; its at_hash is the left half of its SHA-256.
+		const digest = createHash("sha256").update("provider-access-token").digest();
+		fake.tamper = {
+			claims: { at_hash: digest.subarray(0, 16).toString("base64url"), aud: [CLIENT_ID, "other"], azp: CLIENT_ID },
+		};
+		const { jar, callback } = await signIn(h, fake, { sub: "hash-subject" });
+		expect(callback.headers.get("Location")).toBe("/");
+		expect(await pingUser(h, jar)).not.toBeNull();
+	});
+
+	it("lets exactly one of two concurrent callbacks reach the code exchange", async () => {
+		const jar = new CookieJar();
+		const start = await get(h, "/api/user/oidc/login/", jar);
+		const callback = fake.authorize(start.headers.get("Location") ?? "", { sub: "concurrent-callback" });
+		const headers = { Cookie: jar.header() };
+		const answers = await Promise.all([h.app.request(callback, { headers }), h.app.request(callback, { headers })]);
+		expect(answers.map((answer) => answer.headers.get("Location")).sort()).toEqual(["/", FAILED]);
+		expect(fake.requests.filter((request) => request.url.endsWith("/application/o/token/"))).toHaveLength(1);
+	});
+
+	it("drops a sign-in that the browser superseded or that outlived five minutes", async () => {
+		const jar = new CookieJar();
+		const first = await get(h, "/api/user/oidc/login/", jar);
+		const firstCookies = new CookieJar();
+		for (const [name, value] of jar.cookies) firstCookies.cookies.set(name, value);
+		await get(h, "/api/user/oidc/login/", jar);
+		const superseded = fake.authorize(first.headers.get("Location") ?? "", { sub: "superseded" });
+		expect((await get(h, superseded, firstCookies)).headers.get("Location")).toBe(FAILED);
+
+		const late = new CookieJar();
+		const start = await get(h, "/api/user/oidc/login/", late);
+		const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state");
+		await h.database.db
+			.update(authVerification)
+			.set({ createdAt: new Date(Date.now() - 301_000) })
+			.where(eq(authVerification.identifier, `auth-state:${state}`));
+		const callback = await get(h, fake.authorize(start.headers.get("Location") ?? "", { sub: "late" }), late);
+		expect(callback.headers.get("Location")).toBe(FAILED);
+		expect(await userOf("late")).toBeUndefined();
+	});
+
+	it("logs no callback data when Better Auth refuses a state or an issuer", async () => {
+		const lines: string[] = [];
+		const spies = (["log", "info", "warn", "error", "debug"] as const).map((method) =>
+			vi.spyOn(console, method).mockImplementation((...args: unknown[]) => {
+				lines.push(
+					args.map((arg) => (arg instanceof Error ? `${arg.stack} ${JSON.stringify(arg)}` : String(arg))).join(" "),
+				);
+			}),
+		);
+		try {
+			// Better Auth's own state cookie is gone, so its state check fails after our fence let the request in.
+			const jar = new CookieJar();
+			const start = await get(h, "/api/user/oidc/login/", jar);
+			const state = new URL(start.headers.get("Location") ?? "").searchParams.get("state") ?? "";
+			for (const name of [...jar.cookies.keys()]) if (name.endsWith(".state")) jar.cookies.delete(name);
+			const mismatch = await get(h, fake.authorize(start.headers.get("Location") ?? "", { sub: "logged" }), jar);
+			expect(mismatch.headers.get("Location")).toBe(FAILED);
+			// RFC 9207's iss parameter naming another issuer.
+			const other = new CookieJar();
+			const second = await get(h, "/api/user/oidc/login/", other);
+			const evil = "https://evil.example/issuer-in-the-log";
+			const callback = `${fake.authorize(second.headers.get("Location") ?? "", { sub: "logged" })}&iss=${encodeURIComponent(evil)}`;
+			expect((await get(h, callback, other)).headers.get("Location")).toBe(FAILED);
+			expect(lines.length).toBeGreaterThan(0);
+			expect(lines.join("\n")).not.toContain(state);
+			expect(lines.join("\n")).not.toContain(evil);
+			expect(new Set(lines)).toEqual(new Set(["OIDC sign-in refused", "OIDC authentication failed"]));
+		} finally {
+			for (const spy of spies) spy.mockRestore();
+		}
+	});
+
+	it("signs in a migrated subject of 255 characters that UTF-16 counts twice, as Django counted it", async () => {
+		const subject = "𝔘".repeat(255);
+		const userId = await insertAccount(h.database.db, {
+			username: "oidc-astral",
+			passwordHash: null,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		await h.database.db.insert(authAccount).values({ userId, providerId: oidcProviderId(ISSUER), accountId: subject });
+		const { jar } = await signIn(h, fake, { sub: subject });
+		expect(await pingUser(h, jar)).toBe(userId);
+	});
 
 	it("refuses a replayed callback, a foreign browser and duplicated parameters", async () => {
 		const jar = new CookieJar();
@@ -390,6 +489,29 @@ describe("password sign-in with OIDC", () => {
 			oidc_login_url: "/api/user/oidc/login/",
 			local_login_enabled: true,
 		});
+	});
+
+	it("refuses a regular account named APP_USERNAME and an administrator once demoted", async () => {
+		const { h } = await setup();
+		// A migrated database: the real administrator has another name, an ordinary account holds APP_USERNAME.
+		await insertAccount(h.database.db, {
+			username: "root",
+			passwordHash: DJANGO_HASHES.scrypt,
+			isStaff: true,
+			isSuperuser: true,
+		});
+		const named = await insertAccount(h.database.db, {
+			username: "admin",
+			passwordHash: DJANGO_HASHES.scrypt,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		expect((await login(h, "admin", DJANGO_PASSWORD)).status).toBe(403);
+		expect((await login(h, "root", DJANGO_PASSWORD)).status).toBe(403);
+		await h.database.db.update(appUser).set({ isStaff: true }).where(eq(appUser.id, named));
+		expect((await login(h, "admin", DJANGO_PASSWORD)).status).toBe(204);
+		await h.database.db.update(appUser).set({ isStaff: false }).where(eq(appUser.id, named));
+		expect((await login(h, "admin", DJANGO_PASSWORD)).status).toBe(403);
 	});
 
 	it("refuses every password and reports no local login without APP_USERNAME, as Django did", async () => {

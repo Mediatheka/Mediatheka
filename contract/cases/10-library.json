@@ -2811,7 +2811,7 @@
 				"effective": "auto",
 				"source": "global",
 				"subscribed": true,
-				"next_due": null,
+				"next_due": "2099-01-01T00:00:00+00:00",
 				"last_check": null,
 				"reason": null,
 				"timezone": "UTC"

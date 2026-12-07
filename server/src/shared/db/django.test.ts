@@ -365,6 +365,22 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 		);
 	});
 
+	it("stops on subjects Better Auth cannot key, which Django accepted", async () => {
+		for (const subject of ["null", "undefined", " \t"]) {
+			await database.rows(
+				sql`INSERT INTO user_federatedidentity (id, issuer, subject, account_id) VALUES (8, ${ISSUER}, ${subject}, 1001)`,
+			);
+			try {
+				await expectUntouched(
+					() => migrateAtStartup(database, { convertDjango: conversion(ISSUER) }),
+					/federated identities of accounts 1001 have a subject the new server cannot key/,
+				);
+			} finally {
+				await database.rows(sql`DELETE FROM user_federatedidentity WHERE id = 8`);
+			}
+		}
+	});
+
 	it("blocks on outstanding jobs of unknown tasks", async () => {
 		await database.rows(sql`INSERT INTO procrastinate_jobs (id, queue_name, task_name, args, status)
 			VALUES (900, 'default', 'task.execute', '{"task_name": "resync_metadata", "args": [], "kwargs": {}}', 'todo'),

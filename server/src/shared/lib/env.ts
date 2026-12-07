@@ -31,6 +31,11 @@ export type Env = Readonly<{
 	POSTGRES_PASSWORD: string;
 	/** uvicorn's trusted proxies: X-Forwarded-Proto from these peers sets the request scheme. */
 	FORWARDED_ALLOW_IPS: string;
+	/**
+	 * The whole environment of yt-dlp, ffmpeg, ffprobe and the tag helper: PATH, HOME, the locale and TZ only, so no
+	 * database password, OIDC secret or session key reaches a subprocess.
+	 */
+	SUBPROCESS_ENV: Readonly<Record<string, string>>;
 }>;
 
 /** uvicorn's default for forwarded_allow_ips. */
@@ -190,6 +195,17 @@ export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecre
 		POSTGRES_USER: text("POSTGRES_USER", "app"),
 		POSTGRES_PASSWORD: secret("POSTGRES_PASSWORD", true),
 		FORWARDED_ALLOW_IPS: text("FORWARDED_ALLOW_IPS", DEFAULT_FORWARDED_ALLOW_IPS),
+		SUBPROCESS_ENV: Object.freeze(
+			Object.fromEntries(
+				[
+					["PATH", source.PATH ?? "/usr/local/bin:/usr/bin:/bin"],
+					["HOME", source.HOME],
+					["LANG", source.LANG],
+					["LC_ALL", source.LC_ALL],
+					["TZ", timeZone],
+				].filter((pair): pair is [string, string] => typeof pair[1] === "string"),
+			),
+		),
 	};
 
 	if (problems.length > 0) throw new EnvError(problems);

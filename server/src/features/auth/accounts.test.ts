@@ -6,7 +6,8 @@ import { CookieJar, createAuthHarness, DJANGO_HASHES, DJANGO_PASSWORD } from "./
 
 type Harness = Awaited<ReturnType<typeof createAuthHarness>>;
 
-const ENV = { APP_USERNAME: "ci", APP_PASSWORD: "ci-test-only" };
+const ENV = { APP_USERNAME: "ci", APP_PASSWORD: "ci-test-only", APP_OIDC_ISSUER: "" };
+const OIDC_ENV = { ...ENV, APP_OIDC_ISSUER: "https://idp.example.com/" };
 
 async function login(h: Harness, username: string, password: string) {
 	return h.app.request("/api/user/login/", {
@@ -55,10 +56,27 @@ describe("initial administrator", () => {
 
 	it("creates it with OIDC too, as the local sign-in fallback, and skips without APP_USERNAME", async () => {
 		const oidc = await createAuthHarness({ APP_OIDC_ISSUER: "https://idp.example.com/" });
-		expect(await ensureInitialAdmin(oidc.database, ENV)).toBe("new superuser with name ci created");
+		expect(await ensureInitialAdmin(oidc.database, OIDC_ENV)).toBe("new superuser with name ci created");
+		expect(await ensureInitialAdmin(oidc.database, OIDC_ENV)).toBe("fallback administrator ci exists");
 		const message = await ensureInitialAdmin(h.database, { ...ENV, APP_USERNAME: null });
 		expect(message).toBe("skipped, admins come from the OIDC admin group");
 		expect(await h.database.db.select().from(appUser)).toHaveLength(0);
+	});
+
+	it("with OIDC, creates the named fallback beside another superuser and refuses a named ordinary account", async () => {
+		await insertAccount(h.database.db, { username: "root", passwordHash: null, isStaff: true, isSuperuser: true });
+		expect(await ensureInitialAdmin(h.database, OIDC_ENV)).toBe("new superuser with name ci created");
+		const other = await createAuthHarness({ APP_OIDC_ISSUER: "https://idp.example.com/" });
+		await insertAccount(other.database.db, { username: "root", passwordHash: null, isStaff: true, isSuperuser: true });
+		await insertAccount(other.database.db, {
+			username: "ci",
+			passwordHash: DJANGO_HASHES.scrypt,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		await expect(ensureInitialAdmin(other.database, OIDC_ENV)).rejects.toThrow(
+			'APP_USERNAME "ci" is not an administrator, so it cannot be the password fallback',
+		);
 	});
 
 	it("refuses when APP_USERNAME names an ordinary account", async () => {

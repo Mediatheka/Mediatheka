@@ -5,11 +5,12 @@ const CHUNK_BYTES = 256 * 1024;
 
 /**
  * The inclusive byte range [start, end] of a file, read one chunk per pull, so memory stays at a few chunks
- * whatever the file size. The file opens on the first read, not before, and closes at the end, on error or
- * when the client goes away (cancel).
+ * whatever the file size. A path opens on the first read, not before; a handle the caller already opened is
+ * read as it is. Either closes at the end, on error or when the client goes away (cancel).
  */
-export function fileRangeStream(path: string, start: number, end: number): ReadableStream<Uint8Array> {
-	let handle: FileHandle | undefined;
+export function fileRangeStream(source: string | FileHandle, start: number, end: number): ReadableStream<Uint8Array> {
+	let handle: FileHandle | undefined = typeof source === "string" ? undefined : source;
+	const path = typeof source === "string" ? source : null;
 	let finished = false;
 	let position = start;
 	const close = async () => {
@@ -23,6 +24,7 @@ export function fileRangeStream(path: string, start: number, end: number): Reada
 			async pull(controller) {
 				try {
 					if (!handle) {
+						if (path === null) return;
 						const opened = await open(path, "r");
 						// Cancelled while opening: nobody will read or close it later.
 						if (finished) return void (await opened.close());

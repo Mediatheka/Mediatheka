@@ -81,6 +81,14 @@ export async function findVideoRecord(db: AppDatabase, videoId: string): Promise
 	return found;
 }
 
+/** Records of the given videos in that order; IDs without a video are skipped. */
+export async function findVideoRecords(db: AppDatabase, ids: readonly string[]): Promise<VideoRecord[]> {
+	if (!ids.length) return [];
+	const found = await loadRecords(db, (select) => select.where(inArray(video.id, [...ids])));
+	const byId = new Map(found.map((entry) => [entry.row.id, entry]));
+	return ids.flatMap((id) => byId.get(id) ?? []);
+}
+
 async function exists_(db: AppDatabase, videoId: string): Promise<boolean> {
 	return (await db.$count(video, eq(video.id, videoId))) > 0;
 }

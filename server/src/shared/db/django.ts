@@ -142,6 +142,27 @@ async function assertIssuer(run: Run, issuer: string): Promise<void> {
 	}
 }
 
+/**
+ * Better Auth refuses to key an account by "null", "undefined" or a blank subject (oauth2/account-key.mjs), which
+ * Django accepted; such an identity could never sign in again. The runbook decides instead (like P3).
+ */
+export function unusableSubject(subject: string): boolean {
+	return subject === "null" || subject === "undefined" || subject.trim().length === 0;
+}
+
+async function assertSubjects(run: Run): Promise<void> {
+	const rows = z
+		.array(z.object({ account: z.coerce.number(), subject: z.string() }))
+		.parse(await run(sql`SELECT account_id AS account, subject FROM user_federatedidentity ORDER BY account_id`));
+	const accounts = rows.filter((row) => unusableSubject(row.subject)).map((row) => String(row.account));
+	if (accounts.length > 0) {
+		throw new StartupRefusedError(
+			`federated identities of accounts ${listed(accounts)} have a subject the new server cannot key ("null", ` +
+				`"undefined" or blank); they could not sign in again. Decide per the cutover runbook before converting`,
+		);
+	}
+}
+
 const jobArgs = z.object({
 	task_name: z.string(),
 	args: z.array(z.unknown()),
@@ -306,6 +327,7 @@ async function convert(run: Run, { oidcIssuer, log }: ConversionOptions): Promis
 	await assertDjangoState(run);
 	await assertColumns(run);
 	await assertIssuer(run, oidcIssuer);
+	await assertSubjects(run);
 	const jobs = await outstandingJobs(run);
 
 	const before = new Map<string, number>();

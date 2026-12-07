@@ -1,0 +1,243 @@
+{
+	"video": {
+		"rows": [
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": 1114313512,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA-i85f_Aw4I--P_qwYY4OoEIOCoAQ==&rs=AOn4CLCUmu3Am4mNJNHKGyFgol8lgStGhg&usqp=CBU",
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw"]
+	},
+	"short-and-upcoming": {
+		"rows": [
+			{
+				"id": "shortsvid01",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "A short",
+				"status": "pending",
+				"video_type": "shorts",
+				"metadata": {
+					"duration": "30s",
+					"published": 1700000000,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": null,
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["shortsvid01"]
+	},
+	"channel-flat": {
+		"rows": [
+			{
+				"id": "abcdefghijk",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Second clip",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "1m 01s",
+					"published": null,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": null,
+					"channel_indexed": false
+				}
+			},
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": null,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": null,
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw", "abcdefghijk"]
+	},
+	"channel-full": {
+		"rows": [
+			{
+				"id": "abcdefghijk",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Second clip",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "1m 01s",
+					"published": 1709164800,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",
+					"channel_indexed": false
+				}
+			},
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": 1114313512,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA-i85f_Aw4I--P_qwYY4OoEIOCoAQ==&rs=AOn4CLCUmu3Am4mNJNHKGyFgol8lgStGhg&usqp=CBU",
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw", "abcdefghijk"]
+	},
+	"ignore": {
+		"rows": [
+			{
+				"id": "abcdefghijk",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Second clip",
+				"status": "ignore",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "1m 01s",
+					"published": 1709164800,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",
+					"channel_indexed": false
+				}
+			},
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "ignore",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": 1114313512,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA-i85f_Aw4I--P_qwYY4OoEIOCoAQ==&rs=AOn4CLCUmu3Am4mNJNHKGyFgol8lgStGhg&usqp=CBU",
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw", "abcdefghijk"]
+	},
+	"autostart": {
+		"rows": [
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": 1114313512,
+					"auto_start": true,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA-i85f_Aw4I--P_qwYY4OoEIOCoAQ==&rs=AOn4CLCUmu3Am4mNJNHKGyFgol8lgStGhg&usqp=CBU",
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw"]
+	},
+	"autostart-existing": {
+		"rows": [
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "pending",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": 1114313512,
+					"auto_start": true,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA-i85f_Aw4I--P_qwYY4OoEIOCoAQ==&rs=AOn4CLCUmu3Am4mNJNHKGyFgol8lgStGhg&usqp=CBU",
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw"]
+	},
+	"members": {
+		"rows": [
+			{
+				"id": "membersonly",
+				"channel_id": "",
+				"title": "membersonly",
+				"status": "ignore",
+				"video_type": "unknown",
+				"metadata": {
+					"duration": "NA",
+					"published": null,
+					"channel_name": "",
+					"ignore_reason": "members_only",
+					"vid_thumb_url": null,
+					"channel_indexed": false,
+					"members_checked_at": "<time>"
+				}
+			}
+		],
+		"queue": []
+	},
+	"force-ignored": {
+		"rows": [
+			{
+				"id": "abcdefghijk",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Second clip",
+				"status": "ignore",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "1m 01s",
+					"published": 1709164800,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/abcdefghijk/hqdefault.jpg",
+					"channel_indexed": false
+				}
+			},
+			{
+				"id": "jNQXAC9IVRw",
+				"channel_id": "UC4QobU6STFB0P71PMvOGN5A",
+				"title": "Me at the zoo",
+				"status": "ignore",
+				"video_type": "videos",
+				"metadata": {
+					"duration": "19s",
+					"published": 1114313512,
+					"auto_start": false,
+					"channel_name": "jawed",
+					"vid_thumb_url": "https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg?sqp=-oaymwEmCOADEOgC8quKqQMa8AEB-AG-AoAC8AGKAgwIABABGFUgWShlMA-i85f_Aw4I--P_qwYY4OoEIOCoAQ==&rs=AOn4CLCUmu3Am4mNJNHKGyFgol8lgStGhg&usqp=CBU",
+					"channel_indexed": false
+				}
+			}
+		],
+		"queue": ["jNQXAC9IVRw", "abcdefghijk"]
+	}
+}

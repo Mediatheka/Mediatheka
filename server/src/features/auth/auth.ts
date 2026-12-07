@@ -4,14 +4,12 @@ import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { hashPassword, verifyPassword } from "better-auth/crypto";
 import { username } from "better-auth/plugins/username";
-import { eq } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { appUser, authAccount, authSession, authVerification } from "../../shared/db/schema/index.ts";
 import type { Env } from "../../shared/lib/env.ts";
 import { trustedOrigins } from "../../shared/middleware/csrf.ts";
-import { placeholderEmail } from "./accounts.ts";
 import { isDjangoHash, verifyDjangoPassword } from "./django-password.ts";
-import { adminFromClaims, type Oidc, oidcUsername } from "./oidc.ts";
+import { adminFromClaims, type Oidc } from "./oidc.ts";
 
 export type AuthSettings = Pick<
 	Env,
@@ -108,16 +106,6 @@ function withoutProviderTokens<T extends Record<string, unknown>>(account: T): {
 	return { data: data as T };
 }
 
-/** user/oidc.py new_account: three random names before giving up, as Django retries a taken one. */
-async function freeUsername(db: AppDatabase): Promise<string> {
-	for (let attempt = 0; attempt < 3; attempt += 1) {
-		const name = oidcUsername();
-		const taken = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, name)).limit(1);
-		if (taken.length === 0) return name;
-	}
-	throw new Error("Unable to allocate account name");
-}
-
 /**
  * Better Auth owns accounts, credentials and sessions.
  * Its HTTP handler is not mounted: the Django routes call its server API, so no sign-up or other
@@ -134,8 +122,20 @@ export function createAuth(db: AppDatabase, settings: AuthSettings, oidc: Oidc, 
 		database: drizzleAdapter(db, {
 			provider: "pg",
 			schema: { user: appUser, account: authAccount, session: authSession, verification: authVerification },
+			// Better Auth's multi-row writes (a user with its account, say) commit together or not at all.
+			transaction: true,
 		}),
 		telemetry: { enabled: false },
+		// Better Auth passes request data along with its messages (an OIDC state, a received issuer): print only
+		// its fixed message text, and during an OIDC sign-in not even that (backend/docs/oidc.md: no callback data in logs).
+		logger: {
+			level: "warn",
+			log: (level, message) => {
+				const line = oidc.inFlow() ? "OIDC sign-in refused" : `[Better Auth] ${message}`;
+				if (level === "error") console.error(line);
+				else console.warn(line);
+			},
+		},
 		advanced: {
 			database: { generateId: "serial" },
 			// The prefix would rename the cookie to __Secure-sessionid; Django marks it Secure only with OIDC.
@@ -180,23 +180,6 @@ export function createAuth(db: AppDatabase, settings: AuthSettings, oidc: Oidc, 
 			}),
 		],
 		databaseHooks: {
-			user: {
-				create: {
-					// Only OIDC creates accounts through Better Auth: Django's random "oidc-…" name (user/oidc.py:284).
-					before: async (user) => {
-						if (!oidc.inFlow()) return;
-						const username = await freeUsername(db);
-						return { data: { ...user, name: username, username, displayUsername: username } };
-					},
-					// The hidden placeholder address of P2 needs the generated ID.
-					after: async (user, ctx) => {
-						if (!oidc.inFlow()) return;
-						await ctx?.context.internalAdapter.updateUser(String(user.id), {
-							email: placeholderEmail(Number(user.id)),
-						});
-					},
-				},
-			},
 			account: {
 				create: { before: async (account) => withoutProviderTokens(account) },
 				update: { before: async (account) => withoutProviderTokens(account) },

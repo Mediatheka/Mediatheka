@@ -1,9 +1,9 @@
 import { AsyncLocalStorage } from "node:async_hooks";
-import { createHash, randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import type { BetterAuthPlugin } from "better-auth";
 import type { OAuth2Tokens, OAuthProvider } from "better-auth/oauth2";
 import { createLocalJWKSet, type JSONWebKeySet, type JWTPayload, jwtVerify } from "jose";
-import { oidcProviderId } from "../../shared/db/django.ts";
+import { oidcProviderId, unusableSubject } from "../../shared/db/django.ts";
 
 /** The registered callback; Authentik's client configuration names exactly this path. */
 export const CALLBACK_PATH = "/api/user/oidc/callback/";
@@ -149,7 +149,14 @@ export function safeNext(value: string | undefined): string {
  * nonce, accounts and sessions; this module owns everything that talks to the provider, because the
  * genericOAuth plugin's discovery has no HTTPS, origin or timeout checks.
  */
-export function createOidc(settings: OidcSettings, transportOptions: OidcTransport = {}) {
+/** After the ID token checks out: makes sure the identity has its account (accounts.ts resolveOidcAccount). */
+export type ResolveIdentity = (providerId: string, subject: string) => Promise<unknown>;
+
+export function createOidc(
+	settings: OidcSettings,
+	transportOptions: OidcTransport = {},
+	resolveIdentity?: ResolveIdentity,
+) {
 	const transport: Required<OidcTransport> = {
 		fetch: transportOptions.fetch ?? fetch,
 		timeoutMs: transportOptions.timeoutMs ?? PROVIDER_TIMEOUT_MS,
@@ -182,6 +189,7 @@ export function createOidc(settings: OidcSettings, transportOptions: OidcTranspo
 		metadata: Metadata,
 		idToken: string,
 		nonce: string,
+		accessToken: string | undefined,
 	): Promise<JWTPayload> {
 		const jwks = await providerRequest(transport, metadata.jwksUri, { headers: { Accept: "application/json" } });
 		if (!isObject(jwks) || !Array.isArray(jwks.keys)) throw new OidcError("Invalid JWKS");
@@ -194,6 +202,23 @@ export function createOidc(settings: OidcSettings, transportOptions: OidcTranspo
 			clockTolerance: 0,
 		});
 		if (payload.nonce !== nonce) throw new OidcError("ID token nonce mismatch");
+		// The rest of Authlib's CodeIDToken validation (user/oidc.py authorize_access_token), which jose leaves out.
+		// jose checks iat's age only with maxTokenAge; Authlib refuses an iat in the future, without leeway.
+		if (typeof payload.iat !== "number" || payload.iat > Math.floor(Date.now() / 1000)) {
+			throw new OidcError("ID token issued in the future");
+		}
+		// validate_azp: required when the audience is anything but this client alone, and then this client.
+		const audiences = Array.isArray(payload.aud) ? payload.aud : [payload.aud];
+		const soleAudience = audiences.length === 1 && audiences[0] === config.clientId;
+		if (!soleAudience && payload.azp === undefined) throw new OidcError("ID token without authorized party");
+		if (payload.azp !== undefined && payload.azp !== config.clientId) throw new OidcError("ID token for another party");
+		// validate_at_hash: when both are present, the left half of SHA-256 (RS256) of the access token.
+		if (payload.at_hash !== undefined && accessToken !== undefined) {
+			const digest = createHash("sha256").update(accessToken, "ascii").digest();
+			if (payload.at_hash !== base64url(digest.subarray(0, digest.length / 2))) {
+				throw new OidcError("ID token access token hash mismatch");
+			}
+		}
 		return payload;
 	}
 
@@ -258,13 +283,23 @@ export function createOidc(settings: OidcSettings, transportOptions: OidcTranspo
 			const flow = currentFlow();
 			let claims: JWTPayload;
 			try {
-				claims = await verifyIdToken(config, await flow.metadata(), tokens.idToken, tokens.expectedIdTokenNonce);
+				claims = await verifyIdToken(
+					config,
+					await flow.metadata(),
+					tokens.idToken,
+					tokens.expectedIdTokenNonce,
+					tokens.accessToken,
+				);
 			} catch {
 				return null;
 			}
-			// user/oidc.py resolve_account: a subject is a non-empty string of at most 255 characters.
-			if (typeof claims.sub !== "string" || !claims.sub || claims.sub.length > 255) return null;
+			// user/oidc.py resolve_account: a subject is a non-empty string of at most 255 characters, counted as
+			// Python does (code points). Better Auth cannot key "null", "undefined" or a blank one; the conversion
+			// refuses those, so none exists.
+			if (typeof claims.sub !== "string" || [...claims.sub].length > 255 || unusableSubject(claims.sub)) return null;
 			flow.claims = claims;
+			// The account exists before Better Auth looks for it; Better Auth never creates OIDC users itself.
+			await resolveIdentity?.(providerId, claims.sub);
 			// Names and email never link accounts; a fresh placeholder can match no stored address.
 			return {
 				user: { name: "", email: `pending-${randomUUID()}@accounts.invalid`, emailVerified: false },
@@ -272,6 +307,7 @@ export function createOidc(settings: OidcSettings, transportOptions: OidcTranspo
 			};
 		},
 		accountSubject: ({ profile }) => profile.sub ?? "",
+		disableSignUp: true,
 	};
 
 	const plugin = {
@@ -313,8 +349,3 @@ export function createOidc(settings: OidcSettings, transportOptions: OidcTranspo
 }
 
 export type Oidc = ReturnType<typeof createOidc>;
-
-/** user/oidc.py new_account's name: "oidc-" and 24 random bytes in hex. */
-export function oidcUsername(): string {
-	return `oidc-${randomBytes(24).toString("hex")}`;
-}

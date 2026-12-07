@@ -1,0 +1,298 @@
+import { type SQL, sql } from "drizzle-orm";
+import { z } from "zod";
+import type { Database, Executor } from "../../shared/db/client.ts";
+import type { Json } from "../../shared/lib/drf-fields.ts";
+import { pyStr } from "../../shared/lib/drf-fields.ts";
+import type { PageWindow } from "../../shared/lib/pagination.ts";
+import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import {
+	type DownloadAggs,
+	type DownloadWire,
+	IGNORE_ROLLING_WINDOW,
+	type ListQuery,
+	representItem,
+	type VideoType,
+} from "./schema.ts";
+
+// The download table and the "download:pending" work list: backend/download/src/queue_interact.py,
+// common/src/domain.py (download_data, save_download) and the queries of download/views.py.
+
+export const PENDING_QUEUE = "download:pending";
+
+/** A queue row as Django's download_data returns it: the metadata with the columns on top. */
+export type DownloadData = Record<string, Json> & {
+	youtube_id: string;
+	channel_id: string;
+	title: string;
+	status: string;
+	vid_type: string;
+	timestamp: number;
+};
+
+const rowSchema = z.object({
+	id: z.string(),
+	channel_id: z.string(),
+	title: z.string(),
+	status: z.string(),
+	video_type: z.string(),
+	timestamp: z.coerce.number(),
+	metadata: z.unknown(),
+});
+type Row = z.infer<typeof rowSchema>;
+
+function metadataOf(row: Row): Record<string, Json> {
+	const value = typeof row.metadata === "string" ? JSON.parse(row.metadata) : row.metadata;
+	return typeof value === "object" && value !== null && !Array.isArray(value)
+		? { ...(value as Record<string, Json>) }
+		: {};
+}
+
+// Keys retired from the metadata (RETIRED_DOWNLOAD_METADATA); they never reach the domain.
+const RETIRED = new Set(["channel_subs", "stats", "view_count", "like_count", "dislike_count", "average_rating"]);
+
+/** download_data: a row in its domain shape. */
+export function downloadData(row: Row): DownloadData {
+	const metadata = Object.fromEntries(Object.entries(metadataOf(row)).filter(([key]) => !RETIRED.has(key)));
+	return {
+		...metadata,
+		youtube_id: row.id,
+		channel_id: row.channel_id,
+		title: row.title,
+		status: row.status,
+		vid_type: row.video_type,
+		timestamp: row.timestamp,
+	};
+}
+
+/** The API answer of a row: download_data without the search envelope, through DownloadItemSerializer. */
+export function downloadWire(row: Row): DownloadWire {
+	const data: Record<string, Json> = downloadData(row);
+	delete data._index;
+	delete data._score;
+	return representItem(data);
+}
+
+const COLUMNS = sql`id, channel_id, title, status, video_type, timestamp, metadata`;
+
+async function selectRows(executor: Executor, query: SQL): Promise<Row[]> {
+	return (await executor.rows(query)).map((row) => rowSchema.parse(row));
+}
+
+/** Django's istartswith: the pattern's LIKE wildcards are literal. */
+function startsWith(text: string): string {
+	return `${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+function listFilter(query: ListQuery): SQL {
+	const parts: SQL[] = [sql`TRUE`];
+	if (query.filter) parts.push(sql`status = ${query.filter}`);
+	if (query.channel) parts.push(sql`channel_id = ${query.channel}`);
+	if (query.vid_type) parts.push(sql`video_type = ${query.vid_type}`);
+	if (query.q) parts.push(sql`upper(title) LIKE upper(${startsWith(query.q)})`);
+	if (query.error === true) parts.push(sql`metadata ? 'message'`);
+	if (query.error === false) parts.push(sql`NOT (metadata ? 'message')`);
+	return sql.join(parts, sql` AND `);
+}
+
+/** GET /api/download/: the filtered queue in queue order, one page of it. */
+export async function listDownloads(
+	executor: Executor,
+	query: ListQuery,
+	window: PageWindow,
+): Promise<{ rows: DownloadWire[]; count: number }> {
+	const where = listFilter(query);
+	const [counted] = await executor.rows(sql`SELECT count(*)::int AS n FROM download WHERE ${where}`);
+	const rows = await selectRows(
+		executor,
+		sql`SELECT ${COLUMNS} FROM download WHERE ${where} ORDER BY timestamp, id LIMIT ${window.limit} OFFSET ${window.offset}`,
+	);
+	return { rows: rows.map(downloadWire), count: Number(counted?.n ?? 0) };
+}
+
+export async function findDownload(executor: Executor, videoId: string): Promise<Row | undefined> {
+	const [row] = await selectRows(executor, sql`SELECT ${COLUMNS} FROM download WHERE id = ${videoId}`);
+	return row;
+}
+
+/** GET /api/download/aggs/: the 30 channels with the most rows of a status. */
+export async function downloadAggs(executor: Executor, status: string): Promise<DownloadAggs> {
+	const rows = await executor.rows(sql`
+		SELECT channel_id, (metadata -> 'channel_name')::text AS channel_name, count(id)::int AS n
+		FROM download WHERE channel_id <> '' AND status = ${status}
+		GROUP BY channel_id, metadata -> 'channel_name'
+		ORDER BY n DESC, channel_id LIMIT 30
+	`);
+	return {
+		doc_count_error_upper_bound: 0,
+		sum_other_doc_count: 0,
+		buckets: rows.map((row) => {
+			// JSON text, so every driver returns the stored value the same way; SQL NULL for a missing key.
+			const raw = (typeof row.channel_name === "string" ? JSON.parse(row.channel_name) : null) as Json;
+			// `row["metadata__channel_name"] or ""`, then str() of the key parts.
+			const name = raw === null || raw === "" || raw === false || raw === 0 ? "" : pyStr(raw);
+			const channelId = String(row.channel_id);
+			return { key: [name, channelId], key_as_string: `${name}|${channelId}`, doc_count: Number(row.n) };
+		}),
+	};
+}
+
+/** clear_failure: forget a failed download; a retry by hand starts over. */
+function clearFailure(metadata: Record<string, Json>): void {
+	for (const key of ["message", "retry_task_id", "first_failed_at", "last_failed_at"]) delete metadata[key];
+}
+
+/** The new status and metadata of a row after a status change by hand (update_status, update_bulk). */
+function applyStatus(row: Row, newStatus: string): { status: string; metadata: Record<string, Json> } {
+	const metadata = metadataOf(row);
+	if (newStatus === "priority") {
+		metadata.auto_start = true;
+		clearFailure(metadata);
+		return { status: "pending", metadata };
+	}
+	if (newStatus === "clear_error") {
+		clearFailure(metadata);
+		return { status: row.status, metadata };
+	}
+	// A status set by hand is the user's decision.
+	delete metadata.ignore_reason;
+	return { status: newStatus, metadata };
+}
+
+async function saveStatus(tx: Executor, row: Row, newStatus: string): Promise<void> {
+	const { status, metadata } = applyStatus(row, newStatus);
+	await tx.rows(sql`
+		UPDATE download SET status = ${status}, metadata = ${JSON.stringify(metadata)}::jsonb WHERE id = ${row.id}
+	`);
+	const queue = runtimeQueue(tx, PENDING_QUEUE);
+	if (status === "pending" && !("message" in metadata)) await queue.add(row.id, tx);
+	else if (status === "ignore") await queue.discard(row.id, tx);
+}
+
+/** PendingInteract.update_status: pending, ignore or priority on one row; nothing when it is gone. */
+export async function updateStatus(database: Database, videoId: string, newStatus: string): Promise<void> {
+	await database.transaction(async (tx) => {
+		const [row] = await selectRows(tx, sql`SELECT ${COLUMNS} FROM download WHERE id = ${videoId} FOR UPDATE`);
+		if (row) await saveStatus(tx, row, newStatus);
+	});
+}
+
+export type BulkFilter = { status: string; channel?: string; vid_type?: VideoType; error?: boolean | null };
+
+function bulkFilter({ status, channel, vid_type, error }: BulkFilter): SQL {
+	const parts: SQL[] = [sql`status = ${status}`];
+	if (channel) parts.push(sql`channel_id = ${channel}`);
+	if (vid_type) parts.push(sql`video_type = ${vid_type}`);
+	if (error === true) parts.push(sql`metadata ? 'message'`);
+	if (error === false) parts.push(sql`NOT (metadata ? 'message')`);
+	return sql.join(parts, sql` AND `);
+}
+
+/** PendingInteract.update_bulk: the same change on every row of a status, in queue order. */
+export async function updateBulk(database: Database, filter: BulkFilter, newStatus: string): Promise<void> {
+	await database.transaction(async (tx) => {
+		const rows = await selectRows(
+			tx,
+			sql`SELECT ${COLUMNS} FROM download WHERE ${bulkFilter(filter)} ORDER BY timestamp, id FOR UPDATE`,
+		);
+		for (const row of rows) await saveStatus(tx, row, newStatus);
+	});
+}
+
+/** PendingInteract.delete_item: forget a row and its queue entry; nothing when it is gone. */
+export async function deleteDownload(database: Database, videoId: string): Promise<void> {
+	await database.transaction(async (tx) => {
+		await tx.rows(sql`DELETE FROM download WHERE id = ${videoId}`);
+		await runtimeQueue(tx, PENDING_QUEUE).discard(videoId, tx);
+	});
+}
+
+/** PendingInteract.delete_bulk: every row of a status, optionally of one channel and video type. */
+export async function deleteBulk(
+	database: Database,
+	filter: { status: string; channel?: string; vid_type?: VideoType },
+): Promise<void> {
+	await database.transaction(async (tx) => {
+		const deleted = await tx.rows(sql`DELETE FROM download WHERE ${bulkFilter(filter)} RETURNING id`);
+		const queue = runtimeQueue(tx, PENDING_QUEUE);
+		for (const row of deleted) await queue.discard(String(row.id), tx);
+	});
+}
+
+// --- rows written by the queue jobs ----------------------------------------------------------------------------
+
+/** The download columns of an entry; the rest of it becomes the metadata (_download_values). */
+const COLUMN_KEYS = new Set(["youtube_id", "channel_id", "title", "status", "vid_type", "timestamp"]);
+
+function values(data: Record<string, Json>) {
+	const metadata = Object.fromEntries(
+		Object.entries(data).filter(([key]) => !COLUMN_KEYS.has(key) && !RETIRED.has(key)),
+	);
+	return {
+		channelId: typeof data.channel_id === "string" ? data.channel_id : "",
+		title: typeof data.title === "string" ? data.title : "",
+		status: typeof data.status === "string" ? data.status : "pending",
+		videoType: typeof data.vid_type === "string" ? data.vid_type : "videos",
+		timestamp: typeof data.timestamp === "number" ? data.timestamp : 0,
+		metadata,
+	};
+}
+
+async function writeValues(tx: Executor, id: string, entry: ReturnType<typeof values>): Promise<void> {
+	await tx.rows(sql`
+		UPDATE download SET channel_id = ${entry.channelId}, title = ${entry.title}, status = ${entry.status},
+			video_type = ${entry.videoType}, timestamp = ${entry.timestamp}, metadata = ${JSON.stringify(entry.metadata)}::jsonb
+		WHERE id = ${id}
+	`);
+}
+
+/**
+ * save_download: inserts the entry or overwrites the row, but never undoes an ignore: only a subscribed
+ * playlist (restoreWindowIgnore) may bring back a row the rolling window ignored. Returns the stored status.
+ */
+export async function saveDownload(
+	tx: Executor,
+	data: Record<string, Json> & { youtube_id: string },
+	{ restoreWindowIgnore = false } = {},
+): Promise<string> {
+	const entry = values(data);
+	await tx.rows(sql`
+		INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+		VALUES (${data.youtube_id}, ${entry.channelId}, ${entry.title}, ${entry.status}, ${entry.videoType},
+			${entry.timestamp}, ${JSON.stringify(entry.metadata)}::jsonb)
+		ON CONFLICT (id) DO NOTHING
+	`);
+	const [row] = await selectRows(tx, sql`SELECT ${COLUMNS} FROM download WHERE id = ${data.youtube_id} FOR UPDATE`);
+	if (!row) throw new Error(`download ${data.youtube_id} vanished while saving`);
+	const reason = metadataOf(row).ignore_reason;
+	if (
+		row.status === "ignore" &&
+		entry.status !== "ignore" &&
+		!(restoreWindowIgnore && reason === IGNORE_ROLLING_WINDOW)
+	) {
+		return row.status;
+	}
+	await writeValues(tx, data.youtube_id, entry);
+	return entry.status;
+}
+
+/** restore_members_only_download: replaces a members-only ignore only while it still exists. */
+export async function restoreMembersOnlyDownload(
+	tx: Executor,
+	data: Record<string, Json> & { youtube_id: string },
+): Promise<boolean> {
+	const entry = values(data);
+	const updated = await tx.rows(sql`
+		UPDATE download SET channel_id = ${entry.channelId}, title = ${entry.title}, status = ${entry.status},
+			video_type = ${entry.videoType}, timestamp = ${entry.timestamp}, metadata = ${JSON.stringify(entry.metadata)}::jsonb
+		WHERE id = ${data.youtube_id} AND status = 'ignore' AND metadata ->> 'ignore_reason' = 'members_only'
+		RETURNING id
+	`);
+	return updated.length > 0;
+}
+
+/** Every row in queue order, in its domain shape (PendingIndex.get_download). */
+export async function allDownloads(executor: Executor): Promise<DownloadData[]> {
+	return (await selectRows(executor, sql`SELECT ${COLUMNS} FROM download ORDER BY timestamp, id`)).map(downloadData);
+}
+
+export { COLUMNS, metadataOf, type Row as DownloadRow, selectRows };

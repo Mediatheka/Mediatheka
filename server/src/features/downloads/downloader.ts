@@ -1,0 +1,416 @@
+import { stat } from "node:fs/promises";
+import { join } from "node:path";
+import { type SQL, sql } from "drizzle-orm";
+import type { Database, Executor } from "../../shared/db/client.ts";
+import type { JobContext } from "../../shared/jobs/index.ts";
+import { durationString } from "../../shared/lib/format.ts";
+import { pythonRegExp } from "../../shared/lib/python.ts";
+import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
+import type { ImageTools } from "../../shared/media-tools/image.ts";
+import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
+import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
+import { YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
+import type { ChannelData } from "../channels/index-channel.ts";
+import { indexVideo } from "../videos/index.ts";
+import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
+import { IGNORE_TITLE_FILTER } from "./schema.ts";
+import { COLUMNS, type DownloadData, downloadData, PENDING_QUEUE, selectRows } from "./service.ts";
+import { createSubtitles, type Track } from "./subtitles.ts";
+import type { VideoThumbs } from "./thumbnails.ts";
+
+// backend/download/src/yt_dlp_handler.py VideoDownloader and video/src/index.py index_new_video: lease the next
+// pending row, download it, build and store the video document, tag the MP4 and publish it as
+// <channel_id>/<video_id>.mp4. A failure stays on the pending row and the queue skips it until it is handled.
+
+/** A catch-up run retries a failure once a day, below 24 h so a failure some minutes into one run is due again. */
+export const RETRY_GAP_SECONDS = 20 * 60 * 60;
+export const RETRY_PERIOD_SECONDS = 7 * 24 * 60 * 60;
+/** This many new failures in a row look like an outage, not broken videos. */
+export const MAX_CONSECUTIVE_FAILURES = 3;
+
+export const CHANNEL_QUEUE = "download:channel";
+export const VIDEO_QUEUE = "download:video";
+
+export type DownloaderDeps = Readonly<{
+	database: Database;
+	ytdlp: Pick<YtDlp, "download" | "version" | "fetchText">;
+	mediaDir: string;
+	cacheDir: string;
+	settings: () => Promise<DownloadSettings>;
+	thumbs: VideoThumbs;
+	python: TagPython;
+	tools: ImageTools;
+	/** YoutubeChannel.build_json(upload=True, fallback=video metadata), saved through the given transaction. */
+	indexChannel: (database: Database, channelId: string, fallback: Record<string, unknown>) => Promise<ChannelData>;
+	/** reconcile_windows after a clean manual run that downloaded something; nothing by default. */
+	reconcileWindows?: (task?: JobContext) => Promise<void>;
+	/** DownloadPostProcess: playlist refresh and matching; nothing by default. */
+	postProcess?: (task?: JobContext) => Promise<void>;
+	probe?: (path: string, options: { archived: boolean }) => Promise<Probe>;
+	sleep?: (ms: number) => Promise<void>;
+	random?: () => number;
+	now?: () => number;
+}>;
+
+/** A transaction as the Database that indexVideo and the subtitles expect: their work joins it. */
+function joined(tx: Executor, database: Database): Database {
+	return { ...tx, kind: database.kind, transaction: (work) => work(tx), close: async () => {} };
+}
+
+function typeLabel(vidType: string): string {
+	const singular = vidType.replace(/s+$/, "");
+	return singular.charAt(0).toUpperCase() + singular.slice(1).toLowerCase();
+}
+
+/** _build_published of a video document. */
+function buildPublished(meta: Record<string, unknown>, videoId: string): number | string {
+	const timestamp = meta.timestamp;
+	if (typeof timestamp === "number" && timestamp) return Math.trunc(timestamp);
+	if (typeof timestamp === "string" && timestamp && Number.isFinite(Number(timestamp))) {
+		return Math.trunc(Number(timestamp));
+	}
+	const uploadDate = meta.upload_date;
+	if (typeof uploadDate !== "string" || !uploadDate) {
+		throw new RangeError(`Could not extract published date for ${videoId}`);
+	}
+	const match = /^(\d{4})(\d{2})(\d{2})$/.exec(uploadDate);
+	if (!match) throw new RangeError(`time data '${uploadDate}' does not match format '%Y%m%d'`);
+	return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/** Why a download task stopped early; it is not a failure of the video. */
+class Interrupted extends Error {
+	override name = "Interrupted";
+}
+
+export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
+	const pending = runtimeQueue(deps.database, PENDING_QUEUE);
+	const probe = deps.probe ?? ((path, options) => probeMedia(path, options));
+	const now = deps.now ?? (() => Math.trunc(Date.now() / 1000));
+	const attempted = new Set<string>();
+	let settings: DownloadSettings;
+
+	async function randSleep(): Promise<void> {
+		const interval = settings.sleep_interval;
+		if (!interval) return;
+		const low = Math.trunc(interval * 0.5);
+		const high = Math.trunc(interval * 1.5);
+		if (high <= low) return;
+		const random = deps.random ?? Math.random;
+		const sleep = deps.sleep ?? ((ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms)));
+		await sleep((low + Math.floor(random() * (high - low))) * 1000);
+	}
+
+	async function stopped(): Promise<boolean> {
+		return task ? task.checkpoint() : false;
+	}
+
+	async function notify(item: DownloadData, message: string, progress: number | false = false) {
+		if (!task) return;
+		await task.progress([`Processing ${typeLabel(item.vid_type as string)}: ${item.title}`, message], {
+			progress,
+			youtubeId: item.youtube_id,
+		});
+	}
+
+	function cachePath(videoId: string): string {
+		return join(deps.cacheDir, "download", `${videoId}.mp4`);
+	}
+
+	/** _get_next: untried rows, retries of this job, then, in catch-up runs, failures of earlier days. */
+	async function getNext(autoOnly: boolean): Promise<(DownloadData & { daily_retry: boolean }) | false> {
+		const tried = [...attempted];
+		const base: SQL[] = [sql`status = 'pending'`];
+		if (tried.length > 0)
+			base.push(
+				sql`id NOT IN (${sql.join(
+					tried.map((id) => sql`${id}`),
+					sql`, `,
+				)})`,
+			);
+		if (autoOnly) base.push(sql`metadata -> 'auto_start' = 'true'::jsonb`);
+		const where = (extra: SQL) => sql`SELECT id FROM download WHERE ${sql.join([...base, extra], sql` AND `)}`;
+		const passes: [SQL, boolean][] = [[where(sql`NOT (metadata ? 'message')`), false]];
+		if (task && task.retryCount > 0) {
+			passes.push([where(sql`metadata ? 'message' AND metadata ->> 'retry_task_id' = ${task.taskId}`), false]);
+		}
+		if (!autoOnly) {
+			const current = now();
+			passes.push([
+				where(sql`metadata ? 'message' AND (NOT (metadata ? 'first_failed_at') OR (
+					metadata -> 'first_failed_at' > ${String(current - RETRY_PERIOD_SECONDS)}::jsonb
+					AND metadata -> 'last_failed_at' <= ${String(current - RETRY_GAP_SECONDS)}::jsonb))`),
+				true,
+			]);
+		}
+		for (const [eligible, dailyRetry] of passes) {
+			const next = await pending.getNext(eligible);
+			if (!next) continue;
+			const [row] = await selectRows(
+				deps.database,
+				sql`SELECT ${COLUMNS} FROM download WHERE id = ${next.value} AND id IN (${eligible})`,
+			);
+			if (!row) {
+				await pending.release(next.value);
+				return false;
+			}
+			return { ...downloadData(row), daily_retry: dailyRetry };
+		}
+		return false;
+	}
+
+	/** _auto_ignore: the channel's title filter, checked right before the download. */
+	async function autoIgnore(item: DownloadData): Promise<boolean> {
+		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
+		if (!owner) return false;
+		const overrides = (owner.overrides ?? {}) as Record<string, unknown>;
+		const pattern = overrides.auto_ignore_filter;
+		const title = item.title;
+		if (typeof pattern !== "string" || !pattern || !title) return false;
+		let matches: boolean;
+		try {
+			matches = pythonRegExp(pattern).test(title);
+		} catch (error) {
+			console.log(`${item.channel_id}: invalid auto-ignore filter: ${(error as Error).message}`);
+			return false;
+		}
+		if (!matches) return false;
+		await deps.database.rows(sql`
+			UPDATE download SET status = 'ignore',
+				metadata = metadata || jsonb_build_object('ignore_reason', ${IGNORE_TITLE_FILTER}::text)
+			WHERE id = ${item.youtube_id}
+		`);
+		await notify(item, "Auto-ignored by channel title filter");
+		console.log(`${item.youtube_id}: auto-ignored by channel title filter`);
+		return true;
+	}
+
+	/** record_download_failure: the row stays pending with its message; a daily retry keeps no job ID. */
+	async function setDownloadError(videoId: string, message: string, dailyRetry: boolean) {
+		const taskId = dailyRetry || !task ? null : task.taskId;
+		const current = now();
+		await deps.database.rows(sql`
+			UPDATE download SET metadata = (metadata - 'retry_task_id')
+				|| jsonb_build_object('message', ${message}::text,
+					'first_failed_at', coalesce(metadata -> 'first_failed_at', to_jsonb(${current}::bigint)),
+					'last_failed_at', ${current}::bigint)
+				|| CASE WHEN ${taskId}::text IS NULL THEN '{}'::jsonb
+					ELSE jsonb_build_object('retry_task_id', ${taskId}::text) END
+			WHERE id = ${videoId} AND status = 'pending'
+		`);
+	}
+
+	/** _dl_single_vid: the yt-dlp metadata of the download, or null after recording the failure. */
+	async function downloadOne(item: DownloadData, dailyRetry: boolean) {
+		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
+		const overrides = (owner?.overrides ?? {}) as Record<string, unknown>;
+		const format = typeof overrides.download_format === "string" ? overrides.download_format : null;
+		const controller = new AbortController();
+		let lastRenew = Date.now();
+		let leaseLost = false;
+		let wasStopped = false;
+		const result = await deps.ytdlp
+			.download(item.youtube_id, {
+				format,
+				signal: controller.signal,
+				onProgress: (progress) => {
+					void (async () => {
+						if (await stopped()) {
+							wasStopped = true;
+							controller.abort();
+							return;
+						}
+						if (Date.now() - lastRenew > 10_000) {
+							lastRenew = Date.now();
+							if (!(await pending.renew(item.youtube_id))) {
+								leaseLost = true;
+								controller.abort();
+								return;
+							}
+						}
+						await task?.progress([progress.title ?? item.title, progress.message], {
+							progress: progress.fraction ?? false,
+							youtubeId: progress.videoId ?? item.youtube_id,
+						});
+					})().catch(() => {});
+				},
+			})
+			.catch((error: unknown) => {
+				if (error instanceof YtDlpCancelledError) {
+					throw new Interrupted(leaseLost ? "Download queue lease expired" : "Download task stopped");
+				}
+				throw error;
+			});
+		if (wasStopped || leaseLost)
+			throw new Interrupted(leaseLost ? "Download queue lease expired" : "Download task stopped");
+		if (result.ok && Object.keys(result.value).length > 0) return result.value as Record<string, unknown>;
+		await setDownloadError(
+			item.youtube_id,
+			result.ok ? "Missing download metadata" : result.failure.message,
+			dailyRetry,
+		);
+		return null;
+	}
+
+	/** index_new_video for a download, inside the archive transaction. */
+	async function indexNewVideo(tx: Database, item: DownloadData, meta: Record<string, unknown>) {
+		const videoId = item.youtube_id;
+		const [previousRow] = await tx.rows(sql`SELECT video_type, metadata FROM video WHERE id = ${videoId}`);
+		const previous = previousRow as { video_type: string; metadata: Record<string, unknown> } | undefined;
+		const vidType = previous ? previous.video_type : (item.vid_type as string);
+		if (meta.id !== videoId) {
+			throw new RangeError(
+				`[reindex][${videoId}] got an unexpected redirect to ${String(meta.id)}, you are probably getting blocked by YT. See FAQ for more details.`,
+			);
+		}
+		const lastRefresh = now();
+		const doc: Record<string, unknown> & { youtube_id: string; channel: ChannelData } = {
+			active: true,
+			category: meta.categories ?? [],
+			date_downloaded: lastRefresh,
+			published: buildPublished(meta, videoId),
+			tags: meta.tags ?? [],
+			title: meta.title,
+			vid_last_refresh: lastRefresh,
+			vid_thumb_url: (meta.thumbnail as string | undefined) || "",
+			vid_type: vidType,
+			youtube_id: videoId,
+			channel: undefined as unknown as ChannelData,
+		};
+		if (meta.description) doc.description = meta.description;
+		doc.channel = await deps.indexChannel(tx, String(meta.channel_id), meta);
+		doc.media_url = `${doc.channel.channel_id}/${videoId}.mp4`;
+		const path = cachePath(videoId);
+		const probed = await probe(path, { archived: false });
+		doc.player = { duration: probed.duration, duration_str: durationString(probed.duration), watched: false };
+		doc.streams = probed.streams;
+		doc.media_size = (await stat(path)).size;
+
+		await deps.thumbs.download(videoId, doc.vid_thumb_url as string, { useFallback: false });
+		const version = (await deps.ytdlp.version()).version;
+		doc.media_size = await prepareArchive(
+			{ python: deps.python, tools: deps.tools, isPlaceholder: (bytes) => deps.thumbs.isPlaceholder(bytes) },
+			path,
+			doc as never,
+			meta,
+			deps.thumbs.path(videoId),
+			{ ytdlpVersion: version, requireRealCover: true },
+		);
+		const previousSubtitles = previous?.metadata.subtitles;
+		if (Array.isArray(previousSubtitles)) doc.subtitles = previousSubtitles;
+		await indexVideo(tx, doc);
+		const subtitles = createSubtitles({
+			database: tx,
+			ytdlp: deps.ytdlp,
+			mediaDir: deps.mediaDir,
+			settings,
+			randSleep,
+		});
+		const checked = await subtitles.check({
+			youtubeId: videoId,
+			mediaUrl: String(doc.media_url),
+			title: String(doc.title),
+			channel: doc.channel,
+			existing: (Array.isArray(doc.subtitles) ? doc.subtitles : []) as Track[],
+			meta,
+		});
+		if (checked.subtitles) doc.subtitles = checked.subtitles;
+		if (checked.failures) doc.subtitle_failures = checked.failures;
+		await indexVideo(tx, doc);
+		return doc;
+	}
+
+	/** _archive_download: index, queue for post-processing, leave the queue and publish, all or nothing. */
+	async function archiveDownload(item: DownloadData, meta: Record<string, unknown>) {
+		await notify(item, "Add video metadata to index", 1);
+		await deps.database.transaction(async (tx) => {
+			const db = joined(tx, deps.database);
+			const doc = await indexNewVideo(db, item, meta);
+			await runtimeQueue(tx, CHANNEL_QUEUE).add(item.channel_id, tx);
+			await runtimeQueue(tx, VIDEO_QUEUE).add(item.youtube_id, tx);
+			await tx.rows(sql`DELETE FROM download WHERE id = ${item.youtube_id}`);
+			await notify(item, "Move downloaded file to archive");
+			await publishArchive(cachePath(item.youtube_id), join(deps.mediaDir, String(doc.media_url)));
+		});
+	}
+
+	/** _process_queued_video */
+	async function processQueued(item: DownloadData & { daily_retry: boolean }): Promise<boolean> {
+		console.info(`Video download started: video_id=${item.youtube_id}`);
+		await notify(item, "Validate download format");
+		const meta = await downloadOne(item, item.daily_retry);
+		if (!meta) {
+			console.warn(`Video download failed; queue item retained: video_id=${item.youtube_id}`);
+			return false;
+		}
+		try {
+			await archiveDownload(item, meta);
+		} catch (error) {
+			if (error instanceof Interrupted) throw error;
+			const message =
+				error instanceof ArchiveCoverError || error instanceof ArchivePublishError
+					? error.message
+					: "Could not prepare MP4 archive metadata";
+			console.warn(`${message}: video_id=${item.youtube_id}`, error);
+			await setDownloadError(item.youtube_id, message, item.daily_retry);
+			return false;
+		}
+		console.info(`Video download archived and indexed: video_id=${item.youtube_id}`);
+		return true;
+	}
+
+	return {
+		/** run_queue: downloads until nothing is left; returns [downloaded, failed]. */
+		async runQueue(autoOnly = false, { reconcileRetention = true } = {}): Promise<[number, number]> {
+			settings = await deps.settings();
+			let downloaded = 0;
+			let failed = 0;
+			let consecutive = 0;
+			while (true) {
+				const item = await getNext(autoOnly);
+				if (!item) break;
+				const isStopped = await stopped();
+				let success = false;
+				let ignored = false;
+				try {
+					await pending.keepalive(item.youtube_id, async () => {
+						if (isStopped) return;
+						if (await autoIgnore(item)) {
+							ignored = true;
+							return;
+						}
+						if (attempted.size > 0) await randSleep();
+						attempted.add(item.youtube_id);
+						success = await processQueued(item);
+					});
+				} catch (error) {
+					await pending.release(item.youtube_id).catch(() => false);
+					if (error instanceof Interrupted) {
+						if (error.message === "Download task stopped") break;
+					}
+					throw error;
+				}
+				if (success || ignored) {
+					await pending.ack(item.youtube_id);
+					downloaded += success ? 1 : 0;
+					consecutive = 0;
+					continue;
+				}
+				await pending.release(item.youtube_id);
+				const newFailure = !isStopped && !item.daily_retry;
+				failed += newFailure ? 1 : 0;
+				consecutive += newFailure ? 1 : 0;
+				if (isStopped || consecutive >= MAX_CONSECUTIVE_FAILURES) break;
+			}
+			if (!failed && !(await stopped())) {
+				if (reconcileRetention && !autoOnly && downloaded && deps.reconcileWindows) {
+					await deps.reconcileWindows(task);
+				}
+				if (!(await stopped()) && deps.postProcess) await deps.postProcess(task);
+			}
+			console.info(`Download queue finished: downloaded=${downloaded} failed=${failed}`);
+			return [downloaded, failed];
+		},
+	};
+}

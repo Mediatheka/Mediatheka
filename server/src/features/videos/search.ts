@@ -1,21 +1,14 @@
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel, subtitleFragment, video } from "../../shared/db/schema/index.ts";
+import { icontains, iexact, rankedMatch, searchRank } from "../../shared/db/search.ts";
+import { round } from "../../shared/lib/python.ts";
 
 // The video and subtitle parts of Django's search (common/src/searching.py), for features/search.
 // Search is not follow-scoped: any account finds any indexed video.
 
 export type VideoSearchFilters = { active?: boolean; channel?: string };
 export type RankedVideo = { id: string; score: number };
-
-// Django's LIKE lookups escape their wildcards.
-function likeEscape(value: string): string {
-	return value.replace(/[\\%_]/g, (char) => `\\${char}`);
-}
-
-function icontains(column: SQL.Aliased | SQL | typeof channel.name, value: string): SQL {
-	return sql`upper(${column}::text) like upper(${`%${likeEscape(value)}%`})`;
-}
 
 /**
  * Ranked video IDs for search terms (_search_videos with _search): exact ID 4, exact title 3, title or
@@ -40,15 +33,7 @@ export async function searchVideos(
 			.limit(30);
 		return rows.map((row) => ({ id: row.id, score: 1 }));
 	}
-	const vector = sql`to_tsvector('english'::regconfig, coalesce(${video.title}, '') || ' ' || coalesce(${video.description}, ''))`;
-	const query = sql`websearch_to_tsquery('english'::regconfig, ${terms})`;
-	const rank = sql`ts_rank(${vector}, ${query})`;
-	const pattern = `${likeEscape(terms)}%`;
-	const prefix = sql`(upper(${video.title}::text) like upper(${pattern}) or upper(${video.description}::text) like upper(${pattern}))`;
-	const similar = sql`(${video.title} % ${terms} or ${video.description} % ${terms})`;
-	const similarity = sql`case when ${video.description} % ${terms} then similarity(${video.description}, ${terms}) else similarity(${video.title}, ${terms}) end`;
-	const score = sql<number>`case when ${video.id} = ${terms} then 4.0 when upper(${video.title}::text) = upper(${terms}) then 3.0 when ${prefix} then 2.0 else ${rank} + ${similarity} end`;
-	const matched = sql`(${video.id} = ${terms} or ${rank} > 0 or ${prefix}${fuzzy ? sql` or ${similar}` : sql``})`;
+	const { score, matched } = rankedMatch({ id: video.id, fields: [video.title, video.description], terms, fuzzy });
 	const rows = await db
 		.select({ id: video.id, score })
 		.from(video)
@@ -87,7 +72,7 @@ function htmlEscape(value: string): string {
 }
 
 function timestamp(seconds: number): string {
-	let rest = Math.round(seconds * 1000);
+	let rest = round(seconds * 1000);
 	const hours = Math.floor(rest / 3600000);
 	rest -= hours * 3600000;
 	const minutes = Math.floor(rest / 60000);
@@ -103,13 +88,11 @@ export async function searchSubtitles(
 	{ terms, filters = {} }: { terms: string; filters?: SubtitleSearchFilters },
 ): Promise<SubtitleResult[]> {
 	const conditions: SQL[] = [];
-	if (filters.lang) conditions.push(sql`upper(${subtitleFragment.language}::text) = upper(${filters.lang})`);
-	if (filters.source) conditions.push(sql`upper(${subtitleFragment.source}::text) = upper(${filters.source})`);
+	if (filters.lang) conditions.push(iexact(subtitleFragment.language, filters.lang));
+	if (filters.source) conditions.push(iexact(subtitleFragment.source, filters.source));
 	if (filters.channel) conditions.push(icontains(channel.name, filters.channel));
-	const rank = terms
-		? sql<number>`ts_rank(to_tsvector('english'::regconfig, coalesce(${subtitleFragment.text}, '')), websearch_to_tsquery('english'::regconfig, ${terms}))`
-		: sql<number>`1`;
-	if (terms) conditions.push(sql`(${rank} > 0 or ${icontains(subtitleFragment.text as unknown as SQL, terms)})`);
+	const rank = terms ? searchRank([subtitleFragment.text], terms) : sql<number>`1`;
+	if (terms) conditions.push(sql`(${rank} > 0 or ${icontains(subtitleFragment.text, terms)})`);
 	const order = [asc(subtitleFragment.videoId), asc(subtitleFragment.language), asc(subtitleFragment.position)];
 	const rows = await db
 		.select({

@@ -1,0 +1,115 @@
+import { and, eq, sql } from "drizzle-orm";
+import type { Executor } from "../../shared/db/client.ts";
+import { channel, video } from "../../shared/db/schema/index.ts";
+import type { TaskQueue } from "../../shared/jobs/index.ts";
+import { truthy } from "../../shared/lib/python.ts";
+
+// backend/channel/src/presets.py: named shortcuts over the per-channel overrides. archive_all and keep_latest only touch
+// rolling_window_size; the shown preset is derived from the stored overrides, so no preset state exists. custom
+// changes nothing.
+
+export const ARCHIVE_ALL = "archive_all";
+export const KEEP_LATEST = "keep_latest";
+export const CUSTOM = "custom";
+export const DEFAULT_KEEP_LATEST = 30;
+
+/** The stored application settings (AppConfig().config), read without validation as Django reads them. */
+export type Config = Record<string, unknown>;
+
+export type Enqueue = TaskQueue["enqueue"];
+
+/** Where a preset is applied: the connection or transaction, the task queue and the settings read for it. */
+export type PresetContext = Readonly<{ executor: Executor; enqueue: Enqueue; config: Config }>;
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** config["subscriptions"], or {} where Django's .get() tolerates its absence. */
+export function subscriptionsOf(config: Config): Record<string, unknown> {
+	const subscriptions = config.subscriptions;
+	return isRecord(subscriptions) ? subscriptions : {};
+}
+
+/** Python's dict.get(key, default): a stored null stays null. */
+function get(record: Record<string, unknown>, key: string, fallback: unknown): unknown {
+	return Object.hasOwn(record, key) ? record[key] : fallback;
+}
+
+/** default_preset: the global default for new subscriptions; tolerates settings stored before the keys existed. */
+export function defaultPreset(config: Config): { preset: unknown; size: unknown } {
+	const subscriptions = subscriptionsOf(config);
+	return {
+		preset: get(subscriptions, "default_preset", KEEP_LATEST),
+		size: get(subscriptions, "default_keep_latest", DEFAULT_KEEP_LATEST),
+	};
+}
+
+/** derive_preset: any override besides the window is custom, else a window is keep_latest, else archive_all. */
+export function derivePreset(overrides: Record<string, unknown>): { preset: string; window: unknown } {
+	const window = overrides.rolling_window_size ?? null;
+	if (Object.keys(overrides).some((key) => key !== "rolling_window_size")) return { preset: CUSTOM, window };
+	if (window !== null) return { preset: KEEP_LATEST, window };
+	return { preset: ARCHIVE_ALL, window: null };
+}
+
+/** set_window: sets or clears the rolling window of an indexed channel; nothing for one that is not indexed. */
+export async function setWindow(executor: Executor, channelId: string, size: unknown): Promise<void> {
+	const overrides =
+		size === null || size === undefined
+			? sql`${channel.overrides} - 'rolling_window_size'`
+			: sql`${channel.overrides} || jsonb_build_object('rolling_window_size', ${JSON.stringify(size)}::jsonb)`;
+	await executor.db.update(channel).set({ overrides }).where(eq(channel.id, channelId));
+}
+
+/**
+ * queue_all_videos: one extract_download task for every regular video of the channel; the queue skips ignored and
+ * known videos and honours auto start.
+ */
+async function queueAllVideos({ executor, enqueue, config }: PresetContext, channelId: string): Promise<void> {
+	await enqueue(
+		"extract_download",
+		{
+			youtube_ids: [{ type: "channel", url: channelId, vid_type: "videos", limit: null }],
+			auto_start: truthy(get(subscriptionsOf(config), "auto_start", false)),
+		},
+		executor,
+	);
+}
+
+/** apply_preset: size only matters for keep_latest, where a missing or zero size means 30. */
+export async function applyPreset(
+	context: PresetContext,
+	channelId: string,
+	preset: unknown,
+	size: unknown,
+): Promise<void> {
+	if (preset === KEEP_LATEST) {
+		await setWindow(context.executor, channelId, truthy(size) ? size : DEFAULT_KEEP_LATEST);
+	} else if (preset === ARCHIVE_ALL) {
+		await setWindow(context.executor, channelId, null);
+		await queueAllVideos(context, channelId);
+	} else if (preset !== CUSTOM) {
+		throw new Error(`invalid preset: ${String(preset)}`);
+	}
+}
+
+/**
+ * apply_default: the global default preset for a freshly subscribed channel. A default window deletes videos, so a
+ * configured channel, or for keep_latest one that already holds videos, keeps what it has.
+ */
+export async function applyDefault(context: PresetContext, channelId: string): Promise<void> {
+	const { db } = context.executor;
+	const [row] = await db.select({ overrides: channel.overrides }).from(channel).where(eq(channel.id, channelId));
+	if (!row || truthy(row.overrides)) return;
+	const { preset, size } = defaultPreset(context.config);
+	if (preset === KEEP_LATEST) {
+		const held = await db
+			.select({ id: video.id })
+			.from(video)
+			.where(and(eq(video.channelId, channelId)))
+			.limit(1);
+		if (held.length) return;
+	}
+	await applyPreset(context, channelId, preset, size);
+}

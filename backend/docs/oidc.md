@@ -35,10 +35,11 @@ The provider is down or no account in the admin group can sign in:
    password and ends that account's sessions. It refuses an unknown name and
    lists the existing ones.
 3. No `APP_USERNAME` account yet (an instance converted from Django with OIDC):
-   set `APP_USERNAME` and restart; the startup step creates it if no superuser
-   exists. If a superuser exists, use step 2 with its name, but only
-   `APP_USERNAME` may sign in with a password while OIDC is on, so set
-   `APP_USERNAME` to that name.
+   set `APP_USERNAME` and restart; the startup step creates it as a superuser even
+   when another superuser exists. Only the exact `APP_USERNAME` account is the
+   fallback, and only while it is an administrator with a password and no
+   provider identity; startup refuses an `APP_USERNAME` that names any other
+   account, and a demoted administrator can no longer sign in with its password.
 4. Grant an existing OIDC account admin until its next login (the group claim
    resets it, so fix the Authentik group too), as the application role:
    `UPDATE app_user SET is_staff = true WHERE username = 'oidc-…';`
@@ -81,8 +82,9 @@ Routes:
   without a session returns to `/login/?oidc_silent=1`, every other failure to
   `/login/?oidc_error=1`.
 - `GET /api/user/oidc/callback/`: registered callback, unchanged, so the Authentik
-  client needs no edit. Single-use state bound to the browser by a signed cookie
-  (Better Auth, five minutes), nonce and S256 PKCE.
+  client needs no edit. One sign-in per browser (starting again drops the earlier
+  one), state bound to the browser by signed cookies, a five-minute deadline,
+  exactly one callback per state reaches the code exchange, nonce and S256 PKCE.
 - Existing `POST /api/user/logout/`: CSRF-protected local session logout. For an
   account that signs in through the provider it answers 200 with `logout_url`, the
   provider's end-session URL (same origin as the issuer, HTTPS, no
@@ -95,10 +97,13 @@ Accounts: the identity key `(issuer, subject)` is stored as provider ID `oidc-` 
 the first 16 hex digits of SHA-256 of the issuer, with the subject as account ID;
 the conversion from Django writes migrated identities the same way, so existing
 accounts keep their follows and watched state. A changed issuer matches no old
-identity. A first login creates an account named `oidc-` plus 48 random hex
-digits. Two simultaneous first logins of the same new subject: one succeeds, the
-other returns to `/login/?oidc_error=1` (Django signed both in as the winner);
-signing in again works.
+identity. A subject keeps Django's rule (non-empty, at most 255 characters
+counted as Python counts them), except that Better Auth cannot key "null",
+"undefined" or a blank subject: the conversion from Django stops on such
+identities and names their accounts, so the cutover runbook decides about them
+before converting (like an identity of another issuer, P3). A first login creates an account named `oidc-` plus 48 random hex
+digits, together with its identity in one transaction; a simultaneous first login
+of the same subject that loses the insert signs in as the winner, as in Django.
 
 ## Authorization and revocation
 

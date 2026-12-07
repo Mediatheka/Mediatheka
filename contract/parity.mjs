@@ -53,9 +53,12 @@ function matcher(pattern) {
 function loadAllowlist(document, keys) {
 	const problems = [];
 	const entries = Array.isArray(document?.entries) ? document.entries : null;
-	if (!entries) return { problems: ['allowlist: expected an "entries" array'], dropped: new Map(), ignores: () => [] };
+	if (!entries) {
+		return { problems: ['allowlist: expected an "entries" array'], dropped: new Map(), ignores: () => [], droppingEntries: 0 };
+	}
 	const dropped = new Map();
 	const ignoreRules = [];
+	let droppingEntries = 0;
 	entries.forEach((entry, index) => {
 		const name = `allowlist entry ${index + 1} (${entry?.match ?? 'no match'})`;
 		const match = typeof entry?.match === 'string' ? matcher(entry.match) : null;
@@ -66,13 +69,16 @@ function loadAllowlist(document, keys) {
 		if ((entry.dropped === true) === hasIgnore) return problems.push(`${name}: set either "dropped": true or "ignore"`);
 		const matched = keys.filter(match);
 		if (!matched.length) problems.push(`${name}: matches no contract route`);
-		if (entry.dropped) for (const key of matched) dropped.set(key, entry.reason);
+		if (entry.dropped) {
+			droppingEntries += 1;
+			for (const key of matched) dropped.set(key, entry.reason);
+		}
 		else if (!Array.isArray(entry.ignore) || !entry.ignore.length || !entry.ignore.every(p => typeof p === 'string' && VIEW_POINTER.test(p))) {
 			problems.push(`${name}: "ignore" must list pointers into /status, /headers, /json or /bodySha256`);
 		} else ignoreRules.push({ match, pointers: entry.ignore });
 	});
 	const ignores = key => ignoreRules.filter(rule => rule.match(key)).flatMap(rule => rule.pointers);
-	return { problems, dropped, ignores };
+	return { problems, dropped, ignores, droppingEntries };
 }
 
 /** Validates the ported list: known, unique, not dropped routes. */
@@ -89,6 +95,50 @@ function loadPorted(document, keys, dropped) {
 		ported.add(key);
 	}
 	return { problems, ported };
+}
+
+// Printed differences are bounded and mask credential-like fields, so a CI log never carries a token or password.
+const SECRET = /token|key|password|secret|csrf|session|cookie|nonce|verifier|authorization/i;
+const SHOWN_CHARACTERS = 400;
+
+function isSecret(name) {
+	return SECRET.test(name ?? '');
+}
+
+function mask(value) {
+	if (Array.isArray(value)) return value.map(mask);
+	if (value && typeof value === 'object') {
+		return Object.fromEntries(Object.entries(value).map(([name, item]) => [name, isSecret(name) ? '<masked>' : mask(item)]));
+	}
+	return value;
+}
+
+function shown(value) {
+	return brief(mask(value));
+}
+
+/** The value at a JSON Pointer into an observed answer ({ status, headers, json, ... }). */
+function resolve(answer, pointer) {
+	let value = answer;
+	for (const raw of pointer.split('/').slice(1)) {
+		if (value === null || typeof value !== 'object') return undefined;
+		value = value[raw.replaceAll('~1', '/').replaceAll('~0', '~')];
+	}
+	return value;
+}
+
+/** For an array length difference, the items only one backend returned: the difference itself, not just a count. */
+function surplus(pointer, answers) {
+	if (!pointer.endsWith('/length') || !answers?.django || !answers?.server) return [];
+	const parent = pointer.slice(0, -'/length'.length);
+	const django = resolve(answers.django, parent);
+	const server = resolve(answers.server, parent);
+	if (!Array.isArray(django) || !Array.isArray(server)) return [];
+	const common = Math.min(django.length, server.length);
+	const [name, longer] = django.length > server.length ? ['django', django] : ['server', server];
+	const text = JSON.stringify(mask(longer.slice(common)));
+	const bounded = text.length > SHOWN_CHARACTERS ? `${text.slice(0, SHOWN_CHARACTERS)}…` : text;
+	return [`only ${name} has ${parent || '/'}/${common}..${longer.length - 1}: ${bounded}`];
 }
 
 function readJson(path) {
@@ -131,20 +181,33 @@ async function main() {
 			if (reference.error) differences = [{ pointer: '(django)', expected: 'an answer', actual: reference.error }];
 			else if (candidate.error) differences = [{ pointer: '(server)', expected: 'an answer', actual: candidate.error }];
 			else differences = compare(reference.observed, candidate.observed, [...(testCase.ignore ?? []), ...allowlist.ignores(key)]);
-			results.get(key).push({ testCase, referenceFailed: Boolean(reference.error), differences });
+			results.get(key).push({
+				testCase,
+				referenceFailed: Boolean(reference.error),
+				differences,
+				answers: { django: reference.observed, server: candidate.observed },
+			});
 		}
 	}
 
 	const counts = { equal: 0, different: 0, notPorted: 0, notPortedEqual: 0, dropped: 0, skipped: 0 };
 	let referenceFailures = 0;
 	const printDifferences = outcomes => {
-		for (const { testCase, differences } of outcomes) {
+		for (const { testCase, differences, answers } of outcomes) {
 			if (!differences.length) continue;
 			console.log(`    ${testCase.id} (${testCase.method} ${testCase.path} as ${testCase.as})`);
 			for (const item of differences.slice(0, 20)) {
-				if (item.pointer === '(django)' || item.pointer === '(server)') console.log(`      ${item.pointer} ${item.actual}`);
-				else console.log(`      ${item.pointer}: django ${brief(item.expected)}, server ${brief(item.actual)}`);
+				if (item.pointer === '(django)' || item.pointer === '(server)') {
+					console.log(`      ${item.pointer} ${item.actual}`);
+					continue;
+				}
+				const masked = isSecret(item.pointer.split('/').pop());
+				console.log(
+					`      ${item.pointer}: django ${masked ? '"<masked>"' : shown(item.expected)}, server ${masked ? '"<masked>"' : shown(item.actual)}`,
+				);
+				for (const line of surplus(item.pointer, answers)) console.log(`        ${line}`);
 			}
+			if (differences.length > 20) console.log(`      … and ${differences.length - 20} more differences`);
 		}
 	};
 	for (const key of keys) {
@@ -177,7 +240,7 @@ async function main() {
 	}
 	console.log(
 		`parity: ${ported.size} of ${keys.length} contract routes ported (${counts.equal} equal, ${counts.different} different); ` +
-			`${counts.notPorted} not yet ported (${counts.notPortedEqual} already equal); ${counts.dropped} dropped by the allowlist` +
+			`${counts.notPorted} not yet ported (${counts.notPortedEqual} already equal); ${counts.dropped} routes dropped by ${allowlist.droppingEntries} allowlist entries` +
 			(counts.skipped ? `; ${counts.skipped} skipped by --only` : ''),
 	);
 	if (referenceFailures) console.error(`parity: django failed to answer ${referenceFailures} cases; the comparison is not valid`);

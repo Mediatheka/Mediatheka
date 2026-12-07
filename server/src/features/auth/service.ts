@@ -14,6 +14,7 @@ import {
 	trustedOrigins,
 	trustedProxies,
 } from "../../shared/middleware/csrf.ts";
+import { fallbackAdminProblem, resolveOidcAccount } from "./accounts.ts";
 import {
 	type Auth,
 	type AuthSettings,
@@ -26,6 +27,7 @@ import {
 } from "./auth.ts";
 import { spendDjangoKdf } from "./django-password.ts";
 import { createOidc, type Oidc, type OidcTransport } from "./oidc.ts";
+import { createOidcTransactions, type OidcTransactions } from "./oidc-transactions.ts";
 import type { LoginBody } from "./schema.ts";
 import { loadAuthSecret } from "./secret.ts";
 import { readOrCreateToken, revokeToken, tokenAccount } from "./tokens.ts";
@@ -39,11 +41,14 @@ export type AuthService = {
 	readonly csrf: CsrfPolicy;
 	readonly oidcEnabled: boolean;
 	readonly oidc: Oidc;
+	readonly oidcTransactions: OidcTransactions;
 	/**
 	 * Who may sign in with a password: everyone without OIDC; with OIDC only the APP_USERNAME administrator,
 	 * the fallback while the provider is down, or nobody without APP_USERNAME.
 	 */
 	readonly passwordLogin: { kind: "everyone" } | { kind: "only"; username: string } | { kind: "nobody" };
+	/** Whether the named account may use the password fallback right now (see fallbackAdminProblem). */
+	isFallbackAdmin(username: string): Promise<boolean>;
 	/** Whether the account signs in through the provider (Django's FederatedIdentity exists). */
 	isFederated(userId: number): Promise<boolean>;
 	/** Session first, then API token, like DRF's authentication classes on ApiBaseView. */
@@ -83,13 +88,23 @@ export function createAuthService(
 	settings: AuthSettings,
 	options: { oidcTransport?: OidcTransport } = {},
 ): AuthService {
-	const oidc = createOidc(settings, options.oidcTransport);
+	const oidc = createOidc(settings, options.oidcTransport, (providerId, subject) =>
+		resolveOidcAccount(database, providerId, subject),
+	);
 	// The signing secret lives in the database. It is read on first use, so the web process starts and answers
 	// health while PostgreSQL is still unreachable; a failed read is retried by the next request.
+	let secret: Promise<string> | undefined;
+	const loadSecret = (): Promise<string> => {
+		secret ??= loadAuthSecret(database).catch((error: unknown) => {
+			secret = undefined;
+			throw error;
+		});
+		return secret;
+	};
 	let pending: Promise<Auth> | undefined;
 	const auth = (): Promise<Auth> => {
-		pending ??= loadAuthSecret(database)
-			.then((secret) => createAuth(database.db, settings, oidc, secret))
+		pending ??= loadSecret()
+			.then((value) => createAuth(database.db, settings, oidc, value))
 			.catch((error: unknown) => {
 				pending = undefined;
 				throw error;
@@ -167,11 +182,13 @@ export function createAuthService(
 		csrf,
 		oidcEnabled: oidc.enabled,
 		oidc,
+		oidcTransactions: createOidcTransactions(database, loadSecret),
 		passwordLogin: !oidc.enabled
 			? { kind: "everyone" }
 			: settings.APP_USERNAME
 				? { kind: "only", username: settings.APP_USERNAME }
 				: { kind: "nobody" },
+		isFallbackAdmin: async (username) => (await fallbackAdminProblem(database.db, username)) === null,
 		async isFederated(userId) {
 			const rows = await database.db
 				.select({ id: authAccount.id })

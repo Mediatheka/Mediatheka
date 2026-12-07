@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { durationString, isoFromEpoch } from "./format.ts";
 import { pageWindow } from "./pagination.ts";
-import { parseInt10, QueryDict, quotePlus, split, strip } from "./python.ts";
+import { casefold, compareStr, parseInt10, QueryDict, quotePlus, round, split, strip } from "./python.ts";
 
 describe("python semantics", () => {
 	it("strips and splits on Python's whitespace", () => {
@@ -64,5 +64,38 @@ describe("pagination", () => {
 		expect(() => window("?page=")).toThrow();
 		expect(() => window("?page=-1")).toThrow();
 		expect(() => window("?page=1002", 10)).toThrow("Page exceeds the 10000-result window.");
+	});
+});
+
+describe("round", () => {
+	// Expected values from CPython 3.14: round() is half to even on the exact binary value.
+	it.each([
+		[0.125, 2, 0.12],
+		[0.375, 2, 0.38],
+		[2.675, 2, 2.67],
+		[0.015, 2, 0.01],
+		[0.025, 2, 0.03],
+		[0.029411764815449715, 2, 0.03],
+		[1e-20, 2, 0],
+		[2.5, 0, 2],
+		[3.5, 0, 4],
+		[0.5, 0, 0],
+		[1.5, 0, 2],
+		[-2.5, 0, -2],
+	])("round(%s, %s) is %s", (value, ndigits, expected) => {
+		expect(round(value, ndigits)).toBe(expected);
+	});
+});
+
+describe("casefold and compareStr", () => {
+	it("folds like str.casefold()", () => {
+		expect(casefold("Straße ΣΑΣ")).toBe("strasse σασ");
+	});
+
+	it("orders by code point like Python", () => {
+		expect(compareStr("\u{1F600}", "\uFF00")).toBeGreaterThan(0);
+		expect(compareStr("a", "ab")).toBeLessThan(0);
+		expect(compareStr("b", "a")).toBeGreaterThan(0);
+		expect(compareStr("x", "x")).toBe(0);
 	});
 });

@@ -1,0 +1,144 @@
+import { Hono } from "hono";
+import type { Database } from "../../shared/db/client.ts";
+import type { TaskName } from "../../shared/jobs/index.ts";
+import type { Json } from "../../shared/lib/drf-fields.ts";
+import { PageWindowError, pageWindow } from "../../shared/lib/pagination.ts";
+import { QueryDict } from "../../shared/lib/python.ts";
+import { readBody } from "../../shared/lib/request-body.ts";
+import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
+import { pageSizeOf } from "../channels/service.ts";
+import {
+	type DownloadList,
+	type DownloadWire,
+	parseAddList,
+	parseAddQuery,
+	parseBulkQuery,
+	parseBulkUpdate,
+	parseFilterQuery,
+	parseItemUpdate,
+	parseListQuery,
+	type StartedTask,
+} from "./schema.ts";
+import {
+	deleteBulk,
+	deleteDownload,
+	downloadAggs,
+	downloadWire,
+	findDownload,
+	listDownloads,
+	updateBulk,
+	updateStatus,
+} from "./service.ts";
+
+export type DownloadsDeps = {
+	database: Database;
+	/** Queues a task and returns its task ID (the job runner's enqueue). */
+	enqueue: (name: TaskName, data: Record<string, unknown>) => Promise<string>;
+};
+
+// Django's URL converter <slug:video_id>.
+const ID = ":video_id{[-a-zA-Z0-9_]+}";
+
+const NOT_FOUND = { error: "Download item not found" } as const;
+
+/** /api/download/: the download queue, administrators only (backend/download/views.py). */
+export function downloadsRouter({ database, enqueue, authenticate }: DownloadsDeps & { authenticate: Authenticate }) {
+	const auth = requireAuth(authenticate);
+	return new Hono<AuthEnv>()
+		.get("/api/download/", auth, requireAdmin, async (c) => {
+			const query = QueryDict.fromUrl(c.req.url);
+			const parsed = parseListQuery(query);
+			if (!parsed.ok) return c.json(parsed.errors, 400);
+			let window: ReturnType<typeof pageWindow>;
+			try {
+				window = pageWindow(query, await pageSizeOf(database.db, c.get("userId")));
+			} catch (error) {
+				if (error instanceof PageWindowError) return c.json(error.body, 400);
+				throw error;
+			}
+			const { rows, count } = await listDownloads(database, parsed.value, window);
+			return c.json({ data: rows, paginate: window.finish(count) } satisfies DownloadList);
+		})
+		.post("/api/download/", auth, requireAdmin, async (c) => {
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			const items = parseAddList(body.data as Json);
+			if (!items.ok) return c.json(items.errors, 400);
+			const flags = parseAddQuery(QueryDict.fromUrl(c.req.url));
+			if (!flags.ok) return c.json(flags.errors, 400);
+			const pending = items.value.filter((item) => item.status === "pending").map((item) => item.youtube_id);
+			console.info(`Download queue addition requested: items=${pending.length}`);
+			const taskId = await enqueue("extract_download", {
+				youtube_ids: pending.join(" "),
+				auto_start: flags.value.autostart ?? null,
+				flat: flags.value.flat ?? false,
+				force: flags.value.force ?? false,
+			});
+			return c.json({ message: "add to queue task started", task_id: taskId, status: "PENDING" } satisfies StartedTask);
+		})
+		.patch("/api/download/", auth, requireAdmin, async (c) => {
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			const update = parseBulkUpdate(body.data as Json);
+			if (!update.ok) return c.json(update.errors, 400);
+			const query = parseBulkQuery(QueryDict.fromUrl(c.req.url));
+			if (!query.ok) return c.json(query.errors, 400);
+			const newStatus = update.value.status;
+			await updateBulk(
+				database,
+				{
+					status: query.value.filter,
+					channel: query.value.channel,
+					vid_type: query.value.vid_type,
+					error: query.value.error,
+				},
+				newStatus,
+			);
+			if (newStatus === "priority") await enqueue("download_pending", { auto_only: true });
+			return c.body(null, 204);
+		})
+		.delete("/api/download/", auth, requireAdmin, async (c) => {
+			const query = parseFilterQuery(QueryDict.fromUrl(c.req.url));
+			if (!query.ok) return c.json(query.errors, 400);
+			const { filter, channel, vid_type } = query.value;
+			await deleteBulk(database, { status: filter, channel, vid_type });
+			return c.body(null, 204);
+		})
+		.all("/api/download/", auth, requireAdmin, methodNotAllowed("GET, POST, PATCH, DELETE, HEAD, OPTIONS"))
+		.get("/api/download/aggs/", auth, requireAdmin, async (c) => {
+			const query = parseFilterQuery(QueryDict.fromUrl(c.req.url));
+			if (!query.ok) return c.json(query.errors, 400);
+			return c.json(await downloadAggs(database, query.value.filter));
+		})
+		.all("/api/download/aggs/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
+		.get(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
+			const row = await findDownload(database, c.req.param("video_id"));
+			if (!row) return c.json(NOT_FOUND, 404);
+			return c.json(downloadWire(row) satisfies DownloadWire);
+		})
+		.post(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
+			const videoId = c.req.param("video_id");
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			const parsed = parseItemUpdate(body.data as Json);
+			if (!parsed.ok) return c.json(parsed.errors, 400);
+			const { status } = parsed.value;
+			if (status === "ignore-force") {
+				await enqueue("extract_download", { youtube_ids: videoId, status: "ignore" });
+				return c.json({ status });
+			}
+			if (!(await findDownload(database, videoId))) return c.json(NOT_FOUND, 404);
+			console.info(`${videoId}: change status to ${status}`);
+			await updateStatus(database, videoId, status);
+			if (status === "priority") await enqueue("download_pending", { auto_only: true });
+			return c.json({ status });
+		})
+		.delete(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
+			const videoId = c.req.param("video_id");
+			console.info(`${videoId}: delete from queue`);
+			await deleteDownload(database, videoId);
+			return c.body(null, 204);
+		})
+		.all(`/api/download/${ID}/`, auth, requireAdmin, methodNotAllowed("GET, POST, DELETE, HEAD, OPTIONS"));
+}

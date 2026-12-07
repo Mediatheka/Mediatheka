@@ -1,0 +1,76 @@
+[
+	{
+		"name": "video",
+		"ids": "jNQXAC9IVRw",
+		"auto_start": false,
+		"flat": false,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "short-and-upcoming",
+		"ids": "https://www.youtube.com/shorts/shortsvid01 upcoming001",
+		"auto_start": false,
+		"flat": false,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "channel-flat",
+		"ids": "https://www.youtube.com/channel/UC4QobU6STFB0P71PMvOGN5A/videos",
+		"auto_start": false,
+		"flat": true,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "channel-full",
+		"ids": "UC4QobU6STFB0P71PMvOGN5A",
+		"auto_start": false,
+		"flat": false,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "ignore",
+		"ids": "jNQXAC9IVRw abcdefghijk",
+		"auto_start": false,
+		"flat": false,
+		"force": false,
+		"status": "ignore"
+	},
+	{
+		"name": "autostart",
+		"ids": "jNQXAC9IVRw",
+		"auto_start": true,
+		"flat": false,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "autostart-existing",
+		"setup": "video",
+		"ids": "jNQXAC9IVRw",
+		"auto_start": true,
+		"flat": false,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "members",
+		"ids": "membersonly",
+		"auto_start": false,
+		"flat": false,
+		"force": false,
+		"status": "pending"
+	},
+	{
+		"name": "force-ignored",
+		"setup": "ignore",
+		"ids": "jNQXAC9IVRw",
+		"auto_start": false,
+		"flat": false,
+		"force": true,
+		"status": "pending"
+	}
+]

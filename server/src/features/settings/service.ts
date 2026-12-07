@@ -52,7 +52,7 @@ function detectingPodcasts(stored: Stored): boolean {
 export type SettingsHooks = {
 	/**
 	 * Runs in the update's transaction when podcast detection turns on; Django enqueues
-	 * refresh_podcasts there. The job runner provides it.
+	 * refresh_podcasts there. The web process (server/src/index.ts) enqueues it.
 	 */
 	podcastDetectionEnabled?: (tx: Executor) => Promise<void>;
 };

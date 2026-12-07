@@ -83,7 +83,8 @@ start_django() {
 		DJANGO_URL="http://youtube-archivar:8000"
 	else
 		network_args=(-p "127.0.0.1:${PARITY_DJANGO_PORT:-8000}:8000")
-		DJANGO_URL="http://127.0.0.1:${PARITY_DJANGO_PORT:-8000}"
+		# Django's allowed hosts include localhost, never a bare address.
+		DJANGO_URL="http://localhost:${PARITY_DJANGO_PORT:-8000}"
 	fi
 	docker run -d --name "$DJANGO_CONTAINER" "${network_args[@]}" --user 99:100 \
 		--tmpfs /cache:mode=1777 --tmpfs /youtube:mode=1777 \

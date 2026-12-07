@@ -58,6 +58,8 @@ export type DriverVersion = Readonly<{
 type DriverMessage = DriverProgress | DriverLog | DriverResult | DriverVersion;
 
 export type RunOptions = Readonly<{
+	/** The process environment (env.SUBPROCESS_ENV); the parent's when left out, as in tests. */
+	env?: Readonly<Record<string, string>>;
 	signal?: AbortSignal;
 	timeoutMs?: number;
 	onProgress?: (progress: DriverProgress) => void;
@@ -76,7 +78,7 @@ export function runDriver(
 	request: DriverRequest,
 	options: RunOptions = {},
 ): Promise<DriverResult | DriverVersion> {
-	const { signal, timeoutMs, onProgress, onLog } = options;
+	const { env, signal, timeoutMs, onProgress, onLog } = options;
 	if (signal?.aborted) return Promise.reject(new YtDlpCancelledError());
 	const [executable, ...prefix] = python;
 
@@ -85,6 +87,7 @@ export function runDriver(
 		const child = spawn(executable, [...prefix, "-I", DRIVER_PATH], {
 			stdio: ["pipe", "pipe", "pipe"],
 			detached: true,
+			...(env ? { env: { ...env } } : {}),
 		});
 		let final: DriverResult | DriverVersion | null = null;
 		let stopError: Error | null = null;

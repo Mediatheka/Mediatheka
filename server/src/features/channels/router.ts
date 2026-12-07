@@ -1,9 +1,10 @@
-import { type Context, Hono } from "hono";
+import { Hono } from "hono";
 import type { Database } from "../../shared/db/client.ts";
 import { PageWindowError, pageWindow } from "../../shared/lib/pagination.ts";
 import { QueryDict } from "../../shared/lib/python.ts";
 import { parseYoutubeUrls, type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
 import {
 	type ChannelList,
 	type DiscoverList,
@@ -42,11 +43,6 @@ const ID = ":channel_id{[-a-zA-Z0-9_]+}";
 const DETAIL_ID = ":channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)[-a-zA-Z0-9_]+}";
 
 const NOT_FOUND = { detail: "Not found." } as const;
-
-/** DRF's answer to a method the view lacks, after authentication; only on paths whose every method is here. */
-function methodNotAllowed(allow: string) {
-	return (c: Context) => c.json({ detail: `Method "${c.req.method}" not allowed.` }, 405, { Allow: allow });
-}
 
 const unresolvable: ResolveChannel = async () => {
 	throw new UrlParseError("channel handle lookup is not available");

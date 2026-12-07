@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { isTaskName, TASK_CONFIG, type TaskConfig, type TaskQueue } from "../../shared/jobs/index.ts";
 import { listMessages } from "../../shared/runtime/messages.ts";
+import { createScheduleService } from "./schedules.ts";
 import type { Notification, TaskResult } from "./schema.ts";
 import { taskRow } from "./schema.ts";
 
@@ -71,6 +72,8 @@ export function createTaskService({
 	queue: Pick<TaskQueue, "enqueue" | "requestStop">;
 }) {
 	return {
+		/** The stored task schedules (/api/task/schedule/). */
+		schedules: createScheduleService(database),
 		config(name: string): TaskConfig | undefined {
 			return isTaskName(name) ? TASK_CONFIG[name] : undefined;
 		},

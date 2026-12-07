@@ -73,3 +73,11 @@ export const EXCLUSIVE_TASKS: ReadonlySet<TaskName> = new Set<TaskName>([
 
 /** The one task whose run resumes after worker loss; every other interrupted task fails. */
 export const DOWNLOAD_TASK: TaskName = "download_pending";
+
+/**
+ * Attempts a run may add by asking for a retry (RetryJob): Procrastinate retried only on JobRetry, which only
+ * downloads raise, with three attempts in all. Every other failure is final and needs an explicit new start.
+ */
+export function retryLimit(name: TaskName): number {
+	return name === DOWNLOAD_TASK ? 2 : 0;
+}

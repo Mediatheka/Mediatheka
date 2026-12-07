@@ -29,7 +29,12 @@ export type Env = Readonly<{
 	POSTGRES_DB: string;
 	POSTGRES_USER: string;
 	POSTGRES_PASSWORD: string;
+	/** uvicorn's trusted proxies: X-Forwarded-Proto from these peers sets the request scheme. */
+	FORWARDED_ALLOW_IPS: string;
 }>;
+
+/** uvicorn's default for forwarded_allow_ips. */
+export const DEFAULT_FORWARDED_ALLOW_IPS = "127.0.0.1";
 
 export type EnvSource = Readonly<Record<string, string | undefined>>;
 
@@ -148,7 +153,7 @@ export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecre
 		);
 	}
 
-	// With OIDC there is no environment account; APP_PASSWORD still keys sessions.
+	// With OIDC there is no environment account.
 	if (!has("APP_USERNAME") && !oidcIssuer) {
 		problems.push(`APP_USERNAME: expected to be set, see ${INSTALLATION}`);
 	}
@@ -184,6 +189,7 @@ export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecre
 		POSTGRES_DB: text("POSTGRES_DB", "youtube_archivar"),
 		POSTGRES_USER: text("POSTGRES_USER", "app"),
 		POSTGRES_PASSWORD: secret("POSTGRES_PASSWORD", true),
+		FORWARDED_ALLOW_IPS: text("FORWARDED_ALLOW_IPS", DEFAULT_FORWARDED_ALLOW_IPS),
 	};
 
 	if (problems.length > 0) throw new EnvError(problems);

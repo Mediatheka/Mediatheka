@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { eq, sql } from "drizzle-orm";
 import { PgBoss } from "pg-boss";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -28,12 +29,20 @@ function settingsFrom(url: string): PostgresSettings {
 	};
 }
 
+// Every committed migration, so the counts follow new migrations.
+const MIGRATIONS = (
+	JSON.parse(readFileSync(new URL("./migrations/meta/_journal.json", import.meta.url), "utf8")) as {
+		entries: unknown[];
+	}
+).entries.length;
+
 const TARGET_TABLES = [
 	"__drizzle_migrations",
 	"api_token",
 	"app_settings",
 	"app_user",
 	"auth_account",
+	"auth_secret",
 	"auth_session",
 	"auth_verification",
 	"channel",
@@ -145,7 +154,7 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 		expect(await detectState(database)).toEqual({ kind: "empty" });
 		expect(await migrateAtStartup(database)).toEqual({ state: "empty" });
 		expect(await publicTables(database)).toEqual(TARGET_TABLES);
-		expect(await journalHashes(database)).toHaveLength(2);
+		expect(await journalHashes(database)).toHaveLength(MIGRATIONS);
 	});
 
 	it("does nothing on a restart", async () => {
@@ -324,7 +333,7 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 		await database.rows(sql`DROP TABLE __drizzle_migrations`);
 		for (let start = 0; start < 2; start++) {
 			await expect(migrateAtStartup(database)).rejects.toThrow(
-				/schema public holds tables \(api_token, app_settings, app_user, auth_account, auth_session and 19 more\)/,
+				/schema public holds tables \(api_token, app_settings, app_user, auth_account, auth_secret and 20 more\)/,
 			);
 		}
 		expect(await publicTables(database)).not.toContain("__drizzle_migrations");
@@ -342,7 +351,7 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 		await database.rows(JOURNAL_TABLE);
 		expect(await detectState(database)).toEqual({ kind: "empty" });
 		expect(await migrateAtStartup(database)).toEqual({ state: "empty" });
-		expect(await journalHashes(database)).toHaveLength(2);
+		expect(await journalHashes(database)).toHaveLength(MIGRATIONS);
 	});
 
 	it("refuses a journal without rows beside other tables", async () => {
@@ -437,7 +446,7 @@ describe.skipIf(!postgres)("PostgreSQL 18 under the restricted role", () => {
 		const second = await backend.open();
 		const results = await Promise.all([migrateAtStartup(first), migrateAtStartup(second)]);
 		expect(results.map((result) => result.state).sort()).toEqual(["empty", "rewrite"]);
-		expect(await journalHashes(first)).toHaveLength(2);
+		expect(await journalHashes(first)).toHaveLength(MIGRATIONS);
 	});
 
 	it("fails and keeps nothing when its session is lost while holding the lock", async () => {

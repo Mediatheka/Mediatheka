@@ -1,22 +1,51 @@
 import { APIError } from "better-auth/api";
-import { and, eq } from "drizzle-orm";
+import { hashPassword } from "better-auth/crypto";
+import { and, eq, ne } from "drizzle-orm";
 import type { Context } from "hono";
 import { getCookie } from "hono/cookie";
 import type { Database } from "../../shared/db/client.ts";
-import { userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
+import { authAccount, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
+import { DEFAULT_FORWARDED_ALLOW_IPS } from "../../shared/lib/env.ts";
 import { type Authenticate, type AuthResult, type Principal, readTokenHeader } from "../../shared/middleware/auth.ts";
-import { type CsrfPolicy, csrfProblem, trustedOrigins } from "../../shared/middleware/csrf.ts";
-import { type Auth, type AuthSettings, createAuth, SESSION_COOKIE } from "./auth.ts";
+import {
+	allowedHosts,
+	type CsrfPolicy,
+	csrfProblem,
+	trustedOrigins,
+	trustedProxies,
+} from "../../shared/middleware/csrf.ts";
+import {
+	type Auth,
+	type AuthSettings,
+	createAuth,
+	credentialDigest,
+	runSignIn,
+	SESSION_COOKIE,
+	type SignInAttempt,
+	sessionLifetime,
+} from "./auth.ts";
+import { spendDjangoKdf } from "./django-password.ts";
+import { createOidc, type Oidc, type OidcTransport } from "./oidc.ts";
 import type { LoginBody } from "./schema.ts";
+import { loadAuthSecret } from "./secret.ts";
 import { readOrCreateToken, revokeToken, tokenAccount } from "./tokens.ts";
 
 // Better Auth refuses unknown names, wrong passwords, unusable hashes and over-long input with these.
 const REFUSED = new Set(["BAD_REQUEST", "UNAUTHORIZED", "UNPROCESSABLE_ENTITY"]);
 
 export type AuthService = {
-	readonly auth: Auth;
+	/** Better Auth, built on first use once the signing secret is read from the database. */
+	auth(): Promise<Auth>;
 	readonly csrf: CsrfPolicy;
 	readonly oidcEnabled: boolean;
+	readonly oidc: Oidc;
+	/**
+	 * Who may sign in with a password: everyone without OIDC; with OIDC only the APP_USERNAME administrator,
+	 * the fallback while the provider is down, or nobody without APP_USERNAME.
+	 */
+	readonly passwordLogin: { kind: "everyone" } | { kind: "only"; username: string } | { kind: "nobody" };
+	/** Whether the account signs in through the provider (Django's FederatedIdentity exists). */
+	isFederated(userId: number): Promise<boolean>;
 	/** Session first, then API token, like DRF's authentication classes on ApiBaseView. */
 	authenticate: Authenticate;
 	/** The account's API token, created on first read (GET /api/appsettings/token/). */
@@ -31,11 +60,47 @@ export type AuthService = {
 	signOut(c: Context): Promise<Headers>;
 };
 
-export function createAuthService(database: Database, settings: AuthSettings): AuthService {
-	const auth = createAuth(database.db, settings);
+// Django's set_expiry(): the session cookie's Max-Age and Expires follow the session's own lifetime.
+function withCookieAge(source: Headers, seconds: number): Headers {
+	const headers = new Headers();
+	const expires = new Date(Date.now() + seconds * 1000).toUTCString();
+	for (const cookie of source.getSetCookie()) {
+		const isSession = cookie.startsWith(`${SESSION_COOKIE}=`);
+		const attributes = isSession
+			? cookie
+					.split(";")
+					.filter((part, index) => index === 0 || !/^\s*(max-age|expires)=/i.test(part))
+					.concat([` Max-Age=${seconds}`, ` Expires=${expires}`])
+					.join(";")
+			: cookie;
+		headers.append("Set-Cookie", attributes);
+	}
+	return headers;
+}
+
+export function createAuthService(
+	database: Database,
+	settings: AuthSettings,
+	options: { oidcTransport?: OidcTransport } = {},
+): AuthService {
+	const oidc = createOidc(settings, options.oidcTransport);
+	// The signing secret lives in the database. It is read on first use, so the web process starts and answers
+	// health while PostgreSQL is still unreachable; a failed read is retried by the next request.
+	let pending: Promise<Auth> | undefined;
+	const auth = (): Promise<Auth> => {
+		pending ??= loadAuthSecret(database)
+			.then((secret) => createAuth(database.db, settings, oidc, secret))
+			.catch((error: unknown) => {
+				pending = undefined;
+				throw error;
+			});
+		return pending;
+	};
 	const csrf: CsrfPolicy = {
 		trustedOrigins: trustedOrigins(settings.APP_HOST),
 		secureCookie: Boolean(settings.APP_OIDC_ISSUER),
+		allowedHosts: allowedHosts(settings.APP_HOST),
+		trustsProxy: trustedProxies(settings.FORWARDED_ALLOW_IPS ?? DEFAULT_FORWARDED_ALLOW_IPS),
 	};
 
 	// check_admin (common/views_base.py): is_staff or membership in the group named "admin".
@@ -50,12 +115,36 @@ export function createAuthService(database: Database, settings: AuthSettings): A
 		return rows.length > 0;
 	}
 
-	async function sessionPrincipal(c: Context): Promise<AuthResult | null> {
+	// A password session counts only while the credential it was created with is current: Django's
+	// session hash check. Other sessions (OIDC, authentication) carry no digest.
+	async function credentialCurrent(userId: number, digest: string | null | undefined): Promise<boolean> {
+		if (!digest) return true;
+		const [credential] = await database.db
+			.select({ password: authAccount.password })
+			.from(authAccount)
+			.where(and(eq(authAccount.userId, userId), eq(authAccount.providerId, "credential")));
+		return typeof credential?.password === "string" && credentialDigest(credential.password) === digest;
+	}
+
+	async function currentSession(c: Context) {
 		if (getCookie(c, SESSION_COOKIE) === undefined) return null;
-		const found = await auth.api.getSession({ headers: c.req.raw.headers });
+		const found = await (await auth()).api.getSession({ headers: c.req.raw.headers });
+		if (!found || !(await credentialCurrent(Number(found.user.id), found.session.credentialDigest))) return null;
+		return found;
+	}
+
+	// Every refused sign-in costs one Django KDF and one Better Auth KDF, whether the name is unknown,
+	// has no password, or holds either kind of hash, so the answer time tells none of them apart.
+	async function equalizeRefusal(attempt: SignInAttempt, password: string): Promise<void> {
+		if (!attempt.djangoKdf) await spendDjangoKdf(password);
+		if (!attempt.authKdf) await hashPassword(password);
+	}
+
+	async function sessionPrincipal(c: Context): Promise<AuthResult | null> {
+		const found = await currentSession(c);
 		if (!found) return null;
 		// SessionAuthentication enforces CSRF only once the session resolved to an account.
-		const problem = csrfProblem(c, csrf);
+		const problem = await csrfProblem(c, csrf);
 		if (problem) return { failure: "csrf", reason: problem };
 		const userId = Number(found.user.id);
 		const principal: Principal = { userId, isAdmin: await isAdmin(userId, found.user.isStaff === true) };
@@ -76,26 +165,59 @@ export function createAuthService(database: Database, settings: AuthSettings): A
 	return {
 		auth,
 		csrf,
-		oidcEnabled: Boolean(settings.APP_OIDC_ISSUER),
+		oidcEnabled: oidc.enabled,
+		oidc,
+		passwordLogin: !oidc.enabled
+			? { kind: "everyone" }
+			: settings.APP_USERNAME
+				? { kind: "only", username: settings.APP_USERNAME }
+				: { kind: "nobody" },
+		async isFederated(userId) {
+			const rows = await database.db
+				.select({ id: authAccount.id })
+				.from(authAccount)
+				.where(and(eq(authAccount.userId, userId), ne(authAccount.providerId, "credential")))
+				.limit(1);
+			return rows.length > 0;
+		},
 		sessionPrincipal,
 		authenticate: async (c) => (await sessionPrincipal(c)) ?? tokenPrincipal(c),
 		readToken: (userId) => readOrCreateToken(database.db, userId),
 		revokeToken: (userId) => revokeToken(database.db, userId),
 		async signIn(c, body) {
+			const previous = await currentSession(c);
+			const attempt: SignInAttempt = {
+				remember: body.rememberMe,
+				verifiedHash: null,
+				djangoKdf: false,
+				authKdf: false,
+			};
+			const { api } = await auth();
+			let headers: Headers;
 			try {
-				const { headers } = await auth.api.signInUsername({
-					body: { username: body.username, password: body.password, rememberMe: body.rememberMe },
-					headers: c.req.raw.headers,
-					returnHeaders: true,
-				});
-				return headers;
+				// rememberMe stays true for Better Auth: false would drop the cookie's Max-Age, while Django's
+				// cookie always lasts as long as the session. The attempt carries the real choice to the hook.
+				({ headers } = await runSignIn(attempt, () =>
+					api.signInUsername({
+						body: { username: body.username, password: body.password, rememberMe: true },
+						headers: c.req.raw.headers,
+						returnHeaders: true,
+					}),
+				));
 			} catch (error) {
-				if (error instanceof APIError && REFUSED.has(String(error.status))) return null;
+				if (error instanceof APIError && REFUSED.has(String(error.status))) {
+					await equalizeRefusal(attempt, body.password);
+					return null;
+				}
 				throw error;
 			}
+			// Django's login() never keeps the previous session key: it flushes it for another account
+			// and cycles it for the same one.
+			if (previous) await (await (await auth()).$context).internalAdapter.deleteSession(previous.session.token);
+			return withCookieAge(headers, sessionLifetime(attempt.remember));
 		},
 		async signOut(c) {
-			const { headers } = await auth.api.signOut({ headers: c.req.raw.headers, returnHeaders: true });
+			const { headers } = await (await auth()).api.signOut({ headers: c.req.raw.headers, returnHeaders: true });
 			return headers;
 		},
 	};

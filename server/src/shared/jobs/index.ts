@@ -8,6 +8,7 @@ export {
 	type TaskConfig,
 	type TaskName,
 } from "./catalog.ts";
+export { CrontabError, parseCrontab } from "./crontab.ts";
 export {
 	defineJob,
 	type JobContext,
@@ -21,4 +22,14 @@ export {
 export { createTaskQueue, type JobRegistry, registry, type TaskQueue, UnknownTaskError } from "./queue.ts";
 export { MAX_DOWNLOAD_INTERRUPTIONS, type Recovered, STALE_WORKER_SECONDS } from "./recovery.ts";
 export type { TaskStatus } from "./run.ts";
+export {
+	CHANNEL_CHECKS,
+	cleanupTaskHistory,
+	type DispatchOptions,
+	dispatchSchedules,
+	type Scheduler,
+	type SchedulerOptions,
+	scheduleCrontab,
+	startScheduler,
+} from "./schedules.ts";
 export { startWorker, type Worker, type WorkerOptions } from "./worker.ts";

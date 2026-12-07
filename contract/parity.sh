@@ -119,7 +119,8 @@ seed_server_database() {
 	(
 		cd "$REPO_DIR/server"
 		env POSTGRES_DB="$database" APP_HOST="$APP_HOST_URL" APP_USERNAME="$ADMIN_USER" \
-			APP_PASSWORD="$ADMIN_PASSWORD" TZ=UTC bun src/index.ts migrate
+			APP_PASSWORD="$ADMIN_PASSWORD" TZ=UTC APP_MEDIA_DIR="$WORK_DIR/youtube" APP_CACHE_DIR="$WORK_DIR/cache" \
+			bun src/index.ts migrate
 	)
 }
 

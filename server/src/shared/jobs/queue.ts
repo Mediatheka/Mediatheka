@@ -1,14 +1,23 @@
 import { randomUUID } from "node:crypto";
-import { type SQL, sql } from "drizzle-orm";
-import { fromDrizzle, type PgBoss } from "pg-boss";
+import { sql } from "drizzle-orm";
+import type { PgBoss } from "pg-boss";
 import { z } from "zod";
 import type { Database, Executor } from "../db/client.ts";
 import type { TaskName } from "./catalog.ts";
+import { bossDb } from "./claim.ts";
 import type { JobDefinition } from "./job.ts";
 
-/** What every pg-boss job of a task carries: the run's task ID, which the API returned, and the job's data. */
-export const envelope = z.object({ task_id: z.string().min(1).max(64), data: z.unknown() });
-export type Envelope = z.infer<typeof envelope>;
+/**
+ * What every pg-boss job of a task carries: the run's task ID, which the API returned, the job's data, and the
+ * attempts the run used before this delivery. The runner keeps that count itself, because a resumed run gets a new
+ * pg-boss job (claim.ts) and pg-boss's retry_count counts claims, not attempts.
+ */
+export const envelope = z.object({
+	task_id: z.string().min(1).max(64),
+	data: z.unknown(),
+	attempt: z.number().int().nonnegative().default(0),
+});
+export type Envelope = z.input<typeof envelope>;
 
 export type JobRegistry = ReadonlyMap<TaskName, JobDefinition>;
 
@@ -35,11 +44,10 @@ export async function sendJob(
 	name: TaskName,
 	job: Envelope,
 	options: { id?: string } = {},
-): Promise<void> {
-	// fromDrizzle builds each statement with drizzle's sql tag; Executor.rows normalizes the driver's result.
-	const db = fromDrizzle({ execute: async (query) => ({ rows: await executor.rows(query as SQL) }) }, sql);
-	const id = await boss.send(name, job, { ...options, db });
+): Promise<string> {
+	const id = await boss.send(name, job, { ...options, db: bossDb(executor) });
 	if (id === null) throw new Error(`pg-boss did not accept job ${name} for task ${job.task_id}`);
+	return id;
 }
 
 /** Enqueueing and stopping, for the web process and for handlers that start follow-up tasks. */
@@ -47,7 +55,7 @@ export function createTaskQueue({ database, boss, jobs }: { database: Database; 
 	return {
 		/**
 		 * Queues an allowlisted task with validated data and records it as PENDING in one transaction
-		 * (backend/task/jobs.py enqueue_task); returns the task ID, which is also the pg-boss job ID.
+		 * (backend/task/jobs.py enqueue_task); returns the task ID, which is also the pg-boss ID of the run's first job.
 		 */
 		async enqueue(name: TaskName, data: unknown = {}, executor?: Executor): Promise<string> {
 			const definition = jobs.get(name);

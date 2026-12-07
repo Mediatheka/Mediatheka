@@ -2,15 +2,18 @@ import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { AccountError, changePassword, ensureInitialAdmin } from "./features/auth/accounts.ts";
 import { createAuthService } from "./features/auth/index.ts";
+import { loadAuthSecret } from "./features/auth/secret.ts";
 import { applyStartupDefaults, createSettingsService } from "./features/settings/index.ts";
 import { readBuildIdentity } from "./features/system/index.ts";
 import { createTaskService, TASK_JOBS } from "./features/tasks/index.ts";
 import { createUsersService } from "./features/users/index.ts";
+import { createSponsorBlockLookup } from "./features/videos/index.ts";
 import { connectPostgres } from "./shared/db/client.ts";
 import { createDjangoConversion } from "./shared/db/django.ts";
 import { migrateAtStartup, StartupRefusedError } from "./shared/db/startup.ts";
-import { createBoss, createTaskQueue, ensureQueues, startWorker } from "./shared/jobs/index.ts";
+import { createBoss, createTaskQueue, ensureQueues, startScheduler, startWorker } from "./shared/jobs/index.ts";
 import { EnvError, loadEnv } from "./shared/lib/env.ts";
+import { createStorage, StorageError } from "./shared/storage/index.ts";
 
 // One entry for every process role; "migrate" is the one-shot startup step, "worker" works the task queues.
 // "change-password <username> <password>" is the offline reset of Django's change_password command.
@@ -41,11 +44,16 @@ if (role === "migrate") {
 		const convertDjango = createDjangoConversion({ oidcIssuer: env.APP_OIDC_ISSUER, log: (line) => console.log(line) });
 		const { state } = await migrateAtStartup(database, { convertDjango });
 		console.log(`database migrated (found: ${state})`);
+		// startup.py creates the cache folders on every start.
+		await createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }).ensureCacheFolders();
 		for (const line of await applyStartupDefaults(database)) console.log(line);
-		const { auth } = createAuthService(database, env);
-		console.log(`initial administrator: ${await ensureInitialAdmin(database, auth, env)}`);
+		// The startup step creates the signing secret, so no web request pays for it.
+		await loadAuthSecret(database);
+		console.log(`initial administrator: ${await ensureInitialAdmin(database, env)}`);
 	} catch (error) {
-		if (error instanceof StartupRefusedError || error instanceof AccountError) fail(error.message);
+		if (error instanceof StartupRefusedError || error instanceof AccountError || error instanceof StorageError) {
+			fail(error.message);
+		}
 		throw error;
 	} finally {
 		await database.close();
@@ -61,7 +69,7 @@ if (role === "change-password") {
 	const database = connectPostgres(env, { max: 1 });
 	try {
 		console.log(`Changing password for user '${username}'`);
-		await changePassword(database, createAuthService(database, env).auth, username, password);
+		await changePassword(database, username, password);
 		console.log(`    ✓ updated password for user '${username}'`);
 	} catch (error) {
 		if (error instanceof AccountError) fail(error.message);
@@ -78,9 +86,17 @@ if (role === "worker") {
 	const boss = createBoss({ settings: env }, { role: "worker" });
 	await boss.start();
 	const worker = await startWorker({ database, boss, jobs: TASK_JOBS });
-	console.log(`worker started (${TASK_JOBS.size} task queues)`);
+	// The worker fires the stored schedules (the Django worker ran its scheduler the same way).
+	const scheduler = await startScheduler({
+		database,
+		boss,
+		queue: createTaskQueue({ database, boss, jobs: TASK_JOBS }),
+		timeZone: env.TZ,
+	});
+	console.log(`worker started (${TASK_JOBS.size} task queues, scheduler in ${env.TZ})`);
 	for (const signal of ["SIGINT", "SIGTERM"] as const) {
 		process.once(signal, async () => {
+			await scheduler.stop();
 			await worker.stop();
 			await boss.stop({ graceful: true });
 			await database.close();
@@ -103,21 +119,35 @@ if (role === "worker") {
 		return started;
 	};
 	const queue = createTaskQueue({ database, boss, jobs: TASK_JOBS });
+	const build = readBuildIdentity(env.APP_APP_DIR);
+	const enqueue: typeof queue.enqueue = async (...args) => {
+		await ready();
+		return queue.enqueue(...args);
+	};
+	const storage = createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR });
 	const app = createApp({
-		build: readBuildIdentity(env.APP_APP_DIR),
+		build,
 		start: env.APP_START,
 		auth: createAuthService(database, env),
 		settings: createSettingsService(database),
 		users: createUsersService(database),
 		timeZone: env.TZ,
 		channels: { database, mediaDir: env.APP_MEDIA_DIR },
+		stats: { database },
+		playlists: { database, storage, queue: { enqueue } },
+		media: {
+			storage,
+			staticAuthDisabled: env.DISABLE_STATIC_AUTH,
+		},
+		videos: {
+			database,
+			mediaDir: env.APP_MEDIA_DIR,
+			sponsorBlock: createSponsorBlockLookup({ version: build.version }),
+		},
 		tasks: createTaskService({
 			database,
 			queue: {
-				enqueue: async (...args) => {
-					await ready();
-					return queue.enqueue(...args);
-				},
+				enqueue,
 				requestStop: queue.requestStop,
 			},
 		}),

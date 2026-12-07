@@ -1,17 +1,18 @@
-import { type Clock, type JobResult, type JobWithMetadata, type PgBoss, systemClock } from "pg-boss";
+import { type Clock, type PgBoss, systemClock } from "pg-boss";
 import type { Database } from "../db/client.ts";
 import { ensureQueues } from "./boss.ts";
-import { EXCLUSIVE_TASKS, type TaskName } from "./catalog.ts";
-import { envelope, type JobRegistry } from "./queue.ts";
+import type { TaskName } from "./catalog.ts";
+import { type Claim, transactor } from "./claim.ts";
+import type { JobRegistry } from "./queue.ts";
 import { type Recovered, recoverStalledJobs } from "./recovery.ts";
-import { type Outcome, runDelivery } from "./run.ts";
+import { finishDelivery, type Started, startNext } from "./run.ts";
 import { enqueueTranslatedJobs } from "./translated.ts";
 
 export type WorkerOptions = {
 	database: Database;
 	boss: PgBoss;
 	jobs: JobRegistry;
-	/** The clock of the heartbeat and recovery timers; tests share pg-boss's TestClock. */
+	/** The clock of the worker's timers and of pg-boss's time; tests share pg-boss's TestClock. */
 	clock?: Clock;
 	/** Runs at once across all tasks, as the Django worker's concurrency=4. */
 	concurrency?: number;
@@ -28,7 +29,10 @@ export type Worker = {
 	held(): string[];
 	heartbeat(): Promise<void>;
 	recover(): Promise<Recovered[]>;
-	/** Stops taking jobs and stops the timers; the caller stops pg-boss. */
+	/**
+	 * Stops taking jobs on every queue at once, waits for the runs in progress while their heartbeats go on, then
+	 * stops the timers; the caller stops pg-boss.
+	 */
 	stop(): Promise<void>;
 };
 
@@ -49,15 +53,10 @@ function slots(size: number): () => Promise<() => void> {
 	};
 }
 
-const SETTLE: Record<Outcome["outcome"], JobResult["status"]> = {
-	completed: "completed",
-	// pg-boss retries a failed job while it has retries left; only downloads have any.
-	retry: "failed",
-	// Terminal even with retries left: Procrastinate retried only on an explicit retry request.
-	failed: "deadletter",
-};
-
-/** The worker role: works every task queue, keeps its jobs' heartbeats and recovers jobs of lost workers. */
+/**
+ * The worker role: works every task queue, keeps its jobs' heartbeats and recovers jobs of lost workers. One loop
+ * claims jobs for all queues, and only after it reserved a free slot, so no job waits claimed but not started.
+ */
 export async function startWorker({
 	database,
 	boss,
@@ -70,64 +69,91 @@ export async function startWorker({
 	log = console.log,
 }: WorkerOptions): Promise<Worker> {
 	const queues = [...jobs.keys()];
+	const transact = transactor(database, clock);
 	await ensureQueues(boss, queues);
 	await enqueueTranslatedJobs({ database, boss, jobs, log });
 
-	const holding = new Map<string, TaskName>();
-	const acquire = slots(concurrency);
+	const holding = new Map<string, Claim>();
+	const reserve = slots(concurrency);
+	const running = new Set<Promise<void>>();
+	let stopping = false;
+	let wake = () => {};
+	const stopped = new Promise<undefined>((resolve) => {
+		wake = () => resolve(undefined);
+	});
+	const pause = (ms: number) =>
+		Promise.race([
+			stopped,
+			new Promise<void>((resolve) => {
+				clock.setTimeout(resolve, ms);
+			}),
+		]);
 
-	const work = async (name: TaskName, job: JobWithMetadata<unknown>): Promise<JobResult> => {
-		const definition = jobs.get(name);
-		const parsed = envelope.safeParse(job.data);
-		if (!definition || !parsed.success) {
-			log(`job ${job.id} of ${name} has no task ID or no definition; failed`);
-			return { id: job.id, status: "deadletter", output: { message: "unreadable job" } };
-		}
-		holding.set(job.id, name);
-		try {
-			const { outcome, message } = await runDelivery(
-				database,
-				definition,
-				{
-					name,
-					taskId: parsed.data.task_id,
-					data: parsed.data.data,
-					retryCount: job.retryCount,
-					retryLimit: job.retryLimit,
-				},
-				{ acquire, log },
-			);
-			return { id: job.id, status: SETTLE[outcome], output: message === undefined ? {} : { message } };
-		} finally {
-			holding.delete(job.id);
-		}
+	const run = (started: Extract<Started, { definition: unknown }>, release: () => void) => {
+		const { claim } = started.delivery;
+		holding.set(claim.id, claim);
+		const work: Promise<void> = finishDelivery(transact, boss, started.definition, started.delivery, log)
+			.catch((error: unknown) =>
+				log(
+					`job ${claim.id} of ${claim.name} could not settle: ${error instanceof Error ? error.message : String(error)}`,
+				),
+			)
+			.finally(() => {
+				holding.delete(claim.id);
+				running.delete(work);
+				release();
+			});
+		running.add(work);
 	};
 
-	for (const name of queues) {
-		await boss.work(
-			name,
-			{
-				batchSize: 1,
-				includeMetadata: true,
-				perJobResults: true,
-				pollingIntervalSeconds,
-				localConcurrency: EXCLUSIVE_TASKS.has(name) ? 1 : concurrency,
-			},
-			async (batch) => Promise.all(batch.map((job) => work(name, job))),
-		);
-	}
+	const loop = (async () => {
+		let next = 0;
+		while (!stopping) {
+			const release = await Promise.race([reserve(), stopped]);
+			if (release === undefined || stopping) {
+				release?.();
+				break;
+			}
+			let claimed = false;
+			let started: Extract<Started, { definition: unknown }> | undefined;
+			for (let offset = 0; offset < queues.length && !stopping && started === undefined; offset++) {
+				const name = queues[(next + offset) % queues.length] as TaskName;
+				try {
+					const result = await startNext(transact, boss, jobs, name, log);
+					if (result === undefined) continue;
+					claimed = true;
+					// The next round starts after this queue, so one busy queue cannot starve the others.
+					next = (next + offset + 1) % queues.length;
+					if (result.delivery !== undefined) started = result;
+				} catch (error) {
+					log(`claiming a job of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
+				}
+			}
+			if (started !== undefined) run(started, release);
+			else {
+				release();
+				if (!claimed) await pause(pollingIntervalSeconds * 1000);
+			}
+		}
+	})();
 
 	const heartbeat = async () => {
-		const byQueue = new Map<TaskName, string[]>();
-		for (const [id, name] of holding) byQueue.set(name, [...(byQueue.get(name) ?? []), id]);
-		for (const [name, ids] of byQueue) await boss.touch(name, ids);
+		const byQueue = new Map<TaskName, Claim[]>();
+		for (const claim of holding.values()) byQueue.set(claim.name, [...(byQueue.get(claim.name) ?? []), claim]);
+		// Fenced to the claims this worker holds: a claim another worker took over is not refreshed.
+		for (const [name, claims] of byQueue) {
+			await boss.touch(
+				name,
+				claims.map(({ id, retryCount }) => ({ id, retryCount })),
+			);
+		}
 	};
 	const recover = async () => {
 		await heartbeat();
-		const recovered = await recoverStalledJobs(boss.getDb(), { queues, ownJobIds: [...holding.keys()] });
+		const recovered = await recoverStalledJobs(transact, boss, { queues, ownJobIds: [...holding.keys()] });
 		for (const job of recovered) {
 			log(
-				`recovered task ${job.taskId ?? "?"} (${job.name}) of a lost worker: ${job.resumed ? "resumes" : "failed"}, interruptions ${job.interruptions}`,
+				`recovered task ${job.taskId ?? "?"} (${job.name}) of a lost worker: ${job.action}, interruptions ${job.interruptions}`,
 			);
 		}
 		return recovered;
@@ -139,15 +165,22 @@ export async function startWorker({
 		clock.setInterval(guarded("heartbeat", heartbeat), heartbeatSeconds * 1000),
 		clock.setInterval(guarded("stall recovery", recover), recoverySeconds * 1000),
 	];
-	guarded("stall recovery", recover)();
+	// The first pass ends before the worker reports ready, so a caller's own pass never races it.
+	await recover().catch((error: unknown) =>
+		log(`stall recovery failed: ${error instanceof Error ? error.message : String(error)}`),
+	);
 
 	return {
 		held: () => [...holding.keys()],
 		heartbeat,
 		recover,
 		async stop() {
+			stopping = true;
+			wake();
+			await loop;
+			// The heartbeat goes on while the runs finish, or another worker would take them over.
+			await Promise.allSettled([...running]);
 			for (const timer of timers) clock.clearInterval(timer);
-			for (const name of queues) await boss.offWork(name);
 		},
 	};
 }

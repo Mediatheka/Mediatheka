@@ -45,6 +45,7 @@ describe("parseEnv", () => {
 			POSTGRES_DB: "youtube_archivar",
 			POSTGRES_USER: "app",
 			POSTGRES_PASSWORD: "db-secret",
+			FORWARDED_ALLOW_IPS: "127.0.0.1",
 		});
 		expect(env.APP_START).toMatch(/^[0-9a-f]{32}$/);
 		expect(Object.isFrozen(env)).toBe(true);
@@ -68,6 +69,7 @@ describe("parseEnv", () => {
 				POSTGRES_PORT: "5433",
 				POSTGRES_DB: "archive",
 				POSTGRES_USER: "archivar",
+				FORWARDED_ALLOW_IPS: "10.0.0.0/8, 172.17.0.1",
 			},
 			noFiles,
 		).env;
@@ -87,6 +89,7 @@ describe("parseEnv", () => {
 			POSTGRES_PORT: 5433,
 			POSTGRES_DB: "archive",
 			POSTGRES_USER: "archivar",
+			FORWARDED_ALLOW_IPS: "10.0.0.0/8, 172.17.0.1",
 		});
 	});
 

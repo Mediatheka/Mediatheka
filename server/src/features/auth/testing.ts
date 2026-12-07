@@ -5,6 +5,7 @@ import { createPgliteDatabase } from "../../shared/db/pglite.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { type AuthEnv, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import type { AuthSettings } from "./auth.ts";
+import type { OidcTransport } from "./oidc.ts";
 import { createAuthService } from "./service.ts";
 
 // Made by Django 6.0.9's make_password with its default parameters for each hasher.
@@ -19,15 +20,20 @@ export const DJANGO_HASHES = {
 
 export const SETTINGS: AuthSettings = {
 	APP_PASSWORD: "test-only-secret",
-	APP_OIDC_ISSUER: "",
 	APP_HOST: "https://yt.example.com",
+	APP_USERNAME: "admin",
+	APP_OIDC_ISSUER: "",
+	APP_OIDC_CLIENT_ID: "",
+	APP_OIDC_CLIENT_SECRET: "",
+	APP_OIDC_REDIRECT_URI: "",
+	APP_OIDC_ADMIN_GROUP: "",
 };
 
 /** A migrated in-memory database, the auth service and the app, plus an admin-only probe route. */
-export async function createAuthHarness(settings: Partial<AuthSettings> = {}) {
+export async function createAuthHarness(settings: Partial<AuthSettings> = {}, oidcTransport?: OidcTransport) {
 	const database: Database = await createPgliteDatabase();
 	await migrateAtStartup(database);
-	const service = createAuthService(database, { ...SETTINGS, ...settings });
+	const service = createAuthService(database, { ...SETTINGS, ...settings }, { oidcTransport });
 	const app = createApp({ build: { version: "local", revision: "unknown" }, start: "s1", auth: service });
 	// No admin-only route is ported yet; this one stands in for DRF's AdminOnly views.
 	app.route(

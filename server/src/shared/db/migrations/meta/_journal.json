@@ -15,6 +15,20 @@
       "when": 1796592790542,
       "tag": "0001_safe_integers",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796603274938,
+      "tag": "0002_auth_secret",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796603632710,
+      "tag": "0003_session_credential",
+      "breakpoints": true
     }
   ]
 }

@@ -1,6 +1,6 @@
 import { type Clock, type ConstructorOptions, type Db, PgBoss, type Queue } from "pg-boss";
 import type { PostgresSettings } from "../db/client.ts";
-import { DOWNLOAD_TASK, EXCLUSIVE_TASKS, type TaskName } from "./catalog.ts";
+import { EXCLUSIVE_TASKS, type TaskName } from "./catalog.ts";
 
 /** pg-boss keeps its tables in its own schema, created by the application role that owns the database. */
 export const BOSS_SCHEMA = "pgboss";
@@ -40,21 +40,23 @@ export function createBoss(
 	return boss;
 }
 
-// Procrastinate retried only on JobRetry, which only downloads raise, with three attempts in all. Every other
-// failure is final and needs an explicit new start.
-const DOWNLOAD_RETRY_LIMIT = 2;
-const RETRY_DELAY_SECONDS = 60;
 // Procrastinate had no time limit on a run; a download can take hours. Worker loss is handled by the job runner's
 // own 120-second heartbeat rule (recovery.ts), not by pg-boss's expiry, so this is pg-boss's maximum.
 const EXPIRE_SECONDS = 14 * 24 * 60 * 60;
+// A queued job waits until a worker takes it, as Procrastinate's did: pg-boss deletes jobs that are still queued
+// once their retention passes (14 days by default) while their task_run stays PENDING. Its largest value, 68 years.
+const RETENTION_SECONDS = 2_147_483_647;
 
-/** One queue per task: exclusive tasks run one at a time, further starts wait in the queue. */
+/**
+ * One queue per task: exclusive tasks run one at a time, further starts wait in the queue. pg-boss never retries a
+ * job by itself: the job runner ends every claim and queues further attempts as new jobs (claim.ts).
+ */
 export function queueOptions(name: TaskName): Omit<Queue, "name"> {
 	return {
 		policy: EXCLUSIVE_TASKS.has(name) ? "singleton" : "standard",
-		retryLimit: name === DOWNLOAD_TASK ? DOWNLOAD_RETRY_LIMIT : 0,
-		retryDelay: RETRY_DELAY_SECONDS,
+		retryLimit: 0,
 		expireInSeconds: EXPIRE_SECONDS,
+		retentionSeconds: RETENTION_SECONDS,
 	};
 }
 

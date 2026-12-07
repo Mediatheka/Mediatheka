@@ -1,7 +1,7 @@
 import { desc, eq } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { appUser, authSession, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
-import { insertAccount } from "./accounts.ts";
+import { changePassword, insertAccount } from "./accounts.ts";
 import { CookieJar, createAuthHarness, DJANGO_HASHES, DJANGO_PASSWORD } from "./testing.ts";
 
 type Harness = Awaited<ReturnType<typeof createAuthHarness>>;
@@ -148,6 +148,73 @@ describe("password sign-in of migrated accounts", () => {
 		expect(await expiry("on")).toBeCloseTo(365, 1);
 	});
 
+	it("sends Django's persistent session cookie: two days, or a year with remember_me on", async () => {
+		for (const [remember, seconds] of [
+			[undefined, 2 * 24 * 60 * 60],
+			["off", 2 * 24 * 60 * 60],
+			["on", 365 * 24 * 60 * 60],
+		] as const) {
+			const response = await login(h, "scrypt", DJANGO_PASSWORD, remember ? { remember_me: remember } : {});
+			expect(response.status).toBe(204);
+			const cookies = response.headers.getSetCookie();
+			const session = cookies.find((cookie) => cookie.startsWith("sessionid=")) ?? "";
+			expect(session.match(/max-age=\d+/gi)).toEqual([`Max-Age=${seconds}`]);
+			const expires = Date.parse(/Expires=([^;]+)/i.exec(session)?.[1] ?? "");
+			expect((expires - Date.now()) / 1000).toBeCloseTo(seconds, -2);
+			// Better Auth's browser-session marker is never sent.
+			expect(cookies.some((cookie) => /dont_remember/.test(cookie))).toBe(false);
+		}
+	});
+
+	it("counts names in code points and caps no password, like Django", async () => {
+		const astral = "𝔘".repeat(150);
+		await insertAccount(h.database.db, {
+			username: astral,
+			passwordHash: DJANGO_HASHES.scrypt,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		expect((await login(h, astral, DJANGO_PASSWORD)).status).toBe(204);
+		const long = "x".repeat(10_000);
+		await changePassword(h.database, "x".repeat(150), long);
+		expect((await login(h, "x".repeat(150), long)).status).toBe(204);
+		expect((await login(h, "x".repeat(150), `${long}y`)).status).toBe(400);
+	});
+
+	it("spends the same KDF work on every refused sign-in", async () => {
+		await insertAccount(h.database.db, {
+			username: "no-password",
+			passwordHash: null,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		await insertAccount(h.database.db, {
+			username: "better-auth-hash",
+			passwordHash: null,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		await changePassword(h.database, "better-auth-hash", "something else");
+		const duration = async (username: string) => {
+			let fastest = Number.POSITIVE_INFINITY;
+			for (let run = 0; run < 2; run += 1) {
+				const start = performance.now();
+				expect((await login(h, username, "wrong")).status).toBe(400);
+				fastest = Math.min(fastest, performance.now() - start);
+			}
+			return fastest;
+		};
+		// Unknown name, no credential, a migrated Django hash and a Better Auth hash.
+		const times = [
+			await duration("nobody"),
+			await duration("no-password"),
+			await duration("sha256"),
+			await duration("better-auth-hash"),
+		];
+		// Without equalizing, the first and last run no Django KDF and differ from the third several times over.
+		expect(Math.max(...times) / Math.min(...times)).toBeLessThan(2);
+	});
+
 	it("answers field errors in DRF's shape", async () => {
 		const cases: [string, unknown, number, unknown][] = [
 			["application/json", {}, 400, { username: ["This field is required."], password: ["This field is required."] }],
@@ -179,6 +246,29 @@ describe("password sign-in of migrated accounts", () => {
 		const broken = await h.app.request("/api/user/login/", { method: "POST", headers: JSON_HEADERS, body: "{" });
 		expect(broken.status).toBe(400);
 		expect(await broken.json()).toEqual({ detail: expect.stringMatching(/^JSON parse error - /) });
+	});
+
+	it("answers a malformed multipart sign-in with DRF's 400 parse error", async () => {
+		const missing = await h.app.request("/api/user/login/", {
+			method: "POST",
+			headers: { "Content-Type": "multipart/form-data" },
+			body: "username=x",
+		});
+		expect(missing.status).toBe(400);
+		expect(await missing.json()).toEqual({
+			detail: "Multipart form parse error - Invalid boundary in multipart: None",
+		});
+		const broken = await h.app.request("/api/user/login/", {
+			method: "POST",
+			headers: { "Content-Type": "multipart/form-data; boundary=xyz" },
+			body: "--xyz\r\nnot a part",
+		});
+		expect(broken.status).toBe(400);
+		expect(((await broken.json()) as { detail: string }).detail).toMatch(/^Multipart form parse error - /);
+		const form = new FormData();
+		form.set("username", "scrypt");
+		form.set("password", DJANGO_PASSWORD);
+		expect((await h.app.request("/api/user/login/", { method: "POST", body: form })).status).toBe(204);
 	});
 
 	it("accepts a form-encoded sign-in", async () => {
@@ -275,11 +365,21 @@ describe("CSRF on session requests", () => {
 		});
 	});
 
+	// The Node adapter's bindings for a request from this peer; uvicorn read X-Forwarded-Proto from rawHeaders.
+	function from(remoteAddress: string, headers: Record<string, string>) {
+		return { incoming: { rawHeaders: Object.entries(headers).flat(), socket: { remoteAddress } } };
+	}
+
+	// HTTPS terminated by a reverse proxy on the loopback address, uvicorn's default trusted proxy.
 	async function logout(jar: CookieJar, headers: Record<string, string> = {}) {
-		return h.app.request("https://yt.example.com/api/user/logout/", {
-			method: "POST",
-			headers: { Cookie: jar.header(), Host: "yt.example.com", Referer: "https://yt.example.com/", ...headers },
-		});
+		const all = {
+			Cookie: jar.header(),
+			Host: "yt.example.com",
+			Referer: "https://yt.example.com/",
+			"X-Forwarded-Proto": "https",
+			...headers,
+		};
+		return h.app.request("/api/user/logout/", { method: "POST", headers: all }, from("127.0.0.1", all));
 	}
 
 	function mask(secret: string): string {
@@ -309,10 +409,17 @@ describe("CSRF on session requests", () => {
 			expect(response.status).toBe(403);
 			expect(await response.json()).toEqual({ detail: `CSRF Failed: ${reason}` });
 		}
-		const noReferer = await h.app.request("https://yt.example.com/api/user/logout/", {
-			method: "POST",
-			headers: { Cookie: jar.header(), Host: "yt.example.com", "X-CSRFToken": jar.cookies.get("csrftoken") ?? "" },
-		});
+		const noRefererHeaders = {
+			Cookie: jar.header(),
+			Host: "yt.example.com",
+			"X-Forwarded-Proto": "https",
+			"X-CSRFToken": jar.cookies.get("csrftoken") ?? "",
+		};
+		const noReferer = await h.app.request(
+			"/api/user/logout/",
+			{ method: "POST", headers: noRefererHeaders },
+			from("127.0.0.1", noRefererHeaders),
+		);
 		expect(await noReferer.json()).toEqual({ detail: "CSRF Failed: Referer checking failed - no Referer." });
 		const withoutCookie = new CookieJar();
 		withoutCookie.cookies.set("sessionid", jar.cookies.get("sessionid") ?? "");
@@ -337,6 +444,106 @@ describe("CSRF on session requests", () => {
 		}
 	});
 
+	it("trusts the Host header only when APP_HOST allows it, like ALLOWED_HOSTS", async () => {
+		const jar = await signedIn(h, "viewer");
+		const token = jar.cookies.get("csrftoken") ?? "";
+		// Same-origin by a forged Host: Django's get_host() refuses the host, so it never matches.
+		const origin = await logout(jar, {
+			Host: "evil.example.org",
+			Origin: "https://evil.example.org",
+			"X-CSRFToken": token,
+		});
+		expect(await origin.json()).toEqual({
+			detail: "CSRF Failed: Origin checking failed - https://evil.example.org does not match any trusted origins.",
+		});
+		const referer = await logout(jar, {
+			Host: "evil.example.org",
+			Referer: "https://evil.example.org/",
+			"X-CSRFToken": token,
+		});
+		expect(await referer.json()).toEqual({
+			detail: "CSRF Failed: Referer checking failed - https://evil.example.org/ does not match any trusted origins.",
+		});
+		// An allowed host with its port still counts as the request's own origin.
+		const allowed = await logout(jar, {
+			Host: "yt.example.com:443",
+			Origin: "https://yt.example.com:443",
+			"X-CSRFToken": token,
+		});
+		expect(allowed.status).toBe(204);
+	});
+
+	it("takes HTTPS from X-Forwarded-Proto only behind a trusted proxy, like uvicorn", async () => {
+		const jar = await signedIn(h, "viewer");
+		const headers = {
+			Cookie: jar.header(),
+			Host: "yt.example.com",
+			"X-Forwarded-Proto": "https",
+			"X-CSRFToken": jar.cookies.get("csrftoken") ?? "",
+		};
+		const request = (peer: string, url = "/api/user/logout/") =>
+			h.app.request(url, { method: "POST", headers }, from(peer, headers));
+		// Behind the loopback proxy the request is HTTPS, so a missing Referer fails.
+		expect(await (await request("127.0.0.1")).json()).toEqual({
+			detail: "CSRF Failed: Referer checking failed - no Referer.",
+		});
+		// Another peer's header is ignored, as is an absolute https request target: the socket is plain HTTP.
+		expect((await request("203.0.113.9", "https://yt.example.com/api/user/logout/")).status).toBe(204);
+	});
+
+	it("prefers a non-empty csrfmiddlewaretoken form field to the header, like Django", async () => {
+		for (const [field, header, status, detail] of [
+			["a".repeat(32), "good", 403, "CSRF Failed: CSRF token from POST incorrect."],
+			["short", "good", 403, "CSRF Failed: CSRF token from POST has incorrect length."],
+			["good", undefined, 204, null],
+			["", "good", 204, null],
+		] as const) {
+			const jar = await signedIn(h, "viewer");
+			const token = jar.cookies.get("csrftoken") ?? "";
+			const extra: Record<string, string> = { "Content-Type": "application/x-www-form-urlencoded" };
+			if (header) extra["X-CSRFToken"] = token;
+			const all = { Cookie: jar.header(), Host: "yt.example.com", Referer: "https://yt.example.com/", ...extra };
+			const response = await h.app.request("/api/user/logout/", {
+				method: "POST",
+				headers: all,
+				body: new URLSearchParams({ csrfmiddlewaretoken: field === "good" ? token : field }).toString(),
+			});
+			expect(response.status).toBe(status);
+			if (detail) expect(await response.json()).toEqual({ detail });
+		}
+		// The same precedence for multipart bodies.
+		const jar = await signedIn(h, "viewer");
+		const form = new FormData();
+		form.set("csrfmiddlewaretoken", "a".repeat(32));
+		const multipart = await h.app.request("/api/user/logout/", {
+			method: "POST",
+			headers: { Cookie: jar.header(), "X-CSRFToken": jar.cookies.get("csrftoken") ?? "" },
+			body: form,
+		});
+		expect(await multipart.json()).toEqual({ detail: "CSRF Failed: CSRF token from POST incorrect." });
+	});
+
+	it("ends the previous session on sign-in, for the same account and for another", async () => {
+		await insertAccount(h.database.db, {
+			username: "other",
+			passwordHash: DJANGO_HASHES.scrypt,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		for (const next of ["viewer", "other"]) {
+			const jar = await signedIn(h, "viewer");
+			const response = await h.app.request("/api/user/login/", {
+				method: "POST",
+				headers: { ...JSON_HEADERS, Cookie: jar.header(), "X-CSRFToken": jar.cookies.get("csrftoken") ?? "" },
+				body: JSON.stringify({ username: next, password: DJANGO_PASSWORD }),
+			});
+			expect(response.status).toBe(204);
+			expect((await ping(h, jar)).status).toBe(403);
+			const pong = await ping(h, new CookieJar().store(response));
+			expect(((await pong.json()) as { user: number }).user).toBeTypeOf("number");
+		}
+	});
+
 	it("checks CSRF on a sign-in that already has a session, as DRF does", async () => {
 		const jar = await signedIn(h, "viewer");
 		const response = await h.app.request("/api/user/login/", {
@@ -358,8 +565,11 @@ describe("CSRF on session requests", () => {
 });
 
 describe("with OIDC configured", () => {
-	it("disables password sign-in and reports OIDC like Django", async () => {
-		const h = await createAuthHarness({ APP_OIDC_ISSUER: "https://idp.example.com/application/o/yt/" });
+	it("disables password sign-in without APP_USERNAME and reports OIDC like Django", async () => {
+		const h = await createAuthHarness({
+			APP_OIDC_ISSUER: "https://idp.example.com/application/o/yt/",
+			APP_USERNAME: null,
+		});
 		const response = await login(h, "anyone", "x");
 		expect(response.status).toBe(403);
 		expect(await response.json()).toEqual({ error: "Password login disabled" });

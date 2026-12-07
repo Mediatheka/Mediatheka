@@ -5,8 +5,16 @@ export async function readBody(request: Request): Promise<Body> {
 	const contentType = request.headers.get("Content-Type") ?? "";
 	const mediaType = (contentType.split(";")[0] ?? "").trim().toLowerCase();
 	if (mediaType === "multipart/form-data") {
-		const form = await request.formData();
-		return { data: Object.fromEntries([...form].filter(([, value]) => typeof value === "string")) };
+		// DRF's MultiPartParser answers 400 for a body it cannot parse; Django names a missing boundary so.
+		const prefix = "Multipart form parse error - ";
+		if (!/;\s*boundary=/i.test(contentType))
+			return { status: 400, detail: `${prefix}Invalid boundary in multipart: None` };
+		try {
+			const form = await request.formData();
+			return { data: Object.fromEntries([...form].filter(([, value]) => typeof value === "string")) };
+		} catch (error) {
+			return { status: 400, detail: `${prefix}${error instanceof Error ? error.message : String(error)}` };
+		}
 	}
 	const raw = await request.text();
 	if (!raw) return { data: {} };

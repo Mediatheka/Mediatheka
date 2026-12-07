@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import {
 	bigint,
 	boolean,
+	check,
 	index,
 	integer,
 	pgTable,
@@ -77,11 +78,26 @@ export const authSession = pgTable(
 		updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
 		ipAddress: text("ip_address"),
 		userAgent: text("user_agent"),
+		// Digest of the password hash a password session was created with; null for other sessions.
+		credentialDigest: text("credential_digest"),
 		userId: bigint("user_id", { mode: "number" })
 			.notNull()
 			.references(() => appUser.id, { onDelete: "cascade" }),
 	},
 	(t) => [safeInteger("auth_session", t.id), index("auth_session_user_id_idx").on(t.userId)],
+);
+
+// Better Auth's signing secret: one generated row, independent of APP_PASSWORD, which only the app role reads.
+// Django derived its SECRET_KEY from APP_PASSWORD, but nothing it gave to clients was signed with it;
+// Better Auth signs every session cookie, which would hand clients an offline check for password guesses.
+export const authSecret = pgTable(
+	"auth_secret",
+	{
+		id: integer("id").primaryKey(),
+		value: text("value").notNull(),
+		createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+	},
+	(t) => [check("auth_secret_single_row", sql`${t.id} = 1`)],
 );
 
 export const authVerification = pgTable(

@@ -1,8 +1,8 @@
 import { Hono } from "hono";
+import { drfDateTime } from "../../shared/lib/datetime.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAuth } from "../../shared/middleware/auth.ts";
-import { drfDateTime } from "./datetime.ts";
 import { parseUserConfigUpdate } from "./schema.ts";
 import type { UsersService } from "./service.ts";
 

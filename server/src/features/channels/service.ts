@@ -129,7 +129,7 @@ async function exists(query: PromiseLike<unknown[]>): Promise<boolean> {
 }
 
 /** Podcast detection of the application settings (subscriptions.podcast_detection, off by default). */
-async function podcastDetection(executor: Executor): Promise<boolean> {
+export async function podcastDetection(executor: Executor): Promise<boolean> {
 	// Unvalidated, as AppConfig().config; Django fails on a missing subscriptions section (KeyError).
 	const { subscriptions } = (await getSettings(executor)) as unknown as Record<string, unknown>;
 	if (subscriptions === undefined) throw new Error("app_settings has no subscriptions section");

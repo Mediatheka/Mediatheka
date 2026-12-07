@@ -1,34 +1,47 @@
 # Authentik OIDC and admin role
 
-OIDC is opt-in. Without `APP_OIDC_ISSUER` local, LDAP and forward-auth selection
-is unchanged. With it, password login is disabled everywhere and there is no
-standing local account:
+This describes the new server (`server/`, epic #92). Until the cutover the shipped
+Django backend differs in one point, named in each place below: it refuses every
+password while OIDC is configured and creates no `APP_USERNAME` administrator.
 
-- `auth-options` reports `local_login_enabled: false`; the login page shows only
-  the Authentik button.
-- `POST /api/user/login/` returns 403 without authenticating.
-- `/admin/login/` takes no password: anonymous visitors go to `/login/`, signed-in
-  staff go to `/admin/`, POST returns 403. Other `/admin/` pages need a staff session.
-- `envcheck` does not create the `APP_USERNAME` superuser and `APP_USERNAME` is
-  optional. `APP_PASSWORD` stays required: it is the Django `SECRET_KEY` source
-  (changing it invalidates sessions).
+OIDC is opt-in. Without `APP_OIDC_ISSUER` every account signs in with its password.
+With it, accounts sign in through the provider, and the `APP_USERNAME` administrator
+is the only password account: the fallback while the provider is down (epic #92,
+decision 7).
+
+- The startup step `bun src/index.ts migrate` creates the `APP_USERNAME` superuser
+  when no superuser exists, with or without OIDC. `APP_USERNAME` is optional with
+  OIDC; without it no password account exists (Django's behaviour).
+- `POST /api/user/login/` accepts only `APP_USERNAME` and its password. Every other
+  attempt (other names, a wrong password, a malformed body) answers 403
+  `{"error": "Password login disabled"}`, so the answer never tells which name is
+  the fallback. Without `APP_USERNAME` every attempt answers 403. Django: always 403.
+- `auth-options` reports `local_login_enabled: true` while `APP_USERNAME` is set, so
+  the login page shows the Authentik button and the password form; it still tries
+  a silent provider sign-in first. Django: `false`.
+- `APP_PASSWORD` stays required: it keys sessions (changing it ends every session).
 - API token authentication is unchanged.
 
-Admins come only from `APP_OIDC_ADMIN_GROUP`. OIDC accounts have unusable passwords
-and `is_staff` only, never `is_superuser`.
+Provider admins come only from `APP_OIDC_ADMIN_GROUP`. OIDC accounts have no
+password and get `is_staff` only, never `is_superuser`.
 
 ## Emergency access
 
-`createsuperuser`/`changepassword` do not help while OIDC is on: password login is
-refused. Working paths, run in the container:
+The provider is down or no account in the admin group can sign in:
 
-1. Grant an existing OIDC account admin until its next login (the group claim
-   resets it, so fix the Authentik group too):
-   `python manage.py shell -c "from user.models import Account; Account.objects.filter(name='oidc-…').update(is_staff=True)"`
-2. Or restart once with `APP_OIDC_ISSUER` unset, run
-   `python manage.py createsuperuser`, sign in, then restore the issuer and
-   remove that account. `envcheck` and the login form behave as without OIDC
-   during that window.
+1. Sign in on the login page with `APP_USERNAME` and `APP_PASSWORD`.
+2. Forgotten password: in the server directory of the container run
+   `bun src/index.ts change-password <APP_USERNAME> <new password>`. It sets the
+   password and ends that account's sessions. It refuses an unknown name and
+   lists the existing ones.
+3. No `APP_USERNAME` account yet (an instance converted from Django with OIDC):
+   set `APP_USERNAME` and restart; the startup step creates it if no superuser
+   exists. If a superuser exists, use step 2 with its name, but only
+   `APP_USERNAME` may sign in with a password while OIDC is on, so set
+   `APP_USERNAME` to that name.
+4. Grant an existing OIDC account admin until its next login (the group claim
+   resets it, so fix the Authentik group too), as the application role:
+   `UPDATE app_user SET is_staff = true WHERE username = 'oidc-…';`
 
 ## Environment contract
 
@@ -41,19 +54,18 @@ refused. Working paths, run in the container:
 | `APP_OIDC_REDIRECT_URI` | `https://example.com/api/user/oidc/callback/` |
 | `APP_OIDC_ADMIN_GROUP` | Optional Authentik group name; members become admins. Empty = no OIDC admins |
 
-Issuer absent disables OIDC. Partial configuration cannot authenticate.
-Issuer,
+Issuer absent disables OIDC: the OIDC routes answer 404. Partial configuration
+cannot authenticate: every sign-in redirects to `/login/?oidc_error=1`. Issuer,
 discovered endpoints and callback require HTTPS; callback path must match exactly.
 Discovered authorization/token/JWKS endpoints must share configured issuer origin.
 Issuer metadata must match configured issuer exactly. Signing algorithm is RS256.
 Provider requests use a 10-second timeout and reject redirects. Do not expose
 client secrets through app settings or public auth-options responses.
 OIDC mode marks session and CSRF cookies Secure; serve app through HTTPS.
-Backend Uvicorn access logs stay disabled, including with `DJANGO_DEBUG`, to keep
-authorization codes and state out of callback query logs. Other startup logging
-levels remain unchanged. Configure proxy access logs to omit callback query strings
-(authorization codes); verify live proxy logging before deployment.
-Do not enable Authlib/requests debug logging, which can contain protocol secrets.
+The server logs no request lines, so authorization codes and state stay out of
+logs; a failed sign-in logs only `OIDC authentication failed`. Configure proxy
+access logs to omit callback query strings (authorization codes); verify live
+proxy logging before deployment.
 
 Register one confidential authorization-code client, strict callback above, scopes
 `openid profile email`, S256 PKCE, and dedicated `example-access` group.
@@ -65,12 +77,28 @@ Routes:
 
 - `GET /api/user/auth-options/`: nonsecret enabled modes/login URL.
 - `GET /api/user/oidc/login/?next=/relative/path`: starts login.
-- `GET /api/user/oidc/callback/`: registered callback, five-minute single-use state
-  bound to browser session, nonce and S256 PKCE.
-- Existing `POST /api/user/logout/`: CSRF-protected local session logout only.
+  `prompt=none` (only this value) asks the provider silently; a provider answer
+  without a session returns to `/login/?oidc_silent=1`, every other failure to
+  `/login/?oidc_error=1`.
+- `GET /api/user/oidc/callback/`: registered callback, unchanged, so the Authentik
+  client needs no edit. Single-use state bound to the browser by a signed cookie
+  (Better Auth, five minutes), nonce and S256 PKCE.
+- Existing `POST /api/user/logout/`: CSRF-protected local session logout. For an
+  account that signs in through the provider it answers 200 with `logout_url`, the
+  provider's end-session URL (same origin as the issuer, HTTPS, no
+  `id_token_hint` because tokens are not stored); otherwise 204.
 
 Logout does not invalidate Authentik or unrelated applications. Existing Authentik
 session can sign in again without a password prompt. No IdP logout callback needed.
+
+Accounts: the identity key `(issuer, subject)` is stored as provider ID `oidc-` plus
+the first 16 hex digits of SHA-256 of the issuer, with the subject as account ID;
+the conversion from Django writes migrated identities the same way, so existing
+accounts keep their follows and watched state. A changed issuer matches no old
+identity. A first login creates an account named `oidc-` plus 48 random hex
+digits. Two simultaneous first logins of the same new subject: one succeeds, the
+other returns to `/login/?oidc_error=1` (Django signed both in as the winner);
+signing in again works.
 
 ## Authorization and revocation
 
@@ -120,35 +148,33 @@ into one pending row (`requesters`); at most 20 pending requests per user (429).
 resolves handles over the network; when the task has created the channel, every
 requester gets a follow (once, so later unfollows stick).
 
-Media is served by Django (no nginx). `DISABLE_STATIC_AUTH`
+Media is served by the application (no nginx). `DISABLE_STATIC_AUTH`
 makes media public, so startup fails when it is combined with `APP_OIDC_ISSUER`.
 
 On every OIDC login `is_staff` is set to whether `APP_OIDC_ADMIN_GROUP` is in the
 ID-token `groups` claim. A missing, empty or malformed claim (not a list of strings)
-or an unset setting demotes. `is_superuser` is never set; local, LDAP and proxy
-accounts are untouched. The account API exposes `can_manage_app` and
+or an unset setting demotes. `is_superuser` is never set; password accounts are
+untouched. The account API exposes `can_manage_app` and
 `can_administer`, both true exactly for admins; frontend flags are presentation,
 never authorization.
 
 Authentik group removal prevents new provider authorizations and demotes on the next
-login, not existing Django
-sessions or separately issued API tokens. App sessions last two days; no refresh or
+login, not existing sessions or separately issued API tokens. App sessions last two days; no refresh or
 periodic IdP revalidation runs. An administrator must explicitly invalidate
-existing Django sessions and revoke API tokens when immediate app revocation is
+existing sessions and revoke API tokens when immediate app revocation is
 needed. No automatic email/name relinking or identity-management UI exists.
 
-## Dependency evidence and checks
+## Implementation and checks
 
-Authlib 1.9.1 is pinned in `backend/requirements.txt`; its official PyPI metadata
-requires Python >=3.10. Official Django client integration uses Django session and
-Authlib's OIDC claim validation/JWKS implementation:
+Better Auth 1.7.29 owns state, PKCE, nonce, accounts and sessions;
+`server/src/features/auth/oidc.ts` registers the provider and owns every provider
+request: discovery at `issuer.rstrip("/")` plus `/.well-known/openid-configuration`,
+the exact issuer check, HTTPS endpoints on the issuer's origin, RS256 only,
+client_secret_basic, a 10-second timeout and no redirects. jose 6.3.0 verifies the
+ID token (issuer, audience, expiry without leeway, nonce). Better Auth's
+`genericOAuth` plugin is not used: its discovery has none of these checks.
 
-- https://pypi.org/project/Authlib/1.9.1/
-- https://github.com/authlib/authlib/tree/v1.9.1/authlib/integrations/django_client
-- https://github.com/authlib/authlib/blob/v1.9.1/authlib/integrations/base_client/sync_openid.py
-
-`backend/user/tests/test_oidc.py` exercises real Authlib exchanges and signed ID
-validation with simulated provider HTTP. Run with project PostgreSQL test harness,
-then full backend suite, pre-commit hooks, frontend build and Node contract tests.
-Actual new-provider discovery/login and production delivery remain separate,
-reviewed operational gates. Never apply all Authentik blueprints for this change.
+`server/src/features/auth/oidc.test.ts` runs every rule against a local provider
+double (`fake-issuer.ts`). Sign-in with the real Authentik account on the test
+instance is part of the cutover QA. Never apply all Authentik blueprints for this
+change.

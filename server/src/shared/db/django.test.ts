@@ -1,4 +1,6 @@
+import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
+import { fileURLToPath } from "node:url";
 import { asc, eq, sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { z } from "zod";
@@ -106,11 +108,18 @@ async function fingerprint(database: Executor): Promise<Record<string, string[]>
 		sql`SELECT format('%s %s', conrelid::regclass, conname) AS value FROM pg_constraint
 			WHERE connamespace = 'public'::regnamespace AND contype = 'n' ORDER BY 1`,
 	);
-	const positions = await strings(
+	const positions: string[] = [];
+	for (const sequence of await strings(
 		database,
-		sql`SELECT format('%s %s', sequencename, last_value) AS value FROM pg_sequences WHERE schemaname = 'public'
-			ORDER BY 1`,
-	);
+		sql`SELECT relname AS value FROM pg_class WHERE relnamespace = 'public'::regnamespace AND relkind = 'S' ORDER BY 1`,
+	)) {
+		positions.push(
+			...(await strings(
+				database,
+				sql`SELECT format('%s %s %s', ${sequence}::text, last_value, is_called) AS value FROM ${sql.identifier(sequence)}`,
+			)),
+		);
+	}
 	const content: string[] = [];
 	for (const table of described.tables ?? []) {
 		const [row] = await strings(
@@ -172,7 +181,12 @@ const FIXTURE = [
 		VALUES ('update_subscribed', '0 8 *', '{}', '2026-01-01T08:00:00Z') ON CONFLICT (name) DO NOTHING`,
 	sql`INSERT INTO task_jobstate (task_id, name, status, interruptions, command) VALUES
 		('499', 'run_backup', 'SUCCESS', 0, NULL),
-		('501', 'extract_download', 'PENDING', 0, NULL)`,
+		('501', 'extract_download', 'PENDING', 0, NULL),
+		('505', 'rescan_filesystem', 'STARTED', 0, NULL),
+		('506', 'download_pending', 'RETRY', 5, NULL)`,
+	// The crash window of backend/task/jobs.py: the run is marked SUCCESS, the worker dies before Procrastinate hears.
+	sql`INSERT INTO task_jobstate (task_id, name, status, result, date_done, interruptions)
+		VALUES ('504', 'run_backup', 'SUCCESS', 'backup written', '2026-01-03T00:00:00Z', 0)`,
 	sql`INSERT INTO procrastinate_workers (id, last_heartbeat) OVERRIDING SYSTEM VALUE VALUES (1, '2026-01-01T00:00:00Z')`,
 	sql`INSERT INTO procrastinate_jobs (id, queue_name, task_name, lock, args, status, worker_id) VALUES
 		(499, 'default', 'task.execute', 'task:run_backup',
@@ -182,7 +196,13 @@ const FIXTURE = [
 			'todo', NULL),
 		(502, 'default', 'task.execute', 'task:download_pending',
 			'{"task_name": "download_pending", "args": [], "kwargs": {"auto_only": true}}', 'doing', 1),
-		(503, 'default', 'dispatch_dynamic_schedules', 'task:maintenance', '{"timestamp": 1767225600}', 'todo', NULL)`,
+		(503, 'default', 'dispatch_dynamic_schedules', 'task:maintenance', '{"timestamp": 1767225600}', 'todo', NULL),
+		(504, 'default', 'task.execute', 'task:run_backup', '{"task_name": "run_backup", "args": [], "kwargs": {}}', 'doing', 1),
+		(505, 'default', 'task.execute', NULL, '{"task_name": "rescan_filesystem", "args": [], "kwargs": {}}', 'doing', 1),
+		(506, 'default', 'task.execute', NULL,
+			'{"task_name": "download_pending", "args": [], "kwargs": {"auto_only": false}}', 'doing', 1),
+		(507, 'default', 'task.execute', NULL,
+			'{"task_name": "manual_import", "args": [], "kwargs": {"size": 9007199254740993}}', 'todo', NULL)`,
 	sql`INSERT INTO procrastinate_periodic_defers (task_name, defer_timestamp, job_id, periodic_id)
 		VALUES ('dispatch_dynamic_schedules', 1767225600, 503, '')`,
 ];
@@ -209,13 +229,9 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 	const conversion = (oidcIssuer: string) => createDjangoConversion({ oidcIssuer, log: (line) => report.push(line) });
 
 	async function expectUntouched(attempt: () => Promise<unknown>, message: RegExp): Promise<void> {
-		const { positions: before = [], ...schemaAndData } = await fingerprint(database);
+		const before = await fingerprint(database);
 		await expect(attempt()).rejects.toThrow(message);
-		const { positions: after = [], ...left } = await fingerprint(database);
-		expect(left).toEqual(schemaAndData);
-		// Sequences are not transactional: the task row of a job without one draws an ID even when rolled back.
-		const drawn = (line: string) => !line.startsWith("task_jobstate_id_seq ");
-		expect(after.filter(drawn)).toEqual(before.filter(drawn));
+		expect(await fingerprint(database)).toEqual(before);
 		expect(await detectState(database)).toEqual({ kind: "django" });
 	}
 
@@ -272,6 +288,63 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 			);
 		} finally {
 			await database.rows(sql`DROP TABLE video_videocomments`);
+		}
+	});
+
+	it("refuses columns the conversion would drop or never fill, with the migration history intact", async () => {
+		await database.rows(sql`ALTER TABLE user_account ADD COLUMN nickname text`);
+		await database.rows(sql`UPDATE user_account SET nickname = 'kept nowhere' WHERE id = 1001`);
+		try {
+			await expectUntouched(
+				() => migrateAtStartup(database, { convertDjango: conversion(ISSUER) }),
+				/the Django tables have other columns than expected \(unexpected user_account\.nickname text\)/,
+			);
+		} finally {
+			await database.rows(sql`ALTER TABLE user_account DROP COLUMN nickname`);
+		}
+		const sizes = await database.rows(sql`SELECT id, preset_size FROM channel_channelrequest`);
+		await database.rows(sql`ALTER TABLE channel_channelrequest DROP COLUMN preset_size`);
+		try {
+			await expectUntouched(
+				() => migrateAtStartup(database, { convertDjango: conversion(ISSUER) }),
+				/the Django tables have other columns than expected \(missing channel_channelrequest\.preset_size integer\)/,
+			);
+		} finally {
+			await database.rows(sql`ALTER TABLE channel_channelrequest ADD COLUMN preset_size integer
+				CONSTRAINT channel_channelrequest_preset_size_check CHECK (preset_size >= 0)`);
+			await database.rows(sql`UPDATE channel_channelrequest r SET preset_size = s.preset_size
+				FROM jsonb_to_recordset(${JSON.stringify(sizes)}::jsonb) AS s(id bigint, preset_size integer) WHERE r.id = s.id`);
+		}
+	});
+
+	it("builds its database only over one marked disposable", async () => {
+		const settings = settingsFrom(djangoUrl as string);
+		const script = fileURLToPath(new URL("../../../../scripts/django-conversion-database.sh", import.meta.url));
+		await database.rows(sql`COMMENT ON DATABASE ${sql.identifier(settings.POSTGRES_DB)} IS NULL`);
+		try {
+			// The owner may drop its own database: only the marker check stands between the script and this one.
+			const built = spawnSync("bash", [script, settings.POSTGRES_DB], {
+				encoding: "utf8",
+				env: {
+					PATH: process.env.PATH ?? "",
+					POSTGRES_HOST: settings.POSTGRES_HOST,
+					POSTGRES_PORT: String(settings.POSTGRES_PORT),
+					POSTGRES_USER: settings.POSTGRES_USER,
+					POSTGRES_PASSWORD: settings.POSTGRES_PASSWORD,
+					PG_ADMIN_USER: settings.POSTGRES_USER,
+					PG_ADMIN_PASSWORD: settings.POSTGRES_PASSWORD,
+					PG_ADMIN_DB: settings.POSTGRES_DB,
+				},
+			});
+			expect(built.stderr).toMatch(
+				/refusing to drop .* without the comment 'youtube-archivar disposable test database'/,
+			);
+			expect(built.status).toBe(1);
+			expect(await detectState(database)).toEqual({ kind: "django" });
+		} finally {
+			await database.rows(
+				sql`COMMENT ON DATABASE ${sql.identifier(settings.POSTGRES_DB)} IS 'youtube-archivar disposable test database'`,
+			);
 		}
 	});
 
@@ -332,11 +405,35 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 	});
 
 	it("converts to exactly the baseline schema in one step", async () => {
-		const [accounts] = z
-			.array(z.object({ last_value: z.string(), is_called: z.boolean() }))
-			.parse(await database.rows(sql`SELECT last_value::text AS last_value, is_called FROM user_account_id_seq`));
 		report.length = 0;
-		expect(await migrateAtStartup(database, { convertDjango: conversion(ISSUER) })).toEqual({ state: "django" });
+		// A second connection enqueues like Django while the conversion runs: the conversion holds Django's writers
+		// off from its first inspection, so the enqueue waits for the commit and then finds the Django tables gone.
+		const writer = connectPostgres(settingsFrom(djangoUrl as string), { max: 1 });
+		let enqueue: Promise<unknown> | undefined;
+		const fenced = createDjangoConversion({
+			oidcIssuer: ISSUER,
+			log: (line) => {
+				report.push(line);
+				enqueue ??= writer
+					.transaction(async (tx) => {
+						await tx.rows(sql`INSERT INTO procrastinate_jobs (id, queue_name, task_name, args, status)
+							VALUES (600, 'default', 'task.execute', '{"task_name": "run_backup", "args": [], "kwargs": {}}', 'todo')`);
+						await tx.rows(sql`INSERT INTO task_jobstate (task_id, name, status, interruptions)
+							VALUES ('600', 'run_backup', 'PENDING', 0)`);
+					})
+					.then(
+						() => "committed",
+						(error: unknown) =>
+							String(error instanceof Error && error.cause instanceof Error ? error.cause.message : error),
+					);
+			},
+		});
+		try {
+			expect(await migrateAtStartup(database, { convertDjango: fenced })).toEqual({ state: "django" });
+			expect(await enqueue).toMatch(/relation "procrastinate_jobs" does not exist/);
+		} finally {
+			await writer.close();
+		}
 
 		expect(await describeSchema(database)).toEqual(await describeSchema(baseline));
 		expect(
@@ -372,22 +469,26 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 				ORDER BY 1`,
 			),
 		).toEqual(FOREIGN_KEYS);
-		// The next account gets the ID Django would have given it.
-		expect(
-			z
-				.array(z.object({ last_value: z.string(), is_called: z.boolean() }))
-				.parse(await database.rows(sql`SELECT last_value::text AS last_value, is_called FROM app_user_id_seq`)),
-		).toEqual([accounts]);
 
 		expect(report).toContain("django conversion: row counts before");
 		expect(report).toContain("  user_account: 4");
-		expect(report).toContain("  procrastinate_jobs: 4");
+		expect(report).toContain("  procrastinate_jobs: 8");
 		expect(report).toContain("django conversion: row counts after");
 		expect(report).toContain("  app_user: 4");
 		expect(report).toContain("  auth_account: 4");
-		expect(report).toContain("  task_run: 3");
+		expect(report).toContain("  task_run: 7");
 		expect(report).toContain("  outstanding job 501 extract_download (todo) moves into task_run.payload");
-		expect(report).toContain("  outstanding job 502 download_pending (doing) moves into task_run.payload");
+		expect(report).toContain(
+			"  outstanding job 502 download_pending (doing) was interrupted (1 of 5 times) and moves into task_run.payload",
+		);
+		expect(report).toContain("  outstanding job 504 run_backup (doing) already ended SUCCESS and is not replayed");
+		expect(report).toContain(
+			"  outstanding job 505 rescan_filesystem (doing) was interrupted and ends FAILURE: Worker interrupted; explicit retry required",
+		);
+		expect(report).toContain(
+			"  outstanding job 506 download_pending (doing) was interrupted and ends FAILURE: Worker interrupted 6 times; explicit retry required",
+		);
+		expect(report).toContain("  outstanding job 507 manual_import (todo) moves into task_run.payload");
 		expect(report).toContain(
 			"  outstanding job 503 dispatch_dynamic_schedules (todo) is dropped: the new worker runs its own maintenance",
 		);
@@ -474,19 +575,35 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 		]);
 
 		const runs = await db.select().from(schema.taskRun).orderBy(asc(schema.taskRun.taskId));
-		expect(runs.map((run) => [run.taskId, run.name, run.status, run.payload])).toEqual([
-			["499", "run_backup", "SUCCESS", null],
-			[
-				"501",
-				"extract_download",
-				"PENDING",
-				{
-					task_name: "extract_download",
-					args: [["https://www.youtube.com/watch?v=contractN01"]],
-					kwargs: { auto_start: true },
-				},
-			],
-			["502", "download_pending", "PENDING", { task_name: "download_pending", args: [], kwargs: { auto_only: true } }],
+		expect(runs.map((run) => [run.taskId, run.name, run.status, run.interruptions, run.result])).toEqual([
+			["499", "run_backup", "SUCCESS", 0, null],
+			["501", "extract_download", "PENDING", 0, null],
+			["502", "download_pending", "PENDING", 1, null],
+			["504", "run_backup", "SUCCESS", 0, "backup written"],
+			["505", "rescan_filesystem", "FAILURE", 0, "Worker interrupted; explicit retry required"],
+			["506", "download_pending", "FAILURE", 6, "Worker interrupted 6 times; explicit retry required"],
+			["507", "manual_import", "PENDING", 0, null],
+		]);
+		// A finished run is never replayed and keeps its completion; an interrupted one fails now.
+		expect(runs[3]?.dateDone?.toISOString()).toBe("2026-01-03T00:00:00.000Z");
+		expect(runs[4]?.dateDone).toBeInstanceOf(Date);
+		expect(runs.map((run) => (run.payload === null ? null : run.taskId))).toEqual([
+			null,
+			"501",
+			"502",
+			null,
+			null,
+			null,
+			"507",
+		]);
+		expect(runs[1]?.payload).toEqual({
+			task_name: "extract_download",
+			args: [["https://www.youtube.com/watch?v=contractN01"]],
+			kwargs: { auto_start: true },
+		});
+		// Copied as jsonb: a JavaScript round trip would turn this into 9007199254740992.
+		expect(await strings(database, sql`SELECT payload::text AS value FROM task_run WHERE task_id = '507'`)).toEqual([
+			'{"args": [], "kwargs": {"size": 9007199254740993}, "task_name": "manual_import"}',
 		]);
 
 		// The full-text and trigram indexes still answer.
@@ -499,8 +616,44 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 		).toEqual(["contractV01"]);
 	});
 
+	it("continues every ID sequence past the rows it carried and keeps positions ahead of them", async () => {
+		const inserted = async (statement: ReturnType<typeof sql>) =>
+			Number(z.array(z.object({ id: z.coerce.number() })).parse(await database.rows(statement))[0]?.id);
+		// Accounts 1002 and 1003 were inserted with explicit IDs behind Django's sequence (1001).
+		const account = await inserted(sql`INSERT INTO app_user (name, email, email_verified, created_at, updated_at,
+				username, display_username, is_staff, is_superuser)
+			VALUES ('new', 'new@example.com', false, now(), now(), 'new', 'new', false, false) RETURNING id`);
+		expect(account).toBe(1004);
+		expect(await inserted(sql`INSERT INTO user_group (name) VALUES ('viewers') RETURNING id`)).toBe(4);
+		expect(
+			await inserted(sql`INSERT INTO user_group_member (user_id, group_id) VALUES (${account}, 3) RETURNING id`),
+		).toBe(5);
+		// The seed set this sequence to 100, ahead of its three rows.
+		expect(
+			await inserted(sql`INSERT INTO channel_follow (user_id, channel_id, created_at)
+				VALUES (${account}, 'UCcontractAAAAAAAAAAAAAA', now()) RETURNING id`),
+		).toBe(101);
+		const [highest] = await strings(database, sql`SELECT max(id)::text AS value FROM task_run`);
+		expect(
+			await inserted(sql`INSERT INTO task_run (task_id, name, status, interruptions)
+				VALUES ('new', 'run_backup', 'PENDING', 0) RETURNING id`),
+		).toBe(Number(highest) + 1);
+		await database.rows(sql`DELETE FROM task_run WHERE task_id = 'new'`);
+		await database.rows(sql`DELETE FROM user_group WHERE name = 'viewers'`);
+		await database.rows(sql`DELETE FROM app_user WHERE id = ${account}`);
+	});
+
 	it("authenticates the API tokens Django issued, with their accounts and roles (#108)", async () => {
-		const auth = createAuthService(database, { APP_PASSWORD: "unused", APP_OIDC_ISSUER: "", APP_HOST: "localhost" });
+		const auth = createAuthService(database, {
+			APP_PASSWORD: "unused",
+			APP_HOST: "localhost",
+			APP_USERNAME: null,
+			APP_OIDC_ISSUER: "",
+			APP_OIDC_CLIENT_ID: "",
+			APP_OIDC_CLIENT_SECRET: "",
+			APP_OIDC_REDIRECT_URI: "",
+			APP_OIDC_ADMIN_GROUP: "",
+		});
 		const app = createApp({ build: { version: "local", revision: "unknown" }, start: "s1", auth });
 		const as = (key: string) => ({ headers: { Authorization: `Token ${key}` } });
 		const ping = await app.request("/api/ping/", as("contract0viewer0token0000000000000000000"));

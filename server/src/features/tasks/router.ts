@@ -1,6 +1,11 @@
 import { Hono } from "hono";
+import { CHANNEL_CHECKS } from "../../shared/jobs/index.ts";
+import { drfDateTime } from "../../shared/lib/datetime.ts";
+import { charField, FieldError, type Json, pyStr, pyStrip } from "../../shared/lib/drf-fields.ts";
+import { length } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import { DEFAULT_SCHEDULES, type ScheduleRow, ScheduleRuleError, validateConfig, validateCron } from "./schedules.ts";
 import { NOTIFICATION_FILTERS, type StartedTask, TASK_COMMANDS } from "./schema.ts";
 import type { TaskService } from "./service.ts";
 
@@ -33,9 +38,71 @@ function choice<T extends string>(
 
 const TASK_NAME_NOT_FOUND = { error: "task name not found" };
 const TASK_ID_NOT_FOUND = { error: "task ID not found" };
+const SCHEDULE_NOT_FOUND = { detail: "No CustomPeriodicTask matches the given query." };
+const SCHEDULE_MAX_LENGTH = 128;
 
-/** /api/task/by-name/, /by-name/<name>/, /by-id/<id>/ (backend/task/views.py) and /api/notification/ (common/views.py). */
-export function tasksRouter({ tasks, authenticate }: { tasks: TaskService; authenticate: Authenticate }) {
+/** CustomPeriodicTaskSerializer. */
+function representSchedule(row: ScheduleRow, timeZone: string) {
+	return {
+		name: row.name,
+		schedule: row.schedule,
+		schedule_human: row.schedule,
+		last_run_at: row.last_run_at === null ? null : drfDateTime(row.last_run_at, timeZone),
+		config: row.task_config,
+	};
+}
+
+function isDict(value: unknown): value is Record<string, Json> {
+	return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+/** TaskCreateDataSerializer: schedule a CharField of at most 128 characters, config a DictField, both optional. */
+function scheduleData(
+	data: Record<string, Json>,
+): { schedule: string | undefined; config: Record<string, Json> | undefined } | { errors: Record<string, string[]> } {
+	const errors: Record<string, string[]> = {};
+	let schedule: string | undefined;
+	let config: Record<string, Json> | undefined;
+	if (Object.hasOwn(data, "schedule")) {
+		const value = data.schedule;
+		if (value === null || value === undefined) {
+			errors.schedule = ["This field may not be null."];
+		} else {
+			const tooLong = `Ensure this field has no more than ${SCHEDULE_MAX_LENGTH} characters.`;
+			try {
+				schedule = charField({ allowNull: false }).parse(value);
+				if (length(schedule) > SCHEDULE_MAX_LENGTH) errors.schedule = [tooLong];
+			} catch (error) {
+				if (!(error instanceof FieldError)) throw error;
+				// The length validator runs beside the null and surrogate ones; blank and type errors stop first.
+				const validator = /^(Null|Surrogate) characters/.test(error.message);
+				const long = validator && length(pyStrip(pyStr(value))) > SCHEDULE_MAX_LENGTH;
+				errors.schedule = long ? [tooLong, error.message] : [error.message];
+			}
+		}
+	}
+	if (Object.hasOwn(data, "config")) {
+		const value = data.config;
+		if (value === null || value === undefined) errors.config = ["This field may not be null."];
+		else if (!isDict(value)) errors.config = [`Expected a dictionary of items but got type "${pythonType(value)}".`];
+		else config = value;
+	}
+	return Object.keys(errors).length > 0 ? { errors } : { schedule, config };
+}
+
+/**
+ * /api/task/by-name/, /by-name/<name>/, /by-id/<id>/, /schedule/, /schedule/<name>/ (backend/task/views.py) and
+ * /api/notification/ (common/views.py). timeZone is Django's TIME_ZONE, the TZ variable.
+ */
+export function tasksRouter({
+	tasks,
+	authenticate,
+	timeZone = "UTC",
+}: {
+	tasks: TaskService;
+	authenticate: Authenticate;
+	timeZone?: string;
+}) {
 	const admin = [requireAuth(authenticate), requireAdmin] as const;
 	// Django's slug path converter: other IDs and names never reach the task views.
 	return new Hono<AuthEnv>()
@@ -84,6 +151,50 @@ export function tasksRouter({ tasks, authenticate }: { tasks: TaskService; authe
 				return c.json({ error: "running tasks cannot be forcibly killed; use stop for cooperative cancellation" }, 409);
 			}
 			return c.body(null, 204);
+		})
+		.get("/api/task/schedule/", ...admin, async (c) =>
+			c.json((await tasks.schedules.list()).map((row) => representSchedule(row, timeZone))),
+		)
+		.get("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+			const row = await tasks.schedules.get(c.req.param("task_name"));
+			return row ? c.json(representSchedule(row, timeZone)) : c.json(SCHEDULE_NOT_FOUND, 404);
+		})
+		.post("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			if (!isDict(body.data)) {
+				return c.json(
+					{ non_field_errors: [`Invalid data. Expected a dictionary, but got ${pythonType(body.data)}.`] },
+					400,
+				);
+			}
+			const parsed = scheduleData(body.data);
+			if ("errors" in parsed) return c.json(parsed.errors, 400);
+			const { schedule, config } = parsed;
+			const hasConfig = config !== undefined && Object.keys(config).length > 0;
+			if (!schedule && !hasConfig) return c.json({ error: "expected schedule or config key" }, 400);
+
+			const name = c.req.param("task_name");
+			if (name === CHANNEL_CHECKS || !tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);
+			if (schedule === "auto" && !Object.hasOwn(DEFAULT_SCHEDULES, name)) {
+				return c.json({ error: "task has no default schedule" }, 400);
+			}
+			if (schedule === undefined && !(await tasks.schedules.exists(name))) {
+				return c.json({ error: "schedule not found" }, 404);
+			}
+			try {
+				validateCron(schedule);
+				validateConfig(name, config);
+			} catch (error) {
+				if (error instanceof ScheduleRuleError) return c.json({ error: error.message }, 400);
+				throw error;
+			}
+			const row = await tasks.schedules.update(name, schedule, config);
+			return c.json(representSchedule(row, timeZone));
+		})
+		.delete("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+			const removed = await tasks.schedules.remove(c.req.param("task_name"));
+			return removed ? c.body(null, 204) : c.json(SCHEDULE_NOT_FOUND, 404);
 		})
 		.get("/api/notification/", requireAuth(authenticate), async (c) => {
 			const values = c.req.queries("filter");

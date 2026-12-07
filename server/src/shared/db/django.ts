@@ -6,6 +6,7 @@ import { type Executor, MIGRATIONS } from "./client.ts";
 import {
 	ALLOWED_TASKS,
 	CREATED_TABLES,
+	DJANGO_COLUMNS,
 	DJANGO_MIGRATIONS,
 	DROPPED_TABLES,
 	MAINTENANCE_JOBS,
@@ -46,8 +47,8 @@ function listed(items: readonly string[]): string {
 	return items.length > LISTED ? `${shown} and ${items.length - LISTED} more` : shown;
 }
 
-/** Issuer-scoped provider ID, the rule authentication applies to APP_OIDC_ISSUER. */
-function oidcProviderId(issuer: string): string {
+/** Issuer-scoped provider ID; features/auth/oidc.ts registers the configured provider under the same ID. */
+export function oidcProviderId(issuer: string): string {
 	return `oidc-${createHash("sha256").update(issuer, "utf8").digest("hex").slice(0, 16)}`;
 }
 
@@ -147,28 +148,100 @@ const jobArgs = z.object({
 	kwargs: z.record(z.string(), z.unknown()),
 });
 
-type OutstandingJob = { id: string; status: string; taskName: string; payload?: z.infer<typeof jobArgs> };
+// Django's interruption rules (backend/task/jobs.py recover_stalled_jobs, ported in shared/jobs/recovery.ts): the
+// worker is stopped for the cutover, so a job still marked doing lost its worker.
+const TERMINAL: ReadonlySet<string> = new Set(["SUCCESS", "FAILURE", "REVOKED"]);
+const DOWNLOAD_TASK = "download_pending";
+const MAX_DOWNLOAD_INTERRUPTIONS = 5;
 
-/** Outstanding Procrastinate jobs: allowlisted tasks move into task_run.payload, the worker's own jobs end. */
+/** What becomes of a job's task_run row; replay moves the job's arguments into task_run.payload. */
+type Decision = {
+	status: "PENDING" | "FAILURE";
+	interruptions: number;
+	result: string | null;
+	replay: boolean;
+	/** The job has no task_run row yet. */
+	created: boolean;
+};
+
+type OutstandingJob = { id: string; status: string; taskName: string; note: string; decision?: Decision };
+
+function decide(
+	status: string,
+	taskName: string,
+	state: { status: string; interruptions: number } | null,
+): Pick<OutstandingJob, "note" | "decision"> {
+	const created = state === null;
+	const interruptions = state?.interruptions ?? 0;
+	// Django marks the run done before Procrastinate hears of it; a worker lost in between leaves it doing.
+	if (state !== null && TERMINAL.has(state.status)) {
+		return { note: `already ended ${state.status} and is not replayed` };
+	}
+	if (status === "todo") {
+		return {
+			note: "moves into task_run.payload",
+			decision: { status: "PENDING", interruptions, result: null, replay: true, created },
+		};
+	}
+	if (taskName === DOWNLOAD_TASK && interruptions + 1 <= MAX_DOWNLOAD_INTERRUPTIONS) {
+		return {
+			note: `was interrupted (${interruptions + 1} of ${MAX_DOWNLOAD_INTERRUPTIONS} times) and moves into task_run.payload`,
+			decision: { status: "PENDING", interruptions: interruptions + 1, result: null, replay: true, created },
+		};
+	}
+	const counted = taskName === DOWNLOAD_TASK ? interruptions + 1 : interruptions;
+	const result =
+		taskName === DOWNLOAD_TASK
+			? `Worker interrupted ${counted} times; explicit retry required`
+			: "Worker interrupted; explicit retry required";
+	return {
+		note: `was interrupted and ends FAILURE: ${result}`,
+		decision: { status: "FAILURE", interruptions: counted, result, replay: false, created },
+	};
+}
+
+/**
+ * Outstanding Procrastinate jobs: allowlisted tasks move into task_run.payload by Django's interruption rules, the
+ * worker's own jobs end, anything else refuses the conversion. The arguments are only validated here; the database
+ * copies them, so no JSON number loses precision on the way through JavaScript.
+ */
 async function outstandingJobs(run: Run): Promise<OutstandingJob[]> {
 	const rows = z
-		.array(z.object({ id: z.string(), task_name: z.string(), status: z.string(), args: z.unknown() }))
+		.array(
+			z.object({
+				id: z.string(),
+				task_name: z.string(),
+				status: z.string(),
+				args: z.unknown(),
+				state: z.string().nullable(),
+				interruptions: z.number().nullable(),
+			}),
+		)
 		.parse(
-			await run(sql`SELECT id::text AS id, task_name::text AS task_name, status::text AS status, args
-				FROM procrastinate_jobs WHERE status IN ('todo', 'doing') ORDER BY id`),
+			await run(sql`SELECT j.id::text AS id, j.task_name::text AS task_name, j.status::text AS status, j.args,
+					s.status::text AS state, s.interruptions::integer AS interruptions
+				FROM procrastinate_jobs j LEFT JOIN task_jobstate s ON s.task_id = j.id::text
+				WHERE j.status IN ('todo', 'doing') ORDER BY j.id`),
 		);
 	const unknown: string[] = [];
 	const jobs = rows.map((row): OutstandingJob => {
 		if (row.task_name === "task.execute") {
 			const parsed = jobArgs.safeParse(row.args);
 			if (parsed.success && ALLOWED_TASKS.has(parsed.data.task_name)) {
-				return { id: row.id, status: row.status, taskName: parsed.data.task_name, payload: parsed.data };
+				const state = row.state === null ? null : { status: row.state, interruptions: row.interruptions ?? 0 };
+				const taskName = parsed.data.task_name;
+				return { id: row.id, status: row.status, taskName, ...decide(row.status, taskName, state) };
 			}
 			unknown.push(`${row.id} (task.execute ${parsed.success ? parsed.data.task_name : "with unreadable arguments"})`);
 		} else if (!MAINTENANCE_JOBS.has(row.task_name)) {
 			unknown.push(`${row.id} (${row.task_name})`);
 		}
-		return { id: row.id, status: row.status, taskName: row.task_name };
+		return {
+			id: row.id,
+			status: row.status,
+			taskName: row.task_name,
+			note: "is dropped: the new worker runs its own maintenance",
+		};
 	});
 	if (unknown.length > 0) {
 		throw new StartupRefusedError(
@@ -178,33 +251,74 @@ async function outstandingJobs(run: Run): Promise<OutstandingJob[]> {
 	return jobs;
 }
 
+/** The columns of every carried table: a column the projection omits would be dropped, a missing one never filled. */
+async function assertColumns(run: Run): Promise<void> {
+	const found = z
+		.array(z.object({ name: z.string() }))
+		.parse(
+			await run(sql`SELECT format('%s.%s %s%s', c.relname, a.attname, format_type(a.atttypid, a.atttypmod),
+					CASE WHEN a.attnotnull THEN ' not null' ELSE '' END) AS name
+				FROM pg_attribute a JOIN pg_class c ON c.oid = a.attrelid
+				WHERE c.relnamespace = 'public'::regnamespace AND a.attnum > 0 AND NOT a.attisdropped
+					AND c.relname IN (SELECT jsonb_array_elements_text(${JSON.stringify(Object.keys(DJANGO_COLUMNS))}::jsonb))
+				ORDER BY c.relname, a.attnum`),
+		)
+		.map((row) => row.name);
+	const expected = Object.entries(DJANGO_COLUMNS).flatMap(([table, columns]) =>
+		columns.map((column) => `${table}.${column}`),
+	);
+	const unexpected = difference(found, expected);
+	const missing = difference(expected, found);
+	if (unexpected.length > 0 || missing.length > 0) {
+		const parts = [
+			unexpected.length > 0 ? `unexpected ${listed(unexpected)}` : "",
+			missing.length > 0 ? `missing ${listed(missing)}` : "",
+		].filter(Boolean);
+		throw new StartupRefusedError(`the Django tables have other columns than expected (${parts.join("; ")})`);
+	}
+}
+
+/** The value nextval would return next. */
+async function nextValue(run: Run, sequence: string): Promise<bigint> {
+	const [row] = await run(sql`SELECT last_value::text AS last_value, is_called FROM ${sql.identifier(sequence)}`);
+	const { last_value, is_called } = z.object({ last_value: z.string(), is_called: z.boolean() }).parse(row);
+	return BigInt(last_value) + (is_called ? 1n : 0n);
+}
+
+async function restart(run: Run, table: string, column: string, next: bigint): Promise<void> {
+	// ALTER ... RESTART is transactional, unlike setval and nextval; DDL takes no parameters, next is a bigint.
+	await run(
+		sql`ALTER TABLE ${sql.identifier(table)} ALTER COLUMN ${sql.identifier(column)} RESTART WITH ${sql.raw(next.toString())}`,
+	);
+}
+
 async function convert(run: Run, { oidcIssuer, log }: ConversionOptions): Promise<void> {
 	const plan = baseline();
+	// Fences Django's writers before the first inspection: nothing changes between what is checked, counted and
+	// copied. EXCLUSIVE still lets readers through; the DDL below upgrades the locks.
+	const sources = await publicTables(run);
+	await run(
+		sql`LOCK TABLE ${sql.join(
+			sources.map((table) => sql.identifier(table)),
+			sql`, `,
+		)} IN EXCLUSIVE MODE`,
+	);
 	await assertDjangoState(run);
+	await assertColumns(run);
 	await assertIssuer(run, oidcIssuer);
 	const jobs = await outstandingJobs(run);
 
 	const before = new Map<string, number>();
 	for (const table of DJANGO_TABLES) before.set(table, await count(run, table));
-	const translated = jobs.filter((job) => job.payload !== undefined);
-	const [known] = await run(
-		sql`SELECT count(*)::text AS n FROM task_jobstate
-			WHERE task_id IN (SELECT jsonb_array_elements_text(${JSON.stringify(translated.map((job) => job.id))}::jsonb))`,
-	);
-	const newTaskRuns = translated.length - Number(z.object({ n: z.string() }).parse(known).n);
+	const decisions = jobs.flatMap(({ id, decision }) => (decision ? [{ id, ...decision }] : []));
+	const newTaskRuns = decisions.filter((decision) => decision.created).length;
 	const [accounts] = await run(sql`SELECT
 		count(*) FILTER (WHERE password <> '' AND password NOT LIKE '!%')::text AS credentials FROM user_account`);
 	const credentials = Number(z.object({ credentials: z.string() }).parse(accounts).credentials);
 
 	log("django conversion: row counts before");
 	for (const [table, rows] of before) log(`  ${table}: ${rows}`);
-	for (const job of jobs) {
-		log(
-			job.payload
-				? `  outstanding job ${job.id} ${job.taskName} (${job.status}) moves into task_run.payload`
-				: `  outstanding job ${job.id} ${job.taskName} (${job.status}) is dropped: the new worker runs its own maintenance`,
-		);
-	}
+	for (const job of jobs) log(`  outstanding job ${job.id} ${job.taskName} (${job.status}) ${job.note}`);
 
 	// Django's foreign keys are deferrable without delete actions; the baseline's replace them at the end.
 	const foreignKeys = z.array(z.object({ table: z.string(), name: z.string() })).parse(
@@ -234,16 +348,23 @@ async function convert(run: Run, { oidcIssuer, log }: ConversionOptions): Promis
 	}
 
 	await run(sql`ALTER TABLE task_run ADD COLUMN payload jsonb`);
-	for (const job of translated) {
-		const payload = JSON.stringify(job.payload);
-		const updated = await run(sql`UPDATE task_run SET status = 'PENDING', payload = ${payload}::jsonb
-			WHERE task_id = ${job.id} RETURNING id`);
-		// Insert only when missing: a sequence value, once drawn, stays drawn even if the transaction rolls back.
-		if (updated.length === 0) {
-			await run(sql`INSERT INTO task_run (task_id, name, status, interruptions, payload)
-				VALUES (${job.id}, ${job.taskName}, 'PENDING', 0, ${payload}::jsonb)`);
-		}
-	}
+	// Set-based and inside PostgreSQL: the job's arguments are copied as jsonb, never parsed and serialised again.
+	const decided = sql`jsonb_to_recordset(${JSON.stringify(decisions)}::jsonb)
+		AS d(id bigint, status text, interruptions smallint, result text, replay boolean)`;
+	await run(sql`UPDATE task_run t SET status = d.status, interruptions = d.interruptions,
+			payload = CASE WHEN d.replay THEN j.args END,
+			result = CASE WHEN d.replay THEN t.result ELSE d.result END,
+			date_done = CASE WHEN d.replay THEN t.date_done ELSE now() END
+		FROM ${decided} JOIN procrastinate_jobs j ON j.id = d.id
+		WHERE t.task_id = d.id::text`);
+	// Explicit IDs above the highest row: nextval would draw a value that a rollback cannot return. The identity
+	// sequence moves past them below.
+	await run(sql`INSERT INTO task_run (id, task_id, name, status, interruptions, payload, result, date_done)
+		SELECT m.base + row_number() OVER (ORDER BY d.id), d.id::text, j.args ->> 'task_name', d.status, d.interruptions,
+			CASE WHEN d.replay THEN j.args END, d.result, CASE WHEN d.replay THEN NULL ELSE now() END
+		FROM ${decided} JOIN procrastinate_jobs j ON j.id = d.id
+		CROSS JOIN (SELECT coalesce(max(id), 0) AS base FROM task_run) m
+		WHERE NOT EXISTS (SELECT 1 FROM task_run t WHERE t.task_id = d.id::text)`);
 
 	for (const statement of plan.createdTables) await run(sql.raw(statement));
 	await run(sql`INSERT INTO app_user (id, name, email, email_verified, image, created_at, updated_at, username,
@@ -251,8 +372,8 @@ async function convert(run: Run, { oidcIssuer, log }: ConversionOptions): Promis
 		SELECT id, name, 'user-' || id || '@accounts.invalid', false, NULL, now(), now(), name, name, is_staff,
 			is_superuser, last_login
 		FROM user_account ORDER BY id`);
-	// The next account gets the ID Django would have given it.
-	await run(sql`SELECT setval('app_user_id_seq', last_value, is_called) FROM user_account_id_seq`);
+	// The next account gets the ID Django would have given it, or a later one if a row already holds it (below).
+	await restart(run, "app_user", "id", await nextValue(run, "user_account_id_seq"));
 	// Django hashes are copied verbatim; password authentication verifies them. Unusable ones ("!" prefix) sign in only through OIDC.
 	await run(sql`INSERT INTO auth_account (account_id, provider_id, user_id, password, created_at, updated_at)
 		SELECT id::text, 'credential', id, password, now(), now() FROM user_account
@@ -298,6 +419,26 @@ async function convert(run: Run, { oidcIssuer, log }: ConversionOptions): Promis
 	for (const { sequence, target } of sequences) {
 		await run(sql`ALTER SEQUENCE ${sql.identifier(sequence)} RENAME TO ${sql.identifier(target)}`);
 	}
+	// A Django row inserted with an explicit ID leaves its sequence behind: continue every identity past its rows and
+	// keep positions that are already ahead.
+	const identities = z.array(z.object({ table: z.string(), column: z.string(), sequence: z.string() })).parse(
+		await run(sql`SELECT t.relname::text AS table, a.attname::text AS column, s.relname::text AS sequence
+				FROM pg_depend d
+				JOIN pg_class s ON s.oid = d.objid AND s.relkind = 'S'
+				JOIN pg_class t ON t.oid = d.refobjid
+				JOIN pg_attribute a ON a.attrelid = t.oid AND a.attnum = d.refobjsubid
+				WHERE d.classid = 'pg_class'::regclass AND d.refclassid = 'pg_class'::regclass AND d.deptype = 'i'
+					AND t.relnamespace = 'public'::regnamespace
+				ORDER BY 1`),
+	);
+	for (const { table, column, sequence } of identities) {
+		const [row] = await run(
+			sql`SELECT coalesce(max(${sql.identifier(column)}), 0)::text AS highest FROM ${sql.identifier(table)}`,
+		);
+		const highest = BigInt(z.object({ highest: z.string() }).parse(row).highest);
+		if (highest >= (await nextValue(run, sequence))) await restart(run, table, column, highest + 1n);
+	}
+
 	const notNull = z.array(z.object({ table: z.string(), name: z.string(), target: z.string() })).parse(
 		await run(sql`SELECT c.relname::text AS table, k.conname::text AS name,
 					format('%s_%s_not_null', c.relname, a.attname) AS target

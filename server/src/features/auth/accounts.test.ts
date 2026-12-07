@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { appUser, authAccount, authSession } from "../../shared/db/schema/index.ts";
 import { AccountError, changePassword, ensureInitialAdmin, insertAccount } from "./accounts.ts";
@@ -6,7 +6,7 @@ import { CookieJar, createAuthHarness, DJANGO_HASHES, DJANGO_PASSWORD } from "./
 
 type Harness = Awaited<ReturnType<typeof createAuthHarness>>;
 
-const ENV = { APP_USERNAME: "ci", APP_PASSWORD: "ci-test-only", APP_OIDC_ISSUER: "" };
+const ENV = { APP_USERNAME: "ci", APP_PASSWORD: "ci-test-only" };
 
 async function login(h: Harness, username: string, password: string) {
 	return h.app.request("/api/user/login/", {
@@ -23,8 +23,8 @@ describe("initial administrator", () => {
 	});
 
 	it("creates APP_USERNAME as superuser and staff once, signing in with APP_PASSWORD", async () => {
-		expect(await ensureInitialAdmin(h.database, h.service.auth, ENV)).toBe("new superuser with name ci created");
-		expect(await ensureInitialAdmin(h.database, h.service.auth, ENV)).toBe("superuser already created");
+		expect(await ensureInitialAdmin(h.database, ENV)).toBe("new superuser with name ci created");
+		expect(await ensureInitialAdmin(h.database, ENV)).toBe("superuser already created");
 		const rows = await h.database.db.select().from(appUser);
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
@@ -49,22 +49,21 @@ describe("initial administrator", () => {
 			isStaff: true,
 			isSuperuser: true,
 		});
-		expect(await ensureInitialAdmin(h.database, h.service.auth, ENV)).toBe("superuser already created");
+		expect(await ensureInitialAdmin(h.database, ENV)).toBe("superuser already created");
 		expect(await h.database.db.select().from(appUser)).toHaveLength(1);
 	});
 
-	it("skips with OIDC, as envcheck does", async () => {
-		const message = await ensureInitialAdmin(h.database, h.service.auth, {
-			...ENV,
-			APP_OIDC_ISSUER: "https://idp.example.com/",
-		});
+	it("creates it with OIDC too, as the local sign-in fallback, and skips without APP_USERNAME", async () => {
+		const oidc = await createAuthHarness({ APP_OIDC_ISSUER: "https://idp.example.com/" });
+		expect(await ensureInitialAdmin(oidc.database, ENV)).toBe("new superuser with name ci created");
+		const message = await ensureInitialAdmin(h.database, { ...ENV, APP_USERNAME: null });
 		expect(message).toBe("skipped, admins come from the OIDC admin group");
 		expect(await h.database.db.select().from(appUser)).toHaveLength(0);
 	});
 
 	it("refuses when APP_USERNAME names an ordinary account", async () => {
 		await insertAccount(h.database.db, { username: "ci", passwordHash: null, isStaff: false, isSuperuser: false });
-		await expect(ensureInitialAdmin(h.database, h.service.auth, ENV)).rejects.toThrow(AccountError);
+		await expect(ensureInitialAdmin(h.database, ENV)).rejects.toThrow(AccountError);
 	});
 });
 
@@ -84,13 +83,53 @@ describe("offline password reset", () => {
 		const before = await login(h, "viewer", DJANGO_PASSWORD);
 		expect(before.status).toBe(204);
 		const jar = new CookieJar().store(before);
-		await changePassword(h.database, h.service.auth, "viewer", "a new password");
+		await changePassword(h.database, "viewer", "a new password");
 		expect(await h.database.db.select().from(authSession).where(eq(authSession.userId, id))).toHaveLength(0);
 		expect((await h.app.request("/api/ping/", { headers: { Cookie: jar.header() } })).status).toBe(403);
 		expect((await login(h, "viewer", DJANGO_PASSWORD)).status).toBe(400);
 		expect((await login(h, "viewer", "a new password")).status).toBe(204);
 		const credentials = await h.database.db.select().from(authAccount).where(eq(authAccount.userId, id));
 		expect(credentials).toHaveLength(1);
+	});
+
+	it("keeps the old password and every session when ending the sessions fails", async () => {
+		await insertAccount(h.database.db, {
+			username: "viewer",
+			passwordHash: DJANGO_HASHES.pbkdf2_sha1,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		const jar = new CookieJar().store(await login(h, "viewer", DJANGO_PASSWORD));
+		await h.database.rows(sql`CREATE FUNCTION refuse_delete() RETURNS trigger LANGUAGE plpgsql AS
+			$$ BEGIN RAISE EXCEPTION 'session store unavailable'; END $$`);
+		await h.database.rows(
+			sql`CREATE TRIGGER refuse_delete BEFORE DELETE ON auth_session FOR EACH ROW EXECUTE FUNCTION refuse_delete()`,
+		);
+		await expect(changePassword(h.database, "viewer", "a new password")).rejects.toThrow();
+		await h.database.rows(sql`DROP TRIGGER refuse_delete ON auth_session`);
+		// Nothing committed: the old password and its session work, the new password does not.
+		expect((await h.app.request("/api/ping/", { headers: { Cookie: jar.header() } })).status).toBe(200);
+		expect((await login(h, "viewer", "a new password")).status).toBe(400);
+		expect((await login(h, "viewer", DJANGO_PASSWORD)).status).toBe(204);
+	});
+
+	it("never resolves a session a racing sign-in created with the old password after the reset", async () => {
+		const id = await insertAccount(h.database.db, {
+			username: "viewer",
+			passwordHash: DJANGO_HASHES.pbkdf2_sha1,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		const jar = new CookieJar().store(await login(h, "viewer", DJANGO_PASSWORD));
+		const [session] = await h.database.db.select().from(authSession).where(eq(authSession.userId, id));
+		if (!session) throw new Error("no session stored");
+		expect(session.credentialDigest).toMatch(/^[0-9a-f]{64}$/);
+		await changePassword(h.database, "viewer", "a new password");
+		// The sign-in verified the old hash before the reset and inserts its session after the deletion.
+		await h.database.db.insert(authSession).values({ ...session, id: undefined });
+		expect((await h.app.request("/api/ping/", { headers: { Cookie: jar.header() } })).status).toBe(403);
+		const fresh = new CookieJar().store(await login(h, "viewer", "a new password"));
+		expect((await h.app.request("/api/ping/", { headers: { Cookie: fresh.header() } })).status).toBe(200);
 	});
 
 	it("gives an account without a usable password one", async () => {
@@ -101,14 +140,14 @@ describe("offline password reset", () => {
 			isSuperuser: false,
 		});
 		expect((await login(h, "oidc-user", "fallback")).status).toBe(400);
-		await changePassword(h.database, h.service.auth, "oidc-user", "fallback");
+		await changePassword(h.database, "oidc-user", "fallback");
 		expect((await login(h, "oidc-user", "fallback")).status).toBe(204);
 	});
 
 	it("names the existing accounts for an unknown one, like change_password", async () => {
 		await insertAccount(h.database.db, { username: "a", passwordHash: null, isStaff: false, isSuperuser: false });
 		await insertAccount(h.database.db, { username: "b", passwordHash: null, isStaff: false, isSuperuser: false });
-		await expect(changePassword(h.database, h.service.auth, "c", "x")).rejects.toThrow(
+		await expect(changePassword(h.database, "c", "x")).rejects.toThrow(
 			"Username 'c' does not exist. Available username(s) are:\na, b",
 		);
 	});

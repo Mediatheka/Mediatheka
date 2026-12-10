@@ -3,3 +3,7 @@ build
 dist
 coverage
 node_modules
+.dev-data
+# Verbatim copies, written by scripts/sync-theme.mjs:
+src/new/foerge-theme.css
+src/new/foerge-app.css

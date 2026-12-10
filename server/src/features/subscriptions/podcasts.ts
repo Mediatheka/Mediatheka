@@ -16,7 +16,7 @@ import { subscriptionsOf } from "./presets.ts";
 import { settingsOf } from "./subscribe.ts";
 
 // django:channel/src/podcasts.py and the refresh_podcasts task of django:task/tasks.py: podcast marks from the
-// playlists a creator lists on the channel's Podcasts tab (FORK.md, Podcast detection).
+// playlists a creator lists on the channel's Podcasts tab (docs/subscriptions.md, Podcast detection).
 
 export type PodcastDeps = Readonly<{
 	database: Database;

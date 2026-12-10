@@ -2037,9 +2037,7 @@
 					"throttledratelimit": null,
 					"integrate_sponsorblock": false
 				},
-				"application": {
-					"enable_cast": false
-				}
+				"application": {}
 			}
 		}
 	},
@@ -2098,9 +2096,7 @@
 					"throttledratelimit": null,
 					"integrate_sponsorblock": false
 				},
-				"application": {
-					"enable_cast": false
-				}
+				"application": {}
 			}
 		}
 	},

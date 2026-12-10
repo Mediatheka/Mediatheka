@@ -1,6 +1,17 @@
 import { useContext, useId, useState } from 'react';
-import { AlertCircle, Check, Circle, Play } from 'lucide-react';
-import { Link, useSearchParams } from 'react-router-dom';
+import {
+  AlertCircle,
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  Check,
+  Undo2,
+  ListX,
+  Play,
+  RotateCcw,
+} from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { VideoType } from '../../pages/Home';
 import updateWatchedState from '../../api/actions/updateWatchedState';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
@@ -19,6 +30,15 @@ import { CollectionCardFocus } from './collectionLayout';
 type CardAction = {
   run: () => Promise<{ status: number; error?: { error: string } }>;
   failure: string;
+};
+
+// One icon per playlist move, the same as in the table view.
+const playlistIcons = {
+  top: <ArrowUpToLine aria-hidden="true" />,
+  up: <ArrowUp aria-hidden="true" />,
+  down: <ArrowDown aria-hidden="true" />,
+  bottom: <ArrowDownToLine aria-hidden="true" />,
+  remove: <ListX aria-hidden="true" />,
 };
 
 const playlistActions = {
@@ -49,7 +69,6 @@ export default function VideoCard({
 }) {
   const { confirm, dialog } = useConfirm();
   const isAdmin = useCanManageApp();
-  const [, setSearchParams] = useSearchParams();
   const cardFocus = useContext(CollectionCardFocus);
   const tabIndex = cardFocus?.tabIndex;
   const thumbnailId = useId();
@@ -60,20 +79,6 @@ export default function VideoCard({
   const hasProgress = video.player.position > 0;
   const typeLabel = video.vid_type === 'videos' ? undefined : videoTypeLabel(video.vid_type);
   const href = NewRoutes.Video(video.youtube_id);
-  const playInline: React.MouseEventHandler<HTMLAnchorElement> = event => {
-    if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-      return;
-    event.preventDefault();
-    setSearchParams(
-      previous => {
-        const next = new URLSearchParams(previous);
-        next.set('videoId', video.youtube_id);
-        next.delete('t');
-        return next;
-      },
-      { state: { inlinePlayerOpener: { id: thumbnailId, videoId: video.youtube_id, compact } } },
-    );
-  };
   const run = async (action: CardAction) => {
     if (pending) return;
     setPending(true);
@@ -97,11 +102,9 @@ export default function VideoCard({
       media={
         <Link
           id={thumbnailId}
-          data-inline-video={video.youtube_id}
-          data-compact={compact || undefined}
+          data-video-link
           to={href}
           tabIndex={tabIndex}
-          onClick={playInline}
           aria-label={`Play ${video.title}`}
           aria-describedby={cardFocus ? instructionsId : undefined}
           aria-keyshortcuts={
@@ -161,11 +164,11 @@ export default function VideoCard({
       actions={
         <div className="flex flex-wrap gap-1">
           <Button
-            variant={video.player.watched ? 'default' : 'outline'}
-            size="sm"
+            variant="default"
             type="button"
             tabIndex={tabIndex}
-            aria-label={`Watched: ${video.title}`}
+            // The label names what the click does; aria-pressed keeps the watched state.
+            aria-label={`${video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}: ${video.title}`}
             aria-pressed={video.player.watched}
             aria-disabled={pending}
             className="aria-disabled:opacity-50"
@@ -179,8 +182,8 @@ export default function VideoCard({
               })
             }
           >
-            {video.player.watched ? <Check aria-hidden="true" /> : <Circle aria-hidden="true" />}
-            <span>Watched</span>
+            {video.player.watched ? <Undo2 aria-hidden="true" /> : <Check aria-hidden="true" />}
+            {video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}
           </Button>
           {isAdmin &&
             reorder &&
@@ -189,8 +192,7 @@ export default function VideoCard({
               <Button
                 key={action}
                 type="button"
-                variant={action === 'remove' ? 'destructive' : 'outline'}
-                size="sm"
+                variant={action === 'remove' ? 'destructive' : 'secondary'}
                 tabIndex={tabIndex}
                 aria-disabled={pending}
                 onClick={async () => {
@@ -201,6 +203,8 @@ export default function VideoCard({
                       title: 'Remove video?',
                       description: `Remove ${video.title} from playlist?`,
                       actionLabel: 'Remove',
+                      variant: 'destructive',
+                      icon: ListX,
                     }))
                   )
                     return;
@@ -210,6 +214,7 @@ export default function VideoCard({
                   });
                 }}
               >
+                {playlistIcons[action]}
                 {playlistActions[action].label}
               </Button>
             ))}
@@ -242,13 +247,13 @@ export default function VideoCard({
           </Alert>
           <Button
             id={retryId}
-            variant="outline"
-            size="sm"
+            variant="default"
             type="button"
             tabIndex={tabIndex}
             aria-disabled={pending}
             onClick={() => void run(failed)}
           >
+            <RotateCcw aria-hidden="true" />
             Retry
           </Button>
         </div>

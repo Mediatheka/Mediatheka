@@ -6,6 +6,13 @@ import ts from 'typescript';
 import { createPreviewServer } from './new-ui-browser-server.mjs';
 import { previewData } from './fixtures/preview-data.mjs';
 
+// Buttons lead with an icon; find them by their text.
+const buttonText = node =>
+  [node?.props?.children]
+    .flat()
+    .filter(child => typeof child === 'string')
+    .join('');
+
 const transpile = path =>
   ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
     compilerOptions: {
@@ -149,7 +156,7 @@ test('database backup page supports download/delete, no restore; failed list sur
     await new Promise(resolve => setImmediate(resolve));
     const page = render();
     assert.doesNotMatch(JSON.stringify(page), /Restore ZIP|file_path/);
-    assert.ok(!nodes(page).some(node => node.props?.children === 'Restore'));
+    assert.ok(!nodes(page).some(node => buttonText(node) === 'Restore'));
     if (fail) {
       assert.ok(
         nodes(page).some(
@@ -160,7 +167,7 @@ test('database backup page supports download/delete, no restore; failed list sur
     } else {
       status = 403;
       await nodes(page)
-        .find(node => node.props?.children === 'Download')
+        .find(node => buttonText(node) === 'Download')
         .props.onClick();
       assert.ok(
         nodes(render()).some(

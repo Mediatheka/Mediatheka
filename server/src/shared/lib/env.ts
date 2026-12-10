@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
+import { readStoredSetup, type StoredSetup, setupFilePath } from "./setup-file.ts";
 
 // The variable names and defaults are the Django contract (django:common/src/env_settings.py,
 // django:config/settings.py, the envcheck command); production sets them, so none is renamed.
@@ -32,6 +33,25 @@ export type Env = Readonly<{
 	/** uvicorn's trusted proxies: X-Forwarded-Proto from these peers sets the request scheme. */
 	FORWARDED_ALLOW_IPS: string;
 	/**
+	 * Where the database connection comes from: the environment (POSTGRES_PASSWORD or its file, as every install
+	 * before the web setup) or the web setup's file in the cache folder. The environment wins.
+	 */
+	DATABASE_FROM: "environment" | "setup";
+	/** Where the first administrator comes from: APP_USERNAME with APP_PASSWORD or OIDC, or the web setup. */
+	ACCOUNT_FROM: "environment" | "setup";
+	/** The web setup's file; null when the environment configures everything or setup has stored nothing yet. */
+	SETUP: StoredSetup | null;
+	/** Whether the server may start normally; false until the web setup has done every step the environment left. */
+	SETUP_COMPLETE: boolean;
+	/** Values the environment gives for the setup screens without completing a step. */
+	SETUP_PREFILL: {
+		host: string | null;
+		port: number | null;
+		database: string | null;
+		role: string | null;
+		username: string | null;
+	};
+	/**
 	 * The whole environment of yt-dlp, ffmpeg, ffprobe and the tag helper: PATH, HOME, the locale and TZ only, so no
 	 * database password, OIDC secret or session key reaches a subprocess.
 	 */
@@ -57,10 +77,9 @@ const INSTALLATION = "https://github.com/Mediatheka/mediatheka#install";
 
 // Rejected since earlier releases (envcheck UNEXPECTED_ENV_VARS).
 const REMOVED: Readonly<Record<string, string>> = {
-	ENABLE_CAST: "That is now a toggle in setting and DISABLE_STATIC_AUTH",
-	APP_BACKEND_PORT: "That is removed, only APP_PORT is needed",
-	HOST_UID: "Removed, start container under dedicated user instead",
-	HOST_GID: "Removed, start container under dedicated user instead",
+	APP_BACKEND_PORT: "removed; use APP_PORT",
+	HOST_UID: "removed; run the container as a dedicated user (--user)",
+	HOST_GID: "removed; run the container as a dedicated user (--user)",
 };
 
 // LDAP and forward-auth sign-in are dropped; OIDC is the only external sign-in.
@@ -95,33 +114,42 @@ export const readSecretFile: ReadSecretFile = (path) => {
 export type ParsedEnv = { env: Env; warnings: readonly string[] };
 
 /** Parses the environment once; every problem is reported, each naming its variable. */
-export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecretFile): ParsedEnv {
+export function parseEnv(
+	source: EnvSource,
+	readFile: ReadSecretFile = readSecretFile,
+	readSetup: (cacheDir: string) => StoredSetup | null = readStoredSetup,
+): ParsedEnv {
 	const problems: string[] = [];
 	const warnings: string[] = [];
-	const has = (name: string) => source[name] !== undefined;
 	const text = (name: string, fallback = "") => source[name] ?? fallback;
 	// Django treats every non-empty value as true, "false" included.
 	const flag = (name: string) => Boolean(source[name]);
 
-	// A plain value wins over its _FILE variant, as in get_password_from_file.
+	// A plain value wins over its _FILE variant, as in get_password_from_file. Unraid passes every template entry, an
+	// empty one as NAME="", so an empty value counts as not set and an empty secret never becomes a password.
 	const secret = (name: string, required: boolean): string => {
 		const value = source[name];
-		if (value !== undefined) return value;
+		if (value) return value;
 		const path = source[`${name}_FILE`];
-		if (path === undefined) {
-			if (required) problems.push(`${name}: expected ${name} or ${name}_FILE to be set, see ${INSTALLATION}`);
+		if (!path) {
+			if (required) {
+				problems.push(`${name}: expected ${name} or ${name}_FILE to be set and not empty, see ${INSTALLATION}`);
+			}
 			return "";
 		}
+		let content: string;
 		try {
-			return readFile(path).trim();
+			content = readFile(path).trim();
 		} catch {
 			problems.push(`${name}_FILE: ${path} is not a readable file`);
 			return "";
 		}
+		if (required && !content) problems.push(`${name}_FILE: ${path} is empty`);
+		return content;
 	};
 
 	const number = (name: string, fallback: string): number => {
-		const parsed = port.safeParse(text(name, fallback));
+		const parsed = port.safeParse(text(name) || fallback);
 		if (parsed.success) return parsed.data;
 		problems.push(`${name}: expected a port number from 1 to 65535, got "${text(name)}"`);
 		return 0;
@@ -158,12 +186,39 @@ export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecre
 		);
 	}
 
-	// With OIDC there is no environment account.
-	if (!has("APP_USERNAME") && !oidcIssuer) {
-		problems.push(`APP_USERNAME: expected to be set, see ${INSTALLATION}`);
+	// Each value the web setup asks for can come from the environment instead, and then that step is skipped: the
+	// application role's password (POSTGRES_PASSWORD) skips the database step, an account (APP_USERNAME with
+	// APP_PASSWORD, or OIDC) the account step. With both the server starts as every install before the web setup did,
+	// with all their requirements, and never reads the setup file. Empty values count as not set.
+	const databaseFromEnvironment = Boolean(text("POSTGRES_PASSWORD") || text("POSTGRES_PASSWORD_FILE"));
+	const accountName = text("APP_USERNAME");
+	const accountFromEnvironment = Boolean(
+		oidcIssuer || (accountName && (text("APP_PASSWORD") || text("APP_PASSWORD_FILE"))),
+	);
+	const byEnvironment = databaseFromEnvironment && accountFromEnvironment;
+	const cacheDir = rooted(text("APP_CACHE_DIR") || "/cache");
+	let stored: StoredSetup | null = null;
+	if (!byEnvironment) {
+		try {
+			stored = readSetup(cacheDir);
+		} catch (error) {
+			problems.push(`${setupFilePath(cacheDir)}: ${error instanceof Error ? error.message : String(error)}`);
+		}
 	}
-	if (!has("APP_HOST")) problems.push(`APP_HOST: expected to be set, see ${INSTALLATION}`);
+	const storedDatabase = databaseFromEnvironment ? null : (stored?.database ?? null);
 
+	if (byEnvironment) {
+		// Setup records the address it runs at; without setup the environment has to name it. Unraid passes an empty
+		// entry, which names nothing.
+		if (!text("APP_HOST")) problems.push(`APP_HOST: expected to be set, see ${INSTALLATION}`);
+	}
+	// An APP_USERNAME without its password only pre-fills the setup's account step; with OIDC it is the password
+	// fallback and needs its password, as before. An empty entry names no account (Unraid passes every template
+	// entry, an empty one as NAME="").
+	const username = accountFromEnvironment && accountName ? accountName : null;
+	const passwordRequired = username !== null;
+
+	const postgresPort = number("POSTGRES_PORT", "5432");
 	const timeZone = text("TZ", "UTC");
 	if (!isTimeZone(timeZone)) problems.push(`TZ: unknown time zone "${timeZone}"`);
 
@@ -175,11 +230,11 @@ export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecre
 		DISABLE_CORS: flag("DISABLE_CORS"),
 		APP_HOST: text("APP_HOST"),
 		APP_PORT: number("APP_PORT", "8000"),
-		APP_USERNAME: source.APP_USERNAME ?? null,
-		APP_PASSWORD: secret("APP_PASSWORD", true),
-		APP_MEDIA_DIR: rooted(text("APP_MEDIA_DIR", "/youtube")),
-		APP_APP_DIR: text("APP_APP_DIR", "/app"),
-		APP_CACHE_DIR: rooted(text("APP_CACHE_DIR", "/cache")),
+		APP_USERNAME: username,
+		APP_PASSWORD: secret("APP_PASSWORD", passwordRequired),
+		APP_MEDIA_DIR: rooted(text("APP_MEDIA_DIR") || "/youtube"),
+		APP_APP_DIR: text("APP_APP_DIR") || "/app",
+		APP_CACHE_DIR: cacheDir,
 		APP_START: text("APP_START") || randomUUID().replaceAll("-", ""),
 		APP_LOGIN_AUTH_MODE: authMode === "local" ? "local" : "single",
 		APP_OIDC_ISSUER: oidcIssuer,
@@ -189,12 +244,27 @@ export function parseEnv(source: EnvSource, readFile: ReadSecretFile = readSecre
 		APP_OIDC_REDIRECT_URI: oidcRedirectUri,
 		APP_OIDC_ADMIN_GROUP: text("APP_OIDC_ADMIN_GROUP").trim(),
 		APP_AUTO_UPDATE_YTDLP: ytdlpUpdate === "release" || ytdlpUpdate === "nightly" ? ytdlpUpdate : null,
-		POSTGRES_HOST: text("POSTGRES_HOST", "postgres"),
-		POSTGRES_PORT: number("POSTGRES_PORT", "5432"),
-		POSTGRES_DB: text("POSTGRES_DB", "youtube_archivar"),
-		POSTGRES_USER: text("POSTGRES_USER", "app"),
-		POSTGRES_PASSWORD: secret("POSTGRES_PASSWORD", true),
-		FORWARDED_ALLOW_IPS: text("FORWARDED_ALLOW_IPS", DEFAULT_FORWARDED_ALLOW_IPS),
+		// An empty entry counts as unset, as for the secrets.
+		POSTGRES_HOST: storedDatabase?.host ?? (text("POSTGRES_HOST") || "postgres"),
+		POSTGRES_PORT: storedDatabase?.port ?? postgresPort,
+		POSTGRES_DB: storedDatabase?.database ?? (text("POSTGRES_DB") || "youtube_archivar"),
+		POSTGRES_USER: storedDatabase?.username ?? (text("POSTGRES_USER") || "app"),
+		POSTGRES_PASSWORD: databaseFromEnvironment ? secret("POSTGRES_PASSWORD", true) : (storedDatabase?.password ?? ""),
+		FORWARDED_ALLOW_IPS: text("FORWARDED_ALLOW_IPS") || DEFAULT_FORWARDED_ALLOW_IPS,
+		DATABASE_FROM: databaseFromEnvironment ? "environment" : "setup",
+		ACCOUNT_FROM: accountFromEnvironment ? "environment" : "setup",
+		SETUP: stored,
+		// Each step is done by the environment or by setup. Whether the database the environment names exists is for
+		// the setup step at the start to find out (probeApplicationDatabase).
+		SETUP_COMPLETE:
+			(databaseFromEnvironment || storedDatabase !== null) && (accountFromEnvironment || stored?.complete === true),
+		SETUP_PREFILL: {
+			host: text("POSTGRES_HOST") || null,
+			port: text("POSTGRES_PORT") ? postgresPort : null,
+			database: text("POSTGRES_DB") || null,
+			role: text("POSTGRES_USER") || null,
+			username: accountName || null,
+		},
 		SUBPROCESS_ENV: Object.freeze(
 			Object.fromEntries(
 				[

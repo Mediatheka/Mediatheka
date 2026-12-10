@@ -112,7 +112,6 @@ export function SearchSpotlight() {
     <>
       <Button
         variant="ghost"
-        size="sm"
         aria-label="Search"
         aria-keyshortcuts={mac ? 'Meta+K /' : 'Control+K /'}
         onClick={() => setOpen(true)}

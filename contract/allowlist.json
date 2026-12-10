@@ -2,6 +2,12 @@
 	"$comment": "Accepted differences between the recorded Django answers and the server. Each entry matches \"METHOD /path\" (a trailing * matches a path prefix, method * every method), names its reason and the recorded decision behind it, and either drops the routes, ignores JSON Pointers into the compared view (/status, /headers/<name>, /json/...) or compares arrays at /json pointers in any order. contract/run.mjs rejects entries without a reason or decision and entries that match no contract route.",
 	"entries": [
 		{
+			"match": "GET /api/channel/{channel_id}/nav/",
+			"ignore": ["/json/videos_on"],
+			"reason": "channel navigation distinguishes a disabled Videos tab from an enabled tab with an empty archive",
+			"decision": "channel layout and upload-type settings"
+		},
+		{
 			"match": "* /admin/*",
 			"dropped": true,
 			"reason": "the Django admin site is dropped without replacement",

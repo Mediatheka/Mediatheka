@@ -1,3 +1,4 @@
+import { House } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import NewRoutes from '../routes';
 import { Button } from '../ui/button';
@@ -10,8 +11,11 @@ export default function NotFound() {
         Page not found
       </h1>
       <p>This address does not match a YouTube Archivar page.</p>
-      <Button variant="outline" asChild>
-        <Link to={NewRoutes.Home}>Home</Link>
+      <Button variant="secondary" asChild>
+        <Link to={NewRoutes.Home}>
+          <House aria-hidden="true" />
+          Home
+        </Link>
       </Button>
     </section>
   );

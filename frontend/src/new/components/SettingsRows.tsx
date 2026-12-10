@@ -1,5 +1,5 @@
 import { useRef, useState, type ReactNode } from 'react';
-import { Check, Info, LoaderCircle } from 'lucide-react';
+import { Check, Info, LoaderCircle, RotateCcw } from 'lucide-react';
 import { useRowSave, type RowSave, type RowState } from '../lib/settingsRow';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -41,7 +41,7 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Popover>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon-xs" aria-label={`About ${label}`}>
+        <Button variant="ghost" size="icon" aria-label={`About ${label}`}>
           <Info aria-hidden="true" className="text-muted-foreground" />
         </Button>
       </PopoverTrigger>
@@ -73,7 +73,7 @@ export function SettingsRow({
   const saved = shown ? undefined : states.find(state => state.phase === 'saved');
   return (
     <div className="px-4 py-2">
-      <div className="flex min-h-8 flex-wrap items-center gap-x-4 gap-y-1">
+      <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
         <div className="flex min-w-36 flex-1 flex-wrap items-center gap-x-2">
           <span className="inline-flex items-center gap-1">
             {htmlFor ? (
@@ -172,7 +172,7 @@ export function TextField<T>({
       autoComplete="off"
       placeholder={placeholder}
       readOnly={row.state.phase === 'saving'}
-      className={`h-8 ${numeric ? 'w-20 text-right tabular-nums' : 'w-56'} ${className ?? ''}`}
+      className={`${numeric ? 'w-20 text-right tabular-nums' : 'w-56'} ${className ?? ''}`}
       value={draft ?? value}
       onChange={event => {
         setDraft(event.target.value);
@@ -263,7 +263,6 @@ export function SelectSetting({
     <SettingsRow label={label} htmlFor={id} help={help} states={[row.state]}>
       <NativeSelect
         id={id}
-        size="sm"
         value={value}
         disabled={row.state.phase === 'saving'}
         onChange={event => {
@@ -294,7 +293,8 @@ export function SettingsLoad({
   return error ? (
     <div role="alert" className="flex flex-wrap items-center gap-3 px-4 py-2 text-sm">
       <span>{error}</span>
-      <Button variant="outline" size="sm" onClick={retry}>
+      <Button variant="default" onClick={retry}>
+        <RotateCcw aria-hidden="true" />
         Retry
       </Button>
     </div>

@@ -19,14 +19,12 @@ function moveCardFocus(event: KeyboardEvent<HTMLDivElement>) {
     event.target.closest('input, textarea, select, [contenteditable], [role="checkbox"]')
   )
     return;
-  const active = event.target
-    .closest('[data-video-grid-card]')
-    ?.querySelector('[data-inline-video]');
+  const active = event.target.closest('[data-video-grid-card]')?.querySelector('[data-video-link]');
   if (!active) return;
 
   const thumbnails = Array.from(
     event.currentTarget.querySelectorAll<HTMLAnchorElement>(
-      '[data-video-grid-card] [data-inline-video]',
+      '[data-video-grid-card] [data-video-link]',
     ),
   );
   const origin = active.getBoundingClientRect();
@@ -161,9 +159,7 @@ export function CollectionItem({
   return compact ? (
     <li className="flex min-w-0 flex-wrap items-center gap-3 p-2 sm:flex-nowrap">
       <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">{identity}</div>
-      {actions && (
-        <div className="w-full sm:w-auto sm:max-w-1/2 [&_button]:min-h-10">{actions}</div>
-      )}
+      {actions && <div className="w-full sm:w-auto sm:max-w-1/2">{actions}</div>}
     </li>
   ) : (
     <Card

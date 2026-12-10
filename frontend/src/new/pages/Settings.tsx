@@ -1,3 +1,4 @@
+import { X } from 'lucide-react';
 import { Navigate, useLocation, useParams } from 'react-router-dom';
 import useCanManageApp from '../../functions/useCanManageApp';
 import {
@@ -38,11 +39,8 @@ export default function Settings() {
       {notice && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">
           <span>{notice}</span>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => useSettingsNotice.setState({ message: '' })}
-          >
+          <Button variant="secondary" onClick={() => useSettingsNotice.setState({ message: '' })}>
+            <X aria-hidden="true" />
             Dismiss
           </Button>
         </div>

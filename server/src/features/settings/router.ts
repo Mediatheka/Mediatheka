@@ -2,6 +2,7 @@ import { Hono } from "hono";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import { CustomThemeError } from "./custom-theme.ts";
 import { parseSettingsUpdate, settingsFor } from "./schema.ts";
 import type { SettingsService } from "./service.ts";
 
@@ -19,6 +20,11 @@ export function settingsRouter(deps: { service: SettingsService; authenticate: A
 			if ("status" in body) return c.json({ detail: body.detail }, body.status);
 			const parsed = parseSettingsUpdate(body.data as Json);
 			if ("errors" in parsed) return c.json(parsed.errors, 400);
-			return c.json(settingsFor(await service.update(parsed.update), c.get("isAdmin")));
+			try {
+				return c.json(settingsFor(await service.update(parsed.update), c.get("isAdmin")));
+			} catch (error) {
+				if (error instanceof CustomThemeError) return c.json({ error: error.message }, 400);
+				throw error;
+			}
 		});
 }

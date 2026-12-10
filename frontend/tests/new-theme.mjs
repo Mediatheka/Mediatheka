@@ -18,12 +18,21 @@ test('only modern entry builds CSS and runtime variable bridges', () => {
   assert.equal(manifest['old/index.html'], undefined);
   assert.equal(existsSync(new URL('../dist/old/index.html', import.meta.url)), false);
   const css = read(`../dist/${modern.css[0]}`);
-  assert.match(css, /--primary:oklch\((?:0?\.525|52\.5%)/);
-  assert.equal([...css.matchAll(/--primary:oklch\((?:0?\.525|52\.5%)/g)].length, 2);
+  // Alucard (light) and Dracula (dark) from foerge-theme.
+  assert.match(css, /--primary:#6355b1/);
+  assert.match(css, /--primary:#bd93f9/);
   assert.match(css, /font-family:Roboto/);
-  assert.match(css, /roboto-latin-400-normal\.[\w-]+\.woff2/);
+  // All subsets of every bundled weight; nothing loads from the CDN at runtime.
+  for (const weight of [400, 500, 600, 700])
+    for (const subset of ['latin', 'latin-ext', 'cyrillic', 'greek', 'vietnamese'])
+      assert.match(css, new RegExp(`roboto-${subset}-${weight}-normal\\.[\\w-]+\\.woff2`));
+  assert.doesNotMatch(css, /https?:\/\/[^/]+\/theme\/shadcn/);
+  // The pinned foerge-theme app rules reach the bundle: focus outline and the admin tint.
+  // The minifier drops the default currentColor from the outline shorthand.
+  assert.match(css, /\[data-slot=badge\]\):focus-visible\{[^}]*outline:2px solid[;}]/);
+  assert.match(css, /\[data-variant=admin\]/);
   assert.doesNotMatch(css, /data:font\//);
-  assert.match(css, /--radius:\.75rem/);
+  assert.match(css, /--radius:\.625rem/);
   assert.match(css, /font-family:var\(--theme-font-sans\)/);
   assert.match(css, /var\(--theme-shadow-sm\)/);
   assert.match(css, /var\(--theme-spacing\)/);

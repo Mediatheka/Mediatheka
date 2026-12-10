@@ -2,6 +2,7 @@ import { eq, sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { appSettings } from "../../shared/db/schema/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
+import { fetchCustomTheme } from "./custom-theme.ts";
 import { type AppSettings, mergeSettings, SETTINGS_DEFAULTS, type SettingsUpdate } from "./schema.ts";
 
 type Stored = Record<string, Json>;
@@ -55,6 +56,7 @@ export type SettingsHooks = {
 	 * refresh_podcasts there. The web process (server/src/index.ts) enqueues it.
 	 */
 	podcastDetectionEnabled?: (tx: Executor) => Promise<void>;
+	themeFetch?: typeof fetch;
 };
 
 /** AppConfig.update_config: merges a validated update under a row lock, so concurrent updates of other keys survive. */
@@ -63,9 +65,22 @@ export async function updateSettings(
 	update: SettingsUpdate,
 	hooks: SettingsHooks = {},
 ): Promise<Record<string, Json>> {
+	const url = update.application?.theme_url;
+	// Complete the import before taking a database lock. A failed import writes nothing.
+	const theme = typeof url === "string" ? await fetchCustomTheme(url, hooks.themeFetch ?? fetch) : null;
 	return database.transaction(async (tx) => {
 		const stored = await readStoredSettings(tx, { lock: true });
 		const merged = mergeSettings(stored, update);
+		const application = merged.application;
+		const isSection = application && typeof application === "object" && !Array.isArray(application);
+		// Unlike the retired Django keys, which stay stored as Django kept them, the former Cast switch is removed on the
+		// next save: nothing reads it, and keeping it would only carry it forward.
+		if (isSection) delete application.enable_cast;
+		if (url !== undefined && isSection) {
+			delete application.theme_url;
+			if (theme) application.custom_theme = theme;
+			else delete application.custom_theme;
+		}
 		await tx.db
 			.update(appSettings)
 			.set({ sections: sql`${JSON.stringify(merged)}::jsonb` })

@@ -12,6 +12,7 @@ import {
 	ServerError,
 } from "../../shared/lib/drf-fields.ts";
 import { length } from "../../shared/lib/python.ts";
+import { matchChannelTitles } from "../../shared/lib/title-match.ts";
 import { CUSTOM, KEEP_LATEST } from "./presets.ts";
 import type { RequestWire } from "./requests.ts";
 
@@ -65,7 +66,7 @@ function unknownFields(data: { [key: string]: Json }, allowed: readonly string[]
 	return unknown.length ? { error: `Unknown fields: ${unknown.join(", ")}` } : null;
 }
 
-type Declared = { field: Field<unknown>; required?: boolean; validate?: (value: unknown) => void };
+type Declared = { field: Field<unknown>; required?: boolean };
 
 /** Serializer.to_internal_value over declared fields in order; missing optional fields are left out. */
 function parseFields(
@@ -74,7 +75,7 @@ function parseFields(
 	errors: Errors,
 ): Record<string, unknown> {
 	const value: Record<string, unknown> = {};
-	for (const [name, { field, required, validate }] of Object.entries(fields)) {
+	for (const [name, { field, required }] of Object.entries(fields)) {
 		if (!Object.hasOwn(data, name)) {
 			if (required) errors[name] = [REQUIRED_MESSAGE];
 			continue;
@@ -85,7 +86,6 @@ function parseFields(
 				if (!field.allowNull) throw new FieldError(NULL_MESSAGE);
 				value[name] = null;
 			} else value[name] = field.parse(raw);
-			validate?.(value[name]);
 		} catch (error) {
 			if (!(error instanceof FieldError)) throw error;
 			errors[name] = [error.message];
@@ -151,26 +151,8 @@ export function parsePreset(data: { [key: string]: Json }): Parsed<PresetChoiceI
 	return invalid ? { ok: false, errors: invalid } : { ok: true, value };
 }
 
-/** Python's re.compile, approximated by JavaScript's parser: both refuse unbalanced groups, classes and repeats. */
-function regexError(pattern: string): string | null {
-	const translated = pattern.replace(/\(\?P</g, "(?<").replace(/\(\?P=(\w+)\)/g, "\\k<$1>");
-	try {
-		new RegExp(translated);
-		return null;
-	} catch (error) {
-		return error instanceof Error ? error.message.replace(/^Invalid regular expression: /, "") : String(error);
-	}
-}
-
 const OVERWRITE_FIELDS: Record<string, Declared> = {
-	auto_ignore_filter: {
-		field: boundedCharField({ allowNull: true, allowBlank: true, trim: false }),
-		validate(value) {
-			if (typeof value !== "string" || !value) return;
-			const error = regexError(value);
-			if (error !== null) throw new FieldError(`Invalid regular expression: ${error}`);
-		},
-	},
+	auto_ignore_filter: { field: boundedCharField({ allowNull: true, allowBlank: true, trim: false }) },
 	rolling_window_size: { field: { ...rollingWindowSizeField(), allowNull: true } },
 	download_format: { field: charField({ allowNull: true }) },
 	index_playlists: { field: booleanField({ allowNull: true }) },
@@ -189,7 +171,7 @@ export type ChannelUpdate = PresetChoiceInput & {
  * ChannelUpdateSerializer (POST /api/channel/{id}/): the preset fields, channel_subscribed and the nested overrides,
  * which refuse unknown keys. html is a form body, where a missing boolean counts as false, as DRF reads QueryDicts.
  */
-export function parseChannelUpdate(data: Json, html: boolean): Parsed<ChannelUpdate> {
+export async function parseChannelUpdate(data: Json, html: boolean): Promise<Parsed<ChannelUpdate>> {
 	const root = rootObject(data, false);
 	if (!root.ok) return root;
 	const input = root.value;
@@ -208,6 +190,15 @@ export function parseChannelUpdate(data: Json, html: boolean): Parsed<ChannelUpd
 			else {
 				const nested: Errors = {};
 				const overwrites = parseFields(raw, OVERWRITE_FIELDS, nested);
+				const pattern = overwrites.auto_ignore_filter;
+				if (typeof pattern === "string" && pattern) {
+					try {
+						await matchChannelTitles(pattern, []);
+					} catch (error) {
+						if (!(error instanceof SyntaxError)) throw error;
+						nested.auto_ignore_filter = [`Invalid regular expression: ${error.message}`];
+					}
+				}
 				if (Object.keys(nested).length) errors.channel_overwrites = nested;
 				else value.channel_overwrites = overwrites;
 			}

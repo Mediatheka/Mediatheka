@@ -1,3 +1,4 @@
+import { BellOff, BellPlus, UserMinus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
 import { Link, useNavigate } from 'react-router-dom';
@@ -10,7 +11,6 @@ import NewRoutes from '../routes';
 import { PresetMenu } from './PresetMenu';
 import type { PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
-import { adminFilled, adminOutline } from '../lib/adminActions';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 import { assertResponse, errorMessage, isoDate } from '../videoMetadata';
 
@@ -117,23 +117,20 @@ function ChannelCard({
   const action = (
     <div className="flex w-full flex-wrap items-start justify-between gap-2">
       <Button
-        className="min-h-10"
-        variant={followed ? 'secondary' : 'default'}
-        size="sm"
+        variant="default"
         disabled={pending}
         onClick={() =>
           void run(() => updateChannelFollow(channel.channel_id, !followed), 'Follow update failed')
         }
         aria-label={`${followed ? 'Unfollow' : 'Follow'} ${channel.channel_name}`}
       >
+        {followed ? <UserMinus aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
         {pending ? 'Saving…' : followed ? 'Unfollow' : 'Follow'}
       </Button>
       {admin &&
         (channel.channel_subscribed ? (
           <Button
-            className={`min-h-10 ${adminOutline}`}
-            variant="outline"
-            size="sm"
+            variant="secondary"
             disabled={pending}
             onClick={() =>
               void run(
@@ -143,15 +140,17 @@ function ChannelCard({
             }
             aria-label={`Unsubscribe from ${channel.channel_name}`}
           >
+            <BellOff aria-hidden="true" />
             {pending ? 'Saving…' : 'Unsubscribe'}
           </Button>
         ) : (
           <PresetMenu
             label={pending ? 'Saving…' : 'Subscribe'}
+            icon={BellPlus}
             ariaLabel={`Subscribe to ${channel.channel_name}`}
             disabled={pending}
             onSelect={choice => void subscribe(choice)}
-            className={adminFilled}
+            admin
           />
         ))}
       {error && (

@@ -1,4 +1,6 @@
+import { useEffect, useState } from 'react';
 import useIsAdmin from '../../functions/useIsAdmin';
+import loadIgnoredSummary from '../../api/loader/loadIgnoredSummary';
 import type { AppSettingsConfigType } from '../../api/loader/loadAppsettingsConfig';
 import { saveApplicationSetting } from '../lib/settingsApplication';
 import {
@@ -8,9 +10,12 @@ import {
   optionalWhole,
 } from '../lib/settingsValues';
 import { useApplicationSettings } from '../lib/useApplicationSettings';
+import { assertIgnoredSummary, IGNORE_GROUPS, type IgnoredSummary } from '../lib/download';
+import { errorMessage } from '../videoMetadata';
 import { useSchedules } from '../lib/useSchedules';
 import { CookieSetting } from '../components/CookieSetting';
 import { FormatSettings } from '../components/FormatSettings';
+import { IgnoredChannelList } from '../components/ChannelIgnored';
 import { ScheduleRow, TaskScheduleRow } from '../components/ScheduleRow';
 import { SubscriptionSettings } from '../components/SubscriptionSettings';
 import {
@@ -18,6 +23,7 @@ import {
   SettingsColumns,
   SettingsGroup,
   SettingsLoad,
+  SettingsRow,
   SwitchSetting,
   TextSetting,
 } from '../components/SettingsRows';
@@ -113,6 +119,69 @@ function Limits({ downloads }: { downloads: Downloads }) {
   );
 }
 
+function IgnoredVideos() {
+  const [revision, setRevision] = useState(0);
+  const [result, setResult] = useState<{
+    revision: number;
+    data?: IgnoredSummary;
+    error?: string;
+  }>();
+  useEffect(() => {
+    let active = true;
+    void loadIgnoredSummary()
+      .then(response => {
+        const data = assertIgnoredSummary(response);
+        if (active) setResult({ revision, data });
+      })
+      .catch(caught => {
+        if (active)
+          setResult(previous => ({
+            revision,
+            data: previous?.data,
+            error: errorMessage(caught, 'Could not load ignored videos'),
+          }));
+      });
+    return () => {
+      active = false;
+    };
+  }, [revision]);
+  const refresh = () => setRevision(value => value + 1);
+  // The last counts stay while a reload runs, so open lists of channels that are not indexed stay open.
+  const summary = result?.data;
+  const error = result?.revision === revision ? result.error : undefined;
+  const number = new Intl.NumberFormat();
+  return (
+    <SettingsGroup
+      title="Ignored videos"
+      help="Videos that checks and downloads skip. Each indexed channel lists its own under Filter & Ignore, where they can go back to the queue or be forgotten; those of channels that are not indexed are listed here."
+    >
+      {!summary || error ? (
+        <SettingsLoad name="ignored videos" error={error ?? ''} retry={refresh} />
+      ) : null}
+      {summary && (
+        <>
+          <SettingsRow label="Total">
+            <span className="text-sm tabular-nums">{number.format(summary.total)}</span>
+          </SettingsRow>
+          {IGNORE_GROUPS.map(group => (
+            <SettingsRow key={group.reason} label={group.label} help={group.help}>
+              <span className="text-sm tabular-nums">
+                {number.format(summary.reasons[group.reason])}
+              </span>
+            </SettingsRow>
+          ))}
+          {summary.channels.length > 0 && (
+            <div className="space-y-1 px-4 py-2">
+              <h3 className="text-sm font-medium">By channel</h3>
+              <IgnoredChannelList channels={summary.channels} refresh={refresh} />
+            </div>
+          )}
+        </>
+      )}
+    </SettingsGroup>
+  );
+}
+
 export default function SettingsDownloads() {
   const admin = useIsAdmin();
   const { settings, error, retry } = useApplicationSettings();
@@ -121,19 +190,14 @@ export default function SettingsDownloads() {
   return (
     <SettingsColumns
       left={
-        downloads ? (
-          <>
-            <SubscriptionSettings subscriptions={settings.subscriptions} />
-            <Media downloads={downloads} />
-          </>
-        ) : (
-          <SettingsGroup title="Subscriptions">
-            <SettingsLoad name="settings" error={error} retry={retry} />
-          </SettingsGroup>
-        )
-      }
-      right={
         <>
+          {downloads ? (
+            <SubscriptionSettings subscriptions={settings.subscriptions} />
+          ) : (
+            <SettingsGroup title="Subscriptions">
+              <SettingsLoad name="settings" error={error} retry={retry} />
+            </SettingsGroup>
+          )}
           <SettingsGroup title="Checks and downloads">
             {schedules.error || !schedules.data ? (
               <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
@@ -141,7 +205,7 @@ export default function SettingsDownloads() {
               <>
                 <ScheduleRow
                   label="Channel checks"
-                  help="Off stops automatic checks without unsubscribing. Manual scans stay available."
+                  help="Off stops automatic checks without unsubscribing. Manual checks stay available."
                   scope="global"
                   endpoint="/api/task/channel-checks/"
                   schedule={schedules.data.channelChecks}
@@ -149,7 +213,7 @@ export default function SettingsDownloads() {
                   reload={schedules.reload}
                 />
                 <TaskScheduleRow
-                  label="Playlist scans"
+                  label="Playlist checks"
                   name="update_subscribed"
                   tasks={schedules.data.tasks}
                   zone={schedules.data.zone}
@@ -158,7 +222,7 @@ export default function SettingsDownloads() {
                 {settings && (
                   <SwitchSetting
                     id="auto-start"
-                    label="Download new videos immediately"
+                    label="Auto download"
                     help="Downloads new videos as soon as a check finds them. Off leaves them waiting in the queue."
                     checked={settings.subscriptions.auto_start}
                     onSave={value => saveApplicationSetting('subscriptions', 'auto_start', value)}
@@ -175,8 +239,14 @@ export default function SettingsDownloads() {
               </>
             )}
           </SettingsGroup>
+          {admin && <IgnoredVideos />}
+        </>
+      }
+      right={
+        <>
           {downloads && (
             <>
+              <Media downloads={downloads} />
               <Subtitles downloads={downloads} />
               <Limits downloads={downloads} />
             </>

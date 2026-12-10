@@ -39,6 +39,7 @@ function renderVideo(video, similar = []) {
         return {
           Link: ({ children }) => children,
           useParams: () => ({ videoId: video.youtube_id }),
+          useSearchParams: () => [new URLSearchParams()],
           useNavigate: () => {},
         };
       if (path === '../components/Collection')
@@ -51,7 +52,7 @@ function renderVideo(video, similar = []) {
       if (path.endsWith('/AppSettingsStore'))
         return {
           useAppSettingsStore: () => ({
-            appSettingsConfig: { application: { enable_cast: false } },
+            appSettingsConfig: { application: {} },
           }),
         };
       return new Proxy({}, { get: () => () => null });
@@ -66,7 +67,8 @@ test('video page renders without a comments section', () => {
   assert.doesNotMatch(html, /Comments/);
 });
 
-test('video page renders clock lengths for the current video and similar videos', () => {
+// Similar videos render as the shared VideoCard, which has its own tests for lengths and state.
+test('video page leaves the length to the player and lists similar videos', () => {
   const [video] = previewData().videos;
   const current = {
     ...video,
@@ -78,6 +80,7 @@ test('video page renders clock lengths for the current video and similar videos'
     player: { ...video.player, duration: 3600, duration_str: '1h' },
   };
   const html = renderVideo(current, [similar]);
-  assert.match(html, /Duration: 26:18/);
-  assert.match(html, /1:00:00 · Unwatched/);
+  assert.doesNotMatch(html, /Duration/);
+  assert.match(html, /Similar videos/);
+  assert.doesNotMatch(renderVideo(current), /Similar videos/);
 });

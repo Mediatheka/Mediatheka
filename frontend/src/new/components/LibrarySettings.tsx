@@ -1,3 +1,4 @@
+import { FolderSync, Import } from 'lucide-react';
 import type { useSchedules } from '../lib/useSchedules';
 import { ActionRow } from './ActionRow';
 import { TaskScheduleRow } from './ScheduleRow';
@@ -41,8 +42,9 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
       )}
       <ActionRow
         label="Manual import"
-        help="Imports files from cache/import, starting with the metadata inside each MP4."
+        help="Imports files from /cache/import, starting with the metadata inside each MP4."
         action="Import"
+        icon={Import}
         endpoint="/api/appsettings/manual-import/"
         options
       />
@@ -50,6 +52,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
         label="Rescan filesystem"
         help="Indexes the media folder from the files and removes missing entries without watch history."
         action="Rescan"
+        icon={FolderSync}
         endpoint="/api/appsettings/rescan-filesystem/"
         options
         danger

@@ -86,8 +86,14 @@ function withCookieAge(source: Headers, seconds: number): Headers {
 export function createAuthService(
 	database: Database,
 	settings: AuthSettings,
-	options: { oidcTransport?: OidcTransport } = {},
+	options: {
+		oidcTransport?: OidcTransport;
+		/** Origins the web setup recorded and administrators added, read at every check so changes apply at once. */
+		origins?: () => readonly string[];
+	} = {},
 ): AuthService {
+	// APP_HOST and the stored origins, in the space-separated form APP_HOST has.
+	const hosts = () => [settings.APP_HOST, ...(options.origins?.() ?? [])].filter(Boolean).join(" ");
 	const oidc = createOidc(settings, options.oidcTransport, (providerId, subject) =>
 		resolveOidcAccount(database, providerId, subject),
 	);
@@ -104,7 +110,7 @@ export function createAuthService(
 	let pending: Promise<Auth> | undefined;
 	const auth = (): Promise<Auth> => {
 		pending ??= loadSecret()
-			.then((value) => createAuth(database.db, settings, oidc, value))
+			.then((value) => createAuth(database.db, { ...settings, APP_HOST: hosts() }, oidc, value))
 			.catch((error: unknown) => {
 				pending = undefined;
 				throw error;
@@ -112,9 +118,13 @@ export function createAuthService(
 		return pending;
 	};
 	const csrf: CsrfPolicy = {
-		trustedOrigins: trustedOrigins(settings.APP_HOST),
+		get trustedOrigins() {
+			return trustedOrigins(hosts());
+		},
 		secureCookie: Boolean(settings.APP_OIDC_ISSUER),
-		allowedHosts: allowedHosts(settings.APP_HOST),
+		get allowedHosts() {
+			return allowedHosts(hosts());
+		},
 		trustsProxy: trustedProxies(settings.FORWARDED_ALLOW_IPS ?? DEFAULT_FORWARDED_ALLOW_IPS),
 	};
 

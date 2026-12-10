@@ -5,6 +5,13 @@ import test from 'node:test';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 
+// Buttons lead with an icon; find them by their text.
+const buttonText = node =>
+  [node?.props?.children]
+    .flat()
+    .filter(child => typeof child === 'string')
+    .join('');
+
 // Exercise real component handlers without adding a DOM or test-framework dependency.
 const source = readFileSync(new URL('../src/new/pages/Channel.tsx', import.meta.url), 'utf8');
 const { outputText } = ts.transpileModule(
@@ -133,16 +140,16 @@ function mount(initialValue) {
     },
     submit() {
       return nodes(render())
-        .find(node => node.props?.children === 'Save rolling window')
+        .find(node => buttonText(node) === 'Save rolling window')
         .props.onClick();
     },
     reset() {
       return nodes(render())
-        .find(node => node.props?.children === 'Reset (disable)')
+        .find(node => buttonText(node) === 'Reset (off)')
         .props.onClick();
     },
     nodesFor(label) {
-      return nodes(render()).find(node => node.props?.children === label);
+      return nodes(render()).find(node => buttonText(node) === label);
     },
     hasRole(role) {
       return nodes(render()).some(node => node.props?.role === role);
@@ -151,7 +158,7 @@ function mount(initialValue) {
       return nodes(render()).find(node => node.props?.inputMode === 'numeric').props.value;
     },
     disabled() {
-      return nodes(render()).find(node => node.props?.children === 'Save rolling window').props
+      return nodes(render()).find(node => buttonText(node) === 'Save rolling window').props
         .disabled;
     },
     text() {
@@ -190,7 +197,7 @@ test('validates positive whole numbers without sending invalid requests', async 
   await ui.submit();
   assert.deepEqual(ui.calls[0], ['channel-id', 'rolling_window_size', 12]);
   assert.equal(ui.hasRole('status'), true);
-  assert.match(ui.text(), /Persisted policy:.*12/);
+  assert.match(ui.text(), /Saved policy:.*12/);
   ui.input('2147483647');
   await ui.submit();
   assert.deepEqual(ui.calls.at(-1), ['channel-id', 'rolling_window_size', 2147483647]);
@@ -211,7 +218,7 @@ test('blank Keep latest saves the default, reset saves null; failures preserve s
     assert.equal(ui.hasRole('alert'), true);
     assert.match(ui.text(), /Request failed \(500\)|failure|offline/);
     assert.equal(ui.hasRole('status'), false);
-    assert.match(ui.text(), /Persisted policy:.*8/);
+    assert.match(ui.text(), /Saved policy:.*8/);
   }
   ui.response({ status: 200 });
   ui.input('');
@@ -225,7 +232,7 @@ test('blank Keep latest saves the default, reset saves null; failures preserve s
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(ui.calls.at(-1)[2], null);
   assert.equal(ui.value(), '');
-  assert.match(ui.text(), /Disabled/);
+  assert.match(ui.text(), /Saved policy: ","Off"/);
 });
 
 test('pending save disables controls and ignores another submit', async () => {
@@ -258,15 +265,15 @@ test('preset is derived from stored overrides and Archive all applies through th
   assert.equal(ui.calls.length, 0);
 });
 
-test('Keep latest, then Archive all, then Custom shows Disabled with an empty draft', async () => {
+test('Keep latest, then Archive all, then Custom shows Off with an empty draft', async () => {
   const ui = mount(30);
-  assert.match(ui.text(), /Persisted policy: ","30"/);
+  assert.match(ui.text(), /Saved policy: ","30"/);
   ui.preset('archive_all');
   ui.nodesFor('Apply Archive all').props.onClick();
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(JSON.stringify(ui.applied), '[{"preset":"archive_all"}]');
   ui.preset('custom');
-  assert.match(ui.text(), /Persisted policy: ","Disabled"/);
+  assert.match(ui.text(), /Saved policy: ","Off"/);
   assert.equal(ui.value(), '');
 });
 
@@ -275,7 +282,7 @@ test('untouched Keep latest saves 30; Custom keeps blank as no window', async ()
   ui.preset('keep_latest');
   await ui.submit();
   assert.deepEqual(ui.calls, [['channel-id', 'rolling_window_size', 30]]);
-  assert.match(ui.text(), /Persisted policy: ","30"/);
+  assert.match(ui.text(), /Saved policy: ","30"/);
   const custom = mount();
   custom.preset('custom');
   assert.equal(custom.value(), '');

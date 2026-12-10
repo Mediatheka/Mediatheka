@@ -10,6 +10,7 @@
         "drizzle-orm": "0.45.4",
         "hono": "4.13.23",
         "jose": "6.3.0",
+        "pcre2-wasm": "10.49.3",
         "pg-boss": "12.41.0",
         "postgres": "4.2.0",
         "zod": "4.6.7",
@@ -306,6 +307,8 @@
     "non-error": ["non-error@0.1.0", "", {}, "sha512-TMB1uHiGsHRGv1uYclfhivcnf0/PdFp2pNqRxXjncaAsjYMoisaQJI+SSZCqRq+VliwRTC8tsMQfmrWjDMhkPQ=="],
 
     "obug": ["obug@3.0.0", "", {}, "sha512-5vvB5+W7ePv+p3uqxi+RcW1XAzLW0/hxt3/4X4Lc4qHudzOhmBiBwOY6DRob4WnanAEGvNcLjF+KNOufrUoEQw=="],
+
+    "pcre2-wasm": ["pcre2-wasm@10.49.3", "", { "peerDependencies": { "react": ">=17.0.0" }, "optionalPeers": ["react"] }, "sha512-MHm8W8PfH6eaJ4V+MHM8tPatJCLgqM3+pnErvWyOnv3oS2LbJkgeSq2W0tMJvGQBwOrd3p1MJsb95emCz3nCXg=="],
 
     "pg": ["pg@8.23.1", "", { "dependencies": { "pg-connection-string": "^2.14.1", "pg-pool": "^3.14.0", "pg-protocol": "^1.16.1", "pg-types": "2.2.0", "pgpass": "1.0.5" }, "optionalDependencies": { "pg-cloudflare": "^1.4.1" }, "peerDependencies": { "pg-native": ">=3.0.1" }, "optionalPeers": ["pg-native"] }, "sha512-aL96AHANtWjPLDOLqnhx+ngp9+UK7ETEU8VJrDCGvsSSi/mGLcWYsS6Herg7lmaBJe4uwrfqsa7gTEFaSizDoQ=="],
 

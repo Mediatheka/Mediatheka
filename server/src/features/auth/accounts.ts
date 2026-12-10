@@ -99,7 +99,7 @@ export async function fallbackAdminProblem(db: Reader, username: string): Promis
  * Returns the message envcheck prints.
  */
 export async function ensureInitialAdmin(database: Database, settings: InitialAdminSettings): Promise<string> {
-	if (settings.APP_USERNAME === null) return "skipped, admins come from the OIDC admin group";
+	if (settings.APP_USERNAME === null) return "skipped, administrators come from the OIDC administrator group";
 	const name = settings.APP_USERNAME;
 	const passwordHash = await hashPassword(settings.APP_PASSWORD);
 	return database.transaction(async ({ db, rows }) => {
@@ -116,17 +116,17 @@ export async function ensureInitialAdmin(database: Database, settings: InitialAd
 				);
 			}
 			await insertAccount(db, { username: name, passwordHash, isStaff: true, isSuperuser: true });
-			return `new superuser with name ${name} created`;
+			return `created ${name}`;
 		}
 		const superusers = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.isSuperuser, true)).limit(1);
-		if (superusers.length > 0) return "superuser already created";
+		if (superusers.length > 0) return "already exists";
 		const taken = await db.select({ id: appUser.id }).from(appUser).where(eq(appUser.username, name)).limit(1);
 		// Django fails here with an integrity error; say why instead.
 		if (taken.length > 0) {
-			throw new AccountError(`APP_USERNAME "${name}" names an existing account that is not a superuser`);
+			throw new AccountError(`APP_USERNAME "${name}" names an existing account that is not an initial administrator`);
 		}
 		await insertAccount(db, { username: name, passwordHash, isStaff: true, isSuperuser: true });
-		return `new superuser with name ${name} created`;
+		return `created ${name}`;
 	});
 }
 

@@ -1,3 +1,4 @@
+import { RefreshCw, Download } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import humanFileSize from '../../functions/humanFileSize';
@@ -130,11 +131,11 @@ export default function SettingsInfo() {
           Video, channel and playlist numbers cover the channels you follow.
         </p>
         <Button
-          variant="outline"
-          size="sm"
+          variant="secondary"
           disabled={loading}
           onClick={() => setRevision(value => value + 1)}
         >
+          <RefreshCw aria-hidden="true" />
           {loading && data ? 'Refreshing…' : 'Refresh'}
         </Button>
       </div>
@@ -243,12 +244,7 @@ export default function SettingsInfo() {
             />
             {data.channels.total > PAGE && (
               <div className="flex items-center gap-3 text-sm">
-                <Button
-                  variant="outline"
-                  size="sm"
-                  disabled={page === 1}
-                  onClick={() => setPage(page - 1)}
-                >
+                <Button variant="outline" disabled={page === 1} onClick={() => setPage(page - 1)}>
                   Previous
                 </Button>
                 <span>
@@ -256,7 +252,6 @@ export default function SettingsInfo() {
                 </span>
                 <Button
                   variant="outline"
-                  size="sm"
                   disabled={page * PAGE >= data.channels.total}
                   onClick={() => setPage(page + 1)}
                 >
@@ -270,8 +265,11 @@ export default function SettingsInfo() {
               title="Download queue"
               action={
                 canManageApp && (
-                  <Button variant="outline" size="sm" asChild>
-                    <Link to={NewRoutes.Downloads}>Open downloads</Link>
+                  <Button variant="secondary" asChild>
+                    <Link to={NewRoutes.Downloads}>
+                      <Download aria-hidden="true" />
+                      Open downloads
+                    </Link>
                   </Button>
                 )
               }

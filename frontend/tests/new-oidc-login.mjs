@@ -62,7 +62,7 @@ test('OIDC login exposes exact same-origin Authentik link and no password form',
       node =>
         node.type === 'a' &&
         node.props.href === '/api/user/oidc/login/?next=%2Fvideo%2Ftest%2F' &&
-        node.props.children === 'Sign in with Authentik',
+        node.props.children === 'Sign in with single sign-on',
     ),
   );
   assert(!tree.some(node => node.type === 'form'));
@@ -78,7 +78,9 @@ test('unconfigured or unexpected login URL cannot create external SSO link', () 
   ]) {
     const tree = nodes(render(options));
     assert(
-      !tree.some(node => node.type === 'a' && node.props.children === 'Sign in with Authentik'),
+      !tree.some(
+        node => node.type === 'a' && node.props.children === 'Sign in with single sign-on',
+      ),
     );
     assert(tree.some(node => node.type === 'form'));
   }

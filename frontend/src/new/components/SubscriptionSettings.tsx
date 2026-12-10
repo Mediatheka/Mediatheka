@@ -20,7 +20,6 @@ function DefaultPreset({ preset, keepLatest }: { preset: ChannelPreset; keepLate
     >
       <NativeSelect
         id="default-preset"
-        size="sm"
         value={preset}
         disabled={row.state.phase === 'saving'}
         onChange={event => {

@@ -1,6 +1,7 @@
 {
 	"name": "youtube-archivar-server",
 	"private": true,
+	"license": "GPL-3.0-only",
 	"type": "module",
 	"scripts": {
 		"start": "bun src/index.ts web",
@@ -15,6 +16,7 @@
 		"drizzle-orm": "0.45.4",
 		"hono": "4.13.23",
 		"jose": "6.3.0",
+		"pcre2-wasm": "10.49.3",
 		"pg-boss": "12.41.0",
 		"postgres": "4.2.0",
 		"zod": "4.6.7"

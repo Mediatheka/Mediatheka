@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { Fragment, type ReactNode, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
 import type { ChannelType } from '../../pages/Channels';
@@ -13,18 +13,31 @@ import Routes from '../routes';
 import getApiUrl from '../../configuration/getApiUrl';
 import { playerMediaUrl } from '../lib/player';
 import { isoDate } from '../videoMetadata';
+import {
+  Info,
+  UserMinus,
+  UserPlus,
+  BellOff,
+  BellPlus,
+  RotateCcw,
+  ChevronUp,
+  ChevronDown,
+} from 'lucide-react';
 import { Badge } from '../ui/badge';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
-import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 
 export default function VideoDetails({
   video,
   onSeek,
   onRefresh,
+  actions,
 }: {
   video: VideoResponseType;
   onSeek: (seconds: number) => void;
   onRefresh: () => void;
+  // The video's own actions, on the channel row's right side.
+  actions?: ReactNode;
 }) {
   const isAdmin = useCanManageApp();
   const [expanded, setExpanded] = useState(false);
@@ -45,140 +58,189 @@ export default function VideoDetails({
       setBusy(false);
     }
   };
+  const resolution = video.streams?.find(stream => stream.width);
+  const meta = [
+    `Published ${isoDate(video.published)}`,
+    video.media_size != null ? humanFileSize(video.media_size) : undefined,
+    resolution ? `${resolution.width}×${resolution.height}` : undefined,
+  ].filter(Boolean);
   return (
-    <div className="space-y-4">
-      <Card>
-        <CardHeader>
-          <CardTitle>Video details</CardTitle>
-        </CardHeader>
-        <CardContent className="space-y-4">
-          <div className="flex flex-wrap items-center gap-3">
-            <Link
-              to={Routes.Channel(channel.channel_id)}
-              aria-label={`${channel.channel_name} channel`}
+    <section className="space-y-3" aria-label="Video details">
+      <h1 className="text-xl font-bold tracking-tight md:text-2xl">{video.title}</h1>
+      <div className="flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 items-center gap-3">
+          <Link
+            to={Routes.Channel(channel.channel_id)}
+            aria-label={`${channel.channel_name} channel`}
+            className="shrink-0"
+          >
+            <img
+              className="size-10 rounded-full object-cover"
+              src={playerMediaUrl(channel.channel_thumb_url, getApiUrl())}
+              alt=""
+            />
+          </Link>
+          <Link
+            to={Routes.ChannelVideo(channel.channel_id)}
+            className="truncate font-semibold text-foreground hover:underline"
+          >
+            {channel.channel_name}
+          </Link>
+          {!isAdmin && (
+            <Button
+              variant="default"
+              disabled={busy}
+              onClick={() =>
+                run(() => updateChannelFollow(channel.channel_id, !channel.channel_followed))
+              }
             >
-              <img
-                className="size-12 rounded-full object-cover"
-                src={playerMediaUrl(channel.channel_thumb_url, getApiUrl())}
-                alt=""
-              />
-            </Link>
-            <Link
-              to={Routes.ChannelVideo(channel.channel_id)}
-              className="font-semibold text-foreground underline"
-            >
-              {channel.channel_name}
-            </Link>
-            {!isAdmin && (
-              <Button
-                variant={channel.channel_followed ? 'secondary' : 'default'}
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  run(() => updateChannelFollow(channel.channel_id, !channel.channel_followed))
-                }
-              >
-                {channel.channel_followed ? 'Unfollow' : 'Follow'}
-              </Button>
-            )}
-            {isAdmin && (
-              <Button
-                variant={channel.channel_subscribed ? 'secondary' : 'default'}
-                size="sm"
-                disabled={busy}
-                onClick={() =>
-                  run(() =>
-                    updateChannelSubscription(channel.channel_id, !channel.channel_subscribed),
-                  )
-                }
-              >
-                {channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'}
-              </Button>
-            )}
-          </div>
-          <dl className="grid gap-2 text-sm sm:grid-cols-2">
-            <dt>Published</dt>
-            <dd>{isoDate(video.published)}</dd>
-            <dt>Watched</dt>
-            <dd>{video.player.watched ? 'Yes' : 'No'}</dd>
-            <dt>YouTube</dt>
-            <dd>
-              {video.active ? (
-                <a
-                  className="underline"
-                  href={`https://www.youtube.com/watch?v=${video.youtube_id}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Active
-                </a>
+              {channel.channel_followed ? (
+                <UserMinus aria-hidden="true" />
               ) : (
-                'Deactivated'
+                <UserPlus aria-hidden="true" />
               )}
-            </dd>
-            {!!video.subtitle_failures?.length && (
-              <>
-                <dt>Subtitles that failed to download</dt>
-                <dd>{video.subtitle_failures.join(', ')}</dd>
-              </>
+              {channel.channel_followed ? 'Unfollow' : 'Follow'}
+            </Button>
+          )}
+          {isAdmin && (
+            <Button
+              variant="secondary"
+              disabled={busy}
+              onClick={() =>
+                run(() =>
+                  updateChannelSubscription(channel.channel_id, !channel.channel_subscribed),
+                )
+              }
+            >
+              {channel.channel_subscribed ? (
+                <BellOff aria-hidden="true" />
+              ) : (
+                <BellPlus aria-hidden="true" />
+              )}
+              {channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'}
+            </Button>
+          )}
+        </div>
+        {actions}
+      </div>
+      {error && (
+        <p role="alert" className="text-sm text-foreground">
+          {error}{' '}
+          <Button
+            variant="default"
+            onClick={() =>
+              run(() =>
+                isAdmin
+                  ? updateChannelSubscription(channel.channel_id, !channel.channel_subscribed)
+                  : updateChannelFollow(channel.channel_id, !channel.channel_followed),
+              )
+            }
+          >
+            <RotateCcw aria-hidden="true" />
+            Retry
+          </Button>
+        </p>
+      )}
+      <div className="space-y-2 rounded-xl bg-muted p-4 text-sm">
+        <p className="flex flex-wrap items-center gap-x-1 font-medium">
+          {meta.join(' · ')}
+          {!!video.streams?.length && (
+            <Popover>
+              <PopoverTrigger asChild>
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="size-6"
+                  aria-label="Technical details"
+                >
+                  <Info />
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent align="start" className="w-auto max-w-sm text-sm">
+                <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1">
+                  {video.streams.map(stream => (
+                    <Fragment key={stream.index}>
+                      <dt className="text-muted-foreground">
+                        {capitalizeFirstLetter(stream.type)}
+                      </dt>
+                      <dd className="font-mono text-xs leading-5">
+                        {[
+                          stream.codec,
+                          stream.width ? `${stream.width}×${stream.height}` : undefined,
+                          `${humanFileSize(bitsToBytes(stream.bitrate))}/s`,
+                        ]
+                          .filter(Boolean)
+                          .join(' · ')}
+                      </dd>
+                    </Fragment>
+                  ))}
+                  {video.media_size != null && (
+                    <>
+                      <dt className="text-muted-foreground">File</dt>
+                      <dd className="font-mono text-xs leading-5">
+                        {video.media_url.split('.').pop()?.toUpperCase()} ·{' '}
+                        {humanFileSize(video.media_size)}
+                      </dd>
+                    </>
+                  )}
+                  <dt className="text-muted-foreground">ID</dt>
+                  <dd className="font-mono text-xs leading-5">{video.youtube_id}</dd>
+                </dl>
+              </PopoverContent>
+            </Popover>
+          )}
+        </p>
+        {video.description && (
+          <p className={expanded ? 'whitespace-pre-wrap' : 'line-clamp-3 whitespace-pre-wrap'}>
+            <PlayerText onSeek={onSeek}>{video.description}</PlayerText>
+          </p>
+        )}
+        {expanded && (
+          <>
+            {!!video.tags?.length && (
+              <div className="flex flex-wrap gap-2 pt-2">
+                {video.tags.map(tag => (
+                  <Badge key={tag} variant="outline">
+                    {tag}
+                  </Badge>
+                ))}
+              </div>
             )}
-            {video.media_size != null && (
-              <>
-                <dt>File size</dt>
-                <dd>{humanFileSize(video.media_size)}</dd>
-              </>
-            )}
-          </dl>
-          {video.streams?.map(stream => (
-            <p key={stream.index} className="text-sm">
-              {capitalizeFirstLetter(stream.type)}: {stream.codec}{' '}
-              {humanFileSize(bitsToBytes(stream.bitrate))}/s
-              {stream.width ? ` · ${stream.width}×${stream.height}` : ''}
-            </p>
-          ))}
-          {!!video.tags?.length && (
-            <div className="flex flex-wrap gap-2">
-              {video.tags.map(tag => (
-                <Badge key={tag} variant="secondary">
-                  {tag}
-                </Badge>
-              ))}
-            </div>
-          )}
-          {video.description && (
-            <div>
-              <p className={expanded ? 'whitespace-pre-wrap' : 'line-clamp-4 whitespace-pre-wrap'}>
-                <PlayerText onSeek={onSeek}>{video.description}</PlayerText>
-              </p>
-              <Button
-                variant="link"
-                aria-expanded={expanded}
-                className="px-0 text-foreground"
-                onClick={() => setExpanded(!expanded)}
-              >
-                {expanded ? 'Show less' : 'Show more'}
-              </Button>
-            </div>
-          )}
-          {error && (
-            <p role="alert" className="text-sm text-foreground">
-              {error}{' '}
-              <Button
-                variant="default"
-                onClick={() =>
-                  run(() =>
-                    isAdmin
-                      ? updateChannelSubscription(channel.channel_id, !channel.channel_subscribed)
-                      : updateChannelFollow(channel.channel_id, !channel.channel_followed),
-                  )
-                }
-              >
-                Retry
-              </Button>
-            </p>
-          )}
-        </CardContent>
-      </Card>
-    </div>
+            <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pt-2 text-muted-foreground">
+              <dt>YouTube</dt>
+              <dd>
+                {video.active ? (
+                  <a
+                    className="underline"
+                    href={`https://www.youtube.com/watch?v=${video.youtube_id}`}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Available
+                  </a>
+                ) : (
+                  'No longer available'
+                )}
+              </dd>
+              {!!video.subtitle_failures?.length && (
+                <>
+                  <dt>Missing subtitles</dt>
+                  <dd>{video.subtitle_failures.join(', ')}</dd>
+                </>
+              )}
+            </dl>
+          </>
+        )}
+        <Button
+          variant="link"
+          aria-expanded={expanded}
+          className="h-auto p-0 font-semibold text-foreground"
+          onClick={() => setExpanded(!expanded)}
+        >
+          {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+          {expanded ? 'Show less' : 'Show more'}
+        </Button>
+      </div>
+    </section>
   );
 }

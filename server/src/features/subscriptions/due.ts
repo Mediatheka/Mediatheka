@@ -238,7 +238,7 @@ async function recordCheck(
 export async function findDue(deps: DueDeps, task?: JobContext): Promise<number> {
 	const now = deps.clock ?? (() => new Date());
 	// SubscriptionScanner.scan reports this before it hands a channel pass to find_due.
-	await task?.progress(["Rescanning channels and playlists."]);
+	await task?.progress(["Checking channels and playlists."]);
 	const config = await settingsOf(deps.database);
 	const autoStart = truthy(subscriptionsOf(config).auto_start ?? false);
 	const due = await deps.database.rows(dueChannels(now()));

@@ -43,6 +43,13 @@
       "when": 1796647017503,
       "tag": "0005_subtitle_search",
       "breakpoints": true
+    },
+    {
+      "idx": 6,
+      "version": "7",
+      "when": 1796848418833,
+      "tag": "0006_forget_ignored_of_deleted_channels",
+      "breakpoints": true
     }
   ]
 }

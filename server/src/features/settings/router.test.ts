@@ -1,5 +1,5 @@
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
 import { createPgliteDatabase } from "../../shared/db/pglite.ts";
@@ -22,15 +22,18 @@ const authenticate: Authenticate = async (c) => {
 
 let database: Database;
 let app: ReturnType<typeof createApp>;
+const themeFetch = vi.fn<typeof fetch>();
+const themeUrl = "https://tweakcn.com/themes/example-theme";
 
 beforeEach(async () => {
+	themeFetch.mockReset();
 	database = await createPgliteDatabase();
 	await migrateAtStartup(database);
 	app = createApp({
 		build: { version: "local", revision: "unknown" },
 		start: "s1",
 		authenticate,
-		settings: createSettingsService(database),
+		settings: createSettingsService(database, { themeFetch }),
 	});
 });
 
@@ -79,6 +82,49 @@ describe("GET /api/appsettings/config/", () => {
 });
 
 describe("POST /api/appsettings/config/", () => {
+	it("imports an installation theme once, serves it to viewers and clears it with Default", async () => {
+		themeFetch.mockResolvedValueOnce(
+			Response.json({
+				name: "Example theme",
+				cssVars: {
+					theme: { radius: "0.5rem", "font-sans": '"Local Font", sans-serif' },
+					light: { background: "#ffffff", admin: "#000000", primary: "url(https://example.com)" },
+					dark: { background: "oklch(0.2 0 0)" },
+				},
+			}),
+		);
+		const update = (url: string | null, as = "admin") => post(as, JSON.stringify({ application: { theme_url: url } }));
+		expect((await update(themeUrl, "viewer")).status).toBe(403);
+		expect((await post(undefined, JSON.stringify({ application: { theme_url: themeUrl } }))).status).toBe(403);
+		expect(themeFetch).not.toHaveBeenCalled();
+		expect((await update(themeUrl)).status).toBe(200);
+		const expected = {
+			url: themeUrl,
+			name: "Example theme",
+			light: { radius: "0.5rem", "theme-font-sans": '"Local Font", sans-serif', background: "#ffffff" },
+			dark: { radius: "0.5rem", "theme-font-sans": '"Local Font", sans-serif', background: "oklch(0.2 0 0)" },
+		};
+		expect(await (await get("viewer")).json()).toEqual({
+			...SETTINGS_DEFAULTS,
+			application: { custom_theme: expected },
+		});
+		expect((await post("admin", JSON.stringify({ application: { custom_theme: expected } }))).status).toBe(400);
+		expect(await stored()).toMatchObject({ application: { custom_theme: expected } });
+		expect(themeFetch).toHaveBeenCalledExactlyOnceWith(
+			"https://tweakcn.com/r/themes/example-theme",
+			expect.objectContaining({ redirect: "error", signal: expect.any(AbortSignal) }),
+		);
+		themeFetch.mockResolvedValueOnce(new Response(null, { status: 404 }));
+		const failed = await update("https://tweakcn.com/themes/missing");
+		expect(failed.status).toBe(400);
+		expect(await failed.json()).toEqual({ error: "Theme not found on tweakcn." });
+		expect(await stored()).toMatchObject({ application: { custom_theme: expected } });
+		expect((await update(null)).status).toBe(200);
+		expect(await stored()).toEqual(SETTINGS_DEFAULTS);
+		expect(await (await get("viewer")).json()).toEqual(SETTINGS_DEFAULTS);
+		expect(themeFetch).toHaveBeenCalledTimes(2);
+	});
+
 	it("lets only admins write", async () => {
 		const anonymous = await post(undefined, JSON.stringify({ downloads: { limit_speed: 1000 } }));
 		expect(anonymous.status).toBe(403);

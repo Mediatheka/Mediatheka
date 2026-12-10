@@ -1,6 +1,26 @@
 import type { SponsorBlockType } from '../../api/loader/loadVideoSponsorBlock';
 
-export const PLAYER_SPEEDS = [0.25, 0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 2.75, 3];
+export const PLAYER_SPEED_MIN = 0.1;
+export const PLAYER_SPEED_MAX = 4;
+export const PLAYER_SPEED_STEP = 0.1;
+
+/** A stored or externally set playback rate, kept when the browser can play it (it accepts 1/16 to 16). */
+export function playerSpeed(value: unknown): number {
+  const speed = Number(value);
+  return Number.isFinite(speed) && speed >= 0.0625 && speed <= 16 ? speed : 1;
+}
+
+/** One 0.1 step up or down, snapped to the 0.1 grid, so an extension's 2.33 goes to 2.4 or 2.2. */
+export function playerSpeedStep(current: number, direction: 1 | -1): number {
+  const tenths =
+    direction > 0 ? Math.floor(current * 10 + 1e-6) + 1 : Math.ceil(current * 10 - 1e-6) - 1;
+  return Math.min(16, Math.max(PLAYER_SPEED_MIN, tenths / 10));
+}
+
+/** Speed as shown in the player: at most two decimals, so an extension's 2.3333 reads 2.33. */
+export function playerSpeedLabel(speed: number): string {
+  return `${speed.toLocaleString(undefined, { maximumFractionDigits: 2 })}×`;
+}
 
 export function playerPosition(value: unknown, fallback = 0): number {
   const number = typeof value === 'number' || typeof value === 'string' ? Number(value) : NaN;
@@ -38,7 +58,7 @@ export function playerEditable(target: EventTarget | null): boolean {
     target instanceof Element &&
     Boolean(
       target.closest(
-        'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="slider"], [role="combobox"]',
+        'input, textarea, select, button, a, [contenteditable]:not([contenteditable="false"]), [role="dialog"], [role="slider"], [role="combobox"], [role="menu"]',
       ),
     )
   );

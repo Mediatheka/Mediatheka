@@ -5,6 +5,66 @@ const IGNORE_LABELS: Record<IgnoreReason, string> = {
   members_only: 'Members-only',
   title_filter: 'Ignored by title filter',
 };
+
+/** A reason as the server filters and counts it: none is a person's decision or a row from before reasons. */
+export type IgnoreReasonKey = IgnoreReason | 'none';
+
+export type IgnoredSummary = {
+  total: number;
+  reasons: Record<IgnoreReasonKey, number>;
+  channels: { channel_id: string; channel_name: string; channel_indexed: boolean; count: number }[];
+};
+
+/** The ignore reasons in the order lists and counts show them, with one sentence each. */
+export const IGNORE_GROUPS: readonly { reason: IgnoreReasonKey; label: string; help: string }[] = [
+  {
+    reason: 'none',
+    label: 'Ignored by hand',
+    help: 'Ignored by someone, or before reasons were recorded. Checks and playlists skip them until they go back to the queue.',
+  },
+  {
+    reason: 'rolling_window',
+    label: 'Rolling window',
+    help: 'Fell out of the channel’s rolling window and were deleted. A subscribed playlist can queue them again; channel checks skip them.',
+  },
+  {
+    reason: 'members_only',
+    label: 'Members-only',
+    help: 'Only channel members can watch these. A later check with the YouTube cookie of a member can bring them back.',
+  },
+  {
+    reason: 'title_filter',
+    label: 'Title filter',
+    help: 'Their titles match the channel’s title filter, so they are not downloaded.',
+  },
+];
+
+export function assertIgnoredSummary(response: {
+  status: number;
+  data?: unknown;
+  error?: { error: string };
+}): IgnoredSummary {
+  if (response.error || response.status < 200 || response.status >= 300)
+    throw new Error(response.error?.error ?? `Request failed (${response.status})`);
+  const payload = response.data as Partial<IgnoredSummary> | undefined;
+  const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+  if (
+    !payload ||
+    !count(payload.total) ||
+    !payload.reasons ||
+    IGNORE_GROUPS.some(group => !count(payload.reasons?.[group.reason])) ||
+    !Array.isArray(payload.channels) ||
+    payload.channels.some(
+      channel =>
+        typeof channel?.channel_id !== 'string' ||
+        typeof channel.channel_name !== 'string' ||
+        typeof channel.channel_indexed !== 'boolean' ||
+        !count(channel.count),
+    )
+  )
+    throw new Error('Invalid ignored videos response');
+  return payload as IgnoredSummary;
+}
 export function downloadStatusLabel(record: Pick<DownloadRecord, 'status' | 'ignore_reason'>) {
   if (record.status !== 'ignore') return 'Pending';
   return record.ignore_reason ? IGNORE_LABELS[record.ignore_reason] : 'Ignored';
@@ -188,23 +248,29 @@ export function downloadQueryKey(
   channel: string | null,
   type: string | null,
   error: string | null,
-  ignored: boolean,
   search: string,
 ): string {
-  return JSON.stringify([page, channel, type, error, ignored, search]);
+  return JSON.stringify([page, channel, type, error, search]);
 }
 
 export function downloadPreviousPage(current: number): number | undefined {
   return current > 1 ? current - 1 : undefined;
 }
 
+// Display names of the vid_type filter values; the API values stay as they are.
+const BULK_TYPE_LABELS: Record<string, string> = {
+  videos: 'videos',
+  streams: 'live streams',
+  shorts: 'shorts',
+};
+
 export function downloadBulkScope(
-  ignored: boolean,
   channel: string | null,
   type: string | null,
   error?: string | null,
 ): string {
-  return `status: ${ignored ? 'ignore' : 'pending'}; channel: ${channel || 'all'}; type: ${type || 'all'}${error ? `; error: ${error}` : ''}`;
+  const typeLabel = type ? (BULK_TYPE_LABELS[type] ?? type) : 'all';
+  return `status: pending; channel: ${channel || 'all'}; type: ${typeLabel}${error ? `; error: ${error}` : ''}`;
 }
 
 export function downloadPage(value: string | null): number {

@@ -1,4 +1,5 @@
 import APIClient from '../../functions/APIClient';
+import type { CustomTheme } from '../../new/lib/customTheme';
 
 export type AppSettingsConfigType = {
   subscriptions: {
@@ -24,7 +25,7 @@ export type AppSettingsConfigType = {
     integrate_sponsorblock: boolean;
   };
   application: {
-    enable_cast: boolean;
+    custom_theme?: CustomTheme;
   };
 };
 

@@ -1,3 +1,4 @@
+import { Replace, Plus, EyeOff, Eye, Save, ShieldCheck, ShieldOff } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import type { CookieStateType } from '../../api/loader/loadCookie';
 import { requestJson, settingsError } from '../lib/settings';
@@ -35,7 +36,12 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
   return (
     <Dialog open={open} onOpenChange={change}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" aria-label={`${replace ? 'Replace' : 'Add'} cookie`}>
+        <Button
+          // Replacing overwrites the stored credential, so that flow is destructive; adding is not.
+          variant={replace ? 'destructive' : 'secondary'}
+          aria-label={`${replace ? 'Replace' : 'Add'} cookie`}
+        >
+          {replace ? <Replace aria-hidden="true" /> : <Plus aria-hidden="true" />}
           {replace ? 'Replace' : 'Add'}…
         </Button>
       </DialogTrigger>
@@ -85,11 +91,17 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
             </p>
           )}
           <DialogFooter>
-            <Button type="button" variant="outline" onClick={() => setShown(!shown)}>
+            <Button type="button" variant="secondary" onClick={() => setShown(!shown)}>
+              {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
               {shown ? 'Hide text' : 'Show text'}
             </Button>
-            <Button type="submit" variant="default" disabled={pending || !draft.trim()}>
-              {pending ? 'Saving…' : 'Save cookie'}
+            <Button
+              type="submit"
+              variant={replace ? 'destructive' : 'default'}
+              disabled={pending || !draft.trim()}
+            >
+              {replace ? <Replace aria-hidden="true" /> : <Save aria-hidden="true" />}
+              {pending ? 'Saving…' : replace ? 'Replace cookie' : 'Save cookie'}
             </Button>
           </DialogFooter>
         </form>
@@ -134,8 +146,7 @@ export function CookieSetting() {
       {cookie.cookie_enabled && (
         <>
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
             aria-label="Validate cookie"
             disabled={busy}
             onClick={async () => {
@@ -143,11 +154,11 @@ export function CookieSetting() {
               reload();
             }}
           >
+            <ShieldCheck aria-hidden="true" />
             Validate
           </Button>
           <Button
             variant="destructive"
-            size="sm"
             aria-label="Revoke cookie"
             disabled={busy}
             onClick={async () => {
@@ -157,6 +168,8 @@ export function CookieSetting() {
                   description:
                     'Deletes the stored cookie. Downloads continue without a YouTube session.',
                   actionLabel: 'Revoke',
+                  variant: 'destructive',
+                  icon: ShieldOff,
                 }))
               )
                 return;
@@ -164,6 +177,7 @@ export function CookieSetting() {
                 reload();
             }}
           >
+            <ShieldOff aria-hidden="true" />
             Revoke
           </Button>
         </>

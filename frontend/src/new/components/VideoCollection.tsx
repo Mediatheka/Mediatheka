@@ -1,6 +1,16 @@
 import { useConfirm } from './useConfirm';
 import { type ReactNode, useState } from 'react';
-import { ArrowDown, ArrowUp } from 'lucide-react';
+import {
+  ArrowDown,
+  ArrowDownToLine,
+  ArrowUp,
+  ArrowUpToLine,
+  CheckCheck,
+  Eraser,
+  HardDriveDownload,
+  ListChecks,
+  ListX,
+} from 'lucide-react';
 import NewRoutes from '../routes';
 import { Link } from 'react-router-dom';
 import type { VideoType } from '../../pages/Home';
@@ -19,6 +29,15 @@ import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Skeleton } from '../ui/skeleton';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../ui/table';
+
+// One icon per playlist move, the same as on the video card.
+const playlistIcons = {
+  top: <ArrowUpToLine aria-hidden="true" />,
+  up: <ArrowUp aria-hidden="true" />,
+  down: <ArrowDown aria-hidden="true" />,
+  bottom: <ArrowDownToLine aria-hidden="true" />,
+  remove: <ListX aria-hidden="true" />,
+};
 
 const number = new Intl.NumberFormat();
 const plurals = new Intl.PluralRules();
@@ -62,7 +81,7 @@ export function VideoCollectionSkeleton({
               }
               title={<Skeleton className="h-4 w-3/4 max-w-48" />}
               metadata={<Skeleton className="h-3 w-24" />}
-              actions={<Skeleton className="mt-2 h-8 w-24" />}
+              actions={<Skeleton className="mt-2 h-9 w-24" />}
             />
           ))}
         </Collection>
@@ -152,7 +171,8 @@ export function VideoCollection({
             ? 'The existing media file will be replaced when the new download completes.'
             : `The existing media files for ${number.format(ids.length)} videos will be replaced when the new downloads complete.`,
           actionLabel: 'Redownload',
-          variant: 'default',
+          variant: 'destructive',
+          icon: HardDriveDownload,
         }))
       )
         return;
@@ -189,6 +209,8 @@ export function VideoCollection({
           title: 'Remove video?',
           description: `Remove ${title} from playlist?`,
           actionLabel: 'Remove',
+          variant: 'destructive',
+          icon: ListX,
         }))
       )
         return;
@@ -206,35 +228,36 @@ export function VideoCollection({
       {bulk && isAdmin && (
         <fieldset disabled={pending} className="flex flex-wrap items-center gap-2 text-sm">
           <Button
-            variant="outline"
-            size="sm"
+            variant="secondary"
             aria-expanded={showSelection}
             onClick={() => setShowSelection(value => !value)}
           >
+            <ListChecks aria-hidden="true" />
             {showSelection ? 'Hide selection' : 'Select videos'}
           </Button>
           {showSelection && (
             <>
               <Button
-                variant="outline"
-                size="sm"
+                variant="secondary"
                 disabled={!loadedIds.length}
                 onClick={() => setSelection(ids => togglePageSelection(ids, loadedIds))}
               >
+                <CheckCheck aria-hidden="true" />
                 {allLoadedSelected && loadedIds.length
                   ? `Clear loaded selection (${number.format(loadedIds.length)})`
                   : `Select all loaded (${number.format(loadedIds.length)})`}
               </Button>
               <span role="status">{number.format(selection.length)} selected</span>
-              <Button variant="ghost" size="sm" onClick={() => setSelection([])}>
+              <Button variant="secondary" onClick={() => setSelection([])}>
+                <Eraser aria-hidden="true" />
                 Clear
               </Button>
               <Button
-                variant="default"
-                size="sm"
+                variant="destructive"
                 disabled={!selection.length}
                 onClick={() => void apply()}
               >
+                <HardDriveDownload aria-hidden="true" />
                 {pending ? 'Scheduling…' : 'Redownload'}
               </Button>
             </>
@@ -326,11 +349,11 @@ export function VideoCollection({
                           {(['top', 'up', 'down', 'bottom', 'remove'] as const).map(direction => (
                             <Button
                               key={direction}
-                              size="sm"
-                              variant={direction === 'remove' ? 'destructive' : 'outline'}
+                              variant={direction === 'remove' ? 'destructive' : 'secondary'}
                               disabled={pending}
                               onClick={() => void reorderVideo(video, direction)}
                             >
+                              {playlistIcons[direction]}
                               {direction === 'remove' ? 'Remove' : `Move ${direction}`}
                             </Button>
                           ))}

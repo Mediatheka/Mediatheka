@@ -1,22 +1,37 @@
 import APIClient from '../../functions/APIClient';
 import { DownloadResponseType } from '../../pages/Download';
+import type { IgnoreReasonKey } from '../../new/lib/download';
 
-const loadDownloadQueue = async (
-  page: number,
-  channelId: string | null,
-  vid_type: string | null,
-  errorFilterFromUrl: string | null,
-  showIgnored: boolean,
-  search: string,
-) => {
+type DownloadQueueQuery = {
+  page?: number;
+  channelId?: string | null;
+  vid_type?: string | null;
+  errorFilterFromUrl?: string | null;
+  search?: string;
+  filter?: 'pending' | 'ignore';
+  ignoreReason?: IgnoreReasonKey;
+};
+
+const loadDownloadQueue = async ({
+  page,
+  channelId,
+  vid_type,
+  errorFilterFromUrl = null,
+  search,
+  filter = 'pending',
+  ignoreReason,
+}: DownloadQueueQuery = {}) => {
   const searchParams = new URLSearchParams();
 
   if (page) searchParams.append('page', page.toString());
-  if (channelId) searchParams.append('channel', channelId);
+  // An empty ID is a channel of its own: rows that a lookup stored without one.
+  if (channelId === '') searchParams.append('channel_unknown', 'true');
+  else if (channelId) searchParams.append('channel', channelId);
   if (vid_type) searchParams.append('vid_type', vid_type);
   if (search) searchParams.append('q', encodeURIComponent(search));
   if (errorFilterFromUrl !== null) searchParams.append('error', errorFilterFromUrl);
-  searchParams.append('filter', showIgnored ? 'ignore' : 'pending');
+  searchParams.append('filter', filter);
+  if (ignoreReason) searchParams.append('ignore_reason', ignoreReason);
 
   const endpoint = `/api/download/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 

@@ -1,3 +1,4 @@
+import { DatabaseBackup } from 'lucide-react';
 import useCanManageApp from '../../functions/useCanManageApp';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { ApiTokenSetting } from '../components/ApiTokenSetting';
@@ -13,9 +14,7 @@ import {
   SwitchSetting,
 } from '../components/SettingsRows';
 import { requestJson } from '../lib/settings';
-import { saveApplicationSetting } from '../lib/settingsApplication';
 import { useRowSave } from '../lib/settingsRow';
-import { useApplicationSettings } from '../lib/useApplicationSettings';
 import { useSchedules } from '../lib/useSchedules';
 import { Button } from '../ui/button';
 
@@ -24,12 +23,11 @@ function CreateBackup() {
   return (
     <SettingsRow
       label="Create backup"
-      help="Creates a native PostgreSQL backup in cache/backup. Media files are not included. Protect downloaded dumps as sensitive data."
+      help="Creates a native PostgreSQL backup in /cache/backup. Media files are not included. Protect downloaded dumps as sensitive data."
       states={[row.state]}
     >
       <Button
         variant="default"
-        size="sm"
         disabled={row.state.phase === 'saving'}
         onClick={() =>
           void row.run(
@@ -38,6 +36,7 @@ function CreateBackup() {
           )
         }
       >
+        <DatabaseBackup aria-hidden="true" />
         Run
       </Button>
     </SettingsRow>
@@ -71,31 +70,10 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
   );
 }
 
-function Application({ admin }: { admin: boolean }) {
-  const { settings, error, retry } = useApplicationSettings();
+function Application() {
   return (
     <SettingsGroup title="Application">
-      {!settings ? (
-        <SettingsLoad name="settings" error={error} retry={retry} />
-      ) : (
-        <SwitchSetting
-          id="enable-cast"
-          label="Cast"
-          help="Shows Google Cast in the video player."
-          checked={settings.application.enable_cast}
-          onSave={value => saveApplicationSetting('application', 'enable_cast', value)}
-        />
-      )}
-      {admin && (
-        <>
-          <ApiTokenSetting />
-          <SettingsRow label="Users" help="Users, permissions and passwords.">
-            <Button variant="outline" size="sm" asChild>
-              <a href="/admin/">Admin interface</a>
-            </Button>
-          </SettingsRow>
-        </>
-      )}
+      <ApiTokenSetting />
     </SettingsGroup>
   );
 }
@@ -114,7 +92,7 @@ function ManagedSystem() {
       right={
         <>
           <InterfaceSettings />
-          <Application admin={admin} />
+          {admin && <Application />}
         </>
       }
     />

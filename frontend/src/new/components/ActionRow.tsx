@@ -1,3 +1,4 @@
+import { X, type LucideIcon } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { requestJson } from '../lib/settings';
 import { useRowSave } from '../lib/settingsRow';
@@ -21,6 +22,7 @@ export function ActionRow({
   label,
   help,
   action,
+  icon: Icon,
   endpoint,
   options = false,
   danger = false,
@@ -28,6 +30,7 @@ export function ActionRow({
   label: string;
   help: ReactNode;
   action: string;
+  icon: LucideIcon;
   endpoint: string;
   options?: boolean;
   danger?: boolean;
@@ -35,7 +38,9 @@ export function ActionRow({
   const row = useRowSave(label);
   const [open, setOpen] = useState(false);
   const [ignoreErrors, setIgnoreErrors] = useState(false);
+  // The trigger only opens the dialog; the dialog's action is the main one. Danger is red in both.
   const variant = danger ? 'destructive' : 'default';
+  const trigger = danger ? 'destructive' : 'secondary';
   return (
     <SettingsRow label={label} help={help} states={[row.state]}>
       <AlertDialog
@@ -48,7 +53,8 @@ export function ActionRow({
         }}
       >
         <AlertDialogTrigger asChild>
-          <Button variant={variant} size="sm" disabled={row.state.phase === 'saving'}>
+          <Button variant={trigger} disabled={row.state.phase === 'saving'}>
+            <Icon aria-hidden="true" />
             {action}…
           </Button>
         </AlertDialogTrigger>
@@ -69,7 +75,10 @@ export function ActionRow({
             </div>
           )}
           <AlertDialogFooter>
-            <AlertDialogCancel>Cancel</AlertDialogCancel>
+            <AlertDialogCancel variant="secondary">
+              <X aria-hidden="true" />
+              Cancel
+            </AlertDialogCancel>
             <AlertDialogAction
               variant={variant}
               onClick={event => {
@@ -90,6 +99,7 @@ export function ActionRow({
                 );
               }}
             >
+              <Icon aria-hidden="true" />
               {action}
             </AlertDialogAction>
           </AlertDialogFooter>

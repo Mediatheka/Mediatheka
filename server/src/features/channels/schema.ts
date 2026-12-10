@@ -49,6 +49,8 @@ export type ChannelNav = {
 	has_pending: boolean;
 	has_ignored: boolean;
 	has_playlists: boolean;
+	/** False when checks skip regular videos for this channel; the page then opens on another tab. */
+	videos_on: boolean;
 	has_videos: boolean;
 	has_streams: boolean;
 	has_shorts: boolean;

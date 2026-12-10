@@ -13,6 +13,7 @@ import { mediaRouter } from "./features/media/index.ts";
 import { type PlaylistsDeps, playlistsRouter } from "./features/playlists/index.ts";
 import { type SearchDeps, searchRouter } from "./features/search/index.ts";
 import { type CookieDeps, cookieRouter, type SettingsService, settingsRouter } from "./features/settings/index.ts";
+import { type OriginStore, originsRouter } from "./features/setup/index.ts";
 import { type StatsDeps, statsRouter } from "./features/stats/index.ts";
 import { channelMethodFallbacks, type SubscriptionsDeps, subscriptionsRouter } from "./features/subscriptions/index.ts";
 import {
@@ -69,6 +70,8 @@ export type AppDeps = {
 	videos?: VideosDeps;
 	/** /api/search/; left out by tests that do not need a library database. */
 	search?: SearchDeps;
+	/** /api/appsettings/origins/: the web addresses the host and CSRF checks accept besides APP_HOST. */
+	origins?: OriginStore;
 	/** The built web UI and Django's 404 page for every path nothing else answers; mounted last. */
 	ui?: UiDeps;
 };
@@ -95,6 +98,7 @@ export function createApp({
 	media,
 	videos,
 	search,
+	origins,
 	ui,
 }: AppDeps) {
 	const base = new Hono();
@@ -106,6 +110,7 @@ export function createApp({
 		.route("/", systemRouter({ build, authenticate }));
 	if (settings) app.route("/", settingsRouter({ service: settings, authenticate }));
 	if (cookies) app.route("/", cookieRouter({ cookies, authenticate }));
+	if (origins) app.route("/", originsRouter({ store: origins, authenticate }));
 	if (channels) app.route("/", channelsRouter({ ...channels, authenticate }));
 	if (subscriptions) app.route("/", subscriptionsRouter({ ...subscriptions, authenticate }));
 	if (channels && subscriptions) app.route("/", channelMethodFallbacks(authenticate));

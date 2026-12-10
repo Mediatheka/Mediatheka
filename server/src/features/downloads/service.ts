@@ -8,7 +8,10 @@ import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import {
 	type DownloadAggs,
 	type DownloadWire,
+	IGNORE_REASONS,
 	IGNORE_ROLLING_WINDOW,
+	type IgnoredSummary,
+	type IgnoreReasonKey,
 	type ListQuery,
 	representItem,
 	type VideoType,
@@ -83,6 +86,12 @@ function startsWith(text: string): string {
 	return `${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
 }
 
+/** A row's ignore reason as IgnoreReasonKey; an unknown stored value counts as none. */
+const IGNORE_REASON = sql`CASE WHEN metadata ->> 'ignore_reason' IN (${sql.join(
+	IGNORE_REASONS.map((reason) => sql`${reason}`),
+	sql`, `,
+)}) THEN metadata ->> 'ignore_reason' ELSE 'none' END`;
+
 function listFilter(query: ListQuery): SQL {
 	const parts: SQL[] = [sql`TRUE`];
 	if (query.filter) parts.push(sql`status = ${query.filter}`);
@@ -91,6 +100,8 @@ function listFilter(query: ListQuery): SQL {
 	if (query.q) parts.push(sql`upper(title) LIKE upper(${startsWith(query.q)})`);
 	if (query.error === true) parts.push(sql`metadata ? 'message'`);
 	if (query.error === false) parts.push(sql`NOT (metadata ? 'message')`);
+	if (query.ignore_reason) parts.push(sql`${IGNORE_REASON} = ${query.ignore_reason}`);
+	if (query.channel_unknown) parts.push(sql`channel_id = ''`);
 	return sql.join(parts, sql` AND `);
 }
 
@@ -133,6 +144,57 @@ export async function downloadAggs(executor: Executor, status: string): Promise<
 			const channelId = String(row.channel_id);
 			return { key: [name, channelId], key_as_string: `${name}|${channelId}`, doc_count: Number(row.n) };
 		}),
+	};
+}
+
+const summaryRow = z.object({
+	channel_id: z.string(),
+	reason: z.enum([...IGNORE_REASONS, "none"]),
+	n: z.coerce.number(),
+	indexed_name: z.string().nullable(),
+	stored_name: z.string().nullable(),
+});
+
+/**
+ * GET /api/download/ignored/: the ignored rows by reason and by channel, optionally of one channel; an empty
+ * channel ID selects the rows without one. A channel is named by its channel row, else by the greatest non-empty
+ * name its rows stored, else by its ID.
+ */
+export async function ignoredSummary(executor: Executor, channelId?: string): Promise<IgnoredSummary> {
+	const rows = await executor.rows(sql`
+		SELECT d.channel_id, d.reason, count(*)::int AS n,
+			max(c.name) AS indexed_name, max(nullif(d.stored_name, '')) AS stored_name
+		FROM (
+			SELECT channel_id, metadata ->> 'channel_name' AS stored_name, ${IGNORE_REASON} AS reason FROM download
+			WHERE status = 'ignore' ${channelId === undefined ? sql`` : sql`AND channel_id = ${channelId}`}
+		) d LEFT JOIN channel c ON c.id = d.channel_id
+		GROUP BY d.channel_id, d.reason
+	`);
+	const reasons: Record<IgnoreReasonKey, number> = { rolling_window: 0, members_only: 0, title_filter: 0, none: 0 };
+	const channels = new Map<string, { indexed: string | null; stored: string | null; count: number }>();
+	for (const row of rows.map((raw) => summaryRow.parse(raw))) {
+		reasons[row.reason] += row.n;
+		const known = channels.get(row.channel_id) ?? { indexed: null, stored: null, count: 0 };
+		known.count += row.n;
+		known.indexed ??= row.indexed_name;
+		if (row.stored_name !== null && (known.stored === null || row.stored_name > known.stored))
+			known.stored = row.stored_name;
+		channels.set(row.channel_id, known);
+	}
+	return {
+		total: Object.values(reasons).reduce((sum, n) => sum + n, 0),
+		reasons,
+		channels: [...channels.entries()]
+			.map(([id, { indexed, stored, count }]) => ({
+				channel_id: id,
+				channel_name: indexed || stored || id,
+				channel_indexed: indexed !== null,
+				count,
+			}))
+			.sort(
+				(a, b) =>
+					b.count - a.count || a.channel_name.localeCompare(b.channel_name) || a.channel_id.localeCompare(b.channel_id),
+			),
 	};
 }
 

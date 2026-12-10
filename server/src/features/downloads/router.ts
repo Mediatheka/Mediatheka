@@ -11,11 +11,13 @@ import { pageSizeOf } from "../channels/service.ts";
 import {
 	type DownloadList,
 	type DownloadWire,
+	type IgnoredSummary,
 	parseAddList,
 	parseAddQuery,
 	parseBulkQuery,
 	parseBulkUpdate,
 	parseFilterQuery,
+	parseIgnoredQuery,
 	parseItemUpdate,
 	parseListQuery,
 	type StartedTask,
@@ -26,16 +28,22 @@ import {
 	downloadAggs,
 	downloadWire,
 	findDownload,
+	ignoredSummary,
 	listDownloads,
 	updateBulk,
 	updateStatus,
 } from "./service.ts";
+import { applyTitleFilter, channelFilterTitles, titleFilterConfirmation } from "./title-filter.ts";
 
 export type DownloadsDeps = {
 	database: Database;
 	/** Queues a task and returns its task ID (the job runner's enqueue). */
 	enqueue: (name: TaskName, data: Record<string, unknown>) => Promise<string>;
+	/** APP_MEDIA_DIR: applying a title filter deletes files there. Without it that route is absent. */
+	mediaDir?: string;
 };
+
+const CHANNEL_ID = ":channel_id{[-a-zA-Z0-9_]+}";
 
 // Django's URL converter <slug:video_id>.
 const ID = ":video_id{[-a-zA-Z0-9_]+}";
@@ -43,9 +51,44 @@ const ID = ":video_id{[-a-zA-Z0-9_]+}";
 const NOT_FOUND = { error: "Download item not found" } as const;
 
 /** /api/download/: the download queue, administrators only (django:download/views.py). */
-export function downloadsRouter({ database, enqueue, authenticate }: DownloadsDeps & { authenticate: Authenticate }) {
+export function downloadsRouter({
+	database,
+	enqueue,
+	mediaDir,
+	authenticate,
+}: DownloadsDeps & { authenticate: Authenticate }) {
 	const auth = requireAuth(authenticate);
-	return new Hono<AuthEnv>()
+	const router = new Hono<AuthEnv>();
+	if (mediaDir !== undefined) {
+		// The channel's title filter, applied to what is already archived. It lives here because the result is
+		// ignore rows of the download queue.
+		router.post(`/api/channel/${CHANNEL_ID}/title-filter/apply/`, auth, requireAdmin, async (c) => {
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			const confirmed = titleFilterConfirmation.safeParse(body.data);
+			if (!confirmed.success)
+				return c.json({ error: "Confirm the pattern and 1 to 1000 distinct videos with their titles." }, 400);
+			const result = await applyTitleFilter(database, mediaDir, c.req.param("channel_id"), confirmed.data);
+			if (result.ok) {
+				return c.json({ deleted: result.deleted, ...(result.skipped.length ? { skipped: result.skipped } : {}) });
+			}
+			const { status, ok: _ok, ...error } = result;
+			return c.json(error, status);
+		});
+	}
+	return router
+		.post(`/api/channel/${CHANNEL_ID}/title-filter/titles/`, auth, requireAdmin, async (c) => {
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			const pattern = (body.data as { pattern?: unknown } | null)?.pattern;
+			if (typeof pattern !== "string") return c.json({ error: "pattern must be a string" }, 400);
+			try {
+				return c.json(await channelFilterTitles(database, c.req.param("channel_id"), pattern, c.req.raw.signal));
+			} catch (error) {
+				if (error instanceof SyntaxError) return c.json({ error: `Invalid pattern: ${error.message}` }, 400);
+				throw error;
+			}
+		})
 		.get("/api/download/", auth, requireAdmin, async (c) => {
 			const query = QueryDict.fromUrl(c.req.url);
 			const parsed = parseListQuery(query);
@@ -112,6 +155,14 @@ export function downloadsRouter({ database, enqueue, authenticate }: DownloadsDe
 			return c.json(await downloadAggs(database, query.value.filter));
 		})
 		.all("/api/download/aggs/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
+		.get("/api/download/ignored/", auth, requireAdmin, async (c) => {
+			// Not in Django: the counts behind Settings → Downloads and a channel's Filter & Ignore tab.
+			const query = parseIgnoredQuery(QueryDict.fromUrl(c.req.url));
+			if (!query.ok) return c.json(query.errors, 400);
+			const channel = query.value.channel_unknown ? "" : query.value.channel;
+			return c.json((await ignoredSummary(database, channel)) satisfies IgnoredSummary);
+		})
+		.all("/api/download/ignored/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
 		.get(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
 			const row = await findDownload(database, c.req.param("video_id"));
 			if (!row) return c.json(NOT_FOUND, 404);

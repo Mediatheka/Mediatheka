@@ -12,9 +12,9 @@ type DownloadAggsType = {
   buckets: DownloadAggsBucket[];
 };
 
-const loadDownloadAggs = async (showIgnored: boolean) => {
+const loadDownloadAggs = async () => {
   const searchParams = new URLSearchParams();
-  searchParams.append('filter', showIgnored ? 'ignore' : 'pending');
+  searchParams.append('filter', 'pending');
   return APIClient<DownloadAggsType>(
     `/api/download/aggs/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`,
   );

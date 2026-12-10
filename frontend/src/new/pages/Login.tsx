@@ -1,3 +1,4 @@
+import { RotateCcw, LogIn } from 'lucide-react';
 import { useEffect, useState, type FormEvent } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import signIn from '../../api/actions/signIn';
@@ -19,7 +20,7 @@ export default function Login() {
   const [busy, setBusy] = useState(false);
   const [checking, setChecking] = useState(true);
   const [error, setError] = useState(
-    params.has('oidc_error') ? 'Authentik sign-in failed. Try again.' : '',
+    params.has('oidc_error') ? 'Single sign-on failed. Try again.' : '',
   );
   const [retry, setRetry] = useState(0);
   const [authOptions, setAuthOptions] = useState<AuthOptionsType | null>(null);
@@ -46,11 +47,11 @@ export default function Login() {
         if (!active) return;
         if (response.ok) window.location.replace(returnTo);
         else if (response.status !== 401 && response.status !== 403)
-          setError('Backend unavailable. Check your server configuration and retry.');
+          setError('Server unavailable. Check your server configuration and retry.');
         else setAnonymous(true);
       })
       .catch(() => {
-        if (active) setError('Backend unavailable. Check your server configuration and retry.');
+        if (active) setError('Server unavailable. Check your server configuration and retry.');
       })
       .finally(() => {
         if (active) setChecking(false);
@@ -86,23 +87,23 @@ export default function Login() {
       }
       setError(
         response.status === 400 || response.status === 401 || response.status === 403
-          ? 'Login failed. Check your username and password, then try again.'
-          : 'Login unavailable. Try again.',
+          ? 'Sign-in failed. Check your username and password, then try again.'
+          : 'Sign-in unavailable. Try again.',
       );
     } catch {
-      setError('Unable to reach backend. Try again.');
+      setError('Unable to reach the server. Try again.');
     } finally {
       setBusy(false);
     }
   }
-  // Password login is off while OIDC is on; unknown options keep the form.
+  // Password sign-in is off while OIDC is on; unknown options keep the form.
   const showForm = authOptions?.local_login_enabled !== false;
   const feedback = (
     <>
       {error && (
         <div role="alert" className="space-y-2">
           <p>{error}</p>
-          {!error.startsWith('Login failed') && (
+          {!error.startsWith('Sign-in failed') && (
             <>
               <Button
                 type="button"
@@ -113,6 +114,7 @@ export default function Login() {
                   setRetry(value => value + 1);
                 }}
               >
+                <RotateCcw aria-hidden="true" />
                 Retry connection
               </Button>
               <p className="text-sm text-muted-foreground">
@@ -127,14 +129,14 @@ export default function Login() {
   );
   return (
     <main className="mx-auto max-w-md space-y-4 p-6">
-      <title>YouTube Archivar | Welcome</title>
+      <title>YouTube Archivar | Sign in</title>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
             YouTube Archivar
           </CardTitle>
-          <CardDescription>Your Self Hosted YouTube Media Server</CardDescription>
+          <CardDescription>Your self-hosted YouTube library</CardDescription>
         </CardHeader>
         <CardContent>
           {authOptions?.oidc_enabled && authOptions.oidc_login_url === '/api/user/oidc/login/' && (
@@ -142,7 +144,7 @@ export default function Login() {
               className="mb-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               href={`${authOptions.oidc_login_url}?next=${encodeURIComponent(returnTo)}`}
             >
-              Sign in with Authentik
+              Sign in with single sign-on
             </a>
           )}
           {showForm ? (
@@ -181,7 +183,8 @@ export default function Login() {
               </div>
               {feedback}
               <Button variant="default" type="submit" disabled={busy || checking}>
-                {busy ? 'Signing in…' : 'Login'}
+                <LogIn aria-hidden="true" />
+                {busy ? 'Signing in…' : 'Sign in'}
               </Button>
             </form>
           ) : (

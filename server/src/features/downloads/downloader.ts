@@ -4,7 +4,7 @@ import { type SQL, sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { durationString } from "../../shared/lib/format.ts";
-import { pythonRegExp } from "../../shared/lib/python.ts";
+import { matchChannelTitles } from "../../shared/lib/title-match.ts";
 import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
 import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
@@ -168,21 +168,24 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	}
 
 	/** _auto_ignore: the channel's title filter, checked right before the download. */
-	async function autoIgnore(item: DownloadData): Promise<boolean> {
+	async function filterDownload(item: DownloadData): Promise<"allowed" | "ignored" | "blocked"> {
 		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
-		if (!owner) return false;
+		if (!owner) return "allowed";
 		const overrides = (owner.overrides ?? {}) as Record<string, unknown>;
 		const pattern = overrides.auto_ignore_filter;
 		const title = item.title;
-		if (typeof pattern !== "string" || !pattern || !title) return false;
-		let matches: boolean;
+		if (typeof pattern !== "string" || !pattern || !title) return "allowed";
 		try {
-			matches = pythonRegExp(pattern).test(title);
+			const [span] = await matchChannelTitles(pattern, [title]);
+			if (!span) return "allowed";
 		} catch (error) {
-			console.log(`${item.channel_id}: invalid auto-ignore filter: ${(error as Error).message}`);
-			return false;
+			const detail = error instanceof Error ? error.message : "Title matching failed";
+			const message = `Check the channel's title filter, then retry this video. ${detail}`;
+			// A channel rule is a per-item failure. An immediate job retry would see the same rule.
+			await recordDownloadFailure(deps.database, item.youtube_id, message, { now: now() });
+			await notify(item, message);
+			return "blocked";
 		}
-		if (!matches) return false;
 		await deps.database.rows(sql`
 			UPDATE download SET status = 'ignore',
 				metadata = metadata || jsonb_build_object('ignore_reason', ${IGNORE_TITLE_FILTER}::text)
@@ -190,7 +193,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		`);
 		await notify(item, "Auto-ignored by channel title filter");
 		console.log(`${item.youtube_id}: auto-ignored by channel title filter`);
-		return true;
+		return "ignored";
 	}
 
 	/** record_download_failure: the row stays pending with its message; a daily retry keeps no job ID. */
@@ -369,18 +372,15 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 				const item = await getNext(autoOnly);
 				if (!item) break;
 				const isStopped = await stopped();
-				let success = false;
-				let ignored = false;
+				let outcome: "downloaded" | "ignored" | "blocked" | "failed" | "stopped";
 				try {
-					await pending.keepalive(item.youtube_id, async () => {
-						if (isStopped) return;
-						if (await autoIgnore(item)) {
-							ignored = true;
-							return;
-						}
+					outcome = await pending.keepalive(item.youtube_id, async () => {
+						if (isStopped) return "stopped";
+						const filter = await filterDownload(item);
+						if (filter !== "allowed") return filter;
 						if (attempted.size > 0) await randSleep();
 						attempted.add(item.youtube_id);
-						success = await processQueued(item);
+						return (await processQueued(item)) ? "downloaded" : "failed";
 					});
 				} catch (error) {
 					await pending.release(item.youtube_id).catch(() => false);
@@ -389,13 +389,14 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 					}
 					throw error;
 				}
-				if (success || ignored) {
+				if (outcome === "downloaded" || outcome === "ignored") {
 					await pending.ack(item.youtube_id);
-					downloaded += success ? 1 : 0;
+					downloaded += outcome === "downloaded" ? 1 : 0;
 					consecutive = 0;
 					continue;
 				}
 				await pending.release(item.youtube_id);
+				if (outcome === "blocked") continue;
 				const newFailure = !isStopped && !item.daily_retry;
 				failed += newFailure ? 1 : 0;
 				consecutive += newFailure ? 1 : 0;

@@ -1,14 +1,12 @@
-import { Collection, CollectionImage, CollectionItem } from '../components/Collection';
-import { useEffect, useRef, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { CirclePause, CirclePlay, RotateCcw } from 'lucide-react';
+import { Collection } from '../components/Collection';
+import VideoCard from '../components/VideoCard';
+import { useEffect, useState } from 'react';
+import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import loadVideoById, { type VideoResponseType } from '../../api/loader/loadVideoById';
 import loadVideoNav, { type VideoNavResponseType } from '../../api/loader/loadVideoNav';
 import loadSimilarVideosById from '../../api/loader/loadSimilarVideosById';
-import { useAppSettingsStore } from '../../stores/AppSettingsStore';
 import getApiUrl from '../../configuration/getApiUrl';
-import updateWatchedState from '../../api/actions/updateWatchedState';
-import deleteVideoProgressById from '../../api/actions/deleteVideoProgressById';
-import { Progress } from '../ui/progress';
 import type { ApiResponseType } from '../../functions/APIClient';
 import Routes from '../routes';
 import VideoPlayer from '../components/VideoPlayer';
@@ -16,19 +14,8 @@ import VideoDetails from '../components/VideoDetails';
 import VideoActions from '../components/VideoActions';
 import GoogleCast from '../components/GoogleCast';
 import { Button } from '../ui/button';
-import {
-  AlertDialog,
-  AlertDialogAction,
-  AlertDialogCancel,
-  AlertDialogContent,
-  AlertDialogDescription,
-  AlertDialogFooter,
-  AlertDialogHeader,
-  AlertDialogTitle,
-} from '../ui/alert-dialog';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { playerMediaUrl } from '../lib/player';
-import { duration, isoDate } from '../videoMetadata';
 
 function dataOrThrow<T>(response: ApiResponseType<T>): T | undefined {
   if (response.error || response.status < 200 || response.status >= 300)
@@ -39,35 +26,14 @@ function dataOrThrow<T>(response: ApiResponseType<T>): T | undefined {
 export default function Video() {
   const { videoId } = useParams<{ videoId: string }>();
   const navigate = useNavigate();
-  const { appSettingsConfig } = useAppSettingsStore();
+  // A link with a start time (a subtitle excerpt) means: play from there.
+  const [query] = useSearchParams();
+  const startAt = query.has('t');
   const [video, setVideo] = useState<VideoResponseType>();
   const [nav, setNav] = useState<VideoNavResponseType[]>([]);
   const [similar, setSimilar] = useState<VideoResponseType[]>([]);
   const [errors, setErrors] = useState<Record<string, string>>({});
   const [revision, setRevision] = useState(0);
-  const [similarPending, setSimilarPending] = useState(false);
-  const [clearProgressTarget, setClearProgressTarget] = useState<string | null>(null);
-  const [clearProgressError, setClearProgressError] = useState('');
-  const clearProgressTrigger = useRef<HTMLButtonElement | null>(null);
-  const mutateSimilar = async (operation: () => Promise<ApiResponseType<unknown>>) => {
-    setSimilarPending(true);
-    try {
-      dataOrThrow(await operation());
-      setErrors(previous => {
-        const next = { ...previous };
-        delete next['similar video action'];
-        return next;
-      });
-      refresh();
-    } catch {
-      setErrors(previous => ({
-        ...previous,
-        'similar video action': 'Action failed. Retry using video action button.',
-      }));
-    } finally {
-      setSimilarPending(false);
-    }
-  };
   const [seek, setSeek] = useState<number>();
   const [autoplayPlaylist, setAutoplayPlaylist] = useState(() =>
     localStorage.getItem('playlistAutoplay') === 'true'
@@ -75,12 +41,6 @@ export default function Video() {
       : '',
   );
   const refresh = () => setRevision(value => value + 1);
-
-  useEffect(() => {
-    clearProgressTrigger.current = null;
-    setClearProgressTarget(null);
-    setClearProgressError('');
-  }, [videoId]);
 
   useEffect(() => {
     if (!videoId) return;
@@ -129,6 +89,7 @@ export default function Video() {
             Could not load {key}: {error}
           </p>
           <Button variant="default" onClick={refresh}>
+            <RotateCcw aria-hidden="true" />
             Retry
           </Button>
         </div>
@@ -141,7 +102,10 @@ export default function Video() {
             video={current}
             seekToTimestamp={seek}
             setSeekToTimestamp={setSeek}
-            autoplay={Boolean(autoplayPlaylist)}
+            autoplay={Boolean(autoplayPlaylist) || startAt}
+            overlay={
+              <GoogleCast video={current} setRefresh={refresh} onWatchStateChanged={refresh} />
+            }
             onWatchStateChanged={refresh}
             onVideoEnd={() => {
               const next = nav.find(item => item.playlist_meta.playlist_id === autoplayPlaylist)
@@ -151,28 +115,25 @@ export default function Video() {
           />
           {autoplayPlaylist && errors['playlist navigation'] && (
             <p role="alert">
-              Autoplay unavailable: playlist navigation failed. Retry loading above or disable
-              autoplay.
+              Autoplay is unavailable because playlist navigation failed. Retry loading above or
+              turn off autoplay.
             </p>
           )}
-          <div className="flex flex-wrap items-start justify-between gap-3">
-            <div>
-              <h1 className="text-2xl font-bold tracking-tight md:text-3xl">{current.title}</h1>
-              <p className="text-sm text-muted-foreground">
-                Duration: {duration(current.player.duration)}
-              </p>
-            </div>
-            {appSettingsConfig.application.enable_cast && (
-              <GoogleCast video={current} setRefresh={refresh} onWatchStateChanged={refresh} />
-            )}
-          </div>
           <VideoDetails
             key={`details-${current.youtube_id}`}
             video={current}
             onSeek={setSeek}
             onRefresh={refresh}
+            actions={
+              <div className="flex flex-wrap items-center gap-2">
+                <VideoActions
+                  key={`actions-${current.youtube_id}`}
+                  video={current}
+                  onRefresh={refresh}
+                />
+              </div>
+            }
           />
-          <VideoActions key={`actions-${current.youtube_id}`} video={current} onRefresh={refresh} />
           {nav.map(item => (
             <Card key={item.playlist_meta.playlist_id}>
               <CardHeader>
@@ -188,9 +149,7 @@ export default function Video() {
               </CardHeader>
               <CardContent className="space-y-4">
                 <Button
-                  variant={
-                    autoplayPlaylist === item.playlist_meta.playlist_id ? 'secondary' : 'outline'
-                  }
+                  variant="default"
                   aria-pressed={autoplayPlaylist === item.playlist_meta.playlist_id}
                   onClick={() =>
                     setAutoplayPlaylist(value =>
@@ -200,7 +159,14 @@ export default function Video() {
                     )
                   }
                 >
-                  Autoplay: {autoplayPlaylist === item.playlist_meta.playlist_id ? 'On' : 'Off'}
+                  {autoplayPlaylist === item.playlist_meta.playlist_id ? (
+                    <CirclePause aria-hidden="true" />
+                  ) : (
+                    <CirclePlay aria-hidden="true" />
+                  )}
+                  {autoplayPlaylist === item.playlist_meta.playlist_id
+                    ? 'Turn off autoplay'
+                    : 'Turn on autoplay'}
                 </Button>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(['playlist_previous', 'playlist_next'] as const).map(key => {
@@ -234,130 +200,25 @@ export default function Video() {
             </Card>
           ))}
           {autoplayPlaylist && (
-            <Button variant="outline" onClick={() => setAutoplayPlaylist('')}>
-              Disable playlist autoplay
+            <Button variant="secondary" onClick={() => setAutoplayPlaylist('')}>
+              <CirclePause aria-hidden="true" />
+              Turn off playlist autoplay
             </Button>
           )}
-          <section className="space-y-3" aria-label="Similar videos">
-            <h2 className="text-xl font-semibold">Similar videos</h2>
-            <Collection grid>
-              {similar.map(item => (
-                <CollectionItem
-                  key={item.youtube_id}
-                  media={
-                    <Link to={Routes.Video(item.youtube_id)} aria-label={`Play ${item.title}`}>
-                      <CollectionImage src={playerMediaUrl(item.vid_thumb_url, getApiUrl())} />
-                    </Link>
-                  }
-                  title={
-                    <Link to={Routes.Video(item.youtube_id)} title={item.title}>
-                      {item.title}
-                    </Link>
-                  }
-                >
-                  <Link
-                    className="text-sm text-muted-foreground hover:underline"
-                    to={Routes.Channel(item.channel.channel_id)}
-                  >
-                    {item.channel.channel_name}
-                  </Link>
-                  <p className="text-sm">
-                    {duration(item.player.duration)} ·{' '}
-                    {item.player.watched ? 'Watched' : 'Unwatched'}
-                  </p>
-                  <p className="text-sm text-muted-foreground">{isoDate(item.published)}</p>
-                  <Progress
-                    value={Math.min(100, Math.max(0, item.player.progress || 0))}
-                    aria-label="Watch progress"
-                  />
-                  <div className="mt-3 flex flex-wrap gap-2">
-                    <Button
-                      variant={item.player.watched ? 'secondary' : 'default'}
-                      disabled={similarPending}
-                      onClick={() =>
-                        void mutateSimilar(() =>
-                          updateWatchedState({
-                            id: item.youtube_id,
-                            is_watched: !item.player.watched,
-                          }),
-                        )
-                      }
-                    >
-                      {item.player.watched ? 'Mark unwatched' : 'Mark watched'}
-                    </Button>
-                    {Boolean(item.player.progress) && (
-                      <Button
-                        variant="destructive"
-                        disabled={similarPending}
-                        onClick={event => {
-                          clearProgressTrigger.current = event.currentTarget;
-                          setClearProgressError('');
-                          setClearProgressTarget(item.youtube_id);
-                        }}
-                      >
-                        Delete watch progress
-                      </Button>
-                    )}
-                  </div>
-                </CollectionItem>
-              ))}
-            </Collection>
-          </section>
+          {similar.length > 0 && (
+            <section className="space-y-3" aria-labelledby="similar-heading">
+              <h2 id="similar-heading" className="text-xl font-semibold">
+                Similar videos
+              </h2>
+              <Collection grid>
+                {similar.map(item => (
+                  <VideoCard key={item.youtube_id} video={item} refresh={refresh} />
+                ))}
+              </Collection>
+            </section>
+          )}
         </>
       )}
-      <AlertDialog
-        open={clearProgressTarget !== null}
-        onOpenChange={open => {
-          if (!open && !similarPending) setClearProgressTarget(null);
-        }}
-      >
-        <AlertDialogContent
-          onCloseAutoFocus={event => {
-            event.preventDefault();
-            const trigger = clearProgressTrigger.current;
-            if (trigger?.isConnected) trigger.focus();
-            clearProgressTrigger.current = null;
-          }}
-          aria-labelledby="clear-progress-title"
-          aria-describedby="clear-progress-description"
-        >
-          <AlertDialogHeader>
-            <AlertDialogTitle id="clear-progress-title">Delete watch progress?</AlertDialogTitle>
-            <AlertDialogDescription id="clear-progress-description">
-              Delete saved watch progress for video {clearProgressTarget}. This cannot be undone.
-            </AlertDialogDescription>
-          </AlertDialogHeader>
-          {clearProgressError && (
-            <p role="alert" className="text-sm text-foreground">
-              {clearProgressError}
-            </p>
-          )}
-          <AlertDialogFooter>
-            <AlertDialogCancel disabled={similarPending}>Cancel</AlertDialogCancel>
-            <AlertDialogAction
-              variant="destructive"
-              disabled={similarPending}
-              onClick={async event => {
-                event.preventDefault();
-                if (!clearProgressTarget || similarPending) return;
-                setSimilarPending(true);
-                setClearProgressError('');
-                try {
-                  dataOrThrow(await deleteVideoProgressById(clearProgressTarget));
-                  setClearProgressTarget(null);
-                  refresh();
-                } catch {
-                  setClearProgressError('Watch progress could not be deleted. Retry or cancel.');
-                } finally {
-                  setSimilarPending(false);
-                }
-              }}
-            >
-              {similarPending ? 'Deleting…' : 'Delete watch progress'}
-            </AlertDialogAction>
-          </AlertDialogFooter>
-        </AlertDialogContent>
-      </AlertDialog>
     </main>
   );
 }

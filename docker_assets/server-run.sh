@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
-# Start the new server (Dockerfile.server): wait for PostgreSQL and migrate, then keep web, worker
-# in one container failure domain, as Django's image did.
+# Start the new server (Dockerfile.server): run the web setup if the install has none yet, wait for PostgreSQL and
+# migrate, then keep web and worker in one container failure domain, as Django's image did.
 set -euo pipefail
 
 APP_DIR=$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)
@@ -8,6 +8,11 @@ readonly APP_DIR
 
 main() {
 	cd "$APP_DIR/server"
+
+	# The web setup of a fresh install: with neither POSTGRES_* variables nor a finished setup in /cache it serves only
+	# the setup screens and health until the user has set up the database and the first administrator, then ends, so
+	# the start continues below in the same container run. Otherwise it ends at once.
+	bun src/index.ts setup
 
 	# The one-shot startup step: waits up to 120 s for PostgreSQL 18, applies the migrations as the restricted
 	# application role, creates the cache folders, the startup settings and the initial administrator.

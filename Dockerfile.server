@@ -65,7 +65,10 @@ FROM python:3.14.7-slim-trixie AS runtime
 
 ARG APP_BUILD_VERSION="local"
 ARG APP_BUILD_REVISION="unknown"
-LABEL org.opencontainers.image.version="$APP_BUILD_VERSION" \
+LABEL org.opencontainers.image.title="YouTube Archivar" \
+    org.opencontainers.image.description="Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and watch them in the browser." \
+    org.opencontainers.image.licenses="GPL-3.0-only" \
+    org.opencontainers.image.version="$APP_BUILD_VERSION" \
     org.opencontainers.image.revision="$APP_BUILD_REVISION"
 RUN python -c 'import json,os; os.makedirs("/app",exist_ok=True); json.dump({"version": os.environ["APP_BUILD_VERSION"], "revision": os.environ["APP_BUILD_REVISION"]}, open("/app/build-identity.json", "w"))'
 ARG YT_DLP_VERSION=""

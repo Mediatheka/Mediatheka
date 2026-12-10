@@ -1,9 +1,11 @@
-import { useEffect, useRef, useState, createElement } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Cast } from 'lucide-react';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
 import updateVideoProgressById from '../../api/actions/updateVideoProgressById';
 import getApiUrl from '../../configuration/getApiUrl';
 import { playerCastStart, playerMediaUrl } from '../lib/player';
 import { Button } from '../ui/button';
+import { cn } from '../lib/utils';
 
 type CastMedia = { metadata: { title?: string; images?: unknown[] }; tracks?: unknown[] };
 type CastRequest = { currentTime?: number };
@@ -75,6 +77,7 @@ export default function GoogleCast({ video, setRefresh, onWatchStateChanged }: P
   const [ready, setReady] = useState(false);
   const [error, setError] = useState('');
   const [pending, setPending] = useState(false);
+  const [connected, setConnected] = useState(false);
   useEffect(() => {
     latest.current = { video, setRefresh, onWatchStateChanged };
   }, [video, setRefresh, onWatchStateChanged]);
@@ -85,8 +88,7 @@ export default function GoogleCast({ video, setRefresh, onWatchStateChanged }: P
     try {
       await castStart.current?.start();
     } catch {
-      if (mounted.current)
-        setError('Cast playback failed or was cancelled. Select Cast video to retry.');
+      if (mounted.current) setError('Cast playback failed or was cancelled. Select Cast to retry.');
     } finally {
       if (mounted.current) setPending(false);
     }
@@ -185,8 +187,9 @@ export default function GoogleCast({ video, setRefresh, onWatchStateChanged }: P
       };
       const connected = () => {
         if (disposed) return;
+        setConnected(player.isConnected);
         void castStart.current?.connected(player.isConnected).catch(() => {
-          if (!disposed) setError('Cast playback failed. Select Cast video to retry.');
+          if (!disposed) setError('Cast playback failed. Select Cast to retry.');
         });
       };
       const time = () => {
@@ -201,6 +204,7 @@ export default function GoogleCast({ video, setRefresh, onWatchStateChanged }: P
         [framework.RemotePlayerEventType.IS_PAUSED_CHANGED, paused],
       ];
       listeners.forEach(([type, listener]) => controller.addEventListener(type, listener));
+      setConnected(player.isConnected);
       cleanup = () =>
         listeners.forEach(([type, listener]) => controller.removeEventListener(type, listener));
       setReady(true);
@@ -214,7 +218,7 @@ export default function GoogleCast({ video, setRefresh, onWatchStateChanged }: P
     const existing = document.querySelector('script[src*="gstatic.com/cv/js/sender/"]');
     let script: HTMLScriptElement | undefined;
     const failed = () => {
-      if (!disposed) setError('Google Cast could not load. Reload page to retry.');
+      if (!disposed) setError('Google Cast could not load. Reload the page to retry.');
     };
     if (!existing) {
       script = document.createElement('script');
@@ -234,19 +238,35 @@ export default function GoogleCast({ video, setRefresh, onWatchStateChanged }: P
     };
   }, []);
 
+  // Cast is always on, but shown only where it works: without the framework (Firefox, Safari, a blocked
+  // script) there is no icon and no message.
+  if (!ready) return null;
   return (
-    <div className="space-y-2">
-      <div className="flex items-center gap-3">
-        <Button variant="default" disabled={!ready || pending} onClick={() => void start()}>
-          {pending ? 'Connecting…' : 'Cast video'}
-        </Button>
-        {createElement('google-cast-launcher', {
-          className: 'block size-8',
-          'aria-label': 'Cast connection controls',
-        })}
-      </div>
+    <div className="flex flex-col items-end gap-2">
+      <Button
+        variant="ghost"
+        size="icon"
+        className={cn(
+          'text-white hover:bg-white/20 hover:text-white',
+          (connected || pending) && 'text-primary hover:text-primary',
+        )}
+        aria-label={connected ? 'Casting' : 'Cast'}
+        aria-pressed={connected}
+        title={pending ? 'Connecting…' : 'Cast'}
+        disabled={pending}
+        onClick={() => {
+          // While casting, the chooser lets the viewer stop or switch devices; loading again would restart playback.
+          if (connected)
+            void (window as CastWindow).cast?.framework.CastContext.getInstance()
+              .requestSession()
+              .catch(() => {});
+          else void start();
+        }}
+      >
+        <Cast />
+      </Button>
       {error && (
-        <p role="alert" className="text-sm text-foreground">
+        <p role="alert" className="max-w-xs rounded-md bg-black/70 px-2 py-1 text-sm text-white">
           {error}
         </p>
       )}

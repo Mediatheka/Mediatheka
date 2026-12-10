@@ -33,7 +33,7 @@ try {
   const settings = '/settings/downloads/';
   const channel = `/channel/${encodeURIComponent(SCHEDULE_TEST_CHANNEL)}/configuration/`;
   const checks = 'Channel checks';
-  const playlists = 'Playlist scans';
+  const playlists = 'Playlist checks';
   // Settings: each schedule is edited in its row and saves on change.
   const row = title => page.getByRole('combobox', { name: `${title} schedule`, exact: true });
   const saved = title =>
@@ -45,14 +45,14 @@ try {
     await row(playlists).waitFor();
     assert.equal(await row(playlists).inputValue(), 'custom');
     assert.equal(
-      await page.getByRole('textbox', { name: /^Playlist scans cron/ }).inputValue(),
+      await page.getByRole('textbox', { name: /^Playlist checks cron/ }).inputValue(),
       '15 8,21 1-5',
     );
   }
-  // Channel page: the schedule card, saving on change as well.
+  // Channel page: the schedule group, saving on change as well.
   const panel = title =>
     page
-      .locator('[data-slot="card"]')
+      .locator('[data-slot="channel-checks"]')
       .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
   const mode = title => panel(title).getByRole('combobox', { name: `${title} schedule` });
   const save = async title => {
@@ -68,7 +68,7 @@ try {
   await page.getByLabel('Password').fill(SCHEDULE_TEST_PASSWORD);
   await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/api/user/login/') && response.ok()),
-    page.getByRole('button', { name: 'Login' }).click(),
+    page.getByRole('button', { name: 'Sign in' }).click(),
   ]);
   await page.waitForURL(url => !url.pathname.startsWith('/login'));
   await page.goto(new URL(settings, base).href);
@@ -82,8 +82,10 @@ try {
   ]);
   await page.goto(new URL(channel, base).href);
   await checkMode(checks, 'inherit');
-  await panel(checks).getByText('Effective schedule: Auto (global setting)').waitFor();
-  await panel(checks).getByText('Reason: No reliable cadence; check within 6 hours').waitFor();
+  await panel(checks).getByText('Auto (global setting)', { exact: true }).waitFor();
+  await panel(checks)
+    .getByText('No reliable cadence; check within 6 hours', { exact: true })
+    .waitFor();
   await page.goto(new URL(settings, base).href);
   await row(checks).selectOption('daily');
   await saved(checks);
@@ -100,9 +102,9 @@ try {
   await checkPlaylists();
   await page.goto(new URL(channel, base).href);
   await checkMode(checks, 'inherit');
-  await panel(checks).getByText('Effective schedule: Daily (global setting)').waitFor();
+  await panel(checks).getByText('Daily (global setting)', { exact: true }).waitFor();
   await panel(checks)
-    .getByText(/Next due: \d{4}-\d{2}-\d{2} 19:45/)
+    .getByText(/^\d{4}-\d{2}-\d{2} 19:45$/)
     .waitFor();
   await mode(checks).selectOption('custom');
   await cron(checks).fill('15 8/2 *');
@@ -115,7 +117,7 @@ try {
   await save(checks);
   await page.reload();
   await checkMode(checks, 'auto');
-  await panel(checks).getByText('Effective schedule: Auto (channel override)').waitFor();
+  await panel(checks).getByText('Auto (channel override)', { exact: true }).waitFor();
   await panel(checks)
     .getByText(/Prediction pending/)
     .waitFor();
@@ -123,16 +125,17 @@ try {
   await save(checks);
   await page.reload();
   await checkMode(checks, 'off');
-  await panel(checks).getByText('Effective schedule: Off (channel override)').waitFor();
+  await panel(checks).getByText('Off (channel override)', { exact: true }).waitFor();
+  await panel(checks).getByText('Automatic checks are off.', { exact: true }).waitFor();
   assert.equal(
     await panel(checks)
-      .getByText(/Next due:/)
+      .getByText(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/)
       .count(),
     0,
   );
   await mode(checks).selectOption('inherit');
   await save(checks);
-  await panel(checks).getByText('Effective schedule: Daily (global setting)').waitFor();
+  await panel(checks).getByText('Daily (global setting)', { exact: true }).waitFor();
   console.log('Scheduling and channel configuration read, save, reload and validation passed.');
 } finally {
   await browser.close();

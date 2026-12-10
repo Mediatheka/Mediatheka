@@ -1,126 +1,350 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import test from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import ts from 'typescript';
 
 const read = path => readFileSync(new URL(`../src/new/${path}`, import.meta.url), 'utf8');
-function button(path, label) {
-  const source = ts.createSourceFile(
-    path,
-    read(path),
-    ts.ScriptTarget.Latest,
-    true,
-    ts.ScriptKind.TSX,
+// Every Button, AlertDialogAction and AlertDialogCancel in the modern UI, outside the stock ui/ copies.
+function sourceFiles(dir = new URL('../src/new/', import.meta.url)) {
+  return readdirSync(dir, { withFileTypes: true }).flatMap(entry =>
+    entry.isDirectory()
+      ? entry.name === 'ui'
+        ? []
+        : sourceFiles(new URL(entry.name + '/', dir))
+      : entry.name.endsWith('.tsx')
+        ? [fileURLToPath(new URL(entry.name, dir))]
+        : [],
   );
-  const found = [];
-  function visit(node) {
-    if (
-      ts.isJsxElement(node) &&
-      node.openingElement.tagName.getText(source).match(/^(Button|AlertDialogAction)$/)
-    ) {
+}
+const iconLike = text =>
+  /^<(?:[A-Z]\w*|request\.icon)\b[^>]*\/>$/.test(text) ||
+  /^\{[^{}]*\?\s*\(?\s*<[A-Z]\w*[^>]*\/>\s*\)?\s*:\s*\(?\s*<[A-Z]\w*[^>]*\/>\s*\)?\s*\}$/.test(
+    text,
+  ) ||
+  /^\{playlistIcons\[\w+\]\}$/.test(text);
+function collect() {
+  const all = [];
+  for (const path of sourceFiles()) {
+    const file = path.slice(path.indexOf('/src/new/') + '/src/new/'.length);
+    const source = ts.createSourceFile(
+      path,
+      readFileSync(path, 'utf8'),
+      ts.ScriptTarget.Latest,
+      true,
+      ts.ScriptKind.TSX,
+    );
+    const visit = node => {
       if (
-        node.children
-          .map(child => child.getText(source))
-          .join('')
-          .replace(/\s+/g, ' ')
-          .trim() === label
+        ts.isJsxElement(node) &&
+        /^(Button|AlertDialogAction|AlertDialogCancel)$/.test(
+          node.openingElement.tagName.getText(source),
+        )
       ) {
-        found.push(
-          Object.fromEntries(
-            node.openingElement.attributes.properties
-              .filter(ts.isJsxAttribute)
-              .map(prop => [prop.name.getText(source), prop.initializer?.getText(source)]),
-          ),
+        const attrs = Object.fromEntries(
+          node.openingElement.attributes.properties
+            .filter(ts.isJsxAttribute)
+            .map(prop => [prop.name.getText(source), prop.initializer?.getText(source) ?? true]),
         );
+        // asChild buttons render their only element child, so the icon and text live there.
+        const host = attrs.asChild ? node.children.find(ts.isJsxElement) : node;
+        const children = (host?.children ?? []).filter(child => child.getText(source).trim());
+        const parts = children.map(child => child.getText(source).replace(/\s+/g, ' ').trim());
+        const wrapped =
+          children[0] &&
+          ts.isJsxElement(children[0]) &&
+          children[0].openingElement.tagName.getText(source) === 'span'
+            ? children[0].children
+                .filter(child => child.getText(source).trim())
+                .map(child => child.getText(source).replace(/\s+/g, ' ').trim())
+            : undefined;
+        const icon = iconLike(parts[0] ?? '')
+          ? parts[0]
+          : wrapped && iconLike(wrapped[0])
+            ? wrapped[0]
+            : undefined;
+        const text = (wrapped ?? parts)
+          .filter(part => !iconLike(part))
+          .join(' ')
+          .concat(wrapped ? ' ' + parts.slice(1).join(' ') : '')
+          .trim();
+        all.push({
+          file,
+          line: source.getLineAndCharacterOfPosition(node.getStart(source)).line + 1,
+          attrs,
+          icon,
+          text,
+        });
       }
-    }
-    ts.forEachChild(node, visit);
+      ts.forEachChild(node, visit);
+    };
+    visit(source);
   }
-  visit(source);
-  assert.equal(found.length, 1, `${path}: ${label}`);
+  return all;
+}
+const all = collect();
+function button(file, text) {
+  const found = all.filter(entry => entry.file === file && entry.text.includes(text));
+  assert.equal(found.length, 1, file + ': ' + text + ' (' + found.length + ')');
   return found[0];
 }
+// Controls the rule set leaves alone: pagination, the main nav menu, field-like toolbar triggers,
+// the inline description link, and header chrome that is an icon itself.
+const exempt = entry =>
+  entry.file === 'main.tsx' ||
+  entry.file === 'components/PageNav.tsx' ||
+  entry.attrs.size === '"icon"' ||
+  /^(Previous|Next|Last|\{(previous|next)Page\})/.test(entry.text) ||
+  (entry.file === 'components/CollectionToolbar.tsx' && entry.text.startsWith('Filter and sort')) ||
+  (entry.file === 'components/VideoDetails.tsx' && entry.attrs['aria-expanded'] === '{expanded}') ||
+  (entry.file === 'components/TaskNotifications.tsx' && entry.attrs['aria-label'] === '{label}') ||
+  (entry.file === 'components/SearchSpotlight.tsx' && entry.attrs['aria-label'] === '"Search"');
 
-test('constructive actions are primary; utilities and destructive consent stay distinct', () => {
-  for (const label of ['Rescan subscriptions', 'Start download', 'Add to queue']) {
-    const props = button('pages/Download.tsx', label);
-    assert.equal(props.variant, '"default"', label);
-    assert.match(props.disabled, /pending/);
-  }
-  assert.equal(button('pages/Download.tsx', 'Refresh').variant, '"outline"');
-  assert.equal(button('pages/Download.tsx', 'Confirm forget').variant, '"destructive"');
-  assert.equal(
-    button('components/useConfirm.tsx', "{request.actionLabel ?? 'Confirm'}").variant,
-    "{request.variant ?? 'destructive'}",
-  );
-  assert.equal(button('pages/Login.tsx', "{busy ? 'Signing in…' : 'Login'}").variant, '"default"');
-  // Schedules save on change: no Edit popover, no separate Save button.
-  for (const file of ['components/ScheduleRow.tsx', 'components/ChannelCheckSchedule.tsx'])
-    assert.doesNotMatch(read(file), /Save schedule|>\s*Edit\s*</);
-  const toggle = button(
-    'components/VideoActions.tsx',
-    "{video.player.watched ? 'Mark unwatched' : 'Mark watched'}",
-  );
-  assert.equal(toggle.variant, "{video.player.watched ? 'secondary' : 'default'}");
-  assert.equal(toggle['aria-pressed'], undefined);
-  const subscription = button(
-    'components/PlaylistList.tsx',
-    "{pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'}",
-  );
-  assert.equal(subscription.variant, "{playlist.playlist_subscribed ? 'outline' : 'default'}");
-  assert.equal(subscription['aria-pressed'], undefined);
-  const follow = button(
-    'components/VideoDetails.tsx',
-    "{channel.channel_followed ? 'Unfollow' : 'Follow'}",
-  );
-  assert.equal(follow.variant, "{channel.channel_followed ? 'secondary' : 'default'}");
-});
-
-test('video cards and the inline player show watched and unwatched apart', () => {
-  for (const [component, watched] of [
-    ['VideoCard', 'video.player.watched'],
-    ['EmbeddableVideoPlayer', 'current.player.watched'],
-  ]) {
-    // Prettier wraps the icon choice in parentheses once the line gets long.
-    const path = `components/${component}.tsx`;
-    const wrapped = /\? \(\s*<Check/.test(read(path));
-    const toggle = button(
-      path,
-      wrapped
-        ? `{${watched} ? ( <Check aria-hidden="true" /> ) : ( <Circle aria-hidden="true" /> )}<span>Watched</span>`
-        : `{${watched} ? <Check aria-hidden="true" /> : <Circle aria-hidden="true" />}<span>Watched</span>`,
+test('every text button uses primary, secondary or destructive and leads with an icon', () => {
+  assert.ok(all.length > 100, 'collected ' + all.length + ' buttons');
+  const variants = new Set(['default', 'secondary', 'destructive']);
+  for (const entry of all.filter(entry => !exempt(entry))) {
+    const where = entry.file + ':' + entry.line + ' ' + entry.text;
+    const variant = entry.attrs.variant;
+    // A variant computed elsewhere (ActionRow, useConfirm, the bulk list) is checked by its own case below.
+    const literals =
+      typeof variant === 'string'
+        ? [...variant.matchAll(/^"(\w+)"$|[?:]\s*'(\w+)'/g)].map(m => m[1] ?? m[2])
+        : [];
+    if (typeof variant === 'string' && literals.length)
+      for (const value of literals) assert.ok(variants.has(value), where + ': ' + variant);
+    assert.equal(
+      entry.attrs['data-variant'],
+      undefined,
+      where + ': admin actions use the secondary variant',
     );
-    assert.equal(toggle.variant, `{${watched} ? 'default' : 'outline'}`);
-    assert.equal(toggle['aria-pressed'], `{${watched}}`);
+    assert.ok(entry.icon, where + ': no leading icon');
+    assert.match(entry.icon, /aria-hidden="true"|playlistIcons/, where);
   }
+  assert.doesNotMatch(all.map(entry => JSON.stringify(entry.attrs)).join(''), /data-variant/);
 });
 
-test('admin-only actions use the admin color tokens', () => {
-  const actions = read('lib/adminActions.ts');
-  assert.match(actions, /bg-admin text-admin-foreground/);
-  assert.match(actions, /text-admin/);
-  for (const [path, uses] of [
-    ['components/ChannelsList.tsx', /adminOutline[\s\S]*adminFilled/],
-    ['components/PlaylistList.tsx', /adminOutline : adminFilled/],
-    ['pages/Channels.tsx', /<AdminFormDialog[\s\S]*className=\{adminOutline\}/],
-    ['pages/Playlists.tsx', /<AdminFormDialog[\s\S]*<AdminFormDialog/],
+test('one icon per action across the app', () => {
+  const rules = [
+    [/^(?!Play \/).*\bRetry\b/, /RotateCcw/],
+    [/^Play \/ Retry/, /<Play /],
+    [/\b(Delete|Forget|forget)\b/, /Trash2/],
+    [/\bRefresh(ing)?\b/, /RefreshCw/],
+    [/\b(Unfollow|Follow)\b/, /UserMinus|UserPlus/],
+    [/\b(Uns|S)ubscribe\b/, /BellOff|BellPlus/],
+    [/^Cancel$|^Dismiss$/, /<X /],
+    [/[Ww]atched/, /<Check |<Undo2 /],
+    [/autoplay/, /CirclePlay|CirclePause/],
+    [/^(Download file|Download now|Download|Start download)\b/, /Download/],
+    [/\bShow (more|less)|advanced/, /Chevron(Up|Down)/],
+    [/\bRevoke\b/, /ShieldOff/],
+  ];
+  let checked = 0;
+  for (const entry of all.filter(entry => !exempt(entry)))
+    for (const [label, icon] of rules)
+      if (label.test(entry.text)) {
+        checked++;
+        assert.match(entry.icon, icon, entry.file + ':' + entry.line + ' ' + entry.text);
+      }
+  assert.ok(checked > 40, 'checked ' + checked);
+});
+
+test('toggles keep one variant in both states; primary actions stay primary', () => {
+  for (const [file, text] of [
+    ['components/VideoActions.tsx', "video.player.watched ? 'Mark as unwatched'"],
+    ['pages/Channel.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
+    ['components/ChannelDiscover.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
+    ['components/VideoDetails.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
+    ['components/ChannelsList.tsx', "followed ? 'Unfollow' : 'Follow'"],
+    ['pages/Download.tsx', 'Check subscriptions now'],
+    ['pages/Download.tsx', 'Start download'],
+    ['pages/Download.tsx', 'Add to queue'],
+    ['pages/Login.tsx', "'Sign in'"],
+    ['pages/Search.tsx', 'Search'],
+    ['components/VideoActions.tsx', 'Download file'],
   ])
-    assert.match(read(path), uses, path);
+    assert.equal(button(file, text).attrs.variant, '"default"', file + ': ' + text);
+  const autoplay = button('pages/Video.tsx', "'Turn off autoplay'");
+  assert.equal(autoplay.attrs.variant, '"default"');
+  assert.match(autoplay.attrs['aria-pressed'], /autoplayPlaylist ===/);
+  assert.equal(branch(autoplay.icon, true), '<CirclePause aria-hidden="true" />');
+  assert.equal(branch(autoplay.icon, false), '<CirclePlay aria-hidden="true" />');
+  assert.equal(branch(autoplay.text, true), "'Turn off autoplay'");
+  assert.equal(branch(autoplay.text, false), "'Turn on autoplay'");
 });
 
-test('database backup deletion stays destructive; download stays utility', () => {
-  assert.equal(
-    button(
-      'components/SettingsBackups.tsx',
-      "{pending === backup.filename ? 'Working…' : 'Delete'}",
-    ).variant,
-    '"destructive"',
+// The branch of a `{condition ? a : b}` expression that applies when the condition is `state`.
+function branch(expression, state) {
+  const match = expression.match(
+    /^\{[^?]+\?\s*\(?\s*([\s\S]+?)\s*\)?\s*:\s*\(?\s*([\s\S]+?)\s*\)?\s*\}$/,
   );
-  assert.equal(button('components/SettingsBackups.tsx', 'Download').variant, '"outline"');
+  assert.ok(match, expression);
+  return state ? match[1] : match[2];
+}
+
+test('the video card and the video page show the same watched toggle in both states', () => {
+  const label = "{video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}";
+  for (const file of ['components/VideoCard.tsx', 'components/VideoActions.tsx']) {
+    const toggle = button(file, label);
+    assert.equal(toggle.attrs.variant, '"default"', file);
+    assert.equal(toggle.attrs['aria-pressed'], '{video.player.watched}', file);
+    // Watched: the click undoes it. Not watched: the click marks it.
+    assert.equal(branch(toggle.icon, true), '<Undo2 aria-hidden="true" />', file);
+    assert.equal(branch(toggle.icon, false), '<Check aria-hidden="true" />', file);
+    assert.equal(branch(toggle.text, true), "'Mark as unwatched'", file);
+    assert.equal(branch(toggle.text, false), "'Mark as watched'", file);
+  }
+  // The card keeps the video title in its accessible name.
+  assert.match(
+    button('components/VideoCard.tsx', label).attrs['aria-label'],
+    /\$\{video\.player\.watched \? 'Mark as unwatched' : 'Mark as watched'\}: \$\{video\.title\}/,
+  );
+});
+
+test('replacing the cookie is destructive; adding it is not', () => {
+  const trigger = button('components/CookieSetting.tsx', "{replace ? 'Replace' : 'Add'}");
+  assert.equal(trigger.attrs.variant, "{replace ? 'destructive' : 'secondary'}");
+  const submit = button('components/CookieSetting.tsx', "'Replace cookie' : 'Save cookie'");
+  assert.equal(submit.attrs.variant, "{replace ? 'destructive' : 'default'}");
+  assert.equal(branch(submit.icon, true), '<Replace aria-hidden="true" />');
+  assert.equal(branch(submit.icon, false), '<Save aria-hidden="true" />');
+});
+
+test('settings task dialogs: secondary trigger and primary action, destructive on both when dangerous', () => {
+  const source = read('components/ActionRow.tsx');
+  const flows = danger => ({
+    trigger: danger ? 'destructive' : 'secondary',
+    action: danger ? 'destructive' : 'default',
+  });
+  assert.match(source, /const variant = danger \? 'destructive' : 'default';/);
+  assert.match(source, /const trigger = danger \? 'destructive' : 'secondary';/);
+  assert.equal(button('components/ActionRow.tsx', '{action} …').attrs.variant, '{trigger}');
+  const action = all.filter(
+    entry => entry.file === 'components/ActionRow.tsx' && entry.text === '{action}',
+  );
+  assert.equal(action.length, 1);
+  assert.equal(action[0].attrs.variant, '{variant}');
+  const library = read('components/LibrarySettings.tsx');
+  const rows = library
+    .split('<ActionRow')
+    .slice(1)
+    .map(row => row.split('/>')[0]);
+  const importRow = rows.find(row => row.includes('action="Import"'));
+  const rescanRow = rows.find(row => row.includes('action="Rescan"'));
+  assert.deepEqual(flows(/\bdanger\b/.test(importRow)), {
+    trigger: 'secondary',
+    action: 'default',
+  });
+  assert.deepEqual(flows(/\bdanger\b/.test(rescanRow)), {
+    trigger: 'destructive',
+    action: 'destructive',
+  });
+});
+
+test('secondary and admin actions share the muted secondary variant', () => {
+  for (const [file, text] of [
+    ['components/VideoDetails.tsx', "channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'"],
+    ['components/PlaylistList.tsx', "playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'"],
+    ['pages/Playlist.tsx', "'Unsubscribe channel' : 'Subscribe channel'"],
+    ['pages/Playlist.tsx', "'Unsubscribe playlist' : 'Subscribe playlist'"],
+    ['pages/Channel.tsx', "'Saving…' : 'Unsubscribe'"],
+    ['components/ChannelsList.tsx', "'Saving…' : 'Unsubscribe'"],
+    ['pages/Channels.tsx', 'Follow all'],
+    ['pages/Channels.tsx', 'Subscribe all'],
+    ['components/ChannelRequests.tsx', 'Reject'],
+    ['components/DownloadItem.tsx', 'Ignore <span'],
+    ['components/DownloadItem.tsx', 'Force ignore'],
+    ['components/SettingsBackups.tsx', 'Download'],
+    ['pages/Download.tsx', 'Refresh'],
+    ['components/TaskNotifications.tsx', "'Stopping…' : 'Stop'"],
+  ])
+    assert.equal(button(file, text).attrs.variant, '"secondary"', file + ': ' + text);
+  // The admin dialog trigger is secondary; its submit is the dialog's main action, so primary.
+  assert.equal(button('components/AdminFormDialog.tsx', '{trigger}').attrs.variant, '"secondary"');
+  assert.equal(button('components/AdminFormDialog.tsx', 'Cancel').attrs.variant, '"secondary"');
+  assert.equal(
+    button('components/AdminFormDialog.tsx', '{pending ? pendingSubmit : submit}').attrs.variant,
+    '"default"',
+  );
+  // Marking a channel or playlist unwatched drops the account's watch records and playback
+  // positions (server changeWatched); the confirm names both.
+  for (const file of ['pages/Channel.tsx', 'pages/Playlist.tsx'])
+    assert.match(
+      read(file),
+      /deletes which of them you watched, when, and where you stopped in each/,
+    );
+  assert.match(read('components/PresetMenu.tsx'), /variant=\{admin \? 'secondary' : 'default'\}/);
+  // Ignoring is reversible from the ignored list, so neither Ignore nor Force ignore asks first.
+  assert.doesNotMatch(read('components/DownloadItem.tsx'), /Force-ignore/);
+});
+
+test('destructive actions are red and confirmed; reversible ones are not', () => {
+  for (const [file, text] of [
+    ['components/VideoCollection.tsx', "'Scheduling…' : 'Redownload'"],
+    ['components/ChannelConfiguration.tsx', 'Save rolling window'],
+    ['pages/Playlist.tsx', 'Mark as unwatched'],
+    ['pages/Channel.tsx', 'Delete channel'],
+    ['components/VideoActions.tsx', 'Delete video'],
+    ['components/SettingsBackups.tsx', "'Working…' : 'Delete'"],
+    ['components/ApiTokenSetting.tsx', 'Revoke'],
+    ['components/CookieSetting.tsx', 'Revoke'],
+    ['pages/Download.tsx', 'Confirm forget'],
+  ])
+    assert.equal(button(file, text).attrs.variant, '"destructive"', file + ': ' + text);
+  assert.equal(
+    button('pages/Channel.tsx', "'Mark all as watched' : 'Mark all as unwatched'").attrs.variant,
+    "{watched ? 'secondary' : 'destructive'}",
+  );
+  // Each destructive confirm states its own destructive variant.
+  for (const [file, label] of [
+    [
+      'components/VideoCollection.tsx',
+      "actionLabel: 'Redownload',\n          variant: 'destructive'",
+    ],
+    [
+      'components/ChannelConfiguration.tsx',
+      "actionLabel: 'Save rolling window',\n                          variant: 'destructive'",
+    ],
+    [
+      'pages/Channel.tsx',
+      "actionLabel: 'Mark all as unwatched',\n                        variant: 'destructive'",
+    ],
+    [
+      'pages/Playlist.tsx',
+      "actionLabel: 'Mark as unwatched',\n                    variant: 'destructive'",
+    ],
+  ])
+    assert.ok(read(file).includes(label), file + ': ' + label);
+  assert.match(read('components/LibrarySettings.tsx'), /action="Rescan"[\s\S]*?\bdanger\b/);
+  assert.match(
+    read('components/ActionRow.tsx'),
+    /const variant = danger \? 'destructive' : 'default';/,
+  );
+});
+
+test('a confirm dialog repeats the variant and icon of the action it confirms', () => {
+  const confirm = read('components/useConfirm.tsx');
+  // No default: every caller states the variant, so a harmless confirm cannot turn red by accident.
+  assert.match(
+    confirm,
+    /variant: 'default' \| 'secondary' \| 'destructive';\n\s+icon: LucideIcon;/,
+  );
+  assert.equal(
+    button('components/useConfirm.tsx', "request.actionLabel ?? 'Confirm'").attrs.variant,
+    '{request.variant}',
+  );
+  assert.equal(
+    button('components/useConfirm.tsx', "request.actionLabel ?? 'Confirm'").icon,
+    '<request.icon aria-hidden="true" />',
+  );
+  assert.match(
+    read('lib/bulkChannels.ts'),
+    /actionLabel: 'Follow all',\s+variant: 'secondary' as const,\s+icon: UserPlus,/,
+  );
 });
 
 test('stock button renders semantic variant, pressed state, and native disabled guard', () => {
@@ -147,7 +371,49 @@ test('stock button renders semantic variant, pressed state, and native disabled 
   assert.match(html, /disabled:opacity-50/);
 });
 
-// WCAG relative luminance: OKLCH → linear sRGB, gamut clip, encoded-sRGB alpha compositing.
+test('every button variant gets the visible foerge-theme focus outline', () => {
+  const app = read('foerge-app.css');
+  // Solid outline in the control's own text colour, inset so neighbours and clipping cannot hide it.
+  assert.match(
+    app,
+    /:is\(:is\(button, a, \[role="button"\]\)\[data-variant\], a\[data-slot="badge"\]\):focus-visible \{[^}]*outline: 2px solid currentColor;[^}]*outline-offset: -3px;/,
+  );
+  const exports = {};
+  const require = createRequire(import.meta.url);
+  runInNewContext(
+    ts.transpileModule(read('ui/button.tsx'), {
+      compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
+    }).outputText,
+    {
+      exports,
+      require: name =>
+        name === '../lib/utils'
+          ? { cn: (...values) => values.filter(Boolean).join(' ') }
+          : require(name),
+    },
+  );
+  const block = read('ui/button.tsx').split('variant: {')[1].split('size: {')[0];
+  const variants = [...block.matchAll(/^ {8}(\w+):/gm)].map(([, name]) => name);
+  assert.deepEqual(variants, ['default', 'destructive', 'outline', 'secondary', 'ghost', 'link']);
+  for (const variant of variants) {
+    const html = renderToStaticMarkup(createElement(exports.Button, { variant }, 'Go'));
+    assert.match(html, new RegExp(`^<button[^>]*data-variant="${variant}"`), variant);
+  }
+  const admin = renderToStaticMarkup(
+    createElement(exports.Button, { 'data-variant': 'admin' }, 'Subscribe'),
+  );
+  assert.match(admin, /^<button[^>]*data-variant="admin"/);
+  const link = renderToStaticMarkup(
+    createElement(
+      exports.Button,
+      { asChild: true, variant: 'outline' },
+      createElement('a', { href: '/' }, 'Home'),
+    ),
+  );
+  assert.match(link, /^<a[^>]*data-variant="outline"/);
+});
+
+// WCAG relative luminance: hex or OKLCH → linear sRGB, gamut clip, encoded-sRGB alpha compositing.
 const linear = v => (v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4);
 const encoded = v => (v <= 0.0031308 ? 12.92 * v : 1.055 * v ** (1 / 2.4) - 0.055);
 function rgb([L, C, h]) {
@@ -164,36 +430,64 @@ function rgb([L, C, h]) {
 }
 const luminance = rgb =>
   rgb.reduce((sum, value, i) => sum + value * [0.2126, 0.7152, 0.0722][i], 0);
+// foerge-app.css paints these variants with color-mix in sRGB: hover and pressed mix 8 % foreground
+// into the fill; admin and link ink mix 52 % primary with the foreground.
+const mix = (a, b, weight) =>
+  a.map((v, i) => linear(encoded(v) * weight + encoded(b[i]) * (1 - weight)));
 test('primary, destructive and admin button text meets 4.5:1 on page/card/popover, normal and hover, both themes', () => {
-  const css = read('style.css');
-  assert.match(read('ui/button.tsx'), /text-destructive-foreground.*dark:text-background/);
+  const css = read('foerge-theme.css');
+  const app = read('foerge-app.css');
+  assert.match(
+    read('style.css'),
+    /@import '\.\/foerge-theme\.css';\s*(?:\/\*[\s\S]*?\*\/\s*)?@import '\.\/foerge-app\.css';/,
+  );
+  assert.match(app, /color-mix\(in srgb, var\(--primary\) 92%, var\(--foreground\)\)/);
+  assert.match(app, /color-mix\(in srgb, var\(--destructive\) 92%, var\(--foreground\)\)/);
+  assert.match(app, /color: var\(--destructive-foreground\);/);
+  assert.match(app, /color-mix\(in srgb, var\(--primary\) 52%, var\(--foreground\)\)/);
+  assert.match(app, /color-mix\(in srgb, var\(--primary\) 14%, transparent\)/);
   for (const [theme, block] of [
-    ['light', css.split(':root.new-ui {')[1].split('}')[0]],
-    ['dark', css.split('.new-ui.dark {')[1].split('}')[0]],
+    ['light', css.split('\n:root {')[1].split('}')[0]],
+    ['dark', css.split('\n.dark {')[1].split('}')[0]],
   ]) {
     const colors = Object.fromEntries(
-      [...block.matchAll(/--([\w-]+): oklch\(([^)]+)\)/g)].map(([, name, value]) => [
-        name,
-        rgb(value.split(' ').map(Number)),
-      ]),
+      [...block.matchAll(/--([\w-]+): (?:oklch\(([^)]+)\)|#([\da-f]{6}));/g)].map(
+        ([, name, value, hex]) => [
+          name,
+          hex
+            ? [0, 2, 4].map(i => linear(parseInt(hex.slice(i, i + 2), 16) / 255))
+            : rgb(value.split(' ').map(Number)),
+        ],
+      ),
     );
-    // Outlined admin buttons put admin-colored text on the page surfaces.
-    for (const surface of ['background', 'card', 'popover']) {
-      const values = [luminance(colors.admin), luminance(colors[surface])].sort((a, b) => a - b);
-      const ratio = (values[1] + 0.05) / (values[0] + 0.05);
-      assert.ok(ratio >= 4.5, `${theme} admin text on ${surface}: ${ratio}`);
-    }
-    for (const variant of ['primary', 'destructive', 'admin']) {
-      const foreground =
-        variant === 'destructive' && theme === 'dark'
-          ? colors.background
-          : colors[`${variant}-foreground`];
-      for (const state of ['normal', 'hover']) {
-        const alpha = state === 'hover' ? 0.9 : 1;
+    const adminInk = mix(colors.primary, colors.foreground, 0.52);
+    // [variant, text, fill, fill alpha normal, fill alpha hover, fill on hover]
+    const variants = [
+      [
+        'primary',
+        colors['primary-foreground'],
+        colors.primary,
+        1,
+        1,
+        mix(colors.primary, colors.foreground, 0.92),
+      ],
+      [
+        'destructive',
+        colors['destructive-foreground'],
+        colors.destructive,
+        1,
+        1,
+        mix(colors.destructive, colors.foreground, 0.92),
+      ],
+      ['admin', adminInk, colors.primary, 0.1, 0.14, colors.primary],
+    ];
+    for (const [variant, foreground, fill, normal, hover, hoverFill] of variants) {
+      for (const [state, alpha, paint] of [
+        ['normal', normal, fill],
+        ['hover', hover, hoverFill],
+      ]) {
         const ratios = ['background', 'card', 'popover'].map(surface => {
-          const background = colors[variant].map((v, i) =>
-            linear(encoded(v) * alpha + encoded(colors[surface][i]) * (1 - alpha)),
-          );
+          const background = mix(paint, colors[surface], alpha);
           const values = [luminance(foreground), luminance(background)].sort((a, b) => a - b);
           return (values[1] + 0.05) / (values[0] + 0.05);
         });

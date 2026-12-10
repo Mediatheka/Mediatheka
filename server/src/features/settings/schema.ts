@@ -9,6 +9,7 @@ import {
 	rollingWindowSizeField,
 	ServerError,
 } from "../../shared/lib/drf-fields.ts";
+import type { CustomTheme } from "./custom-theme.ts";
 
 // Port of django:appsettings/src/config.py (CONFIG_DEFAULTS, the TypedDicts) and
 // django:appsettings/serializers.py (AppConfigSerializer and its sections).
@@ -41,7 +42,8 @@ export type DownloadsSettings = {
 	integrate_sponsorblock: boolean;
 };
 
-export type ApplicationSection = { enable_cast: boolean };
+// Cast is always on, so the former enable_cast setting is gone.
+export type ApplicationSection = { custom_theme?: CustomTheme };
 
 /** app_settings.sections as Django's AppConfigType describes it. */
 export type AppSettings = {
@@ -74,9 +76,7 @@ export const SETTINGS_DEFAULTS: AppSettings = {
 		throttledratelimit: null,
 		integrate_sponsorblock: false,
 	},
-	application: {
-		enable_cast: false,
-	},
+	application: {},
 };
 
 type Declared = Field<unknown> & {
@@ -84,6 +84,7 @@ type Declared = Field<unknown> & {
 	optional?: boolean;
 	/** default=…: a missing stored key is answered with it. */
 	fallback?: Json;
+	writeOnly?: boolean;
 };
 
 const optional = (field: Field<unknown>): Declared => ({ ...field, optional: true });
@@ -114,14 +115,25 @@ const SECTIONS: Record<keyof AppSettings, Record<string, Declared>> = {
 		integrate_sponsorblock: booleanField(),
 	},
 	application: {
-		enable_cast: booleanField(),
+		theme_url: {
+			allowNull: true,
+			writeOnly: true,
+			parse(value) {
+				if (typeof value !== "string") throw new FieldError("Enter a tweakcn theme URL.");
+				return value;
+			},
+			represent: (value) => value,
+		},
 	},
 };
 
 const SECTION_NAMES = Object.keys(SECTIONS) as (keyof AppSettings)[];
 
 /** A validated partial update: only the sections and keys the request named. */
-export type SettingsUpdate = { [S in keyof AppSettings]?: Partial<AppSettings[S]> };
+type WritableSettings = Omit<AppSettings, "application"> & {
+	application: { theme_url: string | null };
+};
+export type SettingsUpdate = { [S in keyof WritableSettings]?: Partial<WritableSettings[S]> };
 
 type ErrorBody = { [key: string]: string | string[] | ErrorBody };
 
@@ -220,6 +232,7 @@ export function representSettings(stored: Record<string, Json>): AppSettings {
 		if (!isObject(section)) throw new ServerError(`stored section ${name} is not an object`);
 		const values: Record<string, Json> = {};
 		for (const [key, field] of Object.entries(SECTIONS[name])) {
+			if (field.writeOnly) continue;
 			if (!(key in section)) {
 				// Field.get_attribute: default, then null, then skip an optional field, else KeyError.
 				if (field.fallback !== undefined) values[key] = field.fallback;
@@ -230,6 +243,7 @@ export function representSettings(stored: Record<string, Json>): AppSettings {
 			const value = section[key] ?? null;
 			values[key] = value === null ? null : field.represent(value);
 		}
+		if (name === "application" && isObject(section.custom_theme)) values.custom_theme = section.custom_theme;
 		out[name] = values;
 	}
 	return out as AppSettings;

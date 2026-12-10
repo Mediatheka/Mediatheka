@@ -1,3 +1,4 @@
+import { CircleCheck } from 'lucide-react';
 import assert from 'node:assert/strict';
 import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -46,13 +47,17 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     );
     const html = renderToStaticMarkup(createElement(ChannelRequestForm, { onChange() {} }));
     assert.match(html, /<label[^>]*>Request a channel<input[^>]*maxLength="300"/);
-    assert.match(html, /<button[^>]*disabled=""[^>]*>Request channel<\/button>/);
+    assert.match(
+      html,
+      /<button[^>]*disabled=""[^>]*><svg[^>]*lucide-send[\s\S]*?<\/svg>Request channel<\/button>/,
+    );
 
     // Approve is a menu button: labelled per request, announced as a menu, Radix owns the keys.
     const { PresetMenu } = await server.ssrLoadModule('/src/new/components/PresetMenu.tsx');
     const menu = renderToStaticMarkup(
       createElement(PresetMenu, {
         label: 'Approve',
+        icon: CircleCheck,
         ariaLabel: 'Approve https://example.com/@handle',
         onSelect() {},
       }),
@@ -60,6 +65,23 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     assert.match(menu, /<button[^>]*aria-haspopup="menu"/);
     assert.match(menu, /aria-expanded="false"/);
     assert.match(menu, /aria-label="Approve https:\/\/example.com\/@handle"/);
+    // Without the admin flag the trigger keeps the stock variant; admin actions use the secondary look.
+    assert.match(menu, /<button[^>]*data-variant="default"/);
+    const adminMenu = renderToStaticMarkup(
+      createElement(PresetMenu, {
+        label: 'Approve',
+        icon: CircleCheck,
+        ariaLabel: 'Approve',
+        admin: true,
+        onSelect() {},
+      }),
+    );
+    assert.match(adminMenu, /<button[^>]*data-variant="secondary"/);
+    assert.match(
+      adminMenu,
+      /lucide-circle-check[\s\S]*?<\/svg>Approve<svg[^>]*lucide-chevron-down/,
+    );
+    assert.doesNotMatch(adminMenu, /data-variant="default"/);
     const { MENU_CHOICES, derivePreset, presetBody } = await server.ssrLoadModule(
       '/src/new/lib/channelPresets.ts',
     );

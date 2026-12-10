@@ -74,6 +74,32 @@ test('download contract accepts fields omitted by backend serializer', () => {
   assert.equal(response.data[0].youtube_id, 'id');
 });
 
+test('ignored summary contract requires every reason count and channel field', async () => {
+  const { assertIgnoredSummary, IGNORE_GROUPS } = await import('../src/new/lib/download.ts');
+  const summary = {
+    total: 3,
+    reasons: { rolling_window: 1, members_only: 0, title_filter: 1, none: 1 },
+    channels: [{ channel_id: 'c', channel_name: 'n', channel_indexed: true, count: 3 }],
+  };
+  assert.deepEqual(assertIgnoredSummary({ status: 200, data: summary }), summary);
+  assert.deepEqual(
+    IGNORE_GROUPS.map(group => group.reason),
+    ['none', 'rolling_window', 'members_only', 'title_filter'],
+  );
+  assert.throws(
+    () =>
+      assertIgnoredSummary({
+        status: 200,
+        data: { ...summary, reasons: { rolling_window: 1, title_filter: 1, none: 1 } },
+      }),
+    /Invalid ignored videos response/,
+  );
+  assert.throws(
+    () => assertIgnoredSummary({ status: 403, error: { error: 'Forbidden' } }),
+    /Forbidden/,
+  );
+});
+
 test('ignored downloads name the reason, rows without one are user ignores', async () => {
   const { downloadStatusLabel } = await import('../src/new/lib/download.ts');
   assert.equal(downloadStatusLabel({ status: 'pending' }), 'Pending');

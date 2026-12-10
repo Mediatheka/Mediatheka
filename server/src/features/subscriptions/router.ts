@@ -215,7 +215,7 @@ export function subscriptionsRouter({
 				if (!found) return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
 				const body = await requestData(c);
 				if ("response" in body) return body.response;
-				const parsed = parseChannelUpdate(body.data, isHtmlInput(c.req.header("Content-Type")));
+				const parsed = await parseChannelUpdate(body.data, isHtmlInput(c.req.header("Content-Type")));
 				if (!parsed.ok) return c.json(parsed.errors, 400);
 				const update = parsed.value;
 				const wasSubscribed = found.subscribed === true;

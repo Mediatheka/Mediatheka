@@ -1,4 +1,4 @@
-# Development compose only; production deployment must use the release image workflow.
+# Local development only. The passwords below are examples for this file; never reuse them elsewhere.
 services:
   youtube-archivar:
     container_name: youtube-archivar
@@ -18,11 +18,11 @@ services:
       - POSTGRES_PORT=5432
       - POSTGRES_DB=youtube_archivar
       - POSTGRES_USER=app
-      - POSTGRES_PASSWORD=app-secret-change-me
-      - APP_HOST=http://youtube-archivar.local:8000
+      - POSTGRES_PASSWORD=app-secret-change-me # local development only
+      - APP_HOST=http://localhost:8000
       - APP_USERNAME=admin
-      - APP_PASSWORD=verysecret
-      - TZ=America/New_York
+      - APP_PASSWORD=verysecret # local development only
+      - TZ=UTC
     healthcheck:
       test: ["CMD", "curl", "-f", "http://localhost:8000/api/health/"]
       interval: 2m
@@ -39,8 +39,8 @@ services:
     environment:
       POSTGRES_DB: postgres
       POSTGRES_USER: bootstrap
-      POSTGRES_PASSWORD: bootstrap-secret-change-me
-      POSTGRES_APP_PASSWORD: app-secret-change-me
+      POSTGRES_PASSWORD: bootstrap-secret-change-me # local development only
+      POSTGRES_APP_PASSWORD: app-secret-change-me # local development only
     volumes:
       - postgres:/var/lib/postgresql
       - ./docker_assets/postgres-init:/docker-entrypoint-initdb.d:ro

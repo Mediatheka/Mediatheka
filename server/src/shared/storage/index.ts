@@ -6,3 +6,4 @@ export {
 	StorageError,
 	StorageKeyError,
 } from "./storage.ts";
+export { checkStorageWritable, type ProcessOwner } from "./writable.ts";

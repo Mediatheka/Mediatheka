@@ -1,4 +1,4 @@
-import { ChevronDownIcon } from 'lucide-react';
+import { ChevronDownIcon, type LucideIcon } from 'lucide-react';
 import { MENU_CHOICES, type PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
 import {
@@ -12,26 +12,29 @@ import {
 // Radix provides the menu keyboard model: Enter/Space/ArrowDown open, arrows move, Escape closes.
 export function PresetMenu({
   label,
+  icon: Icon,
   ariaLabel,
   disabled,
   onSelect,
-  className,
+  admin = false,
 }: {
   label: string;
+  icon: LucideIcon;
   ariaLabel: string;
   disabled?: boolean;
   onSelect: (choice: PresetChoice) => void;
-  className?: string;
+  /** Marks the trigger as an administrator-only action, which uses the secondary look. */
+  admin?: boolean;
 }) {
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
-          size="sm"
-          className={`min-h-10 ${className ?? ''}`}
+          variant={admin ? 'secondary' : 'default'}
           disabled={disabled}
           aria-label={ariaLabel}
         >
+          <Icon aria-hidden="true" />
           {label}
           <ChevronDownIcon aria-hidden="true" />
         </Button>

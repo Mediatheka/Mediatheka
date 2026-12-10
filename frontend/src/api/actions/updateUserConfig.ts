@@ -19,7 +19,6 @@ export type UserConfigType = {
   hide_watched: boolean | null;
   hide_watched_channel: boolean | null;
   hide_watched_playlist: boolean | null;
-  show_ignored_only: boolean;
   show_subed_only: boolean | null;
   show_followed_only: boolean;
   show_subed_only_playlists: boolean | null;

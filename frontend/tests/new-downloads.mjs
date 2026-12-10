@@ -52,16 +52,17 @@ test('backend first/two-page/final navigation preserves false sentinel', () => {
   assert.equal(nextPage({ ...first, last_page: 4, next_pages: [2, 3] }), 2);
 });
 test('query identities include every filter and deletion scope excludes unsupported filters', () => {
-  const key = downloadQueryKey(0, 'A', null, null, false, 'title');
-  assert.notEqual(key, downloadQueryKey(0, 'B', null, null, false, 'title'));
-  assert.notEqual(key, downloadQueryKey(0, 'A', null, 'true', false, 'title'));
+  const key = downloadQueryKey(0, 'A', null, null, 'title');
+  assert.notEqual(key, downloadQueryKey(0, 'B', null, null, 'title'));
+  assert.notEqual(key, downloadQueryKey(0, 'A', null, 'true', 'title'));
+  assert.equal(downloadBulkScope('A', 'videos'), 'status: pending; channel: A; type: videos');
   assert.equal(
-    downloadBulkScope(false, 'A', 'videos'),
-    'status: pending; channel: A; type: videos',
+    downloadBulkScope(null, null, 'true'),
+    'status: pending; channel: all; type: all; error: true',
   );
   assert.equal(
-    downloadBulkScope(true, null, null, 'true'),
-    'status: ignore; channel: all; type: all; error: true',
+    downloadBulkScope(null, 'streams'),
+    'status: pending; channel: all; type: live streams',
   );
 });
 

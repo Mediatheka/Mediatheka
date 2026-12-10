@@ -1,6 +1,7 @@
 {
   "name": "YouTube Archivar",
-  "short_name": "YouTube Archivar",
+  "short_name": "Archivar",
+  "description": "Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and watch them in the browser.",
   "icons": [
     {
       "src": "android-chrome-192x192.png",
@@ -11,6 +12,12 @@
       "src": "android-chrome-512x512.png",
       "sizes": "512x512",
       "type": "image/png"
+    },
+    {
+      "src": "maskable-512x512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "theme_color": "#195dc0",

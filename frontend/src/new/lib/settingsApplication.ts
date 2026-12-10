@@ -2,6 +2,7 @@ import APIClient from '../../functions/APIClient';
 import type { AppSettingsConfigType } from '../../api/loader/loadAppsettingsConfig';
 import type { CookieStateType } from '../../api/loader/loadCookie';
 import { useAppSettingsStore } from '../../stores/AppSettingsStore';
+import { isCustomTheme } from './customTheme';
 
 type ApiResponse<T> = { status: number; data?: T; error?: { error?: string } };
 /** @public Loaded by new-settings-application.mjs through VM. */
@@ -20,6 +21,10 @@ function record(value: unknown, name: string): Record<string, unknown> {
     throw new Error(`Invalid ${name} response.`);
   return value as Record<string, unknown>;
 }
+// Names the field so a report pinpoints it, inside a sentence a reader can act on.
+function invalidSetting(field: string) {
+  return new Error(`The server returned invalid settings (${field}). Reload to retry.`);
+}
 function nullableNumber(value: unknown) {
   return value === null || (typeof value === 'number' && Number.isFinite(value));
 }
@@ -30,31 +35,31 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
   const downloads = record(root.downloads, 'downloads');
   const application = record(root.application, 'application');
   for (const key of ['channel_size', 'live_channel_size', 'shorts_channel_size'])
-    if (!nullableNumber(subscriptions[key])) throw new Error(`Invalid subscriptions.${key}.`);
+    if (!nullableNumber(subscriptions[key])) throw invalidSetting(`subscriptions.${key}`);
   if (typeof subscriptions.auto_start !== 'boolean')
-    throw new Error('Invalid subscriptions.auto_start.');
+    throw invalidSetting('subscriptions.auto_start');
   if (
     subscriptions.podcast_detection !== undefined &&
     typeof subscriptions.podcast_detection !== 'boolean'
   )
-    throw new Error('Invalid subscriptions.podcast_detection.');
+    throw invalidSetting('subscriptions.podcast_detection');
   if (!['archive_all', 'keep_latest', 'custom'].includes(String(subscriptions.default_preset)))
-    throw new Error('Invalid subscriptions.default_preset.');
+    throw invalidSetting('subscriptions.default_preset');
   if (
     typeof subscriptions.default_keep_latest !== 'number' ||
     !Number.isSafeInteger(subscriptions.default_keep_latest) ||
     subscriptions.default_keep_latest < 1
   )
-    throw new Error('Invalid subscriptions.default_keep_latest.');
+    throw invalidSetting('subscriptions.default_keep_latest');
   for (const key of ['limit_speed', 'sleep_interval', 'throttledratelimit'])
-    if (!nullableNumber(downloads[key])) throw new Error(`Invalid downloads.${key}.`);
+    if (!nullableNumber(downloads[key])) throw invalidSetting(`downloads.${key}`);
   for (const key of ['format', 'format_sort', 'subtitle', 'subtitle_source', 'pot_provider_url'])
     if (downloads[key] !== null && typeof downloads[key] !== 'string')
-      throw new Error(`Invalid downloads.${key}.`);
+      throw invalidSetting(`downloads.${key}`);
   for (const key of ['subtitle_index', 'cookie_import', 'integrate_sponsorblock'])
-    if (typeof downloads[key] !== 'boolean') throw new Error(`Invalid downloads.${key}.`);
-  if (typeof application.enable_cast !== 'boolean')
-    throw new Error('Invalid application settings values.');
+    if (typeof downloads[key] !== 'boolean') throw invalidSetting(`downloads.${key}`);
+  if (application.custom_theme !== undefined && !isCustomTheme(application.custom_theme))
+    throw invalidSetting('application.custom_theme');
   return value as AppSettingsConfigType;
 }
 /** @public Loaded by new-settings-application.mjs through VM. */

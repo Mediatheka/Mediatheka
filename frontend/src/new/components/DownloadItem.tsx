@@ -1,6 +1,8 @@
-import { useConfirm } from './useConfirm';
+import { ListPlus, Trash2, EyeOff, Ban, Download } from 'lucide-react';
+import { type Confirmation, useConfirm } from './useConfirm';
 import { useState } from 'react';
 import { isoDate } from '../videoMetadata';
+import { videoTypeLabel } from '../lib/videoMetadata';
 import { Link } from 'react-router-dom';
 import deleteDownloadById from '../../api/actions/deleteDownloadById';
 import updateDownloadQueueStatusById from '../../api/actions/updateDownloadQueueStatusById';
@@ -26,9 +28,13 @@ export function DownloadItem({
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const ignored = download.status === 'ignore';
+  // Untitled rows still need a name for their links, actions and confirmations.
+  const name = download.title.trim() || download.youtube_id;
+  // A members-only lookup can store a channel without its name.
+  const channelName = download.channel_name.trim() || download.channel_id || 'Unknown channel';
   const run = async (
     operation: () => Promise<unknown>,
-    consent?: { title: string; description: string; actionLabel?: string },
+    consent?: Confirmation,
   ): Promise<boolean> => {
     if (pending) return false;
     setPending(true);
@@ -59,7 +65,7 @@ export function DownloadItem({
           href={`https://www.youtube.com/watch?v=${encodeURIComponent(download.youtube_id)}`}
           target="_blank"
           rel="noopener noreferrer"
-          aria-label={`Open ${download.title} on YouTube`}
+          aria-label={`Open ${name} on YouTube`}
         >
           <CollectionImage src={download.vid_thumb_url ?? ''} compact={!grid} />
         </a>
@@ -68,13 +74,13 @@ export function DownloadItem({
         <>
           <div className="flex flex-wrap gap-x-2 text-xs text-muted-foreground">
             {download.channel_indexed ? (
-              <Link to={NewRoutes.Channel(download.channel_id)}>{download.channel_name}</Link>
+              <Link to={NewRoutes.Channel(download.channel_id)}>{channelName}</Link>
             ) : (
-              <span>{download.channel_name}</span>
+              <span>{channelName}</span>
             )}
             <span>{downloadStatusLabel(download)}</span>
-            <span>{download.vid_type}</span>
-            {download.auto_start && <span>Auto</span>}
+            <span>{videoTypeLabel(download.vid_type) ?? download.vid_type}</span>
+            {download.auto_start && <span>Auto download</span>}
           </div>
         </>
       }
@@ -85,7 +91,7 @@ export function DownloadItem({
           target="_blank"
           rel="noopener noreferrer"
         >
-          {download.title}
+          {name}
         </a>
       }
       actions={
@@ -93,85 +99,90 @@ export function DownloadItem({
           {ignored ? (
             <>
               <Button
-                size="sm"
                 variant="default"
                 disabled={pending}
                 onClick={() =>
                   void run(() => updateDownloadQueueStatusById(download.youtube_id, 'pending'))
                 }
               >
+                <ListPlus aria-hidden="true" />
                 Add to queue
+                <span className="sr-only">: {name}</span>
               </Button>
               <Button
-                size="sm"
                 variant="destructive"
                 disabled={pending}
                 onClick={() => {
                   const id = download.youtube_id;
                   void run(() => deleteDownloadById(id), {
-                    title: `Forget ${download.title}?`,
+                    title: `Forget ${name}?`,
                     description: `Remove ${id} from ignored downloads.`,
                     actionLabel: 'Forget',
+                    variant: 'destructive',
+                    icon: Trash2,
                   });
                 }}
               >
+                <Trash2 aria-hidden="true" />
                 Forget
+                <span className="sr-only">: {name}</span>
               </Button>
             </>
           ) : (
             <>
               <Button
-                size="sm"
-                variant="destructive"
+                variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   void run(() => updateDownloadQueueStatusById(download.youtube_id, 'ignore'))
                 }
               >
+                <EyeOff aria-hidden="true" />
                 Ignore
+                <span className="sr-only">: {name}</span>
               </Button>
               <Button
-                size="sm"
-                variant="destructive"
+                variant="secondary"
                 disabled={pending}
-                onClick={() => {
-                  const id = download.youtube_id;
-                  void run(() => updateDownloadQueueStatusById(id, 'ignore-force'), {
-                    title: `Force-ignore ${download.title}?`,
-                    description: `${id} will not be downloaded automatically.`,
-                    actionLabel: 'Force ignore',
-                  });
-                }}
+                onClick={() =>
+                  void run(() => updateDownloadQueueStatusById(download.youtube_id, 'ignore-force'))
+                }
               >
+                <Ban aria-hidden="true" />
                 Force ignore
+                <span className="sr-only">: {name}</span>
               </Button>
               <Button
-                size="sm"
                 variant="default"
                 disabled={pending}
                 onClick={() =>
                   void run(() => updateDownloadQueueStatusById(download.youtube_id, 'priority'))
                 }
               >
+                <Download aria-hidden="true" />
                 Download now
+                <span className="sr-only">: {name}</span>
               </Button>
             </>
           )}
           {download.message && (
             <Button
-              size="sm"
               variant="destructive"
               disabled={pending}
               onClick={() => {
                 const id = download.youtube_id;
                 void run(() => deleteDownloadById(id), {
-                  title: `Delete ${download.title}?`,
+                  title: `Delete ${name}?`,
                   description: `Remove ${id} from downloads.`,
                   actionLabel: 'Delete',
+                  variant: 'destructive',
+                  icon: Trash2,
                 });
               }}
             >
+              <Trash2 aria-hidden="true" />
               Delete
+              <span className="sr-only">: {name}</span>
             </Button>
           )}
         </div>
@@ -182,7 +193,7 @@ export function DownloadItem({
         {download.published && `${isoDate(download.published)} · `}
         {download.duration} · {download.youtube_id}
       </p>
-      {task && <TaskProgress task={task} label={download.title} />}
+      {task && <TaskProgress task={task} label={name} />}
       {download.message && <p className="text-sm text-foreground">{download.message}</p>}
       {error && (
         <p role="alert" className="text-xs text-foreground">

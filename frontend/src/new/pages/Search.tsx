@@ -1,10 +1,11 @@
+import { SearchIcon, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import NewRoutes from '../routes';
 import { Link, useSearchParams } from 'react-router-dom';
 import loadSearch, { SearchResultsType } from '../../api/loader/loadSearch';
 import { VideoCollection } from '../components/VideoCollection';
 import SearchHighlight from '../components/SearchHighlight';
-import EmbeddableVideoPlayer from '../components/EmbeddableVideoPlayer';
+import VideoQueryRedirect from '../components/VideoQueryRedirect';
 import { PlaylistList } from '../components/PlaylistList';
 import { ChannelsList } from '../components/ChannelsList';
 import { errorMessage, assertResponse } from '../videoMetadata';
@@ -37,7 +38,7 @@ export default function Search() {
   const query = params.get('query') ?? '';
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: SearchResultsType; error?: string }>();
-  const key = JSON.stringify([query, revision, params.get('videoId')]);
+  const key = JSON.stringify([query, revision]);
   const current = result?.key === key ? result : undefined;
   useEffect(() => {
     if (!query.trim()) return;
@@ -80,8 +81,9 @@ export default function Search() {
     );
   return (
     <div className="space-y-4">
+      <title>YouTube Archivar | Search</title>
       <h1 className="sr-only">Search your archive</h1>
-      <EmbeddableVideoPlayer videoId={params.get('videoId')} />
+      <VideoQueryRedirect />
       <form
         onSubmit={event => {
           event.preventDefault();
@@ -98,6 +100,7 @@ export default function Search() {
           placeholder="Search titles, channels, playlists or subtitles"
         />
         <Button variant="default" type="submit">
+          <SearchIcon aria-hidden="true" />
           Search
         </Button>
       </form>
@@ -109,7 +112,8 @@ export default function Search() {
         </p>
         <div className="flex flex-wrap gap-2">
           {examples.map(example => (
-            <Button key={example} variant="outline" size="sm" onClick={() => changeQuery(example)}>
+            <Button key={example} variant="secondary" onClick={() => changeQuery(example)}>
+              <SearchIcon aria-hidden="true" />
               {example}
             </Button>
           ))}
@@ -145,8 +149,8 @@ export default function Search() {
           )}
           {['simple', 'full'].includes(data.queryType) && (
             <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Fulltext results</h2>
-              {!data.results.fulltext_results.length && <p>No fulltext results found.</p>}
+              <h2 className="text-lg font-semibold">Subtitle results</h2>
+              {!data.results.fulltext_results.length && <p>No subtitle matches found.</p>}
               {(data.results.fulltext_results as SubtitleResult[]).map(subtitle => (
                 <Card key={subtitle.subtitle_fragment_id} className="gap-2 p-3">
                   <Link
@@ -163,19 +167,13 @@ export default function Search() {
                     Score: {subtitle._score.toLocaleString()}
                   </p>
                   <SearchHighlight value={subtitle.subtitle_line} />
-                  <Button
-                    variant="default"
-                    size="sm"
-                    onClick={() =>
-                      setParams(previous => {
-                        const next = new URLSearchParams(previous);
-                        next.set('videoId', subtitle.youtube_id);
-                        next.set('t', subtitle.subtitle_start);
-                        return next;
-                      })
-                    }
-                  >
-                    Play excerpt
+                  <Button variant="default" asChild>
+                    <Link
+                      to={NewRoutes.VideoAtTimestamp(subtitle.youtube_id, subtitle.subtitle_start)}
+                    >
+                      <Play aria-hidden="true" />
+                      Play excerpt
+                    </Link>
                   </Button>
                 </Card>
               ))}

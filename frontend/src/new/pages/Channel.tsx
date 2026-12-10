@@ -1,7 +1,28 @@
 import { useConfirm } from '../components/useConfirm';
+import humanFileSize from '../../functions/humanFileSize';
 import { useEffect, useState } from 'react';
-import { ExternalLinkIcon } from 'lucide-react';
-import { Link, useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import {
+  ExternalLinkIcon,
+  UserMinus,
+  UserPlus,
+  BellOff,
+  BellPlus,
+  Download,
+  ChevronUp,
+  ChevronDown,
+  RefreshCw,
+  Trash2,
+  Check,
+  Undo2,
+} from 'lucide-react';
+import {
+  Link,
+  Navigate,
+  useLocation,
+  useNavigate,
+  useParams,
+  useSearchParams,
+} from 'react-router-dom';
 import loadChannelById from '../../api/loader/loadChannelById';
 import loadChannelNav from '../../api/loader/loadChannelNav';
 import loadChannelAggs from '../../api/loader/loadChannelAggs';
@@ -16,12 +37,13 @@ import queueReindex from '../../api/actions/queueReindex';
 import updateWatchedState from '../../api/actions/updateWatchedState';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
+import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
 import type { VideoType } from '../../pages/Home';
 import type { PlaylistType } from '../../api/loader/loadPlaylistById';
 import { VideoCollection } from '../components/VideoCollection';
-import EmbeddableVideoPlayer from '../components/EmbeddableVideoPlayer';
+import VideoQueryRedirect from '../components/VideoQueryRedirect';
 import { PlaylistList } from '../components/PlaylistList';
 import { PlayerText } from '../components/PlayerText';
 import { useTaskStore } from '../lib/tasks';
@@ -30,6 +52,9 @@ import { errorMessage, isoDate } from '../videoMetadata';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
 import { usePagedList } from '../lib/usePagedList';
+import { ChannelFilter } from '../components/ChannelFilter';
+import { ChannelIgnored } from '../components/ChannelIgnored';
+import { SettingsGroup, SettingsRow } from '../components/SettingsRows';
 import { ChannelConfiguration } from '../components/ChannelConfiguration';
 import { ChannelCheckSchedule } from '../components/ChannelCheckSchedule';
 import { PresetMenu } from '../components/PresetMenu';
@@ -50,9 +75,15 @@ export default function Channel() {
   const { userConfig } = useUserConfigStore();
   const admin = Boolean(useCanManageApp());
   const lastSegment = location.pathname.split('/').filter(Boolean).at(-1);
-  const tab = ['streams', 'shorts', 'podcasts', 'playlist', 'about', 'configuration'].includes(
-    lastSegment ?? '',
-  )
+  const tab = [
+    'streams',
+    'shorts',
+    'podcasts',
+    'playlist',
+    'about',
+    'configuration',
+    'filter',
+  ].includes(lastSegment ?? '')
     ? lastSegment === 'playlist'
       ? 'playlists'
       : lastSegment
@@ -74,9 +105,10 @@ export default function Channel() {
     data?: Awaited<ReturnType<typeof loadChannelAggs>>['data'];
   }>();
   const [pending, setPending] = useState(false);
+  const { confirm, dialog } = useConfirm();
   const [error, setError] = useState('');
   const subscribedPlaylists = userConfig.show_subed_only_playlists;
-  const listsTab = tab !== 'about' && tab !== 'configuration';
+  const listsTab = tab !== 'about' && tab !== 'configuration' && tab !== 'filter';
   const videoList = usePagedList<VideoType>({
     enabled: Boolean(channelId) && listsTab && tab !== 'playlists',
     query: JSON.stringify([
@@ -86,7 +118,7 @@ export default function Channel() {
       userConfig.sort_by,
       userConfig.sort_order,
     ]),
-    revision: JSON.stringify([count, videoId]),
+    revision: JSON.stringify([count]),
     failure: 'Could not load channel content',
     load: async page => {
       const r = await loadVideoListByFilter({
@@ -128,30 +160,40 @@ export default function Channel() {
 
   useEffect(() => {
     let active = true;
+    const failed = (caught: unknown) => ({
+      data: undefined,
+      status:
+        caught &&
+        typeof caught === 'object' &&
+        'status' in caught &&
+        typeof caught.status === 'number'
+          ? caught.status
+          : 0,
+      error: { error: errorMessage(caught, 'Could not load channel') },
+    });
     void Promise.all([
-      loadChannelById(channelId),
-      loadChannelNav(channelId),
-      loadChannelAggs(channelId),
-    ])
-      .then(([c, n, a]) => {
-        assertResponse(c);
-        assertResponse(n);
-        assertResponse(a);
-        if (!c.data || !n.data) throw new Error('Channel response missing');
-        if (active) {
-          setChannelResult({ id: channelId, data: c.data });
-          setNav({ id: channelId, data: n.data });
-          setAggs({ id: channelId, data: a.data });
-        }
-      })
-      .catch(
-        e =>
-          active &&
-          setChannelResult({
-            id: channelId,
-            error: errorMessage(e, 'Could not load channel'),
-          }),
-      );
+      loadChannelById(channelId).catch(failed),
+      loadChannelNav(channelId).catch(failed),
+      loadChannelAggs(channelId).catch(failed),
+    ]).then(([c, n, a]) => {
+      if (!active) return;
+      const responses = [c, n, a];
+      const rejected = responses.find(r => [401, 403, 404, 410].includes(r.status));
+      const failure = rejected ?? responses.find(r => r.error || r.status < 200 || r.status >= 300);
+      if (failure || !c.data || !n.data) {
+        setChannelResult(previous => ({
+          id: channelId,
+          data: !rejected && previous?.id === channelId ? previous.data : undefined,
+          error:
+            failure?.error?.error ??
+            (failure ? `Request failed (${failure.status})` : 'Channel response missing'),
+        }));
+        return;
+      }
+      setChannelResult({ id: channelId, data: c.data });
+      setNav({ id: channelId, data: n.data });
+      setAggs({ id: channelId, data: a.data });
+    });
     return () => {
       active = false;
     };
@@ -177,9 +219,8 @@ export default function Channel() {
       setPending(false);
     }
   };
-  if (channelResult?.id === channelId && channelResult.error)
-    return <p role="alert">{channelResult.error}</p>;
-  if (!channel) return <p>Loading channel…</p>;
+  const loadError = channelResult?.id === channelId ? channelResult.error : undefined;
+  if (!channel) return loadError ? <p role="alert">{loadError}</p> : <p>Loading channel…</p>;
   const overwrite = async (field: string, value: string | boolean | number | null) =>
     mutate(() => updateChannelOverwrites(channelId, field, value));
   const tabPath = (name: string) =>
@@ -195,131 +236,182 @@ export default function Channel() {
               ? NewRoutes.ChannelAbout(channelId)
               : name === 'configuration'
                 ? NewRoutes.ChannelConfiguration(channelId)
-                : NewRoutes.Channel(channelId);
+                : name === 'filter'
+                  ? NewRoutes.ChannelFilter(channelId)
+                  : NewRoutes.Channel(channelId);
+  const loaded = nav?.id === channelId ? nav.data : undefined;
   const tabs = [
-    'videos',
+    // Types that checks skip for this channel have no tab; the server decides, also for accounts.
+    ...(loaded?.videos_on === false ? [] : ['videos']),
     ...(nav?.id === channelId && nav.data?.has_streams === true ? ['streams'] : []),
     ...(nav?.id === channelId && nav.data?.has_shorts === true ? ['shorts'] : []),
     ...(nav?.id === channelId && nav.data?.has_podcasts === true ? ['podcasts'] : []),
     ...(nav?.id === channelId && nav.data?.has_playlists === true ? ['playlists'] : []),
+    ...(admin ? ['filter', 'configuration'] : []),
     'about',
-    ...(admin ? ['configuration'] : []),
   ];
+  if (tab === 'videos' && !videoId && !tabs.includes('videos'))
+    return <Navigate to={tabPath(tabs[0])} replace />;
   return (
     <main className="space-y-4">
-      <h1 className="text-xl font-semibold">{channel.channel_name}</h1>
-      <img
-        className="max-h-64 w-full rounded-lg object-cover"
-        src={channel.channel_banner_url || channel.channel_thumb_url}
-        alt=""
-      />
-      <nav aria-label="Channel sections" className="flex flex-wrap gap-2">
-        {tabs.map(t => (
-          <Button key={t} variant={tab === t ? 'secondary' : 'outline'} asChild>
-            <Link aria-current={tab === t ? 'page' : undefined} to={tabPath(t)}>
-              {t[0].toUpperCase() + t.slice(1)}
-            </Link>
-          </Button>
-        ))}
-        {admin && nav?.data?.has_pending && (
-          <Link to={NewRoutes.DownloadsByChannelId(channelId)}>Downloads</Link>
-        )}
-        {admin && nav?.data?.has_ignored && (
-          <Link to={NewRoutes.IgnoredByChannelId(channelId)}>Ignored</Link>
-        )}
-      </nav>
-      {error && <p role="alert">{error}</p>}
-
-      <Card className="p-3">
+      {dialog}
+      <title>{`YouTube Archivar | ${channel.channel_name}`}</title>
+      <header className="space-y-3">
+        <img
+          className="max-h-64 w-full rounded-lg object-cover"
+          src={channel.channel_banner_url || channel.channel_thumb_url}
+          alt=""
+        />
         <div className="flex flex-wrap items-center gap-3">
           <img
-            className="size-12 rounded-full object-cover"
+            className="size-12 shrink-0 rounded-full object-cover"
             src={channel.channel_thumb_url}
             alt=""
           />
-          <Button
-            variant={channel.channel_followed ? 'secondary' : 'default'}
-            disabled={pending}
-            onClick={() =>
-              void mutate(() => updateChannelFollow(channelId, !channel.channel_followed))
-            }
-          >
-            {pending ? 'Saving…' : channel.channel_followed ? 'Unfollow' : 'Follow'}
-          </Button>
-          <Button variant="outline" asChild>
-            <a
-              href={`https://www.youtube.com/channel/${channelId}`}
-              target="_blank"
-              rel="noopener noreferrer"
+          <div className="min-w-0 flex-1 basis-48">
+            <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">
+              {channel.channel_name}
+            </h1>
+            {aggs?.id === channelId && aggs.data && (
+              <p className="text-sm text-muted-foreground">
+                {aggs.data.total_items.value.toLocaleString()} videos ·{' '}
+                {aggs.data.total_duration.value_str} · {humanFileSize(aggs.data.total_size.value)}
+              </p>
+            )}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <Button
+              variant="default"
+              disabled={pending}
+              onClick={() =>
+                void mutate(() => updateChannelFollow(channelId, !channel.channel_followed))
+              }
             >
-              YouTube
-              <ExternalLinkIcon aria-hidden="true" />
-            </a>
-          </Button>
-          {admin &&
-            (channel.channel_subscribed ? (
-              <Button
-                variant="secondary"
-                disabled={pending}
-                onClick={() => void mutate(() => updateChannelSubscription(channelId, false))}
+              {channel.channel_followed ? (
+                <UserMinus aria-hidden="true" />
+              ) : (
+                <UserPlus aria-hidden="true" />
+              )}
+              {pending ? 'Saving…' : channel.channel_followed ? 'Unfollow' : 'Follow'}
+            </Button>
+            {admin &&
+              (channel.channel_subscribed ? (
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => void mutate(() => updateChannelSubscription(channelId, false))}
+                >
+                  <BellOff aria-hidden="true" />
+                  {pending ? 'Saving…' : 'Unsubscribe'}
+                </Button>
+              ) : (
+                <PresetMenu
+                  admin
+                  label={pending ? 'Saving…' : 'Subscribe'}
+                  icon={BellPlus}
+                  ariaLabel={`Subscribe to ${channel.channel_name}`}
+                  disabled={pending}
+                  onSelect={choice =>
+                    void mutate(
+                      () => updateChannelSubscription(channelId, true, choice),
+                      () => {
+                        if (choice.preset === 'custom')
+                          navigate(NewRoutes.ChannelConfiguration(channelId));
+                      },
+                    )
+                  }
+                />
+              ))}
+            <Button variant="secondary" asChild>
+              <a
+                href={`https://www.youtube.com/channel/${channelId}`}
+                target="_blank"
+                rel="noopener noreferrer"
               >
-                {pending ? 'Saving…' : 'Unsubscribe'}
-              </Button>
-            ) : (
-              <PresetMenu
-                label={pending ? 'Saving…' : 'Subscribe'}
-                ariaLabel={`Subscribe to ${channel.channel_name}`}
-                disabled={pending}
-                onSelect={choice =>
-                  void mutate(
-                    () => updateChannelSubscription(channelId, true, choice),
-                    () => {
-                      if (choice.preset === 'custom')
-                        navigate(NewRoutes.ChannelConfiguration(channelId));
-                    },
-                  )
-                }
-              />
-            ))}
+                <ExternalLinkIcon aria-hidden="true" />
+                YouTube
+              </a>
+            </Button>
+          </div>
         </div>
-      </Card>
-      {tab !== 'about' && tab !== 'configuration' && (
+      </header>
+      <nav
+        aria-label="Channel sections"
+        className="flex gap-1 overflow-x-auto border-b text-sm font-medium"
+      >
+        {tabs
+          .map(t => ({
+            key: t,
+            to: tabPath(t),
+            label:
+              t === 'streams'
+                ? 'Live streams'
+                : t === 'filter'
+                  ? 'Filter & Ignore'
+                  : t === 'configuration'
+                    ? 'Settings'
+                    : t[0].toUpperCase() + t.slice(1),
+            current: tab === t,
+          }))
+          .map(item => (
+            <Link
+              key={item.key}
+              to={item.to}
+              aria-current={item.current ? 'page' : undefined}
+              className="-mb-px flex h-9 shrink-0 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-primary aria-[current=page]:text-foreground pointer-coarse:h-11"
+            >
+              {item.label}
+            </Link>
+          ))}
+      </nav>
+      {loadError && <p role="alert">{loadError}</p>}
+      {error && <p role="alert">{error}</p>}
+      {tab === 'filter' && admin && loaded?.has_pending && (
+        <nav aria-label="Channel download queue" className="flex flex-wrap gap-2">
+          <Button asChild variant="secondary">
+            <Link to={NewRoutes.DownloadsByChannelId(channelId)}>
+              <Download aria-hidden="true" />
+              Pending downloads
+            </Link>
+          </Button>
+        </nav>
+      )}
+      {listsTab && (
         <>
           {tab !== 'playlists' && (
-            <CollectionToolbar watched="hide_watched_channel" sort view="view_style_home" />
+            <CollectionToolbar watched="hide_watched_channel" sort view="view_style_home">
+              {[true, false].map(watched => (
+                <Button
+                  key={String(watched)}
+                  variant={watched ? 'secondary' : 'destructive'}
+                  disabled={pending}
+                  onClick={async () => {
+                    if (pending) return;
+                    // Unwatching every video discards which ones were watched, so it asks first.
+                    if (
+                      !watched &&
+                      !(await confirm({
+                        title: 'Mark all as unwatched?',
+                        description: `Marks every video of ${channel.channel_name} as unwatched for your account. This deletes which of them you watched, when, and where you stopped in each. Other accounts keep theirs.`,
+                        actionLabel: 'Mark all as unwatched',
+                        variant: 'destructive',
+                        icon: Undo2,
+                      }))
+                    )
+                      return;
+                    void mutate(() => updateWatchedState({ id: channelId, is_watched: watched }));
+                  }}
+                >
+                  {watched ? <Check aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
+                  {watched ? 'Mark all as watched' : 'Mark all as unwatched'}
+                </Button>
+              ))}
+            </CollectionToolbar>
           )}
           {tab === 'playlists' && (
             <CollectionToolbar subscribed="show_subed_only_playlists" view="view_style_playlist" />
           )}
-          {tab !== 'playlists' && <EmbeddableVideoPlayer videoId={videoId} />}
-          {tab !== 'playlists' && aggs?.id === channelId && aggs.data && (
-            <Card className="p-4">
-              <p>
-                {aggs.data.total_items.value} videos · {aggs.data.total_duration.value_str} playback
-                · {new Intl.NumberFormat().format(aggs.data.total_size.value)} bytes
-              </p>
-              <div className="flex flex-wrap gap-2">
-                <Button
-                  variant="default"
-                  disabled={pending}
-                  onClick={() =>
-                    void mutate(() => updateWatchedState({ id: channelId, is_watched: true }))
-                  }
-                >
-                  Mark as watched
-                </Button>
-                <Button
-                  variant="default"
-                  disabled={pending}
-                  onClick={() =>
-                    void mutate(() => updateWatchedState({ id: channelId, is_watched: false }))
-                  }
-                >
-                  Mark as unwatched
-                </Button>
-              </div>
-            </Card>
-          )}
+          <VideoQueryRedirect />
           {tab === 'playlists' ? (
             <>
               {playlistList.loading && playlistList.items.length === 0 ? (
@@ -343,33 +435,27 @@ export default function Channel() {
           )}
         </>
       )}
-      {tab === 'about' && aggs?.id === channelId && aggs.data && (
-        <Card className="p-3 text-sm">
-          <p>
-            {aggs.data.total_items.value.toLocaleString()} videos ·{' '}
-            {aggs.data.total_duration.value_str} playback ·{' '}
-            {aggs.data.total_size.value.toLocaleString()} bytes
-          </p>
-        </Card>
-      )}
-      {tab === 'about' && (
-        <About
-          key={channelId}
-          channel={channel}
-          admin={admin}
-          pending={pending}
-          error={error}
-          mutate={mutate}
-          navigate={navigate}
-        />
+      {tab === 'about' && <About key={channelId} channel={channel} />}
+      {tab === 'filter' && admin && (
+        <>
+          <ChannelFilter
+            key={channelId}
+            channelId={channelId}
+            stored={channel.channel_overwrites?.auto_ignore_filter ?? ''}
+            pending={pending}
+            overwrite={overwrite}
+            refresh={refresh}
+          />
+          <ChannelIgnored
+            key={`ignored-${channelId}`}
+            channelId={channelId}
+            revision={count}
+            refresh={refresh}
+          />
+        </>
       )}
       {tab === 'configuration' && admin && (
         <>
-          <ChannelCheckSchedule
-            key={`schedule-${channelId}`}
-            channelId={channelId}
-            revision={count}
-          />
           <ChannelConfiguration
             key={channelId}
             channelName={channel.channel_name}
@@ -378,6 +464,21 @@ export default function Channel() {
             error={error}
             overwrite={overwrite}
             applyPreset={choice => mutate(() => applyChannelPreset(channelId, choice))}
+            checks={
+              <ChannelCheckSchedule
+                key={`schedule-${channelId}`}
+                channelId={channelId}
+                revision={count}
+              />
+            }
+            actions={
+              <ChannelActions
+                channel={channel}
+                pending={pending}
+                mutate={mutate}
+                navigate={navigate}
+              />
+            }
           />
         </>
       )}
@@ -385,18 +486,75 @@ export default function Channel() {
   );
 }
 
-function About({
+function About({ channel }: { channel: Channel }) {
+  const [desc, setDesc] = useState(false);
+  return (
+    <div className="space-y-4">
+      <Card className="space-y-6 p-4">
+        <h2 className="sr-only">About</h2>
+        {channel.channel_description && (
+          <section className="space-y-2">
+            <h3 className="text-sm font-semibold">Description</h3>
+            <p className={`max-w-prose text-sm ${desc ? '' : 'line-clamp-4'}`}>
+              <PlayerText>{channel.channel_description}</PlayerText>
+            </p>
+            <Button variant="secondary" aria-expanded={desc} onClick={() => setDesc(v => !v)}>
+              {desc ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+              {desc ? 'Show less' : 'Show more'}
+            </Button>
+          </section>
+        )}
+        {channel.channel_tags && channel.channel_tags.length > 0 && (
+          <section className="space-y-2">
+            <h3 className="text-sm font-semibold">Tags</h3>
+            <ul className="flex flex-wrap gap-2">
+              {channel.channel_tags.map(tag => (
+                <li key={tag}>
+                  <Badge variant="secondary">{tag}</Badge>
+                </li>
+              ))}
+            </ul>
+          </section>
+        )}
+        <section className="space-y-2">
+          <h3 className="text-sm font-semibold">Details</h3>
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
+            <dt className="text-muted-foreground">On YouTube</dt>
+            <dd>
+              {channel.channel_active ? (
+                <a
+                  className="underline underline-offset-4"
+                  href={`https://www.youtube.com/channel/${encodeURIComponent(channel.channel_id)}`}
+                  target="_blank"
+                  rel="noreferrer"
+                >
+                  Active
+                </a>
+              ) : (
+                'Deactivated'
+              )}
+            </dd>
+            <dt className="text-muted-foreground">Channel ID</dt>
+            <dd>
+              <code className="[overflow-wrap:anywhere]">{channel.channel_id}</code>
+            </dd>
+            <dt className="text-muted-foreground">Last refreshed</dt>
+            <dd>{isoDate(channel.channel_last_refresh)}</dd>
+          </dl>
+        </section>
+      </Card>
+    </div>
+  );
+}
+
+function ChannelActions({
   channel,
-  admin,
   pending: operationPending,
-  error,
   mutate,
   navigate,
 }: {
   channel: Channel;
-  admin: boolean;
   pending: boolean;
-  error: string;
   mutate: (
     operation: () => Promise<{ status: number; error?: { error: string } }>,
     done?: () => void,
@@ -406,87 +564,57 @@ function About({
   const { confirm, dialog } = useConfirm();
   const [confirming, setConfirming] = useState(false);
   const pending = operationPending || confirming;
-  const [desc, setDesc] = useState(false);
   return (
-    <div className="space-y-4">
+    <SettingsGroup title="Channel">
       {dialog}
-      <Card className="space-y-3 p-4">
-        <h2 className="font-semibold">About</h2>
-        <p>Last refreshed: {isoDate(channel.channel_last_refresh)}</p>
-        <p>
-          Channel ID: <code>{channel.channel_id}</code>
-        </p>
-        <p>
-          Youtube:{' '}
-          {channel.channel_active ? (
-            <a
-              href={`https://www.youtube.com/channel/${encodeURIComponent(channel.channel_id)}`}
-              target="_blank"
-              rel="noreferrer"
-            >
-              Active
-            </a>
-          ) : (
-            'Deactivated'
-          )}
-        </p>
-        <p className={desc ? '' : 'line-clamp-4'}>
-          <PlayerText>{channel.channel_description ?? ''}</PlayerText>
-        </p>
-        {channel.channel_description && (
-          <Button variant="outline" aria-expanded={desc} onClick={() => setDesc(v => !v)}>
-            {desc ? 'Show less' : 'Show more'}
-          </Button>
-        )}
-        {channel.channel_tags && channel.channel_tags.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {channel.channel_tags.map(tag => (
-              <span key={tag} className="rounded bg-muted px-2 py-1 text-sm">
-                {tag}
-              </span>
-            ))}
-          </div>
-        )}
-        {admin && (
-          <div className="flex flex-wrap gap-2">
-            <Button
-              variant="destructive"
-              disabled={pending}
-              onClick={async () => {
-                if (pending) return;
-                const id = channel.channel_id;
-                const name = channel.channel_name;
-                setConfirming(true);
-                try {
-                  if (
-                    await confirm({
-                      title: 'Delete channel?',
-                      description: `Delete ${name} including all videos?`,
-                      actionLabel: 'Delete channel',
-                    })
-                  )
-                    await mutate(
-                      () => deleteChannel(id),
-                      () => navigate(NewRoutes.Channels),
-                    );
-                } finally {
-                  setConfirming(false);
-                }
-              }}
-            >
-              Delete Channel
-            </Button>
-            <Button
-              variant="default"
-              disabled={pending}
-              onClick={() => void mutate(() => queueReindex([channel.channel_id], 'channel'))}
-            >
-              Refresh channel
-            </Button>
-          </div>
-        )}
-      </Card>
-      {error && <p role="alert">{error}</p>}
-    </div>
+      <SettingsRow
+        label="Refresh channel"
+        help="Fetches the name, description, pictures and tags from YouTube again, corrects which archived videos count as videos, Shorts or live streams, and on a subscribed channel looks for playlists that hold archived videos. Settings and videos stay. This also happens by itself on the schedule “Refresh channels and playlists”."
+      >
+        <Button
+          variant="secondary"
+          disabled={pending}
+          onClick={() => void mutate(() => queueReindex([channel.channel_id], 'channel'))}
+        >
+          <RefreshCw aria-hidden="true" />
+          Refresh channel
+        </Button>
+      </SettingsRow>
+      <SettingsRow
+        label="Delete channel"
+        help="Removes the channel from this server with all its videos and files, its playlists, and everyone's follows and watch states. This cannot be undone."
+      >
+        <Button
+          variant="destructive"
+          disabled={pending}
+          onClick={async () => {
+            if (pending) return;
+            const id = channel.channel_id;
+            const name = channel.channel_name;
+            setConfirming(true);
+            try {
+              if (
+                await confirm({
+                  title: 'Delete channel?',
+                  description: `Delete ${name} including all videos?`,
+                  actionLabel: 'Delete channel',
+                  variant: 'destructive',
+                  icon: Trash2,
+                })
+              )
+                await mutate(
+                  () => deleteChannel(id),
+                  () => navigate(NewRoutes.Channels),
+                );
+            } finally {
+              setConfirming(false);
+            }
+          }}
+        >
+          <Trash2 aria-hidden="true" />
+          Delete channel
+        </Button>
+      </SettingsRow>
+    </SettingsGroup>
   );
 }

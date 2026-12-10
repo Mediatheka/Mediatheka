@@ -153,7 +153,7 @@ async function findMissingChannels(deps: ScanDeps, config: Config, task?: JobCon
 	).map((row) => channelRow.parse(row));
 	if (!channels.length) return 0;
 	const urls = await channelUrls(deps, config, channels);
-	await task?.progress([`Scanning ${channels.length} channels`]);
+	await task?.progress([`Checking ${channels.length} channels`]);
 	const added = await deps.queueVideos(urls, { autoStart: truthy(subscriptionsOf(config).auto_start ?? false) }, task);
 	if (!task || !(await task.checkpoint())) await deps.reconcileWindows?.(config, task);
 	if (truthy(subscriptionsOf(config).podcast_detection ?? false)) {
@@ -188,7 +188,7 @@ export async function scanSubscriptions(
 	task?: JobContext,
 ): Promise<number> {
 	if (automatic === "channels") throw new Error("due channels are checked by findDue, not by a subscription scan");
-	await task?.progress(["Rescanning channels and playlists."]);
+	await task?.progress(["Checking channels and playlists."]);
 	const config = await settingsOf(deps.database);
 	let added = 0;
 	if (automatic === null || automatic === undefined) added += await findMissingChannels(deps, config, task);

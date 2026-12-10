@@ -42,6 +42,8 @@ export type RefreshDeps = Readonly<{
 	playlistArt: PlaylistArt;
 	/** YoutubeChannel.build_json(upload=True) of a playlist's owner. */
 	indexChannel: (channelId: string) => Promise<void>;
+	/** Queues index_playlists for a refreshed, subscribed channel, so its Playlists tab keeps up by itself. */
+	indexPlaylists?: (channelId: string) => Promise<void>;
 	/** Epoch seconds. */
 	now?: () => number;
 	sleep?: (ms: number) => Promise<void>;
@@ -133,7 +135,10 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 		await deps.database.rows(sql`UPDATE ${table} SET last_refresh = ${now} WHERE id = ${itemId}`);
 	}
 
-	/** _reindex_single_channel: new metadata and art, the stored subscription and overrides kept, then a full scan. */
+	/**
+	 * _reindex_single_channel: new metadata and art, the stored subscription and overrides kept, then a full scan.
+	 * A subscribed channel's playlists are indexed after it, as Django did for channels with index_playlists on.
+	 */
 	async function refreshChannel(channelId: string): Promise<void> {
 		const saved = await storedChannel(deps.database, channelId);
 		if (!saved) return;
@@ -159,6 +164,9 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 		await saveChannel(deps.database, data);
 		// sync_to_videos re-saves each video's channel relation, which changes nothing in PostgreSQL.
 		await fullScan(deps, channelId);
+		// Read now, not before the lookup: an unsubscribe during the scan stops the indexing too.
+		const [current] = await deps.database.rows(sql`SELECT subscribed FROM channel WHERE id = ${channelId}`);
+		if (current?.subscribed === true) await deps.indexPlaylists?.(channelId);
 		processed.channels += 1;
 	}
 

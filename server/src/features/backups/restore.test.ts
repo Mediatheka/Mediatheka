@@ -207,6 +207,8 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 			APP_USERNAME: "admin",
 			APP_PASSWORD: "test-only",
 			APP_CACHE_DIR: cacheDir,
+			// A media folder the test user can write, so the startup step has no folder to warn about.
+			APP_MEDIA_DIR: join(cacheDir, "media"),
 			APP_APP_DIR: join(cacheDir, "app"),
 			TZ: "UTC",
 			POSTGRES_HOST: base.POSTGRES_HOST,

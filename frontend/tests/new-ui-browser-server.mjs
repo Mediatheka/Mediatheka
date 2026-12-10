@@ -3,8 +3,10 @@ import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
 import { resolve, sep, extname } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { createTitleMatcher } from '../../server/src/shared/lib/title-match.ts';
 import { previewData, ids } from './fixtures/preview-data.mjs';
 
+const matchChannelTitles = createTitleMatcher(() => import('pcre2-wasm'));
 const defaultDist = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = {
   '.html': 'text/html; charset=utf-8',
@@ -34,12 +36,16 @@ const routes = [
   ['channel-list', /^\/api\/channel\/$/, ['GET', 'POST']],
   ['channel', /^\/api\/channel\/([\w-]+)\/$/, ['GET', 'POST', 'DELETE']],
   ['channel-extra', /^\/api\/channel\/([\w-]+)\/(nav|aggs)\/$/, ['GET']],
+  ['channel-schedule', /^\/api\/channel\/([\w-]+)\/schedule\/$/, ['GET', 'POST']],
+  ['title-filter-titles', /^\/api\/channel\/([\w-]+)\/title-filter\/titles\/$/, ['POST']],
+  ['title-filter-apply', /^\/api\/channel\/([\w-]+)\/title-filter\/apply\/$/, ['POST']],
   ['playlist-list', /^\/api\/playlist\/$/, ['GET', 'POST']],
   ['custom-create', /^\/api\/playlist\/custom\/$/, ['POST']],
   ['custom', /^\/api\/playlist\/custom\/([\w-]+)\/$/, ['POST']],
   ['playlist', /^\/api\/playlist\/([\w-]+)\/$/, ['GET', 'POST', 'DELETE']],
   ['queue', /^\/api\/download\/$/, ['GET', 'POST', 'PATCH', 'DELETE']],
   ['queue-aggs', /^\/api\/download\/aggs\/$/, ['GET']],
+  ['queue-ignored', /^\/api\/download\/ignored\/$/, ['GET']],
   ['queue-item', /^\/api\/download\/([\w-]+)\/$/, ['GET', 'POST', 'DELETE']],
   ['search', /^\/api\/search\/$/, ['GET']],
   ['watched', /^\/api\/watched\/$/, ['POST']],
@@ -141,13 +147,74 @@ const merge = (target, patch) => {
   return target;
 };
 
+const designTitles = [
+  'Short title',
+  'A regular length title for a regular video about something',
+  'An unusually long title that keeps going well past the point where any reasonable card would have room for it, to show how wrapping and truncation behave',
+  'UPPERCASE TITLE WITH NUMBERS 2026 AND SYMBOLS #42 — PART 3/7',
+  'Überlänge mit Umlauten: Größenverhältnisse für Fußgängerübergänge',
+  'Q&A',
+];
+
+function designVideo(data, index) {
+  const base = data.videos[0];
+  const seconds = [47, 312, 754, 1578, 3600, 9245][index % 6];
+  const clock = [Math.floor(seconds / 3600), Math.floor((seconds % 3600) / 60), seconds % 60]
+    .map(part => String(part).padStart(2, '0'))
+    .join(':');
+  const watched = index % 5 === 1;
+  const progress = index % 5 === 3 ? 40 : 0;
+  const day = new Date(Date.UTC(2026, 0, 12) - index * 9 * 86400000).toISOString().slice(0, 10);
+  return {
+    ...structuredClone(base),
+    youtube_id: `local-design-${index}`,
+    title: designTitles[index % designTitles.length],
+    published: day,
+    vid_type: index % 11 === 7 ? 'streams' : index % 13 === 9 ? 'shorts' : 'videos',
+    player: {
+      watched,
+      duration: seconds,
+      duration_str: clock,
+      progress,
+      position: Math.round((seconds * progress) / 100),
+    },
+    playlist: [],
+  };
+}
+
 /** Local fixtures only. Never fetches/proxies any request or loads application credentials. */
-export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
+export function createPreviewServer({
+  dist = defaultDist,
+  fixtureMedia,
+  videoCount = 0,
+  snapshot,
+} = {}) {
+  if (!Number.isInteger(videoCount) || videoCount < 0 || videoCount > 500)
+    throw new Error('Invalid fixture video count');
   if (fixtureMedia && resolve(fixtureMedia) !== '/tmp/example-fixtures/flower.mp4')
     throw new Error('Only approved local CC0 fixture media path allowed');
   let data, state, actions, apiReads;
   const reset = () => {
     data = previewData();
+    // Design work needs a populated channel: synthetic videos with varied titles, lengths, types
+    // and watch states. Off by default, so the checks keep their one-record pages.
+    for (let index = 0; index < videoCount; index += 1) data.videos.push(designVideo(data, index));
+    // Representative text lengths for the populated channel layout.
+    if (videoCount)
+      Object.assign(data.channel, {
+        channel_name: 'Example Technology Reviews',
+        channel_description:
+          'Weekly reviews of consumer electronics, video equipment and everyday technology.\n\nbusiness@example.com\n\nNYC',
+        channel_tags: ['Technology', 'Reviews', 'Cameras', 'Electronics'],
+        channel_last_refresh: '2026-12-02T10:56:41+00:00',
+      });
+    // A channel copied by tests/fixtures/snapshot-channel.mjs replaces the synthetic one.
+    if (snapshot) {
+      const copy = structuredClone(snapshot);
+      data.channel = copy.channel;
+      data.videos = copy.videos;
+      data.queue = copy.queue;
+    }
     if (fixtureMedia)
       for (const video of data.videos) {
         video.media_url = '/media/fixture.mp4';
@@ -431,10 +498,13 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
         if (name !== 'login' && state.account === 'anonymous')
           return send(401, { error: 'Synthetic unauthenticated account' });
         const adminRead = [
+          'title-filter-titles',
           'queue',
           'queue-aggs',
+          'queue-ignored',
           'queue-item',
           'channel-checks',
+          'channel-schedule',
           'schedule',
           'schedule-item',
           'task',
@@ -485,7 +555,12 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
         const empty = state.mode === 'empty';
         const list = rows => {
           const page = Number(url.searchParams.get('page') || 0),
-            size = route[0] === 'channel-list' ? state.channelCount : 1;
+            size =
+              route[0] === 'channel-list'
+                ? state.channelCount
+                : videoCount && route[0] === 'video-list'
+                  ? 24
+                  : 1;
           const from = page > 1 ? (page - 1) * size : 0;
           if (!Number.isInteger(page) || page < 0 || from >= 10000)
             throw new Error('Invalid fixture page');
@@ -522,6 +597,25 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             message: 'Local fixture mutation only',
             task_id: 'local-task',
           });
+        // As the real server: a tab exists when the channel holds something for it and checks do not
+        // skip the type (the channel's override, else the setting, is 0).
+        const channelNav = () => {
+          const overrides = data.channel.channel_overwrites ?? {};
+          const on = (override, setting) =>
+            (overrides[override] ?? data.config.subscriptions[setting]) !== 0;
+          const holds = type => !snapshot || data.videos.some(video => video.vid_type === type);
+          return {
+            videos_on: on('subscriptions_channel_size', 'channel_size'),
+            has_videos: on('subscriptions_channel_size', 'channel_size') && holds('videos'),
+            has_streams:
+              on('subscriptions_live_channel_size', 'live_channel_size') && holds('streams'),
+            has_shorts:
+              on('subscriptions_shorts_channel_size', 'shorts_channel_size') && holds('shorts'),
+            has_playlists: !snapshot,
+            has_pending: !snapshot || data.queue.some(item => item.status === 'pending'),
+            has_ignored: !snapshot || data.queue.some(item => item.status === 'ignore'),
+          };
+        };
         switch (name) {
           case 'ping':
             return send(200, {
@@ -570,8 +664,31 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               }
             }
             return send(200, write ? merge(data.user, body) : data.user);
-          case 'config':
+          case 'config': {
+            if (write && body.application && Object.hasOwn(body.application, 'theme_url')) {
+              const { theme_url: themeUrl } = body.application;
+              if (themeUrl === null) delete data.config.application.custom_theme;
+              else {
+                const match =
+                  typeof themeUrl === 'string' &&
+                  /^https:\/\/tweakcn\.com\/themes\/([a-z0-9_-]{1,80})\/?(?:[?#][^\s]*)?$/.exec(
+                    themeUrl,
+                  );
+                if (!match || match[0] !== themeUrl)
+                  return send(400, {
+                    error: 'Enter a tweakcn theme URL starting with https://tweakcn.com/themes/.',
+                  });
+                // Deterministic local preview. The fixture never contacts tweakcn.
+                data.config.application.custom_theme = {
+                  url: `https://tweakcn.com/themes/${match[1]}`,
+                  name: 'Local fixture theme',
+                  light: { primary: '#234d39', 'primary-foreground': '#ffffff' },
+                  dark: { primary: '#a5e5bb', 'primary-foreground': '#1a3022' },
+                };
+              }
+            }
             return send(200, write ? merge(data.config, body) : data.config);
+          }
           case 'video-list':
             return send(
               200,
@@ -637,7 +754,7 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             if (write) {
               if (!Array.isArray(body.data)) return send(400, { error: 'Channel data required' });
               for (const item of body.data) {
-                if (item.channel_id !== ids.channel)
+                if (item.channel_id !== data.channel.channel_id)
                   return send(501, { error: 'Only fixture channel subscription supported' });
                 data.channel.channel_subscribed = Boolean(item.channel_subscribed);
               }
@@ -670,28 +787,158 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
               ),
             );
           case 'channel':
-            if (!data.channel || match[1] !== ids.channel)
+            if (!data.channel || match[1] !== data.channel.channel_id)
               return send(404, { error: 'No fixture channel' });
             if (request.method === 'DELETE') {
               data.channel = null;
               return ok();
             }
             return send(200, write ? merge(data.channel, body) : data.channel);
+          case 'title-filter-titles': {
+            const archived = data.videos.filter(video => video.channel.channel_id === match[1]);
+            const archivedIds = new Set(archived.map(video => video.youtube_id));
+            const rows = [
+              ...archived.map(video => ({ ...video, status: 'archived' })),
+              ...data.queue.filter(
+                item => item.channel_id === match[1] && !archivedIds.has(item.youtube_id),
+              ),
+            ]
+              .map(item => ({
+                id: item.youtube_id,
+                title: item.title,
+                published: item.published ?? null,
+                status: item.status,
+                ignore_reason: item.ignore_reason ?? null,
+              }))
+              .sort((a, b) => a.id.localeCompare(b.id));
+            const visible = rows.slice(0, 10000);
+            try {
+              const spans = body.pattern
+                ? await matchChannelTitles(
+                    body.pattern,
+                    visible.map(row => row.title),
+                  )
+                : [];
+              return send(200, {
+                rows: visible.map((row, i) => ({ ...row, match: spans[i] ?? null })),
+                complete: rows.length <= 10000,
+              });
+            } catch (error) {
+              return send(400, { error: error.message });
+            }
+          }
+          case 'title-filter-apply': {
+            const channel = data.channel;
+            if (!channel || channel.channel_id !== match[1])
+              return send(404, { error: 'channel not found' });
+            const pattern = channel.channel_overwrites?.auto_ignore_filter;
+            if (typeof pattern !== 'string' || !pattern)
+              return send(400, { error: 'channel has no title filter' });
+            const { videos } = body;
+            if (
+              typeof body.pattern !== 'string' ||
+              !body.pattern ||
+              !Array.isArray(videos) ||
+              !videos.length ||
+              videos.length > 1000 ||
+              !videos.every(
+                video =>
+                  video &&
+                  typeof video.title === 'string' &&
+                  typeof video.id === 'string' &&
+                  /^[-a-zA-Z0-9_]{1,32}$/.test(video.id),
+              ) ||
+              new Set(videos.map(video => video.id)).size !== videos.length
+            )
+              return send(400, {
+                error: 'Confirm the pattern and 1 to 1000 distinct videos with their titles.',
+              });
+            const ids = videos.map(video => video.id);
+            if (pattern !== body.pattern) return send(200, { deleted: 0, skipped: ids });
+            const targets = videos.map(({ id }) =>
+              data.videos.find(
+                video => video.channel.channel_id === match[1] && video.youtube_id === id,
+              ),
+            );
+            if (targets.some(video => !video))
+              return send(400, { error: 'videos are not of this channel' });
+            const titles = videos.map(video => video.title);
+            try {
+              if ((await matchChannelTitles(pattern, titles)).some(span => !span))
+                return send(400, { error: 'videos do not match the stored title filter' });
+            } catch (error) {
+              return send(error instanceof SyntaxError ? 400 : 500, { error: error.message });
+            }
+            if (
+              data.channel !== channel ||
+              channel.channel_overwrites?.auto_ignore_filter !== pattern
+            )
+              return send(200, { deleted: 0, skipped: ids });
+            const eligible = targets.filter(
+              (video, index) => data.videos.includes(video) && video.title === titles[index],
+            );
+            const skipped = targets
+              .filter(video => !eligible.includes(video))
+              .map(video => video.youtube_id);
+            data.videos = data.videos.filter(video => !eligible.includes(video));
+            for (const video of eligible) {
+              const existing = data.queue.find(item => item.youtube_id === video.youtube_id);
+              if (existing?.status === 'ignore') {
+                if (existing.ignore_reason === 'rolling_window')
+                  existing.ignore_reason = 'title_filter';
+                continue;
+              }
+              data.queue = data.queue.filter(item => item.youtube_id !== video.youtube_id);
+              data.queue.push({
+                youtube_id: video.youtube_id,
+                title: video.title,
+                channel_id: data.channel.channel_id,
+                channel_name: data.channel.channel_name,
+                channel_indexed: true,
+                duration: video.player.duration_str,
+                published: video.published,
+                status: 'ignore',
+                ignore_reason: 'title_filter',
+                timestamp: 0,
+                auto_start: false,
+                vid_thumb_url: video.vid_thumb_url,
+                vid_type: video.vid_type,
+              });
+            }
+            return send(200, { deleted: eligible.length, ...(skipped.length ? { skipped } : {}) });
+          }
+          case 'channel-schedule': {
+            if (!data.channel || match[1] !== data.channel.channel_id)
+              return send(404, { error: 'No fixture channel' });
+            if (write) data.channelSchedule = body.schedule;
+            const own = data.channelSchedule ?? 'inherit';
+            const effective = own === 'inherit' ? data.channelChecks : own;
+            const checked = data.channel.channel_subscribed && effective !== 'off';
+            return send(200, {
+              schedule: own,
+              timezone: 'Europe/Berlin',
+              effective,
+              source: own === 'inherit' ? 'global' : 'channel',
+              subscribed: data.channel.channel_subscribed,
+              next_due: checked ? '2026-12-10T15:30:00+01:00' : null,
+              reason: checked && effective === 'auto' ? 'window' : null,
+              last_check: checked ? { outcome: 'success' } : null,
+            });
+          }
           case 'channel-extra':
             return send(
               200,
               match[2] === 'nav'
-                ? {
-                    has_streams: true,
-                    has_shorts: true,
-                    has_playlists: true,
-                    has_pending: true,
-                    has_ignored: true,
-                  }
+                ? channelNav()
                 : {
                     total_items: { value: data.videos.length },
-                    total_size: { value: 4096 },
-                    total_duration: { value: 120, value_str: '00:02:00' },
+                    total_size: {
+                      value: data.videos.reduce((sum, video) => sum + (video.media_size ?? 0), 0),
+                    },
+                    total_duration: (seconds => ({
+                      value: seconds,
+                      value_str: `${Math.floor(seconds / 3600)}h ${Math.floor((seconds % 3600) / 60)}m`,
+                    }))(data.videos.reduce((sum, video) => sum + (video.player?.duration ?? 0), 0)),
                   },
             );
           case 'playlist-list':
@@ -783,7 +1030,9 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
                 (!url.searchParams.has('error') ||
                   Boolean(v.message) === (url.searchParams.get('error') === 'true')) &&
                 (!url.searchParams.has('q') ||
-                  v.title.toLowerCase().includes(url.searchParams.get('q').toLowerCase())),
+                  v.title.toLowerCase().includes(url.searchParams.get('q').toLowerCase())) &&
+                (!url.searchParams.has('ignore_reason') ||
+                  (v.ignore_reason ?? 'none') === url.searchParams.get('ignore_reason')),
             );
             if (!write) return send(200, list(selected));
             if (request.method === 'DELETE')
@@ -827,6 +1076,30 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
                     },
                   ],
             });
+          case 'queue-ignored': {
+            const ignored = empty
+              ? []
+              : data.queue.filter(
+                  item =>
+                    item.status === 'ignore' &&
+                    (!url.searchParams.has('channel') ||
+                      item.channel_id === url.searchParams.get('channel')),
+                );
+            const reasons = { rolling_window: 0, members_only: 0, title_filter: 0, none: 0 };
+            const channels = new Map();
+            for (const item of ignored) {
+              reasons[item.ignore_reason ?? 'none'] += 1;
+              const entry = channels.get(item.channel_id) ?? {
+                channel_id: item.channel_id,
+                channel_name: item.channel_name,
+                channel_indexed: Boolean(item.channel_indexed),
+                count: 0,
+              };
+              entry.count += 1;
+              channels.set(item.channel_id, entry);
+            }
+            return send(200, { total: ignored.length, reasons, channels: [...channels.values()] });
+          }
           case 'search':
             return send(200, {
               queryType: 'simple',
@@ -860,7 +1133,9 @@ export function createPreviewServer({ dist = defaultDist, fixtureMedia } = {}) {
             });
           case 'watched':
             for (const v of data.videos)
-              if ([v.youtube_id, ids.channel, ids.playlist, ids.custom].includes(body.id))
+              if (
+                [v.youtube_id, data.channel.channel_id, ids.playlist, ids.custom].includes(body.id)
+              )
                 v.player.watched = Boolean(body.is_watched);
             return ok();
           case 'stats': {
@@ -1054,6 +1329,10 @@ if (
   const preview = createPreviewServer({
     dist: process.env.PREVIEW_DIST || defaultDist,
     fixtureMedia: process.env.PREVIEW_MEDIA,
+    videoCount: Number(process.env.PREVIEW_VIDEOS || 0),
+    snapshot: process.env.PREVIEW_SNAPSHOT
+      ? JSON.parse(await readFile(process.env.PREVIEW_SNAPSHOT, 'utf8'))
+      : undefined,
   });
   await preview.listen(port);
   console.log(

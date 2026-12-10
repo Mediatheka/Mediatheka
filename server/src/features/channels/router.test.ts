@@ -21,7 +21,9 @@ import {
 } from "../../shared/db/schema/index.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
+import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { insertAccount } from "../auth/accounts.ts";
+import { PENDING_QUEUE } from "../downloads/service.ts";
 import { followedChannelIds } from "./index.ts";
 
 // Ported from django:channel/tests/test_follows.py: the channel routes and the follow scoping they own.
@@ -537,9 +539,50 @@ describe("channel answers", () => {
 		expect(await nav()).toMatchObject({ has_videos: false, has_podcasts: true });
 	});
 
-	it("deletes a channel with its media folder, playlists and videos", async () => {
+	it("gives an upload type that is off no tab, by the channel's override before the setting", async () => {
+		await h.database.db.insert(video).values({
+			id: "ccccccccccc",
+			channelId: CH_A,
+			title: "Short",
+			lastRefresh: 0,
+			videoType: "shorts",
+			active: true,
+			duration: 30,
+			mediaUrl: "",
+			mediaSize: 1,
+			tags: [],
+			metadata: {},
+			podcast: false,
+		});
+		const nav = async () => json(await h.as("alice", `/api/channel/${CH_A}/nav/`));
+		const override = (overrides: Record<string, unknown>) =>
+			h.database.db.update(channel).set({ overrides }).where(eq(channel.id, CH_A));
+		const setting = (subscriptions: Record<string, unknown>) =>
+			h.database.db.update(appSettings).set({ sections: { subscriptions } }).where(eq(appSettings.id, 1));
+		expect(await nav()).toMatchObject({ videos_on: true, has_videos: true, has_shorts: true });
+		await setting({ channel_size: 50, shorts_channel_size: 0, live_channel_size: 0 });
+		expect(await nav()).toMatchObject({ videos_on: true, has_videos: true, has_shorts: false });
+		await override({ subscriptions_shorts_channel_size: 10, subscriptions_channel_size: 0 });
+		expect(await nav()).toMatchObject({ videos_on: false, has_videos: false, has_shorts: true });
+		await setting({ channel_size: 0, shorts_channel_size: 5, live_channel_size: 0 });
+		await override({ subscriptions_shorts_channel_size: 0, subscriptions_channel_size: null });
+		expect(await nav()).toMatchObject({ videos_on: false, has_videos: false, has_shorts: false });
+	});
+
+	it("deletes a channel with its media folder, playlists, videos and download queue rows", async () => {
 		const alice = h.users.get("alice")?.id ?? 0;
 		await h.database.db.insert(videoWatch).values({ userId: alice, videoId: VID_A, watchedAt: 0 });
+		await h.database.db.insert(download).values({
+			id: "aaaaaaaaaai",
+			channelId: CH_A,
+			title: "",
+			status: "ignore",
+			videoType: "videos",
+			timestamp: 0,
+			metadata: { ignore_reason: "rolling_window" },
+		});
+		const queue = runtimeQueue(h.database, PENDING_QUEUE);
+		await queue.addList([`${VID_A.slice(0, 10)}x`, `${VID_B.slice(0, 10)}x`]);
 		const response = await h.as("boss", `/api/channel/${CH_A}/`, { method: "DELETE" });
 		expect(response.status).toBe(204);
 		expect(await response.text()).toBe("");
@@ -551,9 +594,12 @@ describe("channel answers", () => {
 		expect(await db.$count(subtitleFragment, eq(subtitleFragment.videoId, VID_A))).toBe(0);
 		expect(await db.$count(channelFollow, eq(channelFollow.channelId, CH_A))).toBe(0);
 		expect(await db.$count(playlist, eq(playlist.id, PL_A))).toBe(0);
-		// Other owners' playlists keep their entries; the download queue is left alone, as in Django.
+		// Other owners' playlists keep their entries. Unlike Django, the channel's queue rows go too, pending and
+		// ignored, with their place in the pending queue; other channels' rows stay.
 		expect(await db.$count(playlistEntry, eq(playlistEntry.playlistId, PL_MIX))).toBe(2);
-		expect(await db.$count(download, eq(download.channelId, CH_A))).toBe(1);
+		expect(await db.$count(download, eq(download.channelId, CH_A))).toBe(0);
+		expect(await db.$count(download, eq(download.channelId, CH_B))).toBe(1);
+		expect(await queue.getAll()).toEqual([`${VID_B.slice(0, 10)}x`]);
 
 		const again = await h.as("boss", `/api/channel/${CH_A}/`, { method: "DELETE" });
 		expect(again.status).toBe(404);

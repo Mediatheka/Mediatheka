@@ -1,3 +1,4 @@
+import { RotateCcw, FilterX, Users, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { VideoType } from '../pages/Home';
@@ -10,7 +11,7 @@ import { useUserConfigStore } from '../stores/UserConfigStore';
 import { Collection } from './components/Collection';
 import VideoCard from './components/VideoCard';
 import { VideoCollection, VideoCollectionSkeleton } from './components/VideoCollection';
-import EmbeddableVideoPlayer from './components/EmbeddableVideoPlayer';
+import VideoQueryRedirect from './components/VideoQueryRedirect';
 import { Button } from './ui/button';
 import CollectionToolbar from './components/CollectionToolbar';
 import CollectionFooter from './components/CollectionFooter';
@@ -212,7 +213,8 @@ export function Home() {
   ) : checkLibrary && unfiltered.error ? (
     <div className="flex flex-wrap items-center gap-3">
       <p role="alert">{unfiltered.error}</p>
-      <Button variant="outline" size="sm" onClick={unfiltered.retry}>
+      <Button variant="default" onClick={unfiltered.retry}>
+        <RotateCcw aria-hidden="true" />
         Retry
       </Button>
     </div>
@@ -221,12 +223,12 @@ export function Home() {
       <div className="flex flex-wrap items-center gap-3">
         <p>No videos match these filters.</p>
         <Button
-          variant="outline"
-          size="sm"
+          variant="secondary"
           aria-label="Reset filters"
           disabled={resetting}
           onClick={() => void resetFilters()}
         >
+          <FilterX aria-hidden="true" />
           Reset
         </Button>
       </div>
@@ -235,17 +237,21 @@ export function Home() {
   ) : (
     <div className="flex flex-wrap items-center gap-3">
       <p>Your library is empty.</p>
-      <Button variant="outline" size="sm" asChild>
-        <Link to={NewRoutes.Channels}>Browse channels</Link>
+      <Button variant="secondary" asChild>
+        <Link to={NewRoutes.Channels}>
+          <Users aria-hidden="true" />
+          Browse channels
+        </Link>
       </Button>
     </div>
   );
 
   return (
     <div className="space-y-4">
+      <title>YouTube Archivar | Home</title>
       <h1 className="sr-only">Home</h1>
-      <EmbeddableVideoPlayer videoId={searchParams.get('videoId')} />
-      {library.invalidPage && <p role="alert">Invalid page. Showing first page.</p>}
+      <VideoQueryRedirect />
+      {library.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <div className={canUndo || restoredTitle ? 'space-y-2' : 'sr-only'}>
         <p ref={watchStatus} role="status" aria-live="polite" tabIndex={-1}>
           {canUndo ? (
@@ -262,11 +268,11 @@ export function Home() {
         {canUndo && (
           <Button
             ref={undoButton}
-            variant="outline"
-            size="sm"
+            variant="secondary"
             aria-disabled={undoing}
             onClick={() => void undo()}
           >
+            <Undo2 aria-hidden="true" />
             Undo
           </Button>
         )}
@@ -280,7 +286,8 @@ export function Home() {
           <Alert variant="destructive">
             <AlertTitle>{continueError}</AlertTitle>
           </Alert>
-          <Button variant="outline" size="sm" onClick={() => setContinueRetry(count => count + 1)}>
+          <Button variant="default" onClick={() => setContinueRetry(count => count + 1)}>
+            <RotateCcw aria-hidden="true" />
             Retry
           </Button>
         </div>

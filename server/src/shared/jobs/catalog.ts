@@ -1,10 +1,11 @@
-// The allowlisted tasks with their titles and groups (django:task/src/task_config.py). The task API and the
-// progress messages show these values, so they stay exactly as Django has them.
+// The allowlisted tasks with their titles and groups (django:task/src/task_config.py). The names and groups stay
+// as Django has them; the titles are display text in the task API and the progress messages, in sentence case.
+// "Downloading" is the title the recorded contract asserts.
 
 export type TaskConfig = Readonly<{ title: string; group: string; api_start: boolean; api_stop: boolean }>;
 
 export const TASK_CONFIG = {
-	update_subscribed: { title: "Rescan your Subscriptions", group: "download:scan", api_start: true, api_stop: true },
+	update_subscribed: { title: "Check subscriptions", group: "download:scan", api_start: true, api_stop: true },
 	refresh_podcasts: {
 		title: "Refresh podcast labels",
 		group: "subscription:podcasts",
@@ -21,27 +22,27 @@ export const TASK_CONFIG = {
 		api_stop: false,
 	},
 	manual_import: { title: "Manual video import", group: "setting:import", api_start: false, api_stop: false },
-	run_backup: { title: "Index Backup", group: "setting:backup", api_start: true, api_stop: false },
-	restore_backup: { title: "Restore Backup", group: "setting:restore", api_start: false, api_stop: false },
+	run_backup: { title: "Database backup", group: "setting:backup", api_start: true, api_stop: false },
+	restore_backup: { title: "Restore backup", group: "setting:restore", api_start: false, api_stop: false },
 	rescan_filesystem: {
-		title: "Rescan your Filesystem",
+		title: "Rescan filesystem",
 		group: "setting:filesystemscan",
 		api_start: false,
 		api_stop: false,
 	},
 	thumbnail_check: {
-		title: "Check your Thumbnails",
+		title: "Check thumbnails",
 		group: "setting:thumbnailcheck",
 		api_start: true,
 		api_stop: false,
 	},
 	index_playlists: {
-		title: "Index Channel Playlist",
+		title: "Index channel playlists",
 		group: "channel:indexplaylist",
 		api_start: false,
 		api_stop: false,
 	},
-	subscribe_to: { title: "Add Subscription", group: "subscription:add", api_start: false, api_stop: false },
+	subscribe_to: { title: "Add subscription", group: "subscription:add", api_start: false, api_stop: false },
 } as const satisfies Record<string, TaskConfig>;
 
 export type TaskName = keyof typeof TASK_CONFIG;

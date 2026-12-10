@@ -8,8 +8,8 @@ import { joined } from "../downloads/downloader.ts";
 import { type Config, subscriptionsOf } from "./presets.ts";
 import { windowSize } from "./scan.ts";
 
-// django:download/src/rolling_window.py: bounded regular-video retention of a subscribed channel (FORK.md, Channel
-// rolling window). It trusts the newest-first order of the videos tab, waits for pending regular downloads, keeps
+// django:download/src/rolling_window.py: bounded regular-video retention of a subscribed channel (docs/subscriptions.md,
+// Rolling window). It trusts the newest-first order of the videos tab, waits for pending regular downloads, keeps
 // videos of subscribed and custom playlists, and never deletes on a failed or empty lookup.
 
 export type RollingWindowDeps = Readonly<{

@@ -5,7 +5,7 @@ export function videoTypeLabel(type: string): string | undefined {
     case 'shorts':
       return 'Short';
     case 'streams':
-      return 'Stream';
+      return 'Live stream';
     case 'videos':
       return 'Video';
   }

@@ -88,7 +88,7 @@ type NodeBindings = {
 
 // request.is_secure() under uvicorn: TLS on the socket, or X-Forwarded-Proto from a trusted proxy.
 // The URL is not consulted: the Node adapter takes an absolute request target from the client as is.
-function isSecure(c: Context, policy: CsrfPolicy): boolean {
+function isSecure(c: Context, policy: Pick<CsrfPolicy, "trustsProxy">): boolean {
 	const incoming = (c.env as NodeBindings | undefined)?.incoming;
 	let scheme = incoming?.socket?.encrypted ? "https" : "http";
 	if (policy.trustsProxy(incoming?.socket?.remoteAddress)) {
@@ -103,12 +103,25 @@ function isSecure(c: Context, policy: CsrfPolicy): boolean {
 	return scheme === "https";
 }
 
+// Host header syntax as Django's split_domain_port accepts it.
+const HOST_SYNTAX = /^([a-z0-9.-]+|\[[a-f0-9]*:[a-f0-9.:]+\])(?::[0-9]+)?$/;
+
+/**
+ * The origin this request was sent to, scheme from the socket or a trusted proxy and the Host header as written;
+ * null for a missing or malformed Host. Before any origin is configured, the web setup trusts only this one.
+ */
+export function requestOrigin(c: Context, policy: Pick<CsrfPolicy, "trustsProxy">): string | null {
+	const host = c.req.header("Host")?.toLowerCase();
+	if (!host || !HOST_SYNTAX.test(host)) return null;
+	return `${isSecure(c, policy) ? "https" : "http"}://${host}`;
+}
+
 // HttpRequest.get_host() with DEBUG off: the Host header when ALLOWED_HOSTS has it, else nothing
 // (Django raises DisallowedHost; here the host just never counts as trusted).
 function validHost(c: Context, policy: CsrfPolicy): string | null {
 	const host = c.req.header("Host");
 	if (!host) return null;
-	const match = /^([a-z0-9.-]+|\[[a-f0-9]*:[a-f0-9.:]+\])(?::[0-9]+)?$/.exec(host.toLowerCase());
+	const match = HOST_SYNTAX.exec(host.toLowerCase());
 	if (!match) return null;
 	const domain = (match[1] ?? "").replace(/\.$/, "");
 	if (!domain) return null;

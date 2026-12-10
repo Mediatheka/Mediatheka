@@ -6,6 +6,13 @@ import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import { previewData } from './fixtures/preview-data.mjs';
 
+// Buttons lead with an icon; find them by their text.
+const buttonText = node =>
+  [node?.props?.children]
+    .flat()
+    .filter(child => typeof child === 'string')
+    .join('');
+
 const require = createRequire(import.meta.url);
 const compile = path =>
   ts.transpileModule(readFileSync(new URL(path, import.meta.url), 'utf8'), {
@@ -44,10 +51,18 @@ test('same-video subtitle query changes seek without remounting media or resetti
     exports,
     AbortController,
     URL,
-    document: {},
+    document: { addEventListener() {}, removeEventListener() {} },
     localStorage: { getItem: () => null },
     navigator: {},
-    window: { addEventListener() {}, removeEventListener() {}, setTimeout, clearTimeout },
+    // The player polls the actual playback rate; a timer that never fires keeps the test process free.
+    window: {
+      addEventListener() {},
+      removeEventListener() {},
+      setTimeout,
+      clearTimeout,
+      setInterval: () => 0,
+      clearInterval() {},
+    },
     require: path => {
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (path === 'react')
@@ -132,7 +147,7 @@ test('same-video subtitle query changes seek without remounting media or resetti
             searchState++ === 0
               ? 0
               : {
-                  key: JSON.stringify(['full:test', 0, 'local-video']),
+                  key: JSON.stringify(['full:test', 0]),
                   data: { queryType: 'full', results: { fulltext_results: hits } },
                 },
             () => {},
@@ -160,21 +175,17 @@ test('same-video subtitle query changes seek without remounting media or resetti
     walk(node.props?.children);
   };
   walk(search.default());
-  const buttons = nodes.filter(node => node.props?.children === 'Play excerpt');
-  assert.equal(buttons.length, 2);
+  // An excerpt opens the video page at its start; on that page a new ?t= seeks the mounted player.
+  const excerpts = nodes.filter(node => buttonText(node) === 'Play excerpt');
+  assert.equal(excerpts.length, 2);
   for (const [i, position] of [3.125, 3.875].entries()) {
-    assert.ok(
-      nodes.some(
-        node =>
-          typeof node.props?.to === 'string' &&
-          new URL(node.props.to, 'http://localhost').searchParams.get('t') ===
-            hits[i].subtitle_start,
-      ),
+    const target = new URL(excerpts[i].props.to, 'http://localhost');
+    assert.equal(
+      target.pathname.replace(/\/$/, ''),
+      routes.default.Video('local-video').replace(/\/$/, ''),
     );
-    buttons[i].props.onClick();
-    assert.equal(query.get('t'), hits[i].subtitle_start);
-    assert.equal(query.get('query'), 'full:test');
-    assert.equal(query.get('page'), '2');
+    assert.equal(target.searchParams.get('t'), hits[i].subtitle_start);
+    query = target.searchParams;
     render();
     assert.equal(media.currentTime, position);
   }

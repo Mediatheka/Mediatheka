@@ -1,3 +1,4 @@
+import { BellPlus, UserPlus } from 'lucide-react';
 import type { SubscribeAllSummary } from '../../api/actions/updateAllChannels';
 
 const channels = (count: number) =>
@@ -8,6 +9,8 @@ export function followAllConfirmation(count: number) {
     title: `Follow ${channels(count)}?`,
     description: 'Their videos appear in your library. Nothing is downloaded.',
     actionLabel: 'Follow all',
+    variant: 'secondary' as const,
+    icon: UserPlus,
   };
 }
 
@@ -27,6 +30,8 @@ export function subscribeAllConfirmation(summary: SubscribeAllSummary) {
     title: `Subscribe to ${channels(summary.count)}?`,
     description: parts.join(' '),
     actionLabel: 'Subscribe all',
-    variant: summary.with_window > 0 ? ('destructive' as const) : ('default' as const),
+    // Admin actions are secondary; the dialog turns destructive only when checks will delete videos.
+    variant: summary.with_window > 0 ? ('destructive' as const) : ('secondary' as const),
+    icon: BellPlus,
   };
 }

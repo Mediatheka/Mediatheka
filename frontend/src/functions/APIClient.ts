@@ -61,7 +61,7 @@ const APIClient = async <T>(
 
   if (response.status === 401) {
     window.location.assign(loginHref(window.location.pathname + window.location.search));
-    throw new Error('Unauthorized: Redirecting to login.');
+    throw Object.assign(new Error('Unauthorized: redirecting to sign-in.'), { status: 401 });
   }
   if (response.status === 403) {
     return { status: 403, error: { error: 'Forbidden: Access denied.' } };

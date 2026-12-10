@@ -24,8 +24,8 @@ describe("initial administrator", () => {
 	});
 
 	it("creates APP_USERNAME as superuser and staff once, signing in with APP_PASSWORD", async () => {
-		expect(await ensureInitialAdmin(h.database, ENV)).toBe("new superuser with name ci created");
-		expect(await ensureInitialAdmin(h.database, ENV)).toBe("superuser already created");
+		expect(await ensureInitialAdmin(h.database, ENV)).toBe("created ci");
+		expect(await ensureInitialAdmin(h.database, ENV)).toBe("already exists");
 		const rows = await h.database.db.select().from(appUser);
 		expect(rows).toHaveLength(1);
 		expect(rows[0]).toMatchObject({
@@ -50,22 +50,22 @@ describe("initial administrator", () => {
 			isStaff: true,
 			isSuperuser: true,
 		});
-		expect(await ensureInitialAdmin(h.database, ENV)).toBe("superuser already created");
+		expect(await ensureInitialAdmin(h.database, ENV)).toBe("already exists");
 		expect(await h.database.db.select().from(appUser)).toHaveLength(1);
 	});
 
 	it("creates it with OIDC too, as the local sign-in fallback, and skips without APP_USERNAME", async () => {
 		const oidc = await createAuthHarness({ APP_OIDC_ISSUER: "https://idp.example.com/" });
-		expect(await ensureInitialAdmin(oidc.database, OIDC_ENV)).toBe("new superuser with name ci created");
+		expect(await ensureInitialAdmin(oidc.database, OIDC_ENV)).toBe("created ci");
 		expect(await ensureInitialAdmin(oidc.database, OIDC_ENV)).toBe("fallback administrator ci exists");
 		const message = await ensureInitialAdmin(h.database, { ...ENV, APP_USERNAME: null });
-		expect(message).toBe("skipped, admins come from the OIDC admin group");
+		expect(message).toBe("skipped, administrators come from the OIDC administrator group");
 		expect(await h.database.db.select().from(appUser)).toHaveLength(0);
 	});
 
 	it("with OIDC, creates the named fallback beside another superuser and refuses a named ordinary account", async () => {
 		await insertAccount(h.database.db, { username: "root", passwordHash: null, isStaff: true, isSuperuser: true });
-		expect(await ensureInitialAdmin(h.database, OIDC_ENV)).toBe("new superuser with name ci created");
+		expect(await ensureInitialAdmin(h.database, OIDC_ENV)).toBe("created ci");
 		const other = await createAuthHarness({ APP_OIDC_ISSUER: "https://idp.example.com/" });
 		await insertAccount(other.database.db, { username: "root", passwordHash: null, isStaff: true, isSuperuser: true });
 		await insertAccount(other.database.db, {

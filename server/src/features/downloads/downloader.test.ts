@@ -332,8 +332,53 @@ describe.runIf(available)("download pending", () => {
 	});
 });
 
-// test_auto_ignore.py: the channel's title filter is a Python re.search, checked right before each download.
+// test_auto_ignore.py: the channel's title filter is a Unicode PCRE2 search, checked right before each download.
 describe("title filter", () => {
+	it.runIf(available).each([
+		["(?L)invalid", /compile error/],
+		["(*LIMIT_MATCH=1)title", /match limit exceeded/],
+	] as const)(
+		"releases the claim and leaves the item pending when %s cannot be evaluated",
+		async (pattern, error) => {
+			const blockedChannel = "UCblockedchannel";
+			await database.rows(sql`
+			INSERT INTO channel (id, name, description, active, subscribed, last_refresh, overrides, metadata,
+				subscription_schedule, check_generation, check_policy)
+			VALUES (${blockedChannel}, 'Blocked', '', true, false, 0,
+				${JSON.stringify({ auto_ignore_filter: pattern })}::jsonb, '{}', '{}', 0, 'inherit')
+		`);
+			const pending = runtimeQueue(database, PENDING_QUEUE);
+			const blockedIds = ["blocked00001", "blocked00002", "blocked00003"];
+			for (const id of blockedIds) {
+				await database.rows(sql`
+				INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+				VALUES (${id}, ${blockedChannel}, 'A title', 'pending', 'videos', 1, '{}')
+			`);
+				await pending.add(id);
+			}
+			await queueVideo();
+			const clock = { now: 2_000_000_000 };
+			const h = harness({ clock });
+			expect(await createDownloader(h.deps, task()).runQueue()).toEqual([1, 0]);
+			expect(existsSync(join(h.storage.mediaDir, CH, `${VIDEO}.mp4`))).toBe(true);
+			expect(await pending.getAll()).toEqual(blockedIds);
+			for (const id of blockedIds) {
+				const row = await pendingRow(id);
+				expect(row).toMatchObject({
+					status: "pending",
+					metadata: { message: expect.stringMatching(error), last_failed_at: clock.now },
+				});
+				expect(row?.metadata.message).toMatch(/retry/i);
+				expect(row?.metadata).not.toHaveProperty("retry_task_id");
+			}
+			clock.now += 60;
+			expect(await createDownloader(h.deps, task(1)).runQueue()).toEqual([0, 0]);
+			expect((await pendingRow(blockedIds[0]))?.metadata.last_failed_at).toBe(clock.now - 60);
+			expect((await pending.getNext())?.value).toBe(blockedIds[0]);
+		},
+		60000,
+	);
+
 	const cases: [string | null, string | null, boolean][] = [
 		[TITLE, `New episode | ${TITLE}`, true],
 		[TITLE, "A mathematics video", false],
@@ -342,7 +387,6 @@ describe("title filter", () => {
 		[TITLE, TITLE.toLowerCase(), false],
 		["", TITLE, false],
 		[null, TITLE, false],
-		["[", TITLE, false],
 		[".*", null, false],
 	];
 	for (const [pattern, title, expected] of cases) {

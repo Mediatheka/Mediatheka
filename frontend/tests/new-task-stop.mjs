@@ -4,6 +4,13 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
+// Buttons lead with an icon; find them by their text.
+const buttonText = node =>
+  [node?.props?.children]
+    .flat()
+    .filter(child => typeof child === 'string')
+    .join('');
+
 const source = ts.transpileModule(
   readFileSync(new URL('../src/new/components/TaskNotifications.tsx', import.meta.url), 'utf8'),
   {
@@ -76,7 +83,7 @@ test('task controls expose cooperative Stop only, preserve pending and surface f
   });
   stop().props.onClick();
   assert.equal(stop().props.disabled, true);
-  assert.equal(stop().props.children, 'Stopping…');
+  assert.equal(buttonText(stop()), 'Stopping…');
   stop().props.onClick();
   assert.equal(calls.length, 1);
   finish({ status: 503, error: { error: 'Stop request failed' } });

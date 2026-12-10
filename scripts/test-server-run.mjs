@@ -19,13 +19,16 @@ const stub = (state) => `#!${process.execPath}
 const fs = require('node:fs');
 const state = ${JSON.stringify(state)};
 const args = process.argv.slice(2).join(' ');
-const service = args === 'src/index.ts migrate' ? 'migrate'
+const service = args === 'src/index.ts setup' ? 'setup'
+	: args === 'src/index.ts migrate' ? 'migrate'
 	: args === 'src/index.ts worker' ? 'worker'
 	: args === 'src/index.ts web' ? 'web'
 	: 'unknown';
-fs.writeFileSync(\`\${state}/\${service}.env.json\`, JSON.stringify({ cwd: process.cwd(), env: process.env, started: SERVICES_STARTED() }));
+const before = fs.readdirSync(state).filter((name) => name.endsWith('.env.json')).map((name) => name.slice(0, -9)).sort();
+fs.writeFileSync(\`\${state}/\${service}.env.json\`, JSON.stringify({ cwd: process.cwd(), env: process.env, started: SERVICES_STARTED(), before }));
 function SERVICES_STARTED() { return ['worker', 'web'].filter((name) => fs.existsSync(\`\${state}/\${name}.pid\`)); }
 if (service === 'unknown') process.exit(90);
+if (service === 'setup') process.exit(Number(fs.readFileSync(\`\${state}/setup-exit\`, 'utf8')));
 if (service === 'migrate') process.exit(Number(fs.readFileSync(\`\${state}/migrate-exit\`, 'utf8')));
 fs.writeFileSync(\`\${state}/\${service}.pid\`, String(process.pid));
 setInterval(() => {
@@ -56,12 +59,13 @@ async function until(check, what, ms = 10_000) {
 }
 
 // Runs the script from a copy beside a server/ directory, like /app/run.sh beside /app/server in the image.
-async function run({ migrateExit = 0, act }) {
+async function run({ setupExit = 0, migrateExit = 0, act }) {
 	const root = realpathSync(mkdtempSync(join(tmpdir(), 'server-run-')));
 	const state = join(root, 'state');
 	const bin = join(root, 'bin');
 	for (const dir of [state, bin, join(root, 'app', 'server')]) mkdirSync(dir, { recursive: true });
 	copyFileSync(SCRIPT, join(root, 'app', 'run.sh'));
+	writeFileSync(join(state, 'setup-exit'), String(setupExit));
 	writeFileSync(join(state, 'migrate-exit'), String(migrateExit));
 	for (const name of ['bun', 'node']) {
 		writeFileSync(join(bin, name), stub(state));
@@ -119,13 +123,29 @@ for (const service of SERVICES) {
 await run({
 	act: async (context) => {
 		await started(context);
+		const setup = context.record('setup');
 		const migrate = context.record('migrate');
+		// Setup first, alone; then migrate; the services only after both.
+		assert.deepEqual(setup.before, []);
+		assert.equal(setup.cwd, join(context.root, 'app', 'server'));
+		assert.deepEqual(migrate.before, ['setup']);
 		assert.deepEqual(migrate.started, []);
 		assert.equal(migrate.cwd, join(context.root, 'app', 'server'));
 		assert.equal(context.record('web').env.POSTGRES_PASSWORD, 'database-secret');
 		const worker = context.record('worker');
 		assert.equal(worker.env.POSTGRES_PASSWORD, 'database-secret');
 		results.push('startup order and database configuration');
+	},
+});
+
+// A failed setup stops the container before the startup step and any service start.
+await run({
+	setupExit: 4,
+	act: async (context) => {
+		const { code } = await context.exited;
+		assert.equal(code, 4);
+		for (const name of ['migrate', ...SERVICES]) assert(!existsSync(join(context.state, `${name}.env.json`)), `${name} started`);
+		results.push('failed setup -> container 4, nothing else started');
 	},
 });
 

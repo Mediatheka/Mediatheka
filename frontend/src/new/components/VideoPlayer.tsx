@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
 import updateVideoProgressById from '../../api/actions/updateVideoProgressById';
@@ -7,10 +7,36 @@ import loadVideoSponsorBlock, {
 } from '../../api/loader/loadVideoSponsorBlock';
 import getApiUrl from '../../configuration/getApiUrl';
 import formatTime from '../../functions/formatTime';
-import { Button } from '../ui/button';
-import { NativeSelect, NativeSelectOption } from '../ui/native-select';
 import {
-  PLAYER_SPEEDS,
+  Captions,
+  Maximize,
+  Minimize,
+  Pause,
+  PictureInPicture2,
+  Play,
+  RotateCcw,
+  RectangleHorizontal,
+  Volume2,
+  VolumeX,
+} from 'lucide-react';
+import { Button } from '../ui/button';
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuLabel,
+  DropdownMenuRadioGroup,
+  DropdownMenuRadioItem,
+  DropdownMenuTrigger,
+} from '../ui/dropdown-menu';
+import { Slider } from '../ui/slider';
+import { cn } from '../lib/utils';
+import {
+  PLAYER_SPEED_MAX,
+  PLAYER_SPEED_MIN,
+  PLAYER_SPEED_STEP,
+  playerSpeed,
+  playerSpeedLabel,
+  playerSpeedStep,
   playerEditable,
   playerMediaUrl,
   playerPosition,
@@ -22,12 +48,13 @@ import {
 
 type VideoPlayerProps = {
   video: VideoResponseType;
-  embed?: boolean;
   autoplay?: boolean;
   onWatchStateChanged?: (status: boolean) => void;
   onVideoEnd?: () => void;
   seekToTimestamp?: number;
   setSeekToTimestamp?: (timestamp: number | undefined) => void;
+  // Floats at the top right of the video and fades with the controls, e.g. the Cast button.
+  overlay?: ReactNode;
 };
 
 export default function VideoPlayer(props: VideoPlayerProps) {
@@ -37,12 +64,12 @@ export default function VideoPlayer(props: VideoPlayerProps) {
 
 function Player({
   video,
-  embed = false,
   autoplay = false,
   onWatchStateChanged,
   onVideoEnd,
   seekToTimestamp,
   setSeekToTimestamp,
+  overlay,
 }: VideoPlayerProps) {
   const media = useRef<HTMLVideoElement>(null);
   const container = useRef<HTMLDivElement>(null);
@@ -52,9 +79,11 @@ function Player({
   const previousTimestamp = useRef(timestamp);
   const callbacks = useRef({ onWatchStateChanged, onVideoEnd, watched: video.player.watched });
   const [speed, setSpeed] = useState(() => {
-    const value = Number(localStorage.getItem('playerSpeed') ?? 1);
-    return PLAYER_SPEEDS.includes(value) ? value : 1;
+    return playerSpeed(localStorage.getItem('playerSpeed') ?? 1);
   });
+  const speedRef = useRef(speed);
+  // The speed n returns to after switching to normal speed.
+  const dialedSpeed = useRef(speed === 1 ? 1 : speed);
   const [theater, setTheater] = useState(false);
   const [help, setHelp] = useState(false);
   const [error, setError] = useState('');
@@ -62,6 +91,18 @@ function Player({
   const [sponsorBlock, setSponsorBlock] = useState<SponsorBlockType>();
   const [skipped, setSkipped] = useState<{ from: number; to: number }>();
   const [subtitle, setSubtitle] = useState(-1);
+  // Mirrors of the media element for the custom controls.
+  const [playing, setPlaying] = useState(false);
+  const [time, setTime] = useState(0);
+  const [duration, setDuration] = useState(0);
+  const [volume, setVolume] = useState(1);
+  const [muted, setMuted] = useState(false);
+  const [fullscreenOn, setFullscreenOn] = useState(false);
+  // Controls stay visible while paused, while a menu is open and for a moment after the pointer or focus moves.
+  const [active, setActive] = useState(true);
+  const [menuOpen, setMenuOpen] = useState(false);
+  const [focusInside, setFocusInside] = useState(false);
+  const hideTimer = useRef<number | undefined>(undefined);
   const lastSubtitle = useRef(0);
   const lastBucket = useRef(-1);
   const endedHandled = useRef(false);
@@ -139,7 +180,7 @@ function Player({
       setError('');
     } catch {
       setError(
-        'Playback did not start. Select Play to retry; browser may have blocked autoplay or media may be unavailable.',
+        'Playback did not start. Select Play to retry; the browser may have blocked autoplay, or the media may be unavailable.',
       );
     }
   }, []);
@@ -149,8 +190,52 @@ function Player({
       if (document.fullscreenElement) await document.exitFullscreen();
       else await container.current?.requestFullscreen();
     } catch {
-      setError('Fullscreen unavailable. Try native player fullscreen control.');
+      setError('Fullscreen is unavailable. Try the fullscreen control of the native player.');
     }
+  }, []);
+
+  const pictureInPicture = useCallback(async () => {
+    try {
+      if (document.pictureInPictureElement) await document.exitPictureInPicture();
+      else await media.current?.requestPictureInPicture();
+    } catch {
+      setError('Picture-in-picture unavailable for this video.');
+    }
+  }, []);
+
+  const togglePlay = useCallback(() => {
+    if (media.current?.paused) void play();
+    else media.current?.pause();
+  }, [play]);
+
+  const reveal = useCallback(() => {
+    setActive(true);
+    window.clearTimeout(hideTimer.current);
+    hideTimer.current = window.setTimeout(() => setActive(false), 2500);
+  }, []);
+  useEffect(() => () => window.clearTimeout(hideTimer.current), []);
+
+  // Speed extensions often swallow the media element's ratechange event, so its handler never runs:
+  // read the actual rate as well, so the speed control follows them.
+  useEffect(() => {
+    const timer = window.setInterval(() => {
+      const element = media.current;
+      // Before metadata the element still reports its default 1×, not the saved speed.
+      if (!element || element.readyState < 1) return;
+      const rate = element.playbackRate;
+      if (rate !== 1) dialedSpeed.current = rate;
+      if (rate === speedRef.current) return;
+      speedRef.current = rate;
+      localStorage.setItem('playerSpeed', String(rate));
+      setSpeed(rate);
+    }, 500);
+    return () => window.clearInterval(timer);
+  }, []);
+
+  useEffect(() => {
+    const changed = () => setFullscreenOn(document.fullscreenElement === container.current);
+    document.addEventListener('fullscreenchange', changed);
+    return () => document.removeEventListener('fullscreenchange', changed);
   }, []);
 
   const selectSubtitle = useCallback((index: number) => {
@@ -209,14 +294,24 @@ function Player({
     const element = media.current;
     if (!element) return;
     const keyboard = (event: KeyboardEvent) => {
-      if (event.ctrlKey || event.altKey || event.metaKey || playerEditable(event.target)) return;
+      if (
+        event.defaultPrevented ||
+        event.ctrlKey ||
+        event.altKey ||
+        event.metaKey ||
+        playerEditable(event.target)
+      )
+        return;
       const changeSpeed = (value: number) => {
         element.playbackRate = value;
       };
       switch (event.key) {
-        case 'p':
+        case ' ':
           if (element.paused) void play();
           else element.pause();
+          break;
+        case 'p':
+          if (document.pictureInPictureEnabled) void pictureInPicture();
           break;
         case 'm':
           element.muted = !element.muted;
@@ -225,10 +320,11 @@ function Player({
           void fullscreen();
           break;
         case 't':
-          if (!embed) setTheater(value => !value);
+          setTheater(value => !value);
           break;
         case 'Escape':
           setTheater(false);
+          setHelp(false);
           break;
         case '?':
           setHelp(value => !value);
@@ -240,24 +336,27 @@ function Player({
               : lastSubtitle.current,
           );
           break;
+        case 'h':
         case 'ArrowLeft':
           element.currentTime = Math.max(0, element.currentTime - 5);
           break;
+        case 'l':
         case 'ArrowRight':
           element.currentTime = Math.min(element.duration || Infinity, element.currentTime + 5);
           break;
-        case '>':
-          changeSpeed(
-            PLAYER_SPEEDS[
-              Math.min(PLAYER_SPEEDS.length - 1, PLAYER_SPEEDS.indexOf(element.playbackRate) + 1)
-            ],
-          );
+        case 'j':
+        case 'ArrowDown':
+          changeSpeed(playerSpeedStep(element.playbackRate, -1));
           break;
-        case '<':
-          changeSpeed(PLAYER_SPEEDS[Math.max(0, PLAYER_SPEEDS.indexOf(element.playbackRate) - 1)]);
+        case 'k':
+        case 'ArrowUp':
+          changeSpeed(playerSpeedStep(element.playbackRate, 1));
           break;
-        case '=':
-          changeSpeed(1);
+        case 'n':
+          if (element.playbackRate !== 1) {
+            dialedSpeed.current = element.playbackRate;
+            changeSpeed(1);
+          } else changeSpeed(dialedSpeed.current);
           break;
         default:
           return;
@@ -266,7 +365,7 @@ function Player({
     };
     window.addEventListener('keydown', keyboard);
     return () => window.removeEventListener('keydown', keyboard);
-  }, [embed, fullscreen, play, selectSubtitle]);
+  }, [fullscreen, pictureInPicture, play, selectSubtitle]);
 
   useEffect(() => {
     if (!('mediaSession' in navigator)) return;
@@ -333,179 +432,385 @@ function Player({
     };
   }, [video.title, video.channel.channel_name, poster, play]);
 
+  const controlsShown = !playing || active || menuOpen || help || focusInside;
+  // Menus render into the fullscreen element while it is fullscreen; elsewhere they are hidden behind it.
+  const portal = fullscreenOn ? (document.fullscreenElement as HTMLElement | null) : undefined;
+  const subtitleTracks = (video.subtitles ?? []).filter(track =>
+    playerMediaUrl(track.media_url, base),
+  );
+
   if (!src) return <p role="alert">Invalid video media URL.</p>;
   return (
     <section className="space-y-3" aria-label="Video player">
       <div
         ref={container}
         className={
+          // Theater only widens the player to the full viewport width; it stays in the page flow.
           theater
-            ? 'fixed inset-0 z-50 flex flex-col justify-center overflow-auto bg-background p-2'
+            ? 'relative left-1/2 w-screen -translate-x-1/2 overflow-hidden bg-black'
             : 'overflow-hidden rounded-xl border bg-black'
         }
       >
-        <video
-          ref={media}
-          aria-label={video.title}
-          className={theater ? 'max-h-[85dvh] w-full' : 'max-h-[75dvh] w-full'}
-          src={src}
-          poster={poster}
-          controls
-          playsInline
-          crossOrigin="use-credentials"
-          onLoadedMetadata={event => {
-            const element = event.currentTarget;
-            element.volume = Math.min(
-              1,
-              playerPosition(localStorage.getItem('playerVolume') ?? 1, 1),
-            );
-            element.playbackRate = speed;
-            element.currentTime = Math.min(element.duration || Infinity, initialPosition.current);
-            if (autoplay) void play();
+        <div
+          className={cn(
+            'relative bg-black',
+            fullscreenOn && 'flex h-full items-center',
+            !controlsShown && 'cursor-none',
+          )}
+          onPointerMove={reveal}
+          onPointerDown={reveal}
+          onPointerLeave={() => setActive(false)}
+          onFocusCapture={reveal}
+          onFocus={event => setFocusInside((event.target as Node) !== media.current)}
+          onBlur={event => {
+            if (!event.currentTarget.contains(event.relatedTarget)) setFocusInside(false);
           }}
-          onVolumeChange={event =>
-            localStorage.setItem('playerVolume', String(event.currentTarget.volume))
-          }
-          onRateChange={event => {
-            setSpeed(event.currentTarget.playbackRate);
-            localStorage.setItem('playerSpeed', String(event.currentTarget.playbackRate));
-          }}
-          onTimeUpdate={event => {
-            const element = event.currentTarget;
-            const time = element.currentTime;
-            const segment = playerSponsorSegment(time, sponsorBlock);
-            if (segment) {
-              element.currentTime = Math.min(element.duration, segment.segment[1]);
-              setSkipped({ from: segment.segment[0], to: segment.segment[1] });
-            } else if (skipped && time > skipped.to + 10) setSkipped(undefined);
-            if (playerProgressDue(time, element.duration, lastBucket.current)) {
-              lastBucket.current = Math.floor(time / 10);
-              void save(time);
-            }
-            if (
-              'mediaSession' in navigator &&
-              Number.isFinite(element.duration) &&
-              element.duration > 0
-            ) {
-              try {
-                navigator.mediaSession.setPositionState({
-                  duration: element.duration,
-                  playbackRate: element.playbackRate,
-                  position: Math.min(element.duration, time),
-                });
-              } catch {
-                /* Partial Media Session implementations omit position state. */
-              }
-            }
-          }}
-          onPlay={() => {
-            endedHandled.current = false;
-            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
-          }}
-          onPause={event => {
-            if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
-            const element = event.currentTarget;
-            if (element.currentTime >= 10 && element.currentTime <= element.duration * 0.95)
-              void save(element.currentTime);
-          }}
-          onEnded={async event => {
-            setSkipped(undefined);
-            await save(event.currentTarget.currentTime);
-          }}
-          onError={() => setError('Video could not be loaded. Check connection and retry.')}
         >
-          {video.subtitles?.map((track, index) => {
-            const url = playerMediaUrl(track.media_url, base);
-            return url ? (
-              <track
-                key={`${track.lang}-${index}`}
-                kind="subtitles"
-                src={url}
-                srcLang={track.lang}
-                label={`${track.name}${track.source === 'auto' ? ' - auto' : ''}`}
-              />
-            ) : null;
-          })}
-        </video>
-        <div className="flex flex-wrap items-center gap-2 bg-background p-3 text-foreground">
-          <label className="flex items-center gap-2 text-sm">
-            Speed
-            <NativeSelect
-              aria-label="Playback speed"
-              value={speed}
-              onChange={event => {
-                if (media.current) media.current.playbackRate = Number(event.target.value);
-              }}
-            >
-              {PLAYER_SPEEDS.map(value => (
-                <NativeSelectOption key={value} value={value}>
-                  {value.toLocaleString()}×
-                </NativeSelectOption>
-              ))}
-            </NativeSelect>
-          </label>
-          <label className="flex items-center gap-2 text-sm">
-            Subtitles
-            <NativeSelect
-              aria-label="Subtitles"
-              value={subtitle}
-              onChange={event => selectSubtitle(Number(event.target.value))}
-            >
-              <NativeSelectOption value={-1}>Off</NativeSelectOption>
-              {video.subtitles
-                ?.filter(track => playerMediaUrl(track.media_url, base))
-                .map((track, index) => (
-                  <NativeSelectOption key={`${track.lang}-${index}`} value={index}>
-                    {track.name}
-                    {track.source === 'auto' ? ' - auto' : ''}
-                  </NativeSelectOption>
-                ))}
-            </NativeSelect>
-          </label>
-          {!embed && (
-            <Button
-              variant={theater ? 'secondary' : 'outline'}
-              onClick={() => setTheater(value => !value)}
-            >
-              {theater ? 'Exit theater' : 'Theater'}
-            </Button>
-          )}
-          <Button variant="outline" onClick={() => void fullscreen()}>
-            Fullscreen
-          </Button>
-          {'pictureInPictureEnabled' in document && document.pictureInPictureEnabled && (
-            <Button
-              variant="outline"
-              onClick={async () => {
+          <video
+            ref={media}
+            aria-label={video.title}
+            className={
+              fullscreenOn
+                ? 'h-full w-full'
+                : theater
+                  ? 'max-h-[85dvh] w-full'
+                  : 'max-h-[75dvh] w-full'
+            }
+            src={src}
+            poster={poster}
+            playsInline
+            crossOrigin="use-credentials"
+            onLoadedMetadata={event => {
+              const element = event.currentTarget;
+              element.volume = Math.min(
+                1,
+                playerPosition(localStorage.getItem('playerVolume') ?? 1, 1),
+              );
+              element.playbackRate = speed;
+              element.currentTime = Math.min(element.duration || Infinity, initialPosition.current);
+              setDuration(element.duration);
+              setVolume(element.volume);
+              setMuted(element.muted);
+              if (autoplay) void play();
+            }}
+            onClick={togglePlay}
+            onDoubleClick={() => void fullscreen()}
+            onDurationChange={event => setDuration(event.currentTarget.duration)}
+            onVolumeChange={event => {
+              setVolume(event.currentTarget.volume);
+              setMuted(event.currentTarget.muted);
+              localStorage.setItem('playerVolume', String(event.currentTarget.volume));
+            }}
+            onRateChange={event => {
+              if (event.currentTarget.playbackRate !== 1)
+                dialedSpeed.current = event.currentTarget.playbackRate;
+              speedRef.current = event.currentTarget.playbackRate;
+              setSpeed(event.currentTarget.playbackRate);
+              localStorage.setItem('playerSpeed', String(event.currentTarget.playbackRate));
+            }}
+            onTimeUpdate={event => {
+              const element = event.currentTarget;
+              const time = element.currentTime;
+              setTime(time);
+              const segment = playerSponsorSegment(time, sponsorBlock);
+              if (segment) {
+                element.currentTime = Math.min(element.duration, segment.segment[1]);
+                setSkipped({ from: segment.segment[0], to: segment.segment[1] });
+              } else if (skipped && time > skipped.to + 10) setSkipped(undefined);
+              if (playerProgressDue(time, element.duration, lastBucket.current)) {
+                lastBucket.current = Math.floor(time / 10);
+                void save(time);
+              }
+              if (
+                'mediaSession' in navigator &&
+                Number.isFinite(element.duration) &&
+                element.duration > 0
+              ) {
                 try {
-                  if (document.pictureInPictureElement) await document.exitPictureInPicture();
-                  else await media.current?.requestPictureInPicture();
+                  navigator.mediaSession.setPositionState({
+                    duration: element.duration,
+                    playbackRate: element.playbackRate,
+                    position: Math.min(element.duration, time),
+                  });
                 } catch {
-                  setError('Picture-in-picture unavailable for this video.');
+                  /* Partial Media Session implementations omit position state. */
                 }
-              }}
-            >
-              Picture-in-picture
-            </Button>
+              }
+            }}
+            onPlay={() => {
+              setPlaying(true);
+              reveal();
+              endedHandled.current = false;
+              if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'playing';
+            }}
+            onPause={event => {
+              setPlaying(false);
+              if ('mediaSession' in navigator) navigator.mediaSession.playbackState = 'paused';
+              const element = event.currentTarget;
+              if (element.currentTime >= 10 && element.currentTime <= element.duration * 0.95)
+                void save(element.currentTime);
+            }}
+            onEnded={async event => {
+              setSkipped(undefined);
+              await save(event.currentTarget.currentTime);
+            }}
+            onError={() =>
+              setError('The video could not be loaded. Check the connection and retry.')
+            }
+          >
+            {video.subtitles?.map((track, index) => {
+              const url = playerMediaUrl(track.media_url, base);
+              return url ? (
+                <track
+                  key={`${track.lang}-${index}`}
+                  kind="subtitles"
+                  src={url}
+                  srcLang={track.lang}
+                  label={`${track.name}${track.source === 'auto' ? ' - auto' : ''}`}
+                />
+              ) : null;
+            })}
+          </video>
+          {help && (
+            <p className="absolute top-3 right-3 rounded-md bg-black/70 px-2 py-1 text-sm text-white">
+              Keyboard shortcuts · press ? to hide
+              <span className="sr-only">
+                : Space play or pause, m mute, c subtitles, p picture-in-picture, t theater, f
+                fullscreen, h or Left back 5 seconds, l or Right forward 5 seconds, j or Down
+                slower, k or Up faster, n switch between normal and chosen speed.
+              </span>
+            </p>
           )}
-          <Button variant="ghost" aria-expanded={help} onClick={() => setHelp(value => !value)}>
-            Keyboard help
-          </Button>
+          {overlay && (
+            <div
+              className={cn(
+                'absolute top-3 right-3 transition-opacity',
+                controlsShown ? 'opacity-100' : 'pointer-events-none opacity-0',
+              )}
+            >
+              {overlay}
+            </div>
+          )}
+          {skipped && (
+            <p
+              role="status"
+              className="absolute top-3 left-3 rounded-md bg-black/70 px-2 py-1 text-sm text-white"
+            >
+              Skipped sponsor segment {formatTime(skipped.from)}–{formatTime(skipped.to)}
+            </p>
+          )}
+          <div
+            className={cn(
+              'absolute inset-x-0 bottom-0 space-y-1 bg-gradient-to-t from-black/80 via-black/40 to-transparent px-3 pt-12 pb-2 text-white transition-opacity',
+              controlsShown ? 'opacity-100' : 'pointer-events-none opacity-0',
+            )}
+          >
+            <Hint
+              show={help}
+              keys={[
+                ['← h', 'left-of-center'],
+                ['l →', 'right-of-center'],
+              ]}
+              className="flex"
+              onTimeline
+            >
+              <Slider
+                className="h-8 [&_[data-slot=slider-track]]:bg-white/30"
+                min={0}
+                max={duration || 1}
+                step={0.1}
+                value={[Math.min(time, duration || 0)]}
+                onValueChange={([value]) => {
+                  if (media.current) media.current.currentTime = value;
+                  setTime(value);
+                }}
+                thumbLabel="Seek"
+                thumbValueText={`${formatTime(time)} of ${formatTime(duration)}`}
+              >
+                {duration > 0 &&
+                  sponsorBlock?.segments.map(({ segment: [from, to] }) => (
+                    <span
+                      key={`${from}-${to}`}
+                      aria-hidden
+                      className="pointer-events-none absolute top-1/2 h-1.5 -translate-y-1/2 bg-chart-2"
+                      style={{
+                        left: `${(from / duration) * 100}%`,
+                        width: `${((to - from) / duration) * 100}%`,
+                      }}
+                    />
+                  ))}
+              </Slider>
+            </Hint>
+            <div className="flex items-center gap-1">
+              <Hint show={help} keys="Space">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-white hover:bg-white/20 hover:text-white"
+                  aria-label={playing ? 'Pause' : 'Play'}
+                  aria-keyshortcuts="Space"
+                  title={playing ? 'Pause (Space)' : 'Play (Space)'}
+                  onClick={togglePlay}
+                >
+                  {playing ? <Pause /> : <Play />}
+                </Button>
+              </Hint>
+              <Hint show={help} keys="m">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-white hover:bg-white/20 hover:text-white"
+                  aria-label={muted ? 'Unmute' : 'Mute'}
+                  aria-keyshortcuts="m"
+                  title={muted ? 'Unmute (m)' : 'Mute (m)'}
+                  onClick={() => {
+                    if (media.current) media.current.muted = !media.current.muted;
+                  }}
+                >
+                  {muted || volume === 0 ? <VolumeX /> : <Volume2 />}
+                </Button>
+              </Hint>
+              <Slider
+                className="hidden w-20 sm:flex [&_[data-slot=slider-track]]:bg-white/30"
+                min={0}
+                max={1}
+                step={0.05}
+                value={[muted ? 0 : volume]}
+                onValueChange={([value]) => {
+                  if (!media.current) return;
+                  media.current.volume = value;
+                  media.current.muted = value === 0;
+                }}
+                thumbLabel="Volume"
+                thumbValueText={`${Math.round((muted ? 0 : volume) * 100)} %`}
+              />
+              <span className="ml-2 text-sm tabular-nums">
+                {formatTime(time)} / {formatTime(duration)}
+              </span>
+              <span className="flex-1" />
+              <span className="flex items-center gap-2 self-stretch">
+                <span className="flex items-center gap-2 self-stretch">
+                  <span
+                    className="w-12 text-right text-sm tabular-nums"
+                    aria-hidden
+                    title="Playback speed (j / k, n: switch to normal speed and back)"
+                  >
+                    {playerSpeedLabel(speed)}
+                  </span>
+                  <Hint
+                    show={help}
+                    keys={[
+                      ['↓ j', 'start'],
+                      ['n', 'center'],
+                      ['↑ k', 'end'],
+                    ]}
+                    className="inline-flex items-center self-stretch"
+                  >
+                    <Slider
+                      className="w-16 sm:w-24 [&_[data-slot=slider-track]]:bg-white/30"
+                      min={PLAYER_SPEED_MIN}
+                      max={PLAYER_SPEED_MAX}
+                      step={PLAYER_SPEED_STEP}
+                      value={[Math.min(PLAYER_SPEED_MAX, Math.max(PLAYER_SPEED_MIN, speed))]}
+                      onValueChange={([value]) => {
+                        if (media.current) media.current.playbackRate = Math.round(value * 10) / 10;
+                      }}
+                      thumbLabel="Playback speed"
+                      thumbValueText={playerSpeedLabel(speed)}
+                    />
+                  </Hint>
+                </span>
+              </span>
+              {subtitleTracks.length > 0 && (
+                <Hint show={help} keys="c">
+                  <DropdownMenu onOpenChange={setMenuOpen}>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="ghost"
+                        size="icon"
+                        className={cn(
+                          'text-white hover:bg-white/20 hover:text-white',
+                          subtitle >= 0 && 'text-primary hover:text-primary',
+                        )}
+                        aria-label="Subtitles"
+                        aria-keyshortcuts="c"
+                        title="Subtitles (c)"
+                      >
+                        <Captions />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent container={portal} align="end" side="top">
+                      <DropdownMenuLabel>Subtitles</DropdownMenuLabel>
+                      <DropdownMenuRadioGroup
+                        value={String(subtitle)}
+                        onValueChange={value => selectSubtitle(Number(value))}
+                      >
+                        <DropdownMenuRadioItem value="-1">Off</DropdownMenuRadioItem>
+                        {subtitleTracks.map((track, index) => (
+                          <DropdownMenuRadioItem
+                            key={`${track.lang}-${index}`}
+                            value={String(index)}
+                          >
+                            {track.name}
+                            {track.source === 'auto' ? ' - auto' : ''}
+                          </DropdownMenuRadioItem>
+                        ))}
+                      </DropdownMenuRadioGroup>
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                </Hint>
+              )}
+              {'pictureInPictureEnabled' in document && document.pictureInPictureEnabled && (
+                <Hint show={help} keys="p">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className="text-white hover:bg-white/20 hover:text-white"
+                    aria-label="Picture-in-picture"
+                    aria-keyshortcuts="p"
+                    title="Picture-in-picture (p)"
+                    onClick={() => void pictureInPicture()}
+                  >
+                    <PictureInPicture2 />
+                  </Button>
+                </Hint>
+              )}
+              {!fullscreenOn && (
+                <Hint show={help} keys="t">
+                  <Button
+                    variant="ghost"
+                    size="icon"
+                    className={cn(
+                      'text-white hover:bg-white/20 hover:text-white',
+                      theater && 'text-primary hover:text-primary',
+                    )}
+                    aria-label={theater ? 'Exit theater' : 'Theater'}
+                    aria-keyshortcuts="t"
+                    aria-pressed={theater}
+                    title={theater ? 'Exit theater (t)' : 'Theater (t)'}
+                    onClick={() => setTheater(value => !value)}
+                  >
+                    <RectangleHorizontal />
+                  </Button>
+                </Hint>
+              )}
+              <Hint show={help} keys="f">
+                <Button
+                  variant="ghost"
+                  size="icon"
+                  className="text-white hover:bg-white/20 hover:text-white"
+                  aria-label={fullscreenOn ? 'Exit fullscreen' : 'Fullscreen'}
+                  aria-keyshortcuts="f"
+                  title={fullscreenOn ? 'Exit fullscreen (f)' : 'Fullscreen (f)'}
+                  onClick={() => void fullscreen()}
+                >
+                  {fullscreenOn ? <Minimize /> : <Maximize />}
+                </Button>
+              </Hint>
+            </div>
+          </div>
         </div>
       </div>
-      {help && (
-        <div className="rounded-lg border p-4 text-sm">
-          <h2 className="font-semibold">Keyboard shortcuts</h2>
-          <p>
-            p: play/pause · m: mute · f: fullscreen · c: subtitles · ← / →: seek 5 seconds · &lt; /
-            &gt;: speed · =: normal speed · ?: help
-            {!embed && ' · t: theater · Escape: exit theater'}
-          </p>
-          <Button variant="ghost" onClick={() => setHelp(false)}>
-            Close help
-          </Button>
-        </div>
-      )}
       {error && (
         <div role="alert" className="rounded-lg border border-destructive p-3">
           <p>{error}</p>
@@ -516,6 +821,7 @@ function Player({
               void play();
             }}
           >
+            <Play aria-hidden="true" />
             Play / Retry
           </Button>
         </div>
@@ -529,65 +835,60 @@ function Player({
               await save(media.current?.currentTime ?? 0);
             }}
           >
+            <RotateCcw aria-hidden="true" />
             Retry saving progress
           </Button>
         </div>
       )}
-      {sponsorBlock && (
-        <aside className="space-y-2 rounded-lg border p-3 text-sm" aria-label="SponsorBlock">
-          {sponsorBlock.segments.length === 0 && (
-            <p>
-              No sponsor segments. Add segments using{' '}
-              <a
-                className="underline"
-                href="https://sponsor.ajay.app/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                SponsorBlock
-              </a>{' '}
-              on{' '}
-              <a
-                className="underline"
-                href={`https://www.youtube.com/watch?v=${video.youtube_id}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                YouTube
-              </a>
-              .
-            </p>
-          )}
-          {sponsorBlock.has_unlocked && (
-            <p>
-              Unlocked sponsor segments. Vote using{' '}
-              <a
-                className="underline"
-                href="https://sponsor.ajay.app/"
-                target="_blank"
-                rel="noreferrer"
-              >
-                SponsorBlock
-              </a>{' '}
-              on{' '}
-              <a
-                className="underline"
-                href={`https://www.youtube.com/watch?v=${video.youtube_id}`}
-                target="_blank"
-                rel="noreferrer"
-              >
-                YouTube
-              </a>
-              .
-            </p>
-          )}
-          {skipped && (
-            <p role="status">
-              Skipped sponsor segment from {formatTime(skipped.from)} to {formatTime(skipped.to)}.
-            </p>
-          )}
-        </aside>
-      )}
     </section>
+  );
+}
+
+type Placement = 'start' | 'center' | 'end' | 'left-of-center' | 'right-of-center';
+
+/**
+ * Shows a control's keyboard shortcuts while the shortcut overlay is on. All labels sit in one row just above
+ * the timeline, over their own control, so the controls never move.
+ */
+function Hint({
+  show,
+  keys,
+  onTimeline = false,
+  className,
+  children,
+}: {
+  show: boolean;
+  // A single key centred over the control, or keys placed at its start, centre and end.
+  keys: string | [string, Placement][];
+  // The timeline's labels sit directly above it; the button row's labels clear the timeline as well.
+  onTimeline?: boolean;
+  className?: string;
+  children: ReactNode;
+}) {
+  const placed: [string, Placement][] = typeof keys === 'string' ? [[keys, 'center']] : keys;
+  return (
+    // Every wrapper in the button row stretches to the row's full height, so all labels measure from one edge.
+    <span className={cn('relative', className ?? 'inline-flex items-center self-stretch')}>
+      {children}
+      {show &&
+        placed.map(([key, at]) => (
+          <kbd
+            key={key}
+            aria-hidden
+            className={cn(
+              'pointer-events-none absolute z-10 rounded-md bg-black/80 px-2 py-1 font-sans text-sm leading-none whitespace-nowrap text-white ring-1 ring-white/30',
+              // The timeline is h-8 and sits space-y-1 above the 2.25rem button row.
+              onTimeline ? 'bottom-[calc(100%+0.25rem)]' : 'bottom-[calc(100%+2.5rem)]',
+              at === 'start' && 'left-0',
+              at === 'center' && 'left-1/2 -translate-x-1/2',
+              at === 'end' && 'right-0',
+              at === 'left-of-center' && 'right-1/2 mr-1',
+              at === 'right-of-center' && 'left-1/2 ml-1',
+            )}
+          >
+            {key}
+          </kbd>
+        ))}
+    </span>
   );
 }

@@ -234,7 +234,7 @@ describe("update_subscribed", () => {
 		const [charlie] = await database.db.select().from(channel).where(eq(channel.id, "UCcharlie"));
 		expect((charlie?.metadata as Record<string, unknown> | undefined)?.channel_tabs).toEqual(["streams"]);
 		expect(await queuedData("download_pending")).toEqual([]);
-		expect(progress[0]).toEqual(["Rescanning channels and playlists."]);
+		expect(progress[0]).toEqual(["Checking channels and playlists."]);
 	});
 
 	it("starts the downloads when auto start is on and something was queued", async () => {
@@ -385,7 +385,7 @@ describe("index_playlists", () => {
 			"Failed to extract Channel ID for Playlist",
 		]);
 		expect(progress[0]).toEqual(["Owner: Looking for Playlists"]);
-		expect(progress).toContainEqual(["Owner: Scanning channel for playlists", "Progress: 3/3"]);
+		expect(progress).toContainEqual(["Owner: Looking for the channel's playlists", "Progress: 3/3"]);
 	});
 });
 
@@ -462,6 +462,11 @@ describe("channel routes", () => {
 		});
 		const regex = await request("POST", `/api/channel/${CH}/`, { channel_overwrites: { auto_ignore_filter: "(" } });
 		expect(regex.status).toBe(400);
+		// A verbose Python pattern, as stored by the Django server, saves and is the one the downloader runs.
+		const verbose = await request("POST", `/api/channel/${CH}/`, {
+			channel_overwrites: { auto_ignore_filter: "(?ix) boat\\w* | fish # water" },
+		});
+		expect(verbose.status).toBe(200);
 		expect(await (await request("POST", "/api/channel/nope/", {})).json()).toEqual({
 			error: "channel not found",
 		});

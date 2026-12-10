@@ -10,3 +10,11 @@ node_modules
 
 .editorconfig
 .worktrees/
+
+# local agent and tool state
+.claude/
+.impeccable/
+.pytest_cache/
+
+# channel metadata copied for local design work
+frontend/.dev-data/

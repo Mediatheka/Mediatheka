@@ -1,4 +1,17 @@
-import { useConfirm } from '../components/useConfirm';
+import {
+  RotateCcw,
+  BellRing,
+  DownloadIcon,
+  ChevronUp,
+  ChevronDown,
+  RefreshCw,
+  ListPlus,
+  Eraser,
+  Trash2,
+  X,
+  EyeOff,
+} from 'lucide-react';
+import { type Confirmation, useConfirm } from '../components/useConfirm';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import loadDownloadQueue from '../../api/loader/loadDownloadQueue';
@@ -8,7 +21,6 @@ import updateDownloadQueueByFilter, {
   type DownloadQueueStatus,
 } from '../../api/actions/updateDownloadQueueByFilter';
 import updateTaskByName from '../../api/actions/updateTaskByName';
-import updateUserConfig from '../../api/actions/updateUserConfig';
 import loadChannelById from '../../api/loader/loadChannelById';
 import updateChannelOverwrites from '../../api/actions/updateChannelOverwrite';
 import deleteDownloadQueueByFilter from '../../api/actions/deleteDownloadQueueByFilter';
@@ -39,7 +51,7 @@ import type { DownloadResponseType } from '../lib/download';
 function Download() {
   const { confirm, dialog } = useConfirm();
   const admin = useCanManageApp();
-  const { userConfig, setUserConfig } = useUserConfigStore();
+  const { userConfig } = useUserConfigStore();
   const [params, setParams] = useSearchParams();
   const [refresh, setRefresh] = useState(0);
   const [result, setResult] = useState<{
@@ -50,7 +62,6 @@ function Download() {
   const [channels, setChannels] = useState<{ key: string[]; doc_count: number }[]>([]);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-  const [configPending, setConfigPending] = useState(false);
   const [pending, setPending] = useState(false);
   const [search, setSearch] = useState('');
   const [queueText, setQueueText] = useState('');
@@ -72,22 +83,18 @@ function Download() {
   const tasks = useTaskStore(state => state.tasks);
   const taskAdvanced = useTaskStore(state => state.advanced);
   const activeTask = tasks.find(task => task.youtube_id);
-  const ignored =
-    params.get('ignored') === null
-      ? userConfig.show_ignored_only
-      : params.get('ignored') === 'true';
   const channel = params.get('channel');
   const type = params.get('vid-type');
   const errorFilter = params.get('error');
   const page = downloadPage(params.get('page'));
   const apiPage = page === 1 ? 0 : page;
-  const queryKey = downloadQueryKey(apiPage, channel, type, errorFilter, ignored, search);
+  const queryKey = downloadQueryKey(apiPage, channel, type, errorFilter, search);
   const response = result?.key === queryKey ? result.data : undefined;
   const queueError = result?.key === queryKey ? result.error : undefined;
   const queueReady = !!response;
   const regexReady = !!channel && regexLoad?.channel === channel && regexLoad.loaded;
-  const deleteScope = downloadBulkScope(ignored, channel, type);
-  const patchScope = downloadBulkScope(ignored, channel, type, errorFilter);
+  const deleteScope = downloadBulkScope(channel, type);
+  const patchScope = downloadBulkScope(channel, type, errorFilter);
   const refreshList = useCallback(() => setRefresh(value => value + 1), []);
   const setFilter = (key: string, value: string) => {
     const next = new URLSearchParams(params);
@@ -104,7 +111,13 @@ function Download() {
       return () => {
         active = false;
       };
-    void loadDownloadQueue(apiPage, channel, type, errorFilter, ignored, search)
+    void loadDownloadQueue({
+      page: apiPage,
+      channelId: channel || null,
+      vid_type: type,
+      errorFilterFromUrl: errorFilter,
+      search,
+    })
       .then(raw => {
         const data = assertDownloadResponse(raw);
         if (active) {
@@ -121,18 +134,7 @@ function Download() {
     return () => {
       active = false;
     };
-  }, [
-    admin,
-    apiPage,
-    channel,
-    type,
-    errorFilter,
-    ignored,
-    search,
-    refresh,
-    taskAdvanced,
-    queryKey,
-  ]);
+  }, [admin, apiPage, channel, type, errorFilter, search, refresh, taskAdvanced, queryKey]);
   useEffect(() => {
     let active = true;
     if (!admin || !channel) {
@@ -169,7 +171,7 @@ function Download() {
       return () => {
         active = false;
       };
-    void loadDownloadAggs(ignored)
+    void loadDownloadAggs()
       .then(raw => {
         if (raw.error || raw.status < 200 || raw.status >= 300 || !Array.isArray(raw.data?.buckets))
           throw new Error(raw.error?.error ?? `Request failed (${raw.status})`);
@@ -181,11 +183,11 @@ function Download() {
     return () => {
       active = false;
     };
-  }, [admin, ignored, refresh]);
+  }, [admin, refresh]);
   const action = async (
     run: () => Promise<unknown>,
     message: string,
-    consent?: { title: string; description: string; actionLabel?: string },
+    consent?: Confirmation,
   ): Promise<boolean> => {
     if (pending) return false;
     setPending(true);
@@ -235,6 +237,7 @@ function Download() {
     <section className="space-y-3">
       {dialog}
       <header>
+        <title>YouTube Archivar | Downloads</title>
         <h1 className="sr-only">
           Downloads{channel && list[0] ? ` for ${list[0].channel_name}` : ''}
         </h1>
@@ -248,6 +251,7 @@ function Download() {
         <p role="alert" className="text-sm text-foreground">
           {queueError}{' '}
           <Button variant="default" onClick={refreshList}>
+            <RotateCcw aria-hidden="true" />
             Retry loading queue
           </Button>
         </p>
@@ -264,10 +268,11 @@ function Download() {
           variant="default"
           disabled={pending}
           onClick={() =>
-            void action(() => updateTaskByName('update_subscribed'), 'Subscription rescan started')
+            void action(() => updateTaskByName('update_subscribed'), 'Subscription check started')
           }
         >
-          Rescan subscriptions
+          <BellRing aria-hidden="true" />
+          Check subscriptions now
         </Button>
         <Button
           variant="default"
@@ -276,16 +281,19 @@ function Download() {
             void action(() => updateTaskByName('download_pending'), 'Download started')
           }
         >
+          <DownloadIcon aria-hidden="true" />
           Start download
         </Button>
         <Button
-          variant="outline"
+          variant="secondary"
           aria-expanded={advanced}
           onClick={() => setAdvanced(value => !value)}
         >
+          {advanced ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
           {advanced ? 'Hide advanced' : 'Show advanced'}
         </Button>
-        <Button variant="outline" onClick={refreshList}>
+        <Button variant="secondary" onClick={refreshList}>
+          <RefreshCw aria-hidden="true" />
           Refresh
         </Button>
       </div>
@@ -296,7 +304,7 @@ function Download() {
           aria-label="Video, channel, or playlist URLs"
           value={queueText}
           onChange={event => setQueueText(event.target.value)}
-          placeholder="Enter video, channel or playlist IDs/URLs, one per line"
+          placeholder="Enter video, channel or playlist IDs or URLs, one per line"
         />
         <div className="flex flex-wrap gap-4 text-sm">
           {[
@@ -331,38 +339,11 @@ function Download() {
             })
           }
         >
+          <ListPlus aria-hidden="true" />
           Add to queue
         </Button>
       </Card>
       <div className="flex flex-wrap items-center gap-2 text-sm">
-        <label className="flex items-center gap-2">
-          <Checkbox
-            disabled={configPending}
-            checked={ignored}
-            onCheckedChange={checked => {
-              if (configPending) return;
-              const enabled = checked === true;
-              setConfigPending(true);
-              void updateUserConfig({ show_ignored_only: enabled })
-                .then(result => {
-                  if (result.error || result.status < 200 || result.status >= 300 || !result.data)
-                    throw new Error(result.error?.error ?? `Request failed (${result.status})`);
-                  setUserConfig(result.data);
-                  const next = new URLSearchParams(params);
-                  next.set('ignored', String(enabled));
-                  next.set('page', '1');
-                  setParams(next);
-                })
-                .catch(caught =>
-                  setError(
-                    caught instanceof Error ? caught.message : 'Could not update preferences',
-                  ),
-                )
-                .finally(() => setConfigPending(false));
-            }}
-          />
-          Show only ignored
-        </label>
         {advanced && (
           <>
             <NativeSelect
@@ -372,7 +353,7 @@ function Download() {
             >
               <option value="all">All types</option>
               <option value="videos">Videos</option>
-              <option value="streams">Streams</option>
+              <option value="streams">Live streams</option>
               <option value="shorts">Shorts</option>
             </NativeSelect>
             <NativeSelect
@@ -408,8 +389,8 @@ function Download() {
                   Channel title auto-ignore regex
                 </label>
                 <p className="text-xs text-muted-foreground">
-                  Python regular expression. Matching titles are ignored before download; existing
-                  downloads are unaffected. Blank disables.
+                  PCRE2 regular expression. Matching titles are ignored before download; existing
+                  downloads are unaffected. Leave it blank to turn the filter off.
                 </p>
                 <Textarea
                   id="download-title-regex"
@@ -456,6 +437,7 @@ function Download() {
                           setRegexRetry(value => value + 1);
                         }}
                       >
+                        <RotateCcw aria-hidden="true" />
                         Retry channel filter
                       </Button>
                     </p>
@@ -471,7 +453,8 @@ function Download() {
               </Card>
             )}
             {search && (
-              <Button variant="ghost" onClick={() => setSearch('')}>
+              <Button variant="secondary" onClick={() => setSearch('')}>
+                <Eraser aria-hidden="true" />
                 Clear search
               </Button>
             )}
@@ -480,23 +463,22 @@ function Download() {
               limited to visible page.
             </p>
             <div className="flex flex-wrap gap-1">
-              {(ignored
-                ? [['pending', 'Add to queue']]
-                : [
-                    ['ignore', 'Ignore'],
-                    ['priority', 'Download now'],
-                    ['clear_error', 'Clear errors'],
-                  ]
-              ).map(([status, label]) => (
+              {(
+                [
+                  ['ignore', 'Ignore', 'secondary', EyeOff],
+                  ['priority', 'Download now', 'default', DownloadIcon],
+                  ['clear_error', 'Clear errors', 'secondary', Eraser],
+                ] as const
+              ).map(([status, label, variant, Icon]) => (
                 <Button
                   key={status}
-                  variant={status === 'ignore' ? 'destructive' : 'default'}
+                  variant={variant}
                   disabled={pending || !queueReady}
                   onClick={() =>
                     void action(
                       () =>
                         updateDownloadQueueByFilter(
-                          ignored ? 'ignore' : 'pending',
+                          'pending',
                           channel,
                           type,
                           errorFilter,
@@ -506,13 +488,15 @@ function Download() {
                     )
                   }
                 >
+                  <Icon aria-hidden="true" />
                   {label}
                 </Button>
               ))}
             </div>
             <p className="w-full text-xs text-muted-foreground">
-              Forget scope: {deleteScope}. Title/error filters are excluded; affects all matching
-              status/channel/type entries. Clear title and error filters before deleting.
+              Forget scope: {deleteScope}. The title search and the error filter are excluded; this
+              affects every entry matching the status, channel and type. Clear the title search and
+              the error filter before deleting.
             </p>
             {confirmForget ? (
               <>
@@ -520,26 +504,29 @@ function Download() {
                   variant="destructive"
                   disabled={pending || !queueReady || !!search || !!errorFilter}
                   onClick={() => {
-                    const status = ignored ? 'ignore' : 'pending';
                     const channelId = channel;
                     const videoType = type;
                     const scope = deleteScope;
                     void action(
-                      () => deleteDownloadQueueByFilter(status, channelId, videoType),
+                      () => deleteDownloadQueueByFilter('pending', channelId, videoType),
                       'Filtered queue forgotten',
                       {
                         title: 'Forget filtered queue?',
-                        description: `Forget all queue entries matching ${scope}. Title search and error filters are excluded. This affects all matching status/channel/type entries, not only visible page.`,
+                        description: `Forget all queue entries matching ${scope}. Title search and error filters are excluded. This affects every entry matching the status, channel and type, not only the visible page.`,
                         actionLabel: 'Forget',
+                        variant: 'destructive',
+                        icon: Trash2,
                       },
                     ).then(success => {
                       if (success) setConfirmForget(false);
                     });
                   }}
                 >
+                  <Trash2 aria-hidden="true" />
                   Confirm forget
                 </Button>
-                <Button variant="outline" onClick={() => setConfirmForget(false)}>
+                <Button variant="secondary" onClick={() => setConfirmForget(false)}>
+                  <X aria-hidden="true" />
                   Cancel
                 </Button>
               </>
@@ -549,6 +536,7 @@ function Download() {
                 disabled={pending || !queueReady || !!search || !!errorFilter}
                 onClick={() => setConfirmForget(true)}
               >
+                <Trash2 aria-hidden="true" />
                 Forget filtered
               </Button>
             )}

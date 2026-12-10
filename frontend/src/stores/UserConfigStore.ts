@@ -24,7 +24,6 @@ export const useUserConfigStore = create<UserConfigState>(set => ({
     hide_watched: null,
     hide_watched_channel: null,
     hide_watched_playlist: null,
-    show_ignored_only: false,
     show_subed_only: null,
     show_followed_only: false,
     show_subed_only_playlists: null,

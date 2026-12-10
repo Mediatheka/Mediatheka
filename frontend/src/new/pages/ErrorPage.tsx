@@ -1,3 +1,4 @@
+import { RotateCcw, House } from 'lucide-react';
 import { useRouteError, isRouteErrorResponse, Link } from 'react-router-dom';
 import NewRoutes from '../routes';
 import { Button } from '../ui/button';
@@ -18,10 +19,14 @@ export default function ErrorPage() {
       </p>
       <div className="flex flex-wrap gap-2">
         <Button variant="default" onClick={() => window.location.reload()}>
+          <RotateCcw aria-hidden="true" />
           Retry
         </Button>
-        <Button variant="outline" asChild>
-          <Link to={NewRoutes.Home}>Home</Link>
+        <Button variant="secondary" asChild>
+          <Link to={NewRoutes.Home}>
+            <House aria-hidden="true" />
+            Home
+          </Link>
         </Button>
       </div>
     </main>

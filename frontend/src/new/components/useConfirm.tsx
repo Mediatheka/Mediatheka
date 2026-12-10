@@ -1,4 +1,6 @@
-import { useCallback, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
+import type { LucideIcon } from 'lucide-react';
+import { X } from 'lucide-react';
 import { useLocation } from 'react-router-dom';
 import {
   AlertDialog,
@@ -11,11 +13,15 @@ import {
   AlertDialogTitle,
 } from '../ui/alert-dialog';
 
-type Confirmation = {
+export type Confirmation = {
   title: string;
   description: string;
+  /** Shown below the description, for example the list of what the action affects. */
+  details?: ReactNode;
   actionLabel?: string;
-  variant?: 'default' | 'destructive';
+  /** The variant and icon of the action being confirmed, so the dialog repeats its look. */
+  variant: 'default' | 'secondary' | 'destructive';
+  icon: LucideIcon;
 };
 type Request = Confirmation & {
   routeKey: string;
@@ -116,17 +122,20 @@ export function useConfirm() {
             <AlertDialogTitle>{request.title}</AlertDialogTitle>
             <AlertDialogDescription>{request.description}</AlertDialogDescription>
           </AlertDialogHeader>
+          {request.details}
           <AlertDialogFooter>
-            <AlertDialogCancel variant="outline" onClick={() => settle(false)}>
+            <AlertDialogCancel variant="secondary" onClick={() => settle(false)}>
+              <X aria-hidden="true" />
               Cancel
             </AlertDialogCancel>
             <AlertDialogAction
-              variant={request.variant ?? 'destructive'}
+              variant={request.variant}
               onClick={event => {
                 event.preventDefault();
                 if (event.nativeEvent.isTrusted) settle(true);
               }}
             >
+              <request.icon aria-hidden="true" />
               {request.actionLabel ?? 'Confirm'}
             </AlertDialogAction>
           </AlertDialogFooter>

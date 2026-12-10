@@ -339,7 +339,7 @@ function isMissing(error: unknown): boolean {
 }
 
 /** A stored relative path below the media folder; a path that would leave it is refused, not deleted. */
-function mediaFile(mediaDir: string, stored: string): string {
+export function mediaFile(mediaDir: string, stored: string): string {
 	const base = resolve(mediaDir);
 	const path = resolve(base, stored);
 	const inside = relative(base, path);
@@ -365,11 +365,16 @@ function videoThumbPath(videoId: string): string {
  * not indexed. Its playlists keep their entries, renumbered; custom playlists drop it. Watches and
  * subtitle fragments go with the row. Progress entries and the thumbnail stay, as in Django.
  */
-export async function deleteVideo(database: Database, mediaDir: string, videoId: string): Promise<boolean> {
+export async function deleteVideo(
+	database: Database,
+	mediaDir: string,
+	videoId: string,
+	remove: (path: string) => Promise<void> = removeFile,
+): Promise<boolean> {
 	const record = await findVideoRecord(database.db, videoId);
 	if (!record) return false;
 	const data = videoData(record);
-	await removeFile(mediaFile(mediaDir, String(data.media_url)));
+	await remove(mediaFile(mediaDir, String(data.media_url)));
 	await database.transaction(async ({ db }: Executor) => {
 		for (const playlistId of record.playlists) {
 			const [list] = await db.select().from(playlist).where(eq(playlist.id, playlistId));
@@ -411,7 +416,7 @@ export async function deleteVideo(database: Database, mediaDir: string, videoId:
 	const subtitles = data.subtitles;
 	if (Array.isArray(subtitles)) {
 		for (const subtitle of subtitles) {
-			await removeFile(mediaFile(mediaDir, String((subtitle as Record<string, unknown>).media_url)));
+			await remove(mediaFile(mediaDir, String((subtitle as Record<string, unknown>).media_url)));
 		}
 	}
 	return true;

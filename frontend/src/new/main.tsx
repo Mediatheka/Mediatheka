@@ -1,6 +1,7 @@
 import { StrictMode, useEffect, useState, type ReactElement } from 'react';
 import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/500.css';
+import '@fontsource/roboto/600.css';
 import '@fontsource/roboto/700.css';
 import {
   House,
@@ -41,6 +42,7 @@ import NewRoutes from './routes';
 import { loginHref } from './lib/navigation';
 import { applyTheme, readTheme } from './lib/theme';
 import { chooseTheme, useThemeStore } from './lib/themeStore';
+import { applyCustomTheme, restoreCustomTheme } from './lib/customTheme';
 import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
 import { TaskIndicator } from './components/TaskNotifications';
@@ -70,6 +72,10 @@ import ErrorPage from './pages/ErrorPage';
 import './style.css';
 
 applyTheme(readTheme());
+restoreCustomTheme();
+useAppSettingsStore.subscribe(({ appSettingsConfig }) =>
+  applyCustomTheme(appSettingsConfig.application.custom_theme),
+);
 
 async function bootstrap({ request }: LoaderFunctionArgs) {
   const authResponse = await loadAuth();
@@ -165,12 +171,12 @@ function App() {
     try {
       const response = await logOut();
       if (response.status < 200 || response.status >= 300 || response.error)
-        throw new Error('Logout failed.');
+        throw new Error('Sign-out failed.');
       // Federated accounts also end the provider session.
       const url = response.data?.logout_url;
       window.location.assign(url?.startsWith('https://') ? url : NewRoutes.Login);
     } catch {
-      setError('Logout failed. Try again.');
+      setError('Sign-out failed. Try again.');
       setLoggingOut(false);
     }
   }
@@ -194,9 +200,7 @@ function App() {
           <div className="xl:hidden">
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
-                <Button variant="outline" size="sm">
-                  Menu
-                </Button>
+                <Button variant="outline">Menu</Button>
               </SheetTrigger>
               <SheetContent side="left">
                 <SheetHeader>
@@ -216,18 +220,18 @@ function App() {
               <HeaderAction label={themeLabel}>
                 <Button
                   variant="ghost"
-                  size="icon-sm"
+                  size="icon"
                   aria-label={themeLabel}
                   onClick={() => chooseTheme(nextTheme)}
                 >
                   <ThemeIcon aria-hidden="true" />
                 </Button>
               </HeaderAction>
-              <HeaderAction label="Log out">
+              <HeaderAction label="Sign out">
                 <Button
                   variant="ghost"
-                  size="icon-sm"
-                  aria-label="Log out"
+                  size="icon"
+                  aria-label="Sign out"
                   disabled={loggingOut}
                   onClick={logout}
                 >
@@ -279,6 +283,7 @@ const router = createBrowserRouter([
           { path: 'channel/:channelId/playlist', element: <Channel /> },
           { path: 'channel/:channelId/about', element: <Channel /> },
           { path: 'channel/:channelId/configuration', element: <Channel /> },
+          { path: 'channel/:channelId/filter', element: <Channel /> },
           { path: 'playlist', element: <Playlists /> },
           { path: 'playlist/:playlistId', element: <Playlist /> },
           { path: 'search', element: <Search /> },

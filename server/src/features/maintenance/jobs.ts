@@ -34,6 +34,8 @@ export type MaintenanceJobsDeps = Readonly<{
 	playlistArt: PlaylistArt;
 	/** YoutubeChannel.build_json(upload=True) of a playlist's owner. */
 	indexChannel: (channelId: string) => Promise<void>;
+	/** Queues index_playlists for a channel (the job runner's enqueue). */
+	indexPlaylists?: (channelId: string) => Promise<void>;
 	clock?: () => Date;
 	sleep?: (ms: number) => Promise<void>;
 	random?: () => number;
@@ -52,6 +54,7 @@ export function maintenanceJobs(deps: MaintenanceJobsDeps): JobDefinition[] {
 			deps.thumbs.channelArt(channelId, urls),
 		playlistArt: deps.playlistArt,
 		indexChannel: deps.indexChannel,
+		indexPlaylists: deps.indexPlaylists,
 		now: () => Math.trunc(clock().getTime() / 1000),
 		sleep: deps.sleep,
 		random: deps.random,

@@ -1,3 +1,4 @@
+import { RefreshCw, Download, Trash2 } from 'lucide-react';
 import { useConfirm } from './useConfirm';
 import { useEffect, useState } from 'react';
 import type { BackupListType } from '../../api/loader/loadBackupList';
@@ -50,11 +51,11 @@ export function SettingsBackups() {
           {message || (!backups && !error ? 'Loading backups…' : '')}
         </span>
         <Button
-          variant="outline"
-          size="sm"
+          variant="secondary"
           aria-label="Reload backups"
           onClick={() => setRevision(value => value + 1)}
         >
+          <RefreshCw aria-hidden="true" />
           Reload
         </Button>
       </div>
@@ -91,17 +92,16 @@ export function SettingsBackups() {
                   <td className="py-1">
                     <div className="flex flex-wrap justify-end gap-2">
                       <Button
-                        variant="outline"
-                        size="sm"
+                        variant="secondary"
                         aria-label={`Download ${backup.filename}`}
                         disabled={!!pending}
                         onClick={() => act(backup.filename, () => downloadBackup(backup.filename))}
                       >
+                        <Download aria-hidden="true" />
                         Download
                       </Button>
                       <Button
                         variant="destructive"
-                        size="sm"
                         aria-label={`Delete ${backup.filename}`}
                         disabled={!!pending}
                         onClick={() =>
@@ -112,6 +112,8 @@ export function SettingsBackups() {
                                 description:
                                   'Permanently delete this backup file. The running database and media files are unchanged.',
                                 actionLabel: 'Delete',
+                                variant: 'destructive',
+                                icon: Trash2,
                               }))
                             )
                               return;
@@ -124,6 +126,7 @@ export function SettingsBackups() {
                           })
                         }
                       >
+                        <Trash2 aria-hidden="true" />
                         {pending === backup.filename ? 'Working…' : 'Delete'}
                       </Button>
                     </div>
@@ -144,14 +147,11 @@ export function RestoreGuide() {
       <summary className="cursor-pointer py-1 font-medium">Restore a backup</summary>
       <div className="space-y-2 py-2">
         <p>
-          Online restore is disabled. Ask the instance operator to arrange maintenance;
-          administrator access in this UI does not grant server access.
+          The web UI cannot restore a backup. A restore needs shell access to the server&apos;s
+          container; administrator access in the web UI does not grant it.
         </p>
         <ol className="list-decimal space-y-2 pl-5">
-          <li>
-            Verify a database backup and rollback plan. Legacy Elasticsearch ZIP/JSON archives
-            cannot restore PostgreSQL.
-          </li>
+          <li>Verify a database backup and rollback plan.</li>
           <li>
             Stop the YouTube Archivar web process and every worker. Ensure no other database clients
             remain connected.
@@ -170,7 +170,7 @@ export function RestoreGuide() {
           </li>
         </ol>
         <p>
-          Operator procedure: <code>docs/postgresql-backup.md</code>. Media files require a separate
+          Full procedure: <code>docs/postgresql-backup.md</code>. Media files require a separate
           backup.
         </p>
       </div>

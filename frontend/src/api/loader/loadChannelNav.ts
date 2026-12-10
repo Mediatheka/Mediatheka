@@ -1,6 +1,7 @@
 import APIClient from '../../functions/APIClient';
 
 type ChannelNavResponseType = {
+  videos_on?: boolean;
   has_streams: boolean;
   has_shorts: boolean;
   has_podcasts: boolean;

@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { durationString, isoFromEpoch } from "./format.ts";
 import { pageWindow } from "./pagination.ts";
 import { casefold, compareStr, parseInt10, QueryDict, quotePlus, round, split, strip } from "./python.ts";
+import { matchChannelTitles } from "./title-match.ts";
 
 describe("python semantics", () => {
 	it("strips and splits on Python's whitespace", () => {
@@ -97,5 +98,28 @@ describe("casefold and compareStr", () => {
 		expect(compareStr("a", "ab")).toBeLessThan(0);
 		expect(compareStr("b", "a")).toBeGreaterThan(0);
 		expect(compareStr("x", "x")).toBe(0);
+	});
+});
+
+describe("channel title matches", () => {
+	it("matches Unicode word characters and returns browser string offsets", async () => {
+		expect(await matchChannelTitles("^\\W+$", ["東京", "\u0301", "!?"])).toEqual([null, null, [0, 2]]);
+		expect(await matchChannelTitles("(?P<word>go)(?P=word)", ["😀gogo"])).toEqual([[2, 6]]);
+	});
+
+	it("handles inherited verbose, case-insensitive patterns", async () => {
+		const pattern = "(?ix)\\b(?:\n    (?:mini)?boat\\w* | fish\\w*   # water\n  | landing\\s+craft\n)\\b";
+		expect(await matchChannelTitles(pattern, ["My Miniboat build", "Landing  Craft review", "Helmet"])).toEqual([
+			[3, 11],
+			[0, 14],
+			null,
+		]);
+		expect(await matchChannelTitles("(?x)^a{1, 2}$", ["aa", "a{1,2}", "a{1, 2}"])).toEqual([[0, 2], null, null]);
+	});
+
+	it("validates syntax even for an empty list", async () => {
+		await expect(matchChannelTitles(".", ["x"], AbortSignal.abort())).rejects.toThrow();
+		await expect(matchChannelTitles("(", [])).rejects.toThrow(SyntaxError);
+		await expect(matchChannelTitles("(?L)a", [])).rejects.toThrow(SyntaxError);
 	});
 });

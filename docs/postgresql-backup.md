@@ -1,16 +1,14 @@
 # PostgreSQL backups
 
-**Local development and operator reference. Not DockerMan deployment instructions.**
-
-Web restore is disabled.
+The web UI creates, lists, downloads and deletes backups; restoring one is an offline step on the server.
 
 ## Creating backups
 
 The worker's `run_backup` task writes native custom-format dumps as the application role with the PostgreSQL 18
-`pg_dump`. Start one from Settings → Backups, or as an administrator through the API:
+`pg_dump`. Start one from Settings → System → Database backups, or through the API with an administrator's API token:
 
 ```sh
-curl --fail -X POST -H "Authorization: Token <admin token>" https://<host>/api/appsettings/backup/
+curl --fail -X POST -H "Authorization: Token <API token>" https://youtube.example.com/api/appsettings/backup/
 ```
 
 Backup files live in `/cache/backup/backup-YYYYMMDDTHHMMSSZ-{auto,manual,update}.dump`. Automatic backups honour the
@@ -24,7 +22,8 @@ administrator preinstalls it in every target database. Dumps hold no media files
 
 Stop the web process and every worker, verify a rollback backup, then run the server entry's `restore` role with the
 same configuration (`POSTGRES_*`, `APP_CACHE_DIR`) as the stopped application, in `/app/server` of the image. `migrate` runs only when the restore
-succeeded and reports a new-server (rewrite) dump restored into the intended database:
+succeeded and reports a dump of this server's own schema restored into the intended database. The restore reports such
+a dump as `rewrite database`; a dump taken before the conversion from Django is reported as `django database`:
 
 ```sh
 dump=backup-YYYYMMDDTHHMMSSZ-manual.dump
@@ -41,7 +40,7 @@ With Docker Compose, after `docker compose stop youtube-archivar`:
 docker compose run --rm --no-deps youtube-archivar bash -c 'cd /app/server && bun src/index.ts restore backup-YYYYMMDDTHHMMSSZ-manual.dump --target-database youtube_archivar --quiesced'
 ```
 
-Then start the container again; its startup runs `migrate`. Do so only when the command reported a rewrite database
+Then start the container again; its startup runs `migrate`. Do so only when the command reported a `rewrite database`
 restored into the intended database.
 
 If the restore refuses, fails, or restored anything else, the chain stops before `migrate`: a refusal leaves the
@@ -65,7 +64,7 @@ This needs the application role to own the database. If the command is killed mi
 resets the limit (`ALTER DATABASE youtube_archivar CONNECTION LIMIT -1`, or the earlier value). Errors are reported as
 SQLSTATE codes and tool errors only, never the failing row: the dump holds API tokens, sessions and secrets.
 
-Each dump and database has a generation: `django_migrations` marks the Django backend, `__drizzle_migrations` the new
+Each dump and database has a generation: `django_migrations` marks the earlier Django server, `__drizzle_migrations` this
 server. A dump restores into a database of its own generation that holds no table the dump lacks, or into a clean
 target. Anything else is refused unchanged. To prepare a clean target the bootstrap administrator runs:
 
@@ -73,14 +72,14 @@ target. Anything else is refused unchanged. To prepare a clean target the bootst
 DROP DATABASE youtube_archivar WITH (FORCE);
 CREATE DATABASE youtube_archivar OWNER app;
 \connect youtube_archivar
-CREATE EXTENSION pg_trgm;
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
-After the restore of a new-server dump, `migrate` applies migrations newer than it.
+After the restore of a dump of this server's schema, `migrate` applies the migrations newer than the dump.
 
 ## pg-boss state in a restored dump
 
-A new-server dump contains schema `pgboss` and the `task_run` rows as they were when `pg_dump` took its snapshot;
+A dump of this server's schema contains schema `pgboss` and the `task_run` rows as they were when `pg_dump` took its snapshot;
 the restore replaces both. When workers start again:
 
 - Queued jobs run, so tasks that were pending at backup time run after the restore (at-least-once, as before).
@@ -94,7 +93,7 @@ Review pending and running tasks before starting the worker.
 
 ## Django-era dumps
 
-A dump taken by the Django backend (`django_migrations`, before v2026.12.07.1) never restores into a converted
+A dump taken by the Django server (`django_migrations`, before v2026.12.07.1) never restores into a converted
 database. The `restore` role accepts it only into a clean target, to move old data forward on purpose; the chain above
 then stops before `migrate` because it reports a django database. Convert it only deliberately, after checking the
 result is the database you meant to convert, with `bun src/index.ts migrate`. Rolling back to Django means deploying an

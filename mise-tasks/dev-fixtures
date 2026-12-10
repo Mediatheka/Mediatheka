@@ -1,0 +1,12 @@
+#!/usr/bin/env bash
+#MISE description="Frontend dev server with hot reload on local dummy data (no server, no account)"
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)/frontend"
+[ -d node_modules ] || npm ci
+# The fixture server only answers on this machine; Vite puts it on the LAN.
+# Set PREVIEW_SNAPSHOT explicitly to serve a copied channel on the LAN.
+PREVIEW_VIDEOS="${PREVIEW_VIDEOS:-60}" node tests/new-ui-browser-server.mjs &
+fixtures=$!
+trap 'kill "$fixtures" 2>/dev/null || true' EXIT
+npm run dev:fixtures

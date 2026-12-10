@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { CircleAlert, Download, LoaderCircle } from 'lucide-react';
+import { CircleAlert, Download, LoaderCircle, CircleStop, RotateCcw } from 'lucide-react';
 import loadDownloadQueue from '../../api/loader/loadDownloadQueue';
 import APIClient from '../../functions/APIClient';
 import { assertDownloadResponse, taskPercent, type DownloadRecord } from '../lib/download';
@@ -42,12 +42,12 @@ export function useTaskStop() {
     task.command !== 'KILL' && (
       <div className="space-y-1">
         <Button
-          variant="destructive"
-          size="sm"
+          variant="secondary"
           disabled={stopping !== undefined}
           aria-label={`Stop ${task.title}`}
           onClick={() => void stop(task.id)}
         >
+          <CircleStop aria-hidden="true" />
           {stopping === task.id ? 'Stopping…' : 'Stop'}
         </Button>
         <p className="text-xs text-muted-foreground">
@@ -124,7 +124,7 @@ export function TaskIndicator() {
   useEffect(() => {
     if (!open) return;
     let current = true;
-    void loadDownloadQueue(0, null, null, null, false, '')
+    void loadDownloadQueue()
       .then(raw => {
         const data = assertDownloadResponse(raw);
         if (current)
@@ -161,7 +161,7 @@ export function TaskIndicator() {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="sm" aria-label={label} title={label}>
+        <Button variant="ghost" aria-label={label} title={label}>
           {failed ? (
             <CircleAlert className="text-destructive" />
           ) : tasks.length ? (
@@ -210,7 +210,8 @@ export function TaskIndicator() {
           {queue.error && (
             <p role="alert" className="text-sm text-destructive">
               {queue.error}{' '}
-              <Button variant="default" size="sm" onClick={() => setRetry(value => value + 1)}>
+              <Button variant="default" onClick={() => setRetry(value => value + 1)}>
+                <RotateCcw aria-hidden="true" />
                 Retry
               </Button>
             </p>
@@ -240,8 +241,9 @@ export function TaskIndicator() {
               </li>
             ))}
           </ul>
-          <Button variant="outline" size="sm" className="w-full" asChild>
+          <Button variant="secondary" className="w-full" asChild>
             <Link to={NewRoutes.Downloads} onClick={() => setOpen(false)}>
+              <Download aria-hidden="true" />
               See all downloads
             </Link>
           </Button>

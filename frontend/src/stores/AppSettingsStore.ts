@@ -30,9 +30,7 @@ export const useAppSettingsStore = create<AppSettingsState>(set => ({
       throttledratelimit: null,
       integrate_sponsorblock: false,
     },
-    application: {
-      enable_cast: false,
-    },
+    application: {},
   },
   setAppSettingsConfig: appSettingsConfig => set({ appSettingsConfig }),
 }));

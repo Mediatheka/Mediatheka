@@ -70,7 +70,7 @@ async function indexChannelPlaylists(deps: SubscriptionJobsDeps, channelId: stri
 	const config = await settingsOf(deps.database);
 	const total = playlists.length;
 	for (const [idx, [playlistId, title]] of playlists.entries()) {
-		await task.progress([`${name}: Scanning channel for playlists`, `Progress: ${idx + 1}/${total}`], {
+		await task.progress([`${name}: Looking for the channel's playlists`, `Progress: ${idx + 1}/${total}`], {
 			progress: (idx + 1) / total,
 		});
 		try {

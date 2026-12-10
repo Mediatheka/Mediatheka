@@ -8,6 +8,7 @@
 
 # Frontend development
 frontend/node_modules
+frontend/.dev-data
 
 # Python
 .env/

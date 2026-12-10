@@ -1,3 +1,4 @@
+import { CircleCheck, CircleX, Send } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { createChannelRequest, decideChannelRequest } from '../../api/actions/updateChannelRequest';
 import {
@@ -51,7 +52,7 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
       setNotice(
         r.data?.result === 'indexed'
           ? 'Channel is already indexed and now in your library.'
-          : 'Request sent. An admin will review it.',
+          : 'Request sent. An administrator will review it.',
       );
       setUrl('');
       setTick(n => n + 1);
@@ -83,6 +84,7 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
           />
         </label>
         <Button disabled={pending || !url.trim()}>
+          <Send aria-hidden="true" />
           {pending ? 'Working…' : 'Request channel'}
         </Button>
       </form>
@@ -177,7 +179,7 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
               </span>
             </span>
             <Input
-              className="h-8 w-48"
+              className="w-48"
               aria-label={`Reason for ${item.url} (optional)`}
               maxLength={500}
               placeholder="Reason (optional)"
@@ -185,18 +187,20 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
               onChange={e => setReasons(r => ({ ...r, [item.id]: e.target.value }))}
             />
             <PresetMenu
+              admin
               label="Approve"
+              icon={CircleCheck}
               ariaLabel={`Approve ${item.url}`}
               disabled={Boolean(busy)}
               onSelect={choice => void decide(item, true, choice)}
             />
             <Button
-              size="sm"
-              variant="outline"
+              variant="secondary"
               disabled={Boolean(busy)}
               aria-label={`Reject ${item.url}`}
               onClick={() => void decide(item, false)}
             >
+              <CircleX aria-hidden="true" />
               Reject
             </Button>
           </li>

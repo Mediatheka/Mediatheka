@@ -12,7 +12,7 @@ process.env.TZ = 'UTC';
 const run = overrides => ({
   task_id: 't',
   name: 'rescan_filesystem',
-  title: 'Rescan your Filesystem',
+  title: 'Rescan filesystem',
   status: 'PENDING',
   command: null,
   api_stop: false,
@@ -83,7 +83,7 @@ test('task list shows waiting, running with Stop, and finished results and error
       const next = html.indexOf('</h2>', start + title.length + 6);
       return html.slice(start, next < 0 ? undefined : next);
     };
-    assert.match(section('Waiting (1)'), /Rescan your Filesystem[\s\S]*Queued/);
+    assert.match(section('Waiting (1)'), /Rescan filesystem[\s\S]*Queued/);
     const running = section('Running (1)');
     assert.match(running, /Downloading 2\/5/);
     assert.match(running, /aria-label="Downloading progress"/);
@@ -155,7 +155,7 @@ test('finished rows show the latest check in a closed disclosure and keep the re
     const outsideDisclosures = html.replace(/<details\b[\s\S]*?<\/details>/g, '');
     assert.match(
       outsideDisclosures,
-      /Failed.*Error: network error.*Rescan your Filesystem.*Added 3 videos/,
+      /Failed.*Error: network error.*Rescan filesystem.*Added 3 videos/,
     );
     assert.doesNotMatch(outsideDisclosures, /Earlier check result/);
     assert.match(html, /Earlier check result/);

@@ -1,7 +1,19 @@
+import {
+  BellOff,
+  BellPlus,
+  ChevronUp,
+  ChevronDown,
+  RotateCcw,
+  Check,
+  Undo2,
+  RefreshCw,
+  Trash2,
+  X,
+} from 'lucide-react';
 import { useConfirm } from '../components/useConfirm';
 import { PlayerText } from '../components/PlayerText';
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useParams } from 'react-router-dom';
 import NewRoutes from '../routes';
 import { currentResult, assertResponse, errorMessage, isoDate } from '../videoMetadata';
 import loadPlaylistById from '../../api/loader/loadPlaylistById';
@@ -25,7 +37,7 @@ import { usePagedList } from '../lib/usePagedList';
 import type { VideoType } from '../../pages/Home';
 import { NativeSelect } from '../ui/native-select';
 import { VideoCollection } from '../components/VideoCollection';
-import EmbeddableVideoPlayer from '../components/EmbeddableVideoPlayer';
+import VideoQueryRedirect from '../components/VideoQueryRedirect';
 
 export default function Playlist() {
   const { confirm, dialog } = useConfirm();
@@ -33,12 +45,10 @@ export default function Playlist() {
   const navigate = useNavigate();
   const { userConfig } = useUserConfigStore();
   const isAdmin = useCanManageApp();
-  const [searchParams] = useSearchParams();
 
-  const videoId = searchParams.get('videoId');
   const [playlist, setPlaylist] = useState<Awaited<ReturnType<typeof loadPlaylistById>>['data']>();
   const [revision, setRevision] = useState(0);
-  const requestKey = JSON.stringify([playlistId, videoId, revision]);
+  const requestKey = JSON.stringify([playlistId, revision]);
   const videoList = usePagedList<VideoType>({
     query: JSON.stringify([
       playlistId,
@@ -126,6 +136,7 @@ export default function Playlist() {
         <h1 className="text-xl font-semibold">Playlist unavailable</h1>
         <p role="alert">{currentLoadError.message}</p>
         <Button variant="default" onClick={refresh}>
+          <RotateCcw aria-hidden="true" />
           Retry
         </Button>
       </section>
@@ -159,6 +170,8 @@ export default function Playlist() {
           title: 'Delete playlist?',
           description: `Delete ${name}${allVideos ? ' and all downloaded videos' : ' metadata'}?`,
           actionLabel: allVideos ? 'Delete all' : 'Delete metadata',
+          variant: 'destructive',
+          icon: Trash2,
         }))
       )
         return;
@@ -174,6 +187,7 @@ export default function Playlist() {
   return (
     <div className="space-y-4">
       {dialog}
+      <title>{`YouTube Archivar | ${playlist.playlist_name}`}</title>
       <header className="space-y-2">
         <h1 className="text-xl font-semibold">{playlist.playlist_name}</h1>
         <p className="text-sm text-muted-foreground">
@@ -189,8 +203,7 @@ export default function Playlist() {
             </Link>
             {isAdmin && channel && (
               <Button
-                size="sm"
-                variant={channel.channel_subscribed ? 'secondary' : 'default'}
+                variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   void mutate(() =>
@@ -198,14 +211,18 @@ export default function Playlist() {
                   )
                 }
               >
+                {channel.channel_subscribed ? (
+                  <BellOff aria-hidden="true" />
+                ) : (
+                  <BellPlus aria-hidden="true" />
+                )}
                 {channel.channel_subscribed ? 'Unsubscribe channel' : 'Subscribe channel'}
               </Button>
             )}
             <span>Playlist {playlist.playlist_subscribed ? 'subscribed' : 'not subscribed'}</span>
             {isAdmin && (
               <Button
-                size="sm"
-                variant={playlist.playlist_subscribed ? 'secondary' : 'default'}
+                variant="secondary"
                 disabled={pending}
                 onClick={() =>
                   void mutate(() =>
@@ -213,6 +230,11 @@ export default function Playlist() {
                   )
                 }
               >
+                {playlist.playlist_subscribed ? (
+                  <BellOff aria-hidden="true" />
+                ) : (
+                  <BellPlus aria-hidden="true" />
+                )}
                 {playlist.playlist_subscribed ? 'Unsubscribe playlist' : 'Subscribe playlist'}
               </Button>
             )}
@@ -241,11 +263,15 @@ export default function Playlist() {
               <PlayerText>{playlist.playlist_description}</PlayerText>
             </p>
             <Button
-              size="sm"
-              variant="ghost"
+              variant="secondary"
               aria-expanded={descriptionExpanded}
               onClick={() => setDescriptionExpanded(value => !value)}
             >
+              {descriptionExpanded ? (
+                <ChevronUp aria-hidden="true" />
+              ) : (
+                <ChevronDown aria-hidden="true" />
+              )}
               {descriptionExpanded ? 'Show less' : 'Show more'}
             </Button>
           </section>
@@ -254,7 +280,8 @@ export default function Playlist() {
       {currentLoadError && (
         <p role="alert">
           {currentLoadError.message}{' '}
-          <Button variant="default" size="sm" onClick={refresh}>
+          <Button variant="default" onClick={refresh}>
+            <RotateCcw aria-hidden="true" />
             Retry
           </Button>
         </p>
@@ -271,23 +298,34 @@ export default function Playlist() {
         {archived > 0 && (
           <>
             <Button
-              size="sm"
-              variant="default"
+              variant="secondary"
               disabled={pending}
               onClick={() =>
                 void mutate(() => updateWatchedState({ id: playlistId, is_watched: true }))
               }
             >
+              <Check aria-hidden="true" />
               Mark as watched
             </Button>
             <Button
-              size="sm"
-              variant="default"
+              variant="destructive"
               disabled={pending}
-              onClick={() =>
-                void mutate(() => updateWatchedState({ id: playlistId, is_watched: false }))
-              }
+              onClick={async () => {
+                if (pending) return;
+                if (
+                  !(await confirm({
+                    title: 'Mark as unwatched?',
+                    description: `Marks every video of ${playlist.playlist_name} as unwatched for your account. This deletes which of them you watched, when, and where you stopped in each. Other accounts keep theirs.`,
+                    actionLabel: 'Mark as unwatched',
+                    variant: 'destructive',
+                    icon: Undo2,
+                  }))
+                )
+                  return;
+                void mutate(() => updateWatchedState({ id: playlistId, is_watched: false }));
+              }}
             >
+              <Undo2 aria-hidden="true" />
               Mark as unwatched
             </Button>
           </>
@@ -298,11 +336,11 @@ export default function Playlist() {
               <p role="status">Refresh scheduled</p>
             ) : (
               <Button
-                size="sm"
-                variant="default"
+                variant="secondary"
                 disabled={pending || custom}
                 onClick={() => void scheduleReindex()}
               >
+                <RefreshCw aria-hidden="true" />
                 Refresh playlist
               </Button>
             )}
@@ -310,7 +348,6 @@ export default function Playlist() {
               <label className="flex items-center gap-2">
                 Sort order{' '}
                 <NativeSelect
-                  size="sm"
                   disabled={pending}
                   value={playlist.playlist_sort_order}
                   onChange={e =>
@@ -326,33 +363,26 @@ export default function Playlist() {
             )}
             {!deleteChoice ? (
               <Button
-                size="sm"
                 variant="destructive"
                 disabled={pending}
                 onClick={() => setDeleteChoice(true)}
               >
+                <Trash2 aria-hidden="true" />
                 Delete playlist
               </Button>
             ) : (
               <>
                 <span>Delete {playlist.playlist_name}?</span>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={pending}
-                  onClick={() => void remove(false)}
-                >
+                <Button variant="destructive" disabled={pending} onClick={() => void remove(false)}>
+                  <Trash2 aria-hidden="true" />
                   Delete metadata
                 </Button>
-                <Button
-                  size="sm"
-                  variant="destructive"
-                  disabled={pending}
-                  onClick={() => void remove(true)}
-                >
+                <Button variant="destructive" disabled={pending} onClick={() => void remove(true)}>
+                  <Trash2 aria-hidden="true" />
                   Delete all
                 </Button>
-                <Button size="sm" variant="outline" onClick={() => setDeleteChoice(false)}>
+                <Button variant="secondary" onClick={() => setDeleteChoice(false)}>
+                  <X aria-hidden="true" />
                   Cancel
                 </Button>
               </>
@@ -397,7 +427,7 @@ export default function Playlist() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Videos ({entries.length})</h2>
         </div>
-        <EmbeddableVideoPlayer videoId={videoId} />
+        <VideoQueryRedirect />
         <CollectionToolbar watched="hide_watched_playlist" type view="view_style_home" />
         <VideoCollection
           key={JSON.stringify([

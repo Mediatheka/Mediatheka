@@ -1,3 +1,4 @@
+import { BellPlus, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { assertResponse } from '../videoMetadata';
@@ -48,12 +49,13 @@ export default function Playlists() {
   return (
     <div className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
+        <title>YouTube Archivar | Playlists</title>
         <h1 className="sr-only">Playlists</h1>
         {isAdmin && (
           <div className="ml-auto flex flex-wrap items-center gap-2">
             <AdminFormDialog
-              primary
               trigger="Add playlists"
+              icon={BellPlus}
               title="Add playlists"
               description="One YouTube playlist ID or URL per line."
               label="Playlist IDs or URLs"
@@ -71,6 +73,7 @@ export default function Playlists() {
             />
             <AdminFormDialog
               trigger="New playlist"
+              icon={Plus}
               title="New playlist"
               description="Create a custom playlist and add videos to it from their pages."
               label="Playlist name"
@@ -116,7 +119,7 @@ export default function Playlists() {
       ) : (
         !list.error && <p>No playlists found.</p>
       )}
-      {list.invalidPage && <p role="alert">Invalid page; showing first page.</p>}
+      {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <CollectionFooter list={list} noun="playlists" />
     </div>
   );

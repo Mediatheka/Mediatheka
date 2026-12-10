@@ -1,3 +1,4 @@
+import { UserMinus, UserPlus } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import loadChannelDiscover, {
   type ChannelDiscoverItem,
@@ -67,13 +68,16 @@ export default function ChannelDiscover({ onChange }: { onChange: () => void }) 
                 {channel.channel_name}
               </span>
               <Button
-                className="min-h-10"
-                size="sm"
-                variant={channel.channel_followed ? 'secondary' : 'default'}
+                variant="default"
                 disabled={Boolean(pending)}
                 onClick={() => void toggle(channel)}
                 aria-label={`${channel.channel_followed ? 'Unfollow' : 'Follow'} ${channel.channel_name}`}
               >
+                {channel.channel_followed ? (
+                  <UserMinus aria-hidden="true" />
+                ) : (
+                  <UserPlus aria-hidden="true" />
+                )}
                 {channel.channel_followed ? 'Unfollow' : 'Follow'}
               </Button>
             </li>

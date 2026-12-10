@@ -1,10 +1,13 @@
 import { describe, expect, it } from "vitest";
 import { EnvError, parseEnv, type ReadSecretFile } from "./env.ts";
+import type { StoredSetup } from "./setup-file.ts";
 
+// An install configured by its environment, as every install before the web setup.
 const REQUIRED = {
 	APP_HOST: "http://localhost:8000",
 	APP_USERNAME: "admin",
 	APP_PASSWORD: "app-secret",
+	POSTGRES_HOST: "postgres",
 	POSTGRES_PASSWORD: "db-secret",
 };
 
@@ -12,9 +15,17 @@ const noFiles: ReadSecretFile = (path) => {
 	throw new Error(`unexpected read of ${path}`);
 };
 
-function problems(source: Record<string, string>, readFile: ReadSecretFile = noFiles): readonly string[] {
+const noSetup = (cacheDir: string): StoredSetup | null => {
+	throw new Error(`unexpected read of the setup file in ${cacheDir}`);
+};
+
+function problems(
+	source: Record<string, string>,
+	readFile: ReadSecretFile = noFiles,
+	readSetup: (cacheDir: string) => StoredSetup | null = noSetup,
+): readonly string[] {
 	try {
-		parseEnv(source, readFile);
+		parseEnv(source, readFile, readSetup);
 	} catch (error) {
 		if (error instanceof EnvError) return error.problems;
 		throw error;
@@ -93,12 +104,38 @@ describe("parseEnv", () => {
 		});
 	});
 
-	it.each(["APP_HOST", "APP_USERNAME", "APP_PASSWORD", "POSTGRES_PASSWORD"])("names missing %s", (name) => {
+	it("names a missing APP_HOST when the environment gives the database and the account", () => {
+		const source: Record<string, string> = { ...REQUIRED };
+		delete source.APP_HOST;
+		expect(problems(source)).toEqual([expect.stringMatching(/^APP_HOST: expected/)]);
+	});
+
+	it.each(["APP_USERNAME", "APP_PASSWORD"])("leaves the account to setup without %s", (name) => {
 		const source: Record<string, string> = { ...REQUIRED };
 		delete source[name];
-		const found = problems(source);
-		expect(found).toHaveLength(1);
-		expect(found[0]).toMatch(new RegExp(`^${name}: expected`));
+		const { env } = parseEnv(source, noFiles, () => null);
+		expect(env).toMatchObject({
+			DATABASE_FROM: "environment",
+			ACCOUNT_FROM: "setup",
+			SETUP_COMPLETE: false,
+			APP_USERNAME: null,
+			POSTGRES_PASSWORD: "db-secret",
+		});
+		// A name without its password pre-fills the account screen.
+		expect(env.SETUP_PREFILL.username).toBe(name === "APP_PASSWORD" ? "admin" : null);
+	});
+
+	it("leaves the database to setup without POSTGRES_PASSWORD and pre-fills what is given", () => {
+		const source: Record<string, string> = { ...REQUIRED, POSTGRES_PORT: "5433", POSTGRES_DB: "archive" };
+		delete source.POSTGRES_PASSWORD;
+		const { env } = parseEnv(source, noFiles, () => null);
+		expect(env).toMatchObject({
+			DATABASE_FROM: "setup",
+			ACCOUNT_FROM: "environment",
+			SETUP_COMPLETE: false,
+			POSTGRES_PASSWORD: "",
+			SETUP_PREFILL: { host: "postgres", port: 5433, database: "archive", role: null, username: "admin" },
+		});
 	});
 
 	it("reads secrets from their _FILE variants, trimmed", () => {
@@ -172,8 +209,59 @@ describe("parseEnv", () => {
 		expect(parseEnv({ ...REQUIRED, APP_LOGIN_AUTH_MODE: mode }, noFiles).env.APP_LOGIN_AUTH_MODE).toBe(expected);
 	});
 
-	it.each(["ENABLE_CAST", "APP_BACKEND_PORT", "HOST_UID", "HOST_GID"])("rejects the removed %s", (name) => {
+	it.each(["APP_BACKEND_PORT", "HOST_UID", "HOST_GID"])("rejects the removed %s", (name) => {
 		expect(problems({ ...REQUIRED, [name]: "1" })[0]).toMatch(new RegExp(`^${name}: unexpected variable`));
+	});
+
+	it("ignores ENABLE_CAST like any unknown variable, since Cast is always on", () => {
+		expect(problems({ ...REQUIRED, ENABLE_CAST: "1" })).toEqual([]);
+	});
+
+	// Unraid passes every template entry, an empty one as NAME="", so an empty secret counts as not set.
+	describe.each([
+		["APP_PASSWORD", true],
+		// Without it setup asks for the database.
+		["POSTGRES_PASSWORD", false],
+		["APP_OIDC_CLIENT_SECRET", false],
+	] as const)("an empty %s", (name, required) => {
+		const oidc = { APP_OIDC_ISSUER: "https://id.example.com/", APP_OIDC_CLIENT_ID: "client" };
+		const base = { ...REQUIRED, ...oidc };
+
+		it("falls through to its _FILE variant", () => {
+			const read: ReadSecretFile = (path) => {
+				expect(path).toBe("/run/secrets/value");
+				return "from-file\n";
+			};
+			const { env } = parseEnv({ ...base, [name]: "", [`${name}_FILE`]: "/run/secrets/value" }, read);
+			expect(env[name]).toBe("from-file");
+		});
+
+		it(required ? "stops the start when its _FILE variant is empty too" : "stays empty without a file", () => {
+			const source = { ...base, [name]: "", [`${name}_FILE`]: "" };
+			if (required) {
+				expect(problems(source)).toEqual([
+					expect.stringMatching(new RegExp(`^${name}: expected ${name} or ${name}_FILE`)),
+				]);
+			} else {
+				expect(parseEnv(source, noFiles, () => null).env[name]).toBe("");
+			}
+		});
+
+		it(required ? "stops the start without a _FILE variant" : "stays empty without a _FILE variant", () => {
+			const source = { ...base, [name]: "" };
+			if (required) expect(problems(source)).toEqual([expect.stringMatching(new RegExp(`^${name}: `))]);
+			else expect(parseEnv(source, noFiles, () => null).env[name]).toBe("");
+		});
+	});
+
+	it("stops the start when a required secret file is empty", () => {
+		expect(problems({ ...REQUIRED, APP_PASSWORD: "", APP_PASSWORD_FILE: "/run/secrets/app" }, () => " \n")).toEqual([
+			"APP_PASSWORD_FILE: /run/secrets/app is empty",
+		]);
+	});
+
+	it("falls back to the postgres host for an empty POSTGRES_HOST", () => {
+		expect(parseEnv({ ...REQUIRED, POSTGRES_HOST: "" }, noFiles).env.POSTGRES_HOST).toBe("postgres");
 	});
 
 	it("needs no APP_USERNAME with OIDC and reads the client secret", () => {
@@ -209,6 +297,123 @@ describe("parseEnv", () => {
 	});
 
 	it("reports every problem at once", () => {
-		expect(problems({ APP_LDAP: "1" })).toHaveLength(5);
+		const { APP_HOST: _, ...withoutHost } = REQUIRED;
+		expect(problems({ ...withoutHost, APP_LDAP: "1", POSTGRES_PORT: "0", TZ: "Mars/Olympus" })).toHaveLength(4);
+	});
+
+	it("keeps an install configured by the environment as it was and never reads the setup file", () => {
+		const { env } = parseEnv(REQUIRED, noFiles, noSetup);
+		expect(env).toMatchObject({
+			DATABASE_FROM: "environment",
+			ACCOUNT_FROM: "environment",
+			SETUP: null,
+			SETUP_COMPLETE: true,
+		});
+	});
+});
+
+describe("parseEnv without database variables", () => {
+	const STORED: StoredSetup = {
+		version: 1,
+		complete: true,
+		database: {
+			host: "db.example.com",
+			port: 5433,
+			database: "youtube_archivar",
+			username: "youtube_archivar",
+			password: "generated",
+		},
+		origins: ["http://192.168.1.10:8000"],
+	};
+	const stored =
+		(setup: StoredSetup | null) =>
+		(cacheDir: string): StoredSetup | null => {
+			expect(cacheDir).toBe("/cache");
+			return setup;
+		};
+
+	it("runs the setup when nothing is stored, needing no other variable", () => {
+		const { env } = parseEnv({}, noFiles, stored(null));
+		expect(env).toMatchObject({
+			DATABASE_FROM: "setup",
+			ACCOUNT_FROM: "setup",
+			SETUP: null,
+			SETUP_COMPLETE: false,
+			APP_HOST: "",
+			APP_USERNAME: null,
+			APP_PASSWORD: "",
+			POSTGRES_PASSWORD: "",
+			TZ: "UTC",
+		});
+	});
+
+	it("connects with the stored application role once setup is complete", () => {
+		const { env } = parseEnv({ TZ: "Europe/Berlin" }, noFiles, stored(STORED));
+		expect(env).toMatchObject({
+			DATABASE_FROM: "setup",
+			ACCOUNT_FROM: "setup",
+			SETUP_COMPLETE: true,
+			POSTGRES_HOST: "db.example.com",
+			POSTGRES_PORT: 5433,
+			POSTGRES_DB: "youtube_archivar",
+			POSTGRES_USER: "youtube_archivar",
+			POSTGRES_PASSWORD: "generated",
+			APP_USERNAME: null,
+		});
+		expect(env.SETUP?.origins).toEqual(["http://192.168.1.10:8000"]);
+	});
+
+	it("resumes the setup when the first administrator is still missing", () => {
+		const { env } = parseEnv({}, noFiles, stored({ ...STORED, complete: false }));
+		expect(env.SETUP_COMPLETE).toBe(false);
+		expect(env.POSTGRES_USER).toBe("youtube_archivar");
+	});
+
+	it("treats an empty APP_USERNAME as no account, and a name without its password as a pre-fill", () => {
+		expect(parseEnv({ APP_USERNAME: "" }, noFiles, stored(STORED)).env.APP_USERNAME).toBeNull();
+		const { env } = parseEnv({ APP_USERNAME: "admin" }, noFiles, stored(null));
+		expect(env).toMatchObject({ APP_USERNAME: null, ACCOUNT_FROM: "setup", SETUP_PREFILL: { username: "admin" } });
+	});
+
+	it("skips the account step for an account in the environment, and needs no stored account then", () => {
+		const { env } = parseEnv(
+			{ APP_USERNAME: "admin", APP_PASSWORD: "app-secret" },
+			noFiles,
+			stored({ ...STORED, complete: false }),
+		);
+		expect(env).toMatchObject({ ACCOUNT_FROM: "environment", APP_USERNAME: "admin", SETUP_COMPLETE: true });
+		expect(parseEnv({ APP_USERNAME: "admin", APP_PASSWORD: "x" }, noFiles, stored(null)).env.SETUP_COMPLETE).toBe(
+			false,
+		);
+	});
+
+	it("needs no stored database when the environment gives it, and ignores a stored one then", () => {
+		const { env } = parseEnv(
+			{ POSTGRES_HOST: "db", POSTGRES_PASSWORD: "db-secret" },
+			noFiles,
+			stored({ ...STORED, database: null }),
+		);
+		expect(env).toMatchObject({ DATABASE_FROM: "environment", SETUP_COMPLETE: true, POSTGRES_HOST: "db" });
+		const both = parseEnv({ POSTGRES_PASSWORD: "db-secret" }, noFiles, stored(STORED)).env;
+		expect(both).toMatchObject({ POSTGRES_HOST: "postgres", POSTGRES_USER: "app", POSTGRES_PASSWORD: "db-secret" });
+	});
+
+	it("names a setup file it cannot use", () => {
+		const broken = () => {
+			throw new Error("the setup file is not valid JSON");
+		};
+		expect(problems({}, noFiles, broken)).toEqual(["/cache/config/setup.json: the setup file is not valid JSON"]);
+	});
+
+	it("counts empty database variables as not set", () => {
+		const { env } = parseEnv(
+			{ POSTGRES_HOST: "", POSTGRES_PORT: "", POSTGRES_DB: "", POSTGRES_USER: "", POSTGRES_PASSWORD: "" },
+			noFiles,
+			stored(null),
+		);
+		expect(env).toMatchObject({
+			DATABASE_FROM: "setup",
+			SETUP_PREFILL: { host: null, port: null, database: null, role: null, username: null },
+		});
 	});
 });

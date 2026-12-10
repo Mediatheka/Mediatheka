@@ -1,3 +1,4 @@
+import { RotateCcw, ChevronsDown } from 'lucide-react';
 import { useEffect, useRef } from 'react';
 import type { PagedList } from '../lib/usePagedList';
 import { Alert, AlertTitle } from '../ui/alert';
@@ -31,7 +32,8 @@ function CollectionFooter<T>({ list, noun }: { list: PagedList<T>; noun: string 
           <Alert variant="destructive">
             <AlertTitle>{list.error}</AlertTitle>
           </Alert>
-          <Button variant="outline" size="sm" onClick={list.retry}>
+          <Button variant="default" onClick={list.retry}>
+            <RotateCcw aria-hidden="true" />
             Retry
           </Button>
         </div>
@@ -48,7 +50,8 @@ function CollectionFooter<T>({ list, noun }: { list: PagedList<T>; noun: string 
                 : `${format.format(items.length)} ${noun}`}
           </span>
           {hasMore && !loading && !list.error && (
-            <Button variant="outline" size="sm" onClick={loadMore}>
+            <Button variant="secondary" onClick={loadMore}>
+              <ChevronsDown aria-hidden="true" />
               Load more
             </Button>
           )}

@@ -1,6 +1,14 @@
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ArrowDownWideNarrow, ArrowUpNarrowWide, LayoutGrid, List, Table2 } from 'lucide-react';
+import {
+  ArrowDownWideNarrow,
+  ArrowUpNarrowWide,
+  LayoutGrid,
+  List,
+  RotateCcw,
+  SlidersHorizontal,
+  Table2,
+} from 'lucide-react';
 import { create } from 'zustand';
 import updateUserConfig, { type UserConfigType } from '../../api/actions/updateUserConfig';
 import type { SortByType, VideoTypes } from '../../api/loader/loadVideoListByPage';
@@ -33,7 +41,7 @@ const sortOptions: [SortByType, string][] = [
 const typeOptions = {
   all: { label: 'All', help: 'Show all video types' },
   videos: { label: 'Videos', help: 'Show standard YouTube uploads' },
-  streams: { label: 'Streams', help: 'Show archived YouTube live streams' },
+  streams: { label: 'Live streams', help: 'Show archived YouTube live streams' },
   shorts: { label: 'Shorts', help: 'Show uploads YouTube classifies as Shorts' },
 };
 const viewOptions = {
@@ -208,7 +216,6 @@ function CollectionToolbar({
   const sorting = sort && (
     <div className="flex items-center gap-2">
       <NativeSelect
-        size="sm"
         aria-label="Sort by"
         className="pointer-coarse:min-h-11"
         value={sortBy}
@@ -223,7 +230,7 @@ function CollectionToolbar({
       </NativeSelect>
       <Button
         variant="outline"
-        size="icon-sm"
+        size="icon"
         className="pointer-coarse:size-11"
         aria-label={
           ascending ? 'Ascending, switch to descending' : 'Descending, switch to ascending'
@@ -253,12 +260,14 @@ function CollectionToolbar({
               <PopoverTrigger asChild>
                 <Button
                   variant="outline"
-                  size="sm"
                   aria-label="Filter and sort"
                   aria-describedby={summaryId}
                   className="h-auto min-h-8 min-w-32 flex-1 flex-col items-start gap-0 py-1 text-left whitespace-normal pointer-coarse:min-h-11 md:hidden"
                 >
-                  Filter and sort
+                  <span className="flex items-center gap-2">
+                    <SlidersHorizontal aria-hidden="true" />
+                    Filter and sort
+                  </span>
                   <span id={summaryId} className="text-xs font-normal text-muted-foreground">
                     {summary || 'All items'}
                   </span>
@@ -317,13 +326,13 @@ function CollectionToolbar({
                 </AlertTitle>
               </Alert>
               <Button
-                variant="outline"
-                size="sm"
+                variant="default"
                 className="pointer-coarse:min-h-11"
                 aria-label={`Retry saving ${label}`}
                 disabled={pending.has(key)}
                 onClick={retry}
               >
+                <RotateCcw aria-hidden="true" />
                 Retry
               </Button>
             </div>

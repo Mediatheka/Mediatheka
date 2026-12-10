@@ -1,5 +1,5 @@
+import { X, type LucideIcon } from 'lucide-react';
 import { useId, useState } from 'react';
-import { adminFilled, adminOutline } from '../lib/adminActions';
 import { Button } from '../ui/button';
 import {
   Dialog,
@@ -17,8 +17,11 @@ import { Textarea } from '../ui/textarea';
 import { errorMessage } from '../videoMetadata';
 
 // One admin-only text form behind a button: the dialog keeps its own value, pending state and error.
+// The admin-only trigger uses the secondary look; the submit is the dialog's main action, so it is
+// primary. Both share one icon.
 export function AdminFormDialog({
   trigger,
+  icon: Icon,
   title,
   description,
   label,
@@ -27,10 +30,10 @@ export function AdminFormDialog({
   pendingSubmit,
   failure,
   multiline = false,
-  primary = false,
   onSubmit,
 }: {
   trigger: string;
+  icon: LucideIcon;
   title: string;
   description: string;
   label: string;
@@ -39,7 +42,6 @@ export function AdminFormDialog({
   pendingSubmit: string;
   failure: string;
   multiline?: boolean;
-  primary?: boolean;
   onSubmit: (value: string) => Promise<void>;
 }) {
   const fieldId = useId();
@@ -78,10 +80,8 @@ export function AdminFormDialog({
       }}
     >
       <DialogTrigger asChild>
-        <Button
-          variant={primary ? 'default' : 'outline'}
-          className={primary ? adminFilled : adminOutline}
-        >
+        <Button variant="secondary">
+          <Icon aria-hidden="true" />
           {trigger}
         </Button>
       </DialogTrigger>
@@ -112,11 +112,13 @@ export function AdminFormDialog({
           )}
           <DialogFooter>
             <DialogClose asChild>
-              <Button type="button" variant="outline">
+              <Button type="button" variant="secondary">
+                <X aria-hidden="true" />
                 Cancel
               </Button>
             </DialogClose>
-            <Button type="submit" className={adminFilled} disabled={pending || !value.trim()}>
+            <Button type="submit" variant="default" disabled={pending || !value.trim()}>
+              <Icon aria-hidden="true" />
               {pending ? pendingSubmit : submit}
             </Button>
           </DialogFooter>

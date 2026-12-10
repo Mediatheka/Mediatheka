@@ -205,7 +205,10 @@ test('channel directory renders distinct compact saved views', async t => {
           const follows = markup => (markup.match(/>(Un)?[Ff]ollow<\/button>/g) ?? []).length;
           assert.equal(follows(html), follows(followHtml));
           assert.match(html, />Unsubscribe<\/button>/);
-          assert.match(html, /aria-haspopup="menu"[^>]*>Subscribe</);
+          assert.match(
+            html,
+            /aria-haspopup="menu"[^>]*><svg[^>]*lucide-bell-plus[\s\S]*?<\/svg>Subscribe</,
+          );
         }
       },
     );

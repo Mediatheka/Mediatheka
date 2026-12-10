@@ -115,12 +115,20 @@ describe("stored settings", () => {
 		await Promise.all([
 			updateSettings(database, { subscriptions: { channel_size: 1 } }),
 			updateSettings(database, { downloads: { sleep_interval: 2 } }),
-			updateSettings(database, { application: { enable_cast: true } }),
+			updateSettings(database, { subscriptions: { auto_start: true } }),
 		]);
 		const sections = (await storedSections()) as typeof SETTINGS_DEFAULTS;
 		expect(sections.subscriptions.channel_size).toBe(1);
 		expect(sections.downloads.sleep_interval).toBe(2);
-		expect(sections.application.enable_cast).toBe(true);
+		expect(sections.subscriptions.auto_start).toBe(true);
+	});
+
+	it("drop a stored application.enable_cast with the next update (#152)", async () => {
+		await database.db
+			.update(appSettings)
+			.set({ sections: sql`${JSON.stringify({ ...migrated, application: { enable_cast: false } })}::jsonb` });
+		await updateSettings(database, { downloads: { limit_speed: 100 } });
+		expect(((await storedSections()) as Record<string, unknown>).application).toEqual({});
 	});
 });
 

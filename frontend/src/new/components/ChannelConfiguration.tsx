@@ -1,11 +1,11 @@
-import { useState } from 'react';
+import { Archive, CircleOff, Save, Undo2, X, type LucideIcon } from 'lucide-react';
+import { useState, type ReactNode } from 'react';
 import { useConfirm } from './useConfirm';
 import { Button } from '../ui/button';
-import { Card } from '../ui/card';
-import { Checkbox } from '../ui/checkbox';
 import { Input } from '../ui/input';
-import { NativeSelect } from '../ui/native-select';
-import { Textarea } from '../ui/textarea';
+import { ChannelUploadTypes } from './ChannelUploadTypes';
+import { FormatSettings } from './FormatSettings';
+import { SelectSetting, SettingsGroup, SettingsRow } from './SettingsRows';
 import { channelNumber, errorMessage } from '../videoMetadata';
 import {
   DEFAULT_KEEP_LATEST,
@@ -27,12 +27,12 @@ export type ConfigValues = {
   subscriptions_live_channel_size?: number | null;
 };
 
-const SIZE_KEYS = [
-  'subscriptions_channel_size',
-  'subscriptions_shorts_channel_size',
-  'subscriptions_live_channel_size',
-] as const;
 const PRESETS: ChannelPreset[] = ['archive_all', 'keep_latest', 'custom'];
+const OVERRIDE_OPTIONS = [
+  ['', 'Use global setting'],
+  ['true', 'On'],
+  ['false', 'Off'],
+] as const;
 
 // Plain-language outcome of the window draft; invalid drafts are reported on save.
 function resultText(draft: string, mode: ChannelPreset, channelName?: string) {
@@ -61,6 +61,8 @@ export function ChannelConfiguration({
   error,
   overwrite,
   applyPreset,
+  checks,
+  actions,
 }: {
   channelName?: string;
   values: ConfigValues;
@@ -68,42 +70,24 @@ export function ChannelConfiguration({
   error: string;
   overwrite: (field: string, value: ConfigValue) => Promise<boolean>;
   applyPreset: (choice: PresetChoice) => Promise<boolean>;
+  /** The channel's check schedule, shown after what is archived. */
+  checks?: ReactNode;
+  /** Maintenance actions, shown last. */
+  actions?: ReactNode;
 }) {
   const derived = derivePreset(values as Record<string, unknown>);
   const { confirm, dialog } = useConfirm();
   const [confirming, setConfirming] = useState(false);
   const pending = operationPending || confirming;
   const [mode, setMode] = useState<ChannelPreset>(derived.preset);
-  const [format, setFormat] = useState(values.download_format ?? '');
-  const [sizes, setSizes] = useState(SIZE_KEYS.map(key => values[key]?.toString() ?? ''));
-  const [filter, setFilter] = useState(values.auto_ignore_filter ?? '');
   const [rolling, setRolling] = useState(values.rolling_window_size?.toString() ?? '');
   const [savedRolling, setSavedRolling] = useState(rolling);
   const [saveMessage, setSaveMessage] = useState('');
-  const [sponsor, setSponsor] = useState<boolean | null>(values.integrate_sponsorblock ?? null);
   const [validationError, setValidationError] = useState('');
 
-  // Text fields save on Enter or when focus leaves; Escape restores the stored value.
-  const commitKeys =
-    (commit: () => void, restore: () => void) =>
-    (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-      if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-        event.preventDefault();
-        commit();
-      }
-      if (event.key === 'Escape') restore();
-    };
-  const saveFormat = () => {
-    if (format !== (values.download_format ?? ''))
-      void overwrite('download_format', format || null);
-  };
-  const saveSize = (i: number) => {
-    if (sizes[i] !== (values[SIZE_KEYS[i]]?.toString() ?? ''))
-      void saveNumber(SIZE_KEYS[i], sizes[i]);
-  };
-  const saveFilter = () => {
-    if (filter !== (values.auto_ignore_filter ?? ''))
-      void overwrite('auto_ignore_filter', filter || null);
+  // Rows save on their own; the page-level alert carries the server's message.
+  const saved = async (field: string, value: ConfigValue) => {
+    if (!(await overwrite(field, value))) throw new Error('Could not save.');
   };
   const saveNumber = async (key: string, value: string) => {
     try {
@@ -125,12 +109,13 @@ export function ChannelConfiguration({
     title: string,
     description: string,
     actionLabel: string,
+    icon: LucideIcon,
     run: () => Promise<unknown>,
   ) => {
     if (pending) return;
     setConfirming(true);
     try {
-      if (await confirm({ title, description, actionLabel })) await run();
+      if (await confirm({ title, description, actionLabel, variant: 'default', icon })) await run();
     } finally {
       setConfirming(false);
     }
@@ -148,259 +133,210 @@ export function ChannelConfiguration({
     setSaveMessage('Saved');
   };
 
+  const override = (value: boolean | null | undefined) => (value == null ? '' : String(value));
+  const parseOverride = (value: string) => (value === '' ? null : value === 'true');
   return (
-    <Card className="space-y-3 p-4">
+    <div className="space-y-5">
       {dialog}
-      <h2 className="font-semibold">Configuration</h2>
-      <p className="text-sm text-muted-foreground">
-        Blank numeric and format fields reset to global settings.
-      </p>
-      <fieldset className="space-y-2" disabled={pending}>
-        <legend className="font-medium">Preset</legend>
-        {PRESETS.map(name => (
-          <label key={name} className="flex items-center gap-2">
-            <input
-              type="radio"
-              name="channel-preset"
-              value={name}
-              checked={mode === name}
-              onChange={() => {
-                setMode(name);
-                // Keep latest shows its real default, not a placeholder.
-                if (name === 'keep_latest' && !rolling) setRolling(String(DEFAULT_KEEP_LATEST));
-              }}
-            />
-            {PRESET_LABELS[name]}
-          </label>
-        ))}
-      </fieldset>
-      {mode === 'archive_all' && (
-        <>
-          <p className="text-sm">
-            Keeps every regular video: no rolling window. Shorts and live streams follow their own
-            settings. Subscription scans keep picking up new uploads, and all existing regular
-            videos are queued once.
-          </p>
-          <Button
-            variant="default"
-            disabled={pending}
-            onClick={() =>
-              void guarded(
-                'Archive all videos?',
-                'Disables the rolling window and queues every regular video of this channel once. Ignored videos stay skipped; downloads start automatically only if autostart is on.',
-                'Archive all',
-                () => apply({ preset: 'archive_all' }),
-              )
-            }
-          >
-            Apply Archive all
-          </Button>
-        </>
-      )}
-      {mode === 'custom' && (
-        <p className="text-sm">Custom keeps the fields below exactly as saved.</p>
-      )}
-      {mode !== 'archive_all' && (
-        <>
-          <label>
-            Rolling window (regular videos to keep)
-            <p>Persisted policy: {savedRolling || 'Disabled'}</p>
-            <Input
-              inputMode="numeric"
-              value={rolling}
-              disabled={pending}
-              onChange={e => setRolling(e.target.value)}
-            />
-          </label>
-          <p>{resultText(rolling, mode, channelName)}</p>
-          <div className="flex gap-2">
-            <Button
-              variant="default"
-              disabled={pending}
-              onClick={async () => {
-                if (pending) return;
-                const value = rolling;
-                // Keep latest never disables: blank means the default. Custom keeps blank
-                // as "no window"; Reset is the explicit way to disable.
-                const draft = value || (mode === 'keep_latest' ? String(DEFAULT_KEEP_LATEST) : '');
-                setConfirming(true);
-                try {
-                  if (
-                    !draft ||
-                    (await confirm({
-                      title: 'Save rolling window?',
-                      description:
-                        'Future subscription scans permanently delete older regular videos of this channel, watched or not. Videos in subscribed playlists are kept.',
-                      actionLabel: 'Save rolling window',
-                    }))
-                  )
-                    await saveNumber('rolling_window_size', draft);
-                } finally {
-                  setConfirming(false);
-                }
-              }}
-            >
-              Save rolling window
-            </Button>
-
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => {
-                void saveNumber('rolling_window_size', '');
-              }}
-            >
-              Reset (disable)
-            </Button>
-            <Button variant="outline" disabled={pending} onClick={() => setRolling(savedRolling)}>
-              Cancel
-            </Button>
-          </div>
-        </>
-      )}
-      {mode === 'custom' && (
-        <>
-          <label>
-            Download format
-            <div className="flex gap-2">
-              <Input
-                value={format}
-                disabled={pending}
-                onChange={e => setFormat(e.target.value)}
-                onBlur={saveFormat}
-                onKeyDown={commitKeys(saveFormat, () => setFormat(values.download_format ?? ''))}
-              />
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  void overwrite('download_format', null).then(ok => {
-                    if (ok) setFormat('');
-                  });
-                }}
+      {/* The order of the global settings: what is archived, when it is checked, how it is
+          downloaded, then maintenance. SettingsColumns takes props, and the handler test only
+          walks children. */}
+      <div className="grid items-start gap-5 lg:grid-cols-2">
+        <div className="min-w-0 space-y-5">
+          <SettingsGroup title="Preset">
+            <SettingsRow label="Preset">
+              <fieldset className="flex flex-wrap items-center gap-x-4 gap-y-1" disabled={pending}>
+                <legend className="sr-only">Preset</legend>
+                {PRESETS.map(name => (
+                  <label
+                    key={name}
+                    className="flex items-center gap-2 text-sm pointer-coarse:min-h-11"
+                  >
+                    <input
+                      type="radio"
+                      name="channel-preset"
+                      value={name}
+                      checked={mode === name}
+                      onChange={() => {
+                        setMode(name);
+                        // Keep latest shows its real default, not a placeholder.
+                        if (name === 'keep_latest' && !rolling)
+                          setRolling(String(DEFAULT_KEEP_LATEST));
+                      }}
+                    />
+                    {PRESET_LABELS[name]}
+                  </label>
+                ))}
+              </fieldset>
+            </SettingsRow>
+            {mode === 'archive_all' && (
+              <SettingsRow
+                label="Archive all"
+                help="Keeps every regular video: no rolling window. Shorts and live streams follow their own settings. Subscription checks keep picking up new uploads, and all existing regular videos are queued once."
               >
-                Reset
-              </Button>
-            </div>
-          </label>
-
-          <>
-            <label className="flex gap-2">
-              Index playlists
-              <Checkbox
-                checked={values.index_playlists ?? false}
-                disabled={pending}
-                onCheckedChange={checked => void overwrite('index_playlists', checked === true)}
-              />
-            </label>
-            <Button
-              variant="outline"
-              disabled={pending}
-              onClick={() => void overwrite('index_playlists', null)}
-            >
-              Reset playlist indexing
-            </Button>
-          </>
-          <label>
-            SponsorBlock override
-            <NativeSelect
-              disabled={pending}
-              value={sponsor === null ? '' : String(sponsor)}
-              onChange={e => {
-                const value = e.target.value === '' ? null : e.target.value === 'true';
-                setSponsor(value);
-                void overwrite('integrate_sponsorblock', value);
-              }}
-            >
-              <option value="">Use global setting</option>
-              <option value="true">Enabled</option>
-              <option value="false">Disabled</option>
-            </NativeSelect>
-          </label>
-          <h3 className="font-medium">
-            Newest uploads per check (blank uses the global setting, 0 is off)
-          </h3>
-          {['Videos', 'Shorts', 'Live streams'].map((name, i) => (
-            <label key={name}>
-              {name}
-              <div className="flex gap-2">
-                <Input
-                  type="number"
-                  min="0"
-                  value={sizes[i]}
+                <Button
+                  variant="default"
                   disabled={pending}
-                  onChange={e =>
-                    setSizes(list => list.map((v, n) => (n === i ? e.target.value : v)))
+                  onClick={() =>
+                    void guarded(
+                      'Archive all videos?',
+                      'Turns off the rolling window and queues every regular video of this channel once. Ignored videos stay skipped; downloads start automatically only if Auto download is on.',
+                      'Archive all',
+                      Archive,
+                      () => apply({ preset: 'archive_all' }),
+                    )
                   }
-                  onBlur={() => saveSize(i)}
-                  onKeyDown={commitKeys(
-                    () => saveSize(i),
-                    () =>
-                      setSizes(list =>
-                        list.map((v, n) =>
-                          n === i ? (values[SIZE_KEYS[i]]?.toString() ?? '') : v,
-                        ),
-                      ),
-                  )}
+                >
+                  <Archive aria-hidden="true" />
+                  Apply Archive all
+                </Button>
+              </SettingsRow>
+            )}
+            {mode !== 'archive_all' && (
+              <SettingsRow
+                label="Videos to keep"
+                htmlFor="channel-rolling-window"
+                help={
+                  mode === 'custom'
+                    ? 'Custom keeps every field exactly as saved. Blank means no rolling window.'
+                    : 'Regular videos beyond this number are deleted at the next subscription check.'
+                }
+                detail={<>Saved policy: {savedRolling || 'Off'}</>}
+              >
+                <Input
+                  id="channel-rolling-window"
+                  className="w-20 text-right tabular-nums"
+                  inputMode="numeric"
+                  value={rolling}
+                  disabled={pending}
+                  onChange={e => setRolling(e.target.value)}
                 />
                 <Button
-                  variant="outline"
+                  variant="destructive"
                   disabled={pending}
-                  onClick={() => {
-                    void overwrite(SIZE_KEYS[i], null).then(ok => {
-                      if (ok) setSizes(list => list.map((v, n) => (n === i ? '' : v)));
-                    });
+                  onClick={async () => {
+                    if (pending) return;
+                    const value = rolling;
+                    // Keep latest never disables: blank means the default. Custom keeps blank
+                    // as "no window"; Reset is the explicit way to disable.
+                    const draft =
+                      value || (mode === 'keep_latest' ? String(DEFAULT_KEEP_LATEST) : '');
+                    setConfirming(true);
+                    try {
+                      if (
+                        !draft ||
+                        (await confirm({
+                          title: 'Save rolling window?',
+                          description:
+                            'Future subscription checks permanently delete older regular videos of this channel, watched or not. Videos in subscribed playlists are kept.',
+                          actionLabel: 'Save rolling window',
+                          variant: 'destructive',
+                          icon: Save,
+                        }))
+                      )
+                        await saveNumber('rolling_window_size', draft);
+                    } finally {
+                      setConfirming(false);
+                    }
                   }}
                 >
-                  Reset
+                  <Save aria-hidden="true" />
+                  Save rolling window
                 </Button>
-              </div>
-            </label>
-          ))}
-
-          <>
-            <label>
-              Title auto-ignore filter
-              <Textarea
-                className="w-full rounded border bg-transparent p-2"
-                rows={4}
-                value={filter}
-                disabled={pending}
-                onChange={e => setFilter(e.target.value)}
-                onBlur={saveFilter}
-                onKeyDown={commitKeys(saveFilter, () => setFilter(values.auto_ignore_filter ?? ''))}
-              />
-            </label>
-            <p>
-              Matching titles ignored before download. Use a{' '}
-              <a
-                className="underline"
-                href="https://docs.python.org/3/library/re.html"
-                target="_blank"
-                rel="noopener noreferrer"
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => {
+                    void saveNumber('rolling_window_size', '');
+                  }}
+                >
+                  <CircleOff aria-hidden="true" />
+                  Reset (off)
+                </Button>
+                <Button
+                  variant="secondary"
+                  disabled={pending}
+                  onClick={() => setRolling(savedRolling)}
+                >
+                  <X aria-hidden="true" />
+                  Cancel
+                </Button>
+              </SettingsRow>
+            )}
+            {mode !== 'archive_all' && (
+              <p className="px-4 py-2 text-sm text-muted-foreground">
+                {resultText(rolling, mode, channelName)}
+              </p>
+            )}
+          </SettingsGroup>
+          {mode === 'custom' && (
+            <fieldset disabled={pending} className="min-w-0">
+              <SettingsGroup
+                title="Downloaded from this channel"
+                help="Which upload types checks pick up for this channel, and how many of the newest uploads each check looks at. Global follows the global setting, also when that changes."
               >
-                Python regular expression
-              </a>
-              . Leave blank to disable. Already downloaded videos stay unchanged.
-            </p>
-            <div className="flex gap-2">
-              <Button
-                variant="outline"
-                disabled={pending}
-                onClick={() => {
-                  setFilter('');
-                  void overwrite('auto_ignore_filter', null);
-                }}
+                <ChannelUploadTypes values={values} save={saved} />
+                {values.index_playlists != null && (
+                  <SettingsRow
+                    label="Playlist indexing override"
+                    detail={values.index_playlists ? 'On' : 'Off'}
+                  >
+                    <Button
+                      variant="secondary"
+                      disabled={pending}
+                      onClick={() => void overwrite('index_playlists', null)}
+                    >
+                      <Undo2 aria-hidden="true" />
+                      Reset playlist indexing override
+                    </Button>
+                  </SettingsRow>
+                )}
+              </SettingsGroup>
+            </fieldset>
+          )}
+          {checks}
+        </div>
+        <div className="min-w-0 space-y-5">
+          {mode === 'custom' && (
+            <fieldset disabled={pending} className="min-w-0">
+              <SettingsGroup
+                title="Media"
+                help="These replace the global settings for this channel. Use global setting goes back to the global value."
               >
-                Disable title filter
-              </Button>
-            </div>
-          </>
-        </>
+                <FormatSettings
+                  idPrefix="channel-"
+                  inherit
+                  format={values.download_format ?? null}
+                  save={value => saved('download_format', value)}
+                />
+                <SelectSetting
+                  id="channel-sponsorblock"
+                  label="SponsorBlock"
+                  value={override(values.integrate_sponsorblock)}
+                  options={OVERRIDE_OPTIONS}
+                  onSave={value => saved('integrate_sponsorblock', parseOverride(value))}
+                />
+              </SettingsGroup>
+            </fieldset>
+          )}
+          {actions}
+        </div>
+      </div>
+      {saveMessage && (
+        <p role="status" className="px-1 text-sm text-muted-foreground">
+          {saveMessage}
+        </p>
       )}
-      {saveMessage && <p role="status">{saveMessage}</p>}
-      {validationError && <p role="alert">{validationError}</p>}
-      {error && <p role="alert">{error}</p>}
-    </Card>
+      {validationError && (
+        <p role="alert" className="px-1 text-sm">
+          {validationError}
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="px-1 text-sm">
+          {error}
+        </p>
+      )}
+    </div>
   );
 }

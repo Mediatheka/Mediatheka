@@ -1,3 +1,4 @@
+import { UserPlus, BellPlus } from 'lucide-react';
 import { useState } from 'react';
 import loadChannelList from '../../api/loader/loadChannelList';
 import updateBulkChannelSubscriptions from '../../api/actions/updateBulkChannelSubscriptions';
@@ -17,7 +18,6 @@ import { useConfirm } from '../components/useConfirm';
 import { followAllConfirmation, subscribeAllConfirmation } from '../lib/bulkChannels';
 import { useTaskStore } from '../lib/tasks';
 import { Input } from '../ui/input';
-import { adminOutline } from '../lib/adminActions';
 import { AdminFormDialog } from '../components/AdminFormDialog';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
@@ -109,9 +109,11 @@ export default function Channels() {
     <main className="space-y-4">
       {dialog}
       <header className="flex flex-wrap items-center justify-between gap-3">
+        <title>YouTube Archivar | Channels</title>
         <h1 className="sr-only">Channels</h1>
         <div className="flex flex-wrap items-center gap-2">
-          <Button variant="outline" disabled={pending} onClick={() => void followAll()}>
+          <Button variant="secondary" disabled={pending} onClick={() => void followAll()}>
+            <UserPlus aria-hidden="true" />
             Follow all
           </Button>
           {!admin && (
@@ -129,8 +131,8 @@ export default function Channels() {
         {admin && (
           <div className="flex flex-wrap items-center gap-2">
             <AdminFormDialog
-              primary
               trigger="Add channels"
+              icon={BellPlus}
               title="Add channels"
               description="One channel ID, channel URL or video URL per line."
               label="Channel IDs, URLs, or video URLs"
@@ -141,12 +143,8 @@ export default function Channels() {
               multiline
               onSubmit={subscribeMany}
             />
-            <Button
-              variant="outline"
-              className={adminOutline}
-              disabled={pending}
-              onClick={() => void subscribeAll()}
-            >
+            <Button variant="secondary" disabled={pending} onClick={() => void subscribeAll()}>
+              <BellPlus aria-hidden="true" />
               Subscribe all
             </Button>
           </div>
@@ -155,10 +153,10 @@ export default function Channels() {
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {admin && <PendingChannelRequests onChange={refresh} />}
-      {list.invalidPage && <p role="alert">Invalid page. Showing first page.</p>}
+      {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <CollectionToolbar followed subscribed="show_subed_only" view="view_style_channel">
         <Input
-          className="h-8 w-48"
+          className="w-48"
           aria-label="Filter by name"
           placeholder="Filter by name"
           value={nameFilter}

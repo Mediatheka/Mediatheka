@@ -1,3 +1,4 @@
+import { BellOff, BellPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import NewRoutes from '../routes';
@@ -7,7 +8,6 @@ import updatePlaylistSubscription from '../../api/actions/updatePlaylistSubscrip
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Button } from '../ui/button';
-import { adminFilled, adminOutline } from '../lib/adminActions';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
 import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
 
@@ -76,13 +76,16 @@ function PlaylistListItem({
   const action = playlist.playlist_type !== 'custom' && isAdmin && (
     <div className="flex w-full justify-end">
       <Button
-        size="sm"
-        className={`min-h-10 ${playlist.playlist_subscribed ? adminOutline : adminFilled}`}
-        variant={playlist.playlist_subscribed ? 'outline' : 'default'}
+        variant="secondary"
         disabled={pending}
         aria-label={`${playlist.playlist_subscribed ? 'Unsubscribe from' : 'Subscribe to'} ${playlist.playlist_name}`}
         onClick={() => void subscribed(!playlist.playlist_subscribed)}
       >
+        {playlist.playlist_subscribed ? (
+          <BellOff aria-hidden="true" />
+        ) : (
+          <BellPlus aria-hidden="true" />
+        )}
         {pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'}
       </Button>
     </div>

@@ -23,6 +23,7 @@ let database: PgliteDatabase;
 let art: { channelId: string; urls: unknown }[];
 let playlistArt: [string, string | false][];
 let owners: string[];
+let indexed: string[];
 
 function refreshDeps(ytdlp: RefreshDeps["ytdlp"], overrides: Partial<RefreshDeps> = {}): RefreshDeps {
 	return {
@@ -37,6 +38,9 @@ function refreshDeps(ytdlp: RefreshDeps["ytdlp"], overrides: Partial<RefreshDeps
 		},
 		indexChannel: async (channelId) => {
 			owners.push(channelId);
+		},
+		indexPlaylists: async (channelId) => {
+			indexed.push(channelId);
 		},
 		now: () => 1_800_000_000,
 		sleep: async () => {},
@@ -61,6 +65,9 @@ function checkReindex(ytdlp: RefreshDeps["ytdlp"]) {
 		},
 		indexChannel: async (channelId) => {
 			owners.push(channelId);
+		},
+		indexPlaylists: async (channelId) => {
+			indexed.push(channelId);
 		},
 		sleep: async () => {},
 	}).find((definition) => definition.name === "check_reindex");
@@ -87,6 +94,7 @@ beforeEach(async () => {
 	art = [];
 	playlistArt = [];
 	owners = [];
+	indexed = [];
 	await addChannel(database, CH, {
 		name: "Archived channel",
 		description: "Archived channel description",
@@ -167,6 +175,8 @@ describe("check_reindex", () => {
 		expect(updated.metadata).toMatchObject({ playlist_thumbnail: "https://example.com/playlist.jpg" });
 		expect(playlistArt).toEqual([[PL, "https://example.com/playlist.jpg"]]);
 		expect(owners).toEqual([CH]);
+		// The refreshed channel is subscribed, so its playlists are indexed after it.
+		expect(indexed).toEqual([CH]);
 		const entries = await database.db.select().from(playlistEntry).where(eq(playlistEntry.playlistId, PL));
 		expect(entries.map((entry) => entry.videoId)).toEqual([VID]);
 		const [archived] = await database.db.select().from(video).where(eq(video.id, VID));
@@ -196,6 +206,44 @@ describe("check_reindex", () => {
 		await reindex.reindexAll();
 		expect(ytdlp.calls).toEqual([]);
 		expect(await runtimeQueue(database, REINDEX_QUEUES.channel).getAll()).toEqual([CH]);
+	});
+});
+
+describe("playlist indexing after a channel refresh", () => {
+	const answers = () =>
+		recordedYtDlp({
+			[CHANNEL_URL]: { id: CH, uploader: "Archived channel", description: "" },
+			[tab("videos")]: { _type: "playlist", id: CH, entries: [] },
+			[tab("streams")]: { _type: "playlist", id: CH, entries: [] },
+			[tab("shorts")]: { _type: "playlist", id: CH, entries: [] },
+		});
+
+	it("is left out for a channel nobody subscribed", async () => {
+		const reindex = createReindex(refreshDeps(answers()));
+		await reindex.refreshChannel(CH);
+		expect(reindex.processed.channels).toBe(1);
+		expect(indexed).toEqual([]);
+	});
+
+	it("is left out when the channel is unsubscribed while it refreshes", async () => {
+		await database.db.update(channel).set({ subscribed: true }).where(eq(channel.id, CH));
+		const ytdlp = answers();
+		const deps = refreshDeps({
+			...ytdlp,
+			listEntries: async (...args: Parameters<typeof ytdlp.listEntries>) => {
+				await database.rows(sql`UPDATE channel SET subscribed = false WHERE id = ${CH}`);
+				return ytdlp.listEntries(...args);
+			},
+		});
+		await createReindex(deps).refreshChannel(CH);
+		expect(indexed).toEqual([]);
+	});
+
+	it("is left out when the lookup fails", async () => {
+		await database.db.update(channel).set({ subscribed: true }).where(eq(channel.id, CH));
+		const error = `ERROR: [youtube:tab] ${CH}: HTTP Error 429: Too Many Requests`;
+		await createReindex(refreshDeps(recordedYtDlp({ [CHANNEL_URL]: { error } }))).refreshChannel(CH);
+		expect(indexed).toEqual([]);
 	});
 });
 

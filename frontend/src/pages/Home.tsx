@@ -62,6 +62,5 @@ type DownloadsType = {
 };
 
 export type ConfigType = {
-  enable_cast: boolean;
   downloads: DownloadsType;
 };

@@ -1,10 +1,12 @@
 {
   "name": "youtube-archivar-frontend",
-  "version": "0.5.1",
+  "private": true,
+  "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:test": "vite --mode test",
+    "dev:fixtures": "ARCHIVAR_DEV_TARGET=http://127.0.0.1:4174 ARCHIVAR_DEV_TOKEN=local-fixtures vite",
     "build": "tsc && vite build",
     "build:deploy": "vite build",
     "lint": "eslint .",
@@ -39,6 +41,7 @@
     "eslint-plugin-react-refresh": "^0.5.2",
     "globals": "^17.4.0",
     "knip": "6.53.0",
+    "pcre2-wasm": "10.49.3",
     "prettier": "3.8.1",
     "typescript": "^6.0.2",
     "typescript-eslint": "^8.58.0",

@@ -3,7 +3,7 @@ import type { Database } from "../../shared/db/client.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { deleteVideo, findVideoRecord, videoData } from "../videos/index.ts";
-import { IGNORE_ROLLING_WINDOW } from "./schema.ts";
+import { IGNORE_ROLLING_WINDOW, IGNORE_TITLE_FILTER } from "./schema.ts";
 import { COLUMNS, saveDownload, selectRows } from "./service.ts";
 
 // django:download/src/queue.py delete_and_ignore: the rolling window's prune. The ignore row is written before the
@@ -18,21 +18,32 @@ export class VideoNotIndexedError extends Error {
 }
 
 /**
- * Ignores each archived video with reason rolling_window (an existing ignore stays as it is) and deletes it with
- * its files. Stops at the first video that is not indexed, as Django does.
+ * Ignores each archived video and deletes it with its files. An existing ignore keeps its reason,
+ * except that title_filter replaces rolling_window. Stops at the first unindexed video.
  */
 export async function deleteAndIgnore(
 	database: Database,
 	mediaDir: string,
 	videoIds: readonly string[],
 	now: () => number = () => Date.now() / 1000,
+	reason: typeof IGNORE_ROLLING_WINDOW | typeof IGNORE_TITLE_FILTER = IGNORE_ROLLING_WINDOW,
+	remove?: (path: string) => Promise<void>,
 ): Promise<void> {
 	for (const videoId of videoIds) {
 		const record = await findVideoRecord(database.db, videoId);
 		if (record) {
 			await database.transaction(async (tx) => {
-				const [existing] = await selectRows(tx, sql`SELECT ${COLUMNS} FROM download WHERE id = ${videoId}`);
-				if (existing?.status === "ignore") return;
+				const [existing] = await selectRows(tx, sql`SELECT ${COLUMNS} FROM download WHERE id = ${videoId} FOR UPDATE`);
+				if (existing?.status === "ignore") {
+					// A rolling-window ignore may come back through a subscribed playlist; a title-filter one must not.
+					if (reason === IGNORE_TITLE_FILTER) {
+						await tx.rows(sql`
+							UPDATE download SET metadata = jsonb_set(metadata, '{ignore_reason}', to_jsonb(${IGNORE_TITLE_FILTER}::text))
+							WHERE id = ${videoId} AND status = 'ignore' AND metadata ->> 'ignore_reason' = ${IGNORE_ROLLING_WINDOW}
+						`);
+					}
+					return;
+				}
 				const data = videoData(record);
 				await saveDownload(tx, {
 					youtube_id: record.row.id,
@@ -46,11 +57,11 @@ export async function deleteAndIgnore(
 					duration: durationString(record.row.duration),
 					published: (data.published ?? null) as Json,
 					vid_thumb_url: (data.vid_thumb_url ?? null) as Json,
-					ignore_reason: IGNORE_ROLLING_WINDOW,
+					ignore_reason: reason,
 				});
 			});
 		}
 		console.log(`${videoId}: delete video`);
-		if (!(await deleteVideo(database, mediaDir, videoId))) throw new VideoNotIndexedError(videoId);
+		if (!(await deleteVideo(database, mediaDir, videoId, remove))) throw new VideoNotIndexedError(videoId);
 	}
 }

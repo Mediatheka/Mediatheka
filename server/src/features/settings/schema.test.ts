@@ -3,7 +3,9 @@ import { type Json, pyInt, pyStr, ServerError } from "../../shared/lib/drf-field
 import recorded from "./fixtures/django-serializer.json" with { type: "json" };
 import { mergeSettings, parseSettingsUpdate, SETTINGS_DEFAULTS, settingsFor } from "./schema.ts";
 
-// Answers of Django's AppConfigSerializer, recorded at v2026.12.07.1.
+// Answers of Django's AppConfigSerializer, recorded at v2026.12.07.1. The enable_cast setting was removed afterwards
+//: the inputs and stored settings that name it stay as recorded, their expected answers refuse it as an unknown
+// field and leave it out.
 type Outcome = { valid: Json } | { errors: Json } | { crash: string };
 type Answer = { answer: Json } | { crash: string };
 const fixture = recorded as {
@@ -34,6 +36,9 @@ describe("settings updates validate like Django's AppConfigSerializer(partial=Tr
 				errors: { downloads: { error: `Unknown fields: ${key}` } },
 			});
 		}
+		expect(parseSettingsUpdate({ application: { enable_cast: true } })).toEqual({
+			errors: { application: { error: "Unknown fields: enable_cast" } },
+		});
 		expect(parseSettingsUpdate({ subscriptions: { playlist_size: 5 } })).toEqual({
 			errors: { subscriptions: { error: "Unknown fields: playlist_size" } },
 		});
@@ -57,6 +62,12 @@ describe("settings answers serialize like Django's AppConfigSerializer(config).d
 		});
 	});
 
+	it("leaves out a stored application.enable_cast, which Cast no longer reads (#152)", () => {
+		const stored = { ...SETTINGS_DEFAULTS, application: { enable_cast: false } };
+		expect(settingsFor(stored, true).application).toEqual({});
+		expect(settingsFor(stored, false).application).toEqual({});
+	});
+
 	it("answers the defaults unchanged", () => {
 		expect(settingsFor(SETTINGS_DEFAULTS, true)).toEqual(SETTINGS_DEFAULTS);
 	});
@@ -73,7 +84,7 @@ describe("settings merge like AppConfig.update_config", () => {
 
 	it("stores a section the stored settings lack as given", () => {
 		const { application: _, ...stored } = SETTINGS_DEFAULTS;
-		expect(mergeSettings(stored, { application: { enable_cast: true } }).application).toEqual({ enable_cast: true });
+		expect(mergeSettings(stored, { application: { theme_url: null } }).application).toEqual({ theme_url: null });
 	});
 });
 

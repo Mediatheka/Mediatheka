@@ -55,7 +55,20 @@ test('each topic renders one page; navigation and operator topics follow the rol
         assert.doesNotMatch(html, /role="tab/);
         const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
         assert.equal(new Set(ids).size, ids.length);
-        if (topic === 'system') assert.match(html, /Theme/);
+        if (topic === 'system') {
+          assert.match(html, /<label[^>]*for="theme"[^>]*>Appearance<\/label>/);
+          if (account.can_administer) {
+            assert.match(
+              html,
+              /Appearance<\/label>[\s\S]*for="installation-theme-mode"[^>]*>Theme<\/label>/,
+            );
+            assert.match(html, /<option value="default" selected="">Default<\/option>/);
+            assert.match(html, /<option value="custom">Custom<\/option>/);
+          } else {
+            assert.doesNotMatch(html, /installation-theme-mode/);
+          }
+          assert.doesNotMatch(html, /installation-theme-url/);
+        }
         if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual import/);
         if (!account.can_administer)
           assert.doesNotMatch(html, /Database backups|API token|YouTube access/);
@@ -76,6 +89,21 @@ test('each topic renders one page; navigation and operator topics follow the rol
       '/src/new/components/SubscriptionSettings.tsx',
     );
     const { useAppSettingsStore } = await server.ssrLoadModule('/src/stores/AppSettingsStore.ts');
+    const application = useAppSettingsStore.getInitialState().appSettingsConfig.application;
+    const url = 'https://tweakcn.com/themes/example-theme';
+    application.custom_theme = { url, name: 'Example theme', light: {}, dark: {} };
+    const customized = render('/settings/system/', createElement(Settings));
+    assert.match(customized, /<option value="custom" selected="">Custom<\/option>/);
+    assert.match(customized, /<label[^>]*for="installation-theme-url"[^>]*>Theme URL<\/label>/);
+    assert.match(customized, new RegExp(`id="installation-theme-url"[^>]*value="${url}"`));
+    Object.assign(useUserAccountStore.getInitialState(), {
+      userAccount: { can_manage_app: false, can_administer: false },
+    });
+    assert.doesNotMatch(
+      render('/settings/system/', createElement(Settings)),
+      /installation-theme-/,
+    );
+    delete application.custom_theme;
     const defaults = useAppSettingsStore.getInitialState().appSettingsConfig.subscriptions;
     for (const podcast_detection of [undefined, defaults.podcast_detection, true]) {
       const subscriptions = { ...defaults, podcast_detection };
@@ -145,6 +173,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
       if (path === 'react') return { useState: initial => [initial, () => {}], useEffect() {} };
       if (path === '../functions/useIsAdmin') return () => true;
       if (path === '../functions/useCanManageApp') return () => true;
+      if (path === '../stores/AppSettingsStore') return { useAppSettingsStore: { subscribe() {} } };
       if (path === '../stores/AuthDataStore')
         return {
           useAuthStore: selector =>

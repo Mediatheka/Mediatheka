@@ -13,6 +13,7 @@ import {
 	resolveChannelId,
 	videoQueue,
 } from "./features/downloads/index.ts";
+import { recoverTitleFilterFiles } from "./features/downloads/title-filter-files.ts";
 import { filesystemJobs, maintenanceJobs } from "./features/maintenance/index.ts";
 import { playlistListing } from "./features/playlists/index.ts";
 import {
@@ -21,6 +22,15 @@ import {
 	getSettings,
 	readStoredSettings,
 } from "./features/settings/index.ts";
+import {
+	APP_DATABASE,
+	APP_ROLE,
+	createOriginStore,
+	createSetupApp,
+	createSetupService,
+	probeApplicationDatabase,
+	provisionDatabase,
+} from "./features/setup/index.ts";
 import {
 	type RollingWindowDeps,
 	reconcileWindow,
@@ -46,13 +56,14 @@ import {
 } from "./shared/jobs/index.ts";
 import { EnvError, loadEnv } from "./shared/lib/env.ts";
 import { postgresCookieStore } from "./shared/runtime/cookie-store.ts";
-import { createStorage, StorageError } from "./shared/storage/index.ts";
+import { checkStorageWritable, createStorage } from "./shared/storage/index.ts";
 import { createYtDlp, type PythonCommand, prepareYtDlp } from "./shared/ytdlp/index.ts";
 
-// One entry for every process role; "migrate" is the one-shot startup step, "worker" works the task queues.
-// "change-password <username> <password>" is the offline reset of Django's change_password command, and
+// One entry for every process role; "setup" serves the web setup until it is complete (and ends at once when the
+// environment or an earlier setup configured the server), "migrate" is the one-shot startup step, "worker" works the
+// task queues. "change-password <username> <password>" is the offline reset of Django's change_password command, and
 // "restore <filename> --target-database <database> --quiesced" the offline restore of its restore_backup command.
-const ROLES = ["web", "worker", "migrate", "change-password", "restore"] as const;
+const ROLES = ["setup", "web", "worker", "migrate", "change-password", "restore"] as const;
 
 function fail(message: string): never {
 	console.error(message);
@@ -72,28 +83,121 @@ try {
 	throw error;
 }
 
+const owner = { uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1 };
+
+if (role === "setup") {
+	const environmentDatabase = {
+		host: env.POSTGRES_HOST,
+		port: env.POSTGRES_PORT,
+		database: env.POSTGRES_DB,
+		username: env.POSTGRES_USER,
+		password: env.POSTGRES_PASSWORD,
+	};
+	// A database the environment names may not exist yet: then setup asks only for the administrator who creates it.
+	// A server that does not answer is left to the startup step, which waits for it as before.
+	const probe = env.DATABASE_FROM === "environment" ? await probeApplicationDatabase(env) : null;
+	if (env.SETUP_COMPLETE && probe !== "missing") {
+		console.log(env.SETUP === null ? "setup: configured by the environment" : "setup: complete");
+		process.exit(0);
+	}
+	if (probe === "missing") {
+		console.warn(
+			`setup: ${env.POSTGRES_USER} cannot use the database ${env.POSTGRES_DB} at ${env.POSTGRES_HOST}:${env.POSTGRES_PORT} yet; open the web UI to create it`,
+		);
+	}
+	// Folders the server cannot write show on the first setup screen and here; the start goes on.
+	await checkStorageWritable({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }, owner, (line) =>
+		console.warn(line),
+	);
+	const migrate = async (settings: Parameters<typeof connectPostgres>[0]) => {
+		const database = connectPostgres(settings, { max: 1 });
+		try {
+			await waitForPostgres(database, { timeoutMs: 15_000, log: () => {} });
+			await migrateAtStartup(database);
+		} finally {
+			await database.close();
+		}
+	};
+	const settingsOf = (stored: typeof environmentDatabase) => ({
+		POSTGRES_HOST: stored.host,
+		POSTGRES_PORT: stored.port,
+		POSTGRES_DB: stored.database,
+		POSTGRES_USER: stored.username,
+		POSTGRES_PASSWORD: stored.password,
+	});
+	const service = createSetupService({
+		mediaDir: env.APP_MEDIA_DIR,
+		cacheDir: env.APP_CACHE_DIR,
+		owner,
+		initial: env.SETUP,
+		database:
+			env.DATABASE_FROM === "environment"
+				? { from: "environment", settings: environmentDatabase, ready: probe !== "missing" }
+				: {
+						from: "setup",
+						host: env.SETUP_PREFILL.host,
+						port: env.SETUP_PREFILL.port,
+						role: env.SETUP_PREFILL.role ?? APP_ROLE,
+						database: env.SETUP_PREFILL.database ?? APP_DATABASE,
+					},
+		accountFromEnvironment: env.ACCOUNT_FROM === "environment",
+		appHost: env.APP_HOST,
+		accountName: env.SETUP_PREFILL.username,
+		provision: (admin, target) => provisionDatabase(admin, { ...target, migrate }),
+		migrate: (stored) => migrate(settingsOf(stored)),
+		connect: (stored) => connectPostgres(settingsOf(stored), { max: 2 }),
+		auth: env,
+	});
+	const app = createSetupApp({
+		start: env.APP_START,
+		service,
+		ui: uiRoots(env.APP_APP_DIR),
+		forwardedAllowIps: env.FORWARDED_ALLOW_IPS,
+	});
+	const server = serve({ fetch: app.fetch, hostname: "0.0.0.0", port: env.APP_PORT }, (info) => {
+		console.log(`setup listening on port ${info.port}: open the web UI to set up YouTube Archivar`);
+	});
+	await service.completed;
+	// The last answer, with the session cookie, leaves before the port goes to the web server.
+	await new Promise((resolve) => setTimeout(resolve, 250));
+	server.close();
+	if ("closeAllConnections" in server) server.closeAllConnections();
+	console.log("setup: starting YouTube Archivar");
+	process.exit(0);
+}
+
+if (!env.SETUP_COMPLETE) {
+	fail("YouTube Archivar is not set up yet: start the container and open its web UI to run the setup");
+}
+
 if (role === "migrate") {
 	// The startup step needs one connection: it runs in one transaction.
 	const database = connectPostgres(env, { max: 1 });
 	try {
+		// Warns with the fix before anything else; the start goes on, so health and the log stay reachable.
+		const storage = await checkStorageWritable(
+			{ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR },
+			owner,
+			(line) => console.warn(line),
+		);
 		// The container starts with its database: wait for it like Django's connection command did.
 		await waitForPostgres(database);
 		const convertDjango = createDjangoConversion({ oidcIssuer: env.APP_OIDC_ISSUER, log: (line) => console.log(line) });
 		const { state } = await migrateAtStartup(database, { convertDjango });
 		console.log(`database migrated (found: ${state})`);
-		// startup.py creates the cache folders on every start.
-		await createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }).ensureCacheFolders();
+		// startup.py creates the cache folders on every start; an unwritable cache was named above.
+		if (storage.cache.writable) {
+			await createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }).ensureCacheFolders();
+		}
+		await recoverTitleFilterFiles(database, env.APP_MEDIA_DIR);
 		for (const line of await applyStartupDefaults(database)) console.log(line);
 		// The startup step creates the signing secret, so no web request pays for it.
 		await loadAuthSecret(database);
-		console.log(`initial administrator: ${await ensureInitialAdmin(database, env)}`);
+		// After the web setup, its first administrator exists; APP_USERNAME is then only the optional OIDC fallback.
+		const admin = env.ACCOUNT_FROM === "setup" ? "created by the web setup" : await ensureInitialAdmin(database, env);
+		console.log(`initial administrator: ${admin}`);
 	} catch (error) {
-		if (
-			error instanceof PostgresWaitError ||
-			error instanceof StartupRefusedError ||
-			error instanceof AccountError ||
-			error instanceof StorageError
-		) {
+		if (error instanceof PostgresWaitError || error instanceof StartupRefusedError || error instanceof AccountError) {
 			fail(error.message);
 		}
 		throw error;
@@ -219,6 +323,9 @@ if (role === "worker") {
 				thumbs: videos.thumbs,
 				playlistArt,
 				indexChannel: videos.indexChannel,
+				indexPlaylists: async (channelId) => {
+					await queue.enqueue("index_playlists", { channel_id: channelId });
+				},
 			}),
 			...filesystemJobs({
 				database,
@@ -281,7 +388,8 @@ if (role === "worker") {
 		tools: { env: env.SUBPROCESS_ENV },
 		settings: () => getSettings(database),
 	});
-	const auth = createAuthService(database, env);
+	const origins = createOriginStore({ appHost: env.APP_HOST, cacheDir: env.APP_CACHE_DIR, setup: env.SETUP });
+	const auth = createAuthService(database, env, { origins: origins.stored });
 	const app = createApp({
 		build,
 		start: env.APP_START,
@@ -324,7 +432,7 @@ if (role === "worker") {
 			mediaDir: env.APP_MEDIA_DIR,
 			sponsorBlock: createSponsorBlockLookup({ version: build.version }),
 		},
-		downloads: { database, enqueue },
+		downloads: { database, enqueue, mediaDir: env.APP_MEDIA_DIR },
 		refresh: { database, enqueue },
 		search: { database, storage },
 		tasks: createTaskService({
@@ -334,6 +442,7 @@ if (role === "worker") {
 				requestStop: queue.requestStop,
 			},
 		}),
+		origins,
 		ui: { ...uiRoots(env.APP_APP_DIR), csrf: auth.csrf },
 	});
 

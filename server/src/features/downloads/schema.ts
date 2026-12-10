@@ -21,6 +21,9 @@ export type VideoType = (typeof VIDEO_TYPES)[number];
 export const IGNORE_ROLLING_WINDOW = "rolling_window";
 export const IGNORE_MEMBERS_ONLY = "members_only";
 export const IGNORE_TITLE_FILTER = "title_filter";
+export const IGNORE_REASONS = [IGNORE_ROLLING_WINDOW, IGNORE_MEMBERS_ONLY, IGNORE_TITLE_FILTER] as const;
+/** An ignore reason as the lists filter and count it; "none" is a person's decision or a row from before reasons. */
+export type IgnoreReasonKey = (typeof IGNORE_REASONS)[number] | "none";
 
 /** DownloadItemSerializer: one queue row as the API shows it. */
 export type DownloadWire = Record<string, Json>;
@@ -41,7 +44,7 @@ const ITEM_FIELDS: [string, OutputField][] = [
 	[
 		"ignore_reason",
 		{
-			field: choiceField([IGNORE_ROLLING_WINDOW, IGNORE_MEMBERS_ONLY, IGNORE_TITLE_FILTER], { allowNull: false }),
+			field: choiceField(IGNORE_REASONS, { allowNull: false }),
 			required: false,
 		},
 	],
@@ -156,7 +159,18 @@ export type ListQuery = {
 	channel?: string;
 	q?: string;
 	error: boolean | null;
+	ignore_reason?: IgnoreReasonKey;
+	channel_unknown: boolean;
 };
+
+/** A channel ID and channel_unknown contradict each other; the list and the summary must not read them differently. */
+function channelConflict(value: {
+	channel?: string;
+	channel_unknown: boolean;
+}): { ok: false; errors: FieldErrors } | undefined {
+	if (!value.channel || !value.channel_unknown) return undefined;
+	return { ok: false, errors: { channel_unknown: ["Use either channel or channel_unknown."] } };
+}
 
 /** DownloadListQuerySerializer, with ValidateUnknownFieldsMixin. */
 export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
@@ -169,10 +183,32 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 			{ name: "page", kind: "integer" },
 			{ name: "q", kind: "char" },
 			{ name: "error", kind: "boolean", allowNull: true },
+			// Not in Django: the channel's ignored list shows each reason on its own.
+			{ name: "ignore_reason", kind: "choice", choices: [...IGNORE_REASONS, "none"] },
+			// Not in Django: rows without a channel ID (a members-only lookup without channel metadata), which an
+			// empty channel parameter cannot select because it reads as absent.
+			{ name: "channel_unknown", kind: "boolean" },
 		],
 		{ rejectUnknown: true },
 	);
-	return parsed.ok ? { ok: true, value: parsed.value as ListQuery } : parsed;
+	if (!parsed.ok) return parsed;
+	const value = parsed.value as ListQuery;
+	return channelConflict(value) ?? { ok: true, value };
+}
+
+/** GET /api/download/ignored/: optionally one channel. */
+export function parseIgnoredQuery(query: QueryDict): Parsed<{ channel?: string; channel_unknown: boolean }> {
+	const parsed = parseQuery(
+		query,
+		[
+			{ name: "channel", kind: "char" },
+			{ name: "channel_unknown", kind: "boolean" },
+		],
+		{ rejectUnknown: true },
+	);
+	if (!parsed.ok) return parsed;
+	const value = parsed.value as { channel?: string; channel_unknown: boolean };
+	return channelConflict(value) ?? { ok: true, value };
 }
 
 export type FilterQuery = { filter: "pending" | "ignore"; channel?: string; vid_type?: VideoType };
@@ -326,6 +362,13 @@ export type DownloadAggs = {
 	doc_count_error_upper_bound: number;
 	sum_other_doc_count: number;
 	buckets: { key: string[]; key_as_string: string; doc_count: number }[];
+};
+
+/** The ignored rows counted by reason and by channel; a channel's name falls back to the one its rows stored. */
+export type IgnoredSummary = {
+	total: number;
+	reasons: Record<IgnoreReasonKey, number>;
+	channels: { channel_id: string; channel_name: string; channel_indexed: boolean; count: number }[];
 };
 
 /** AsyncTaskResponseSerializer of a started task. */

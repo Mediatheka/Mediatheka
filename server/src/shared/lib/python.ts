@@ -132,29 +132,3 @@ export class QueryDict {
 			.join("&");
 	}
 }
-
-/**
- * A Python re pattern as a JavaScript RegExp for re.search: leading global flags such as (?i) become RegExp
- * flags, (?P<name>...) and (?P=name) become named groups, \\A and \\Z anchor the whole text. Throws SyntaxError
- * where Python raises re.error, and for Python syntax JavaScript lacks (verbose and locale flags).
- */
-export function pythonRegExp(pattern: string): RegExp {
-	let source = pattern;
-	let flags = "";
-	const leading = /^\(\?([aiLmsux]+)\)/.exec(source);
-	if (leading) {
-		source = source.slice(leading[0].length);
-		for (const flag of leading[1] ?? "") {
-			if (flag === "x" || flag === "L") throw new SyntaxError(`unsupported flag ${flag}`);
-			if ((flag === "i" || flag === "m" || flag === "s") && !flags.includes(flag)) flags += flag;
-		}
-	}
-	if (/\(\?[aiLmsux]+\)/.test(source)) throw new SyntaxError("global flags not at the start of the expression");
-	source = source
-		.replace(/\(\?P<([A-Za-z_][A-Za-z0-9_]*)>/g, "(?<$1>")
-		.replace(/\(\?P=([A-Za-z_][A-Za-z0-9_]*)\)/g, "\\k<$1>")
-		.replace(/(^|[^\\])\\A/g, "$1(?<![\\s\\S])")
-		.replace(/(^|[^\\])\\Z/g, "$1(?![\\s\\S])");
-	// Without the u flag, JavaScript accepts Python's escapes of any punctuation.
-	return new RegExp(source, flags);
-}

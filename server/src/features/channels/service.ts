@@ -5,7 +5,10 @@ import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts"
 import { channel, channelFollow, download, playlist, userSettings, video } from "../../shared/db/schema/index.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
+import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { PENDING_QUEUE } from "../downloads/service.ts";
 import { getSettings } from "../settings/index.ts";
+import { type ChannelTab, type SubscriptionSizes, tabQuery } from "./remote.ts";
 import type { ChannelAggs, ChannelNav } from "./schema.ts";
 import { type ChannelRow, channelWire } from "./wire.ts";
 
@@ -136,15 +139,22 @@ export async function podcastDetection(executor: Executor): Promise<boolean> {
 	return truthy((subscriptions as Record<string, unknown> | null)?.podcast_detection ?? false);
 }
 
-/** Which channel page tabs have content; the download queue tabs only for admins. */
+/**
+ * Which channel page tabs have content; the download queue tabs only for admins. An upload type that checks
+ * skip for this channel (its override, else the setting, is 0) has no tab, whatever is archived.
+ */
 export async function channelNav(
 	executor: Executor,
 	channelId: string,
 	isAdmin: boolean,
 ): Promise<ChannelNav | undefined> {
 	const { db } = executor;
-	if (!(await channelExists(db, channelId))) return undefined;
+	const [found] = await db.select({ overrides: channel.overrides }).from(channel).where(eq(channel.id, channelId));
+	if (!found) return undefined;
 	const detection = await podcastDetection(executor);
+	const { subscriptions } = (await getSettings(executor)) as unknown as { subscriptions: SubscriptionSizes };
+	const overrides = (found.overrides ?? {}) as Record<string, unknown>;
+	const on = (tab: ChannelTab) => tabQuery(tab, true, subscriptions, overrides) !== null;
 	const videos = (...where: SQL[]) =>
 		exists(
 			db
@@ -175,9 +185,10 @@ export async function channelNav(
 		has_playlists: await exists(
 			db.select({ id: playlist.id }).from(playlist).where(eq(playlist.channelId, channelId)).limit(1),
 		),
-		has_videos: await videos(eq(video.videoType, "videos")),
-		has_streams: await videos(eq(video.videoType, "streams")),
-		has_shorts: await videos(eq(video.videoType, "shorts")),
+		videos_on: on("videos"),
+		has_videos: on("videos") && (await videos(eq(video.videoType, "videos"))),
+		has_streams: on("streams") && (await videos(eq(video.videoType, "streams"))),
+		has_shorts: on("shorts") && (await videos(eq(video.videoType, "shorts"))),
 		has_podcasts: detection && (await podcasts()),
 	};
 }
@@ -214,11 +225,17 @@ export async function deleteChannel(database: Database, mediaDir: string, channe
 		if (!isMissing(error)) throw error;
 		console.log(`no videos found for ${folder}`);
 	}
-	await database.transaction(async ({ db }: Executor) => {
+	await database.transaction(async (tx: Executor) => {
+		const { db } = tx;
 		// Entries go with their playlist (ON DELETE CASCADE); watches and subtitles with their video.
 		await db.delete(playlist).where(eq(playlist.channelId, channelId));
 		await db.delete(video).where(eq(video.channelId, channelId));
 		await db.delete(channel).where(eq(channel.id, channelId));
+		// Queue rows have no foreign key (a pending video's channel may not be indexed yet), so they go by hand;
+		// left behind, ignored ones would count for a channel nobody can open.
+		const queued = await db.delete(download).where(eq(download.channelId, channelId)).returning({ id: download.id });
+		const queue = runtimeQueue(tx, PENDING_QUEUE);
+		for (const row of queued) await queue.discard(row.id, tx);
 	});
 	return true;
 }

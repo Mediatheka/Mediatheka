@@ -1179,7 +1179,7 @@
 			"expect": {
 				"errors": {
 					"application": {
-						"error": "Unknown fields: x"
+						"error": "Unknown fields: enable_cast, x"
 					}
 				}
 			}
@@ -1191,9 +1191,9 @@
 				}
 			},
 			"expect": {
-				"valid": {
+				"errors": {
 					"application": {
-						"enable_cast": false
+						"error": "Unknown fields: enable_cast"
 					}
 				}
 			}
@@ -1408,31 +1408,9 @@
 				}
 			},
 			"expect": {
-				"valid": {
-					"subscriptions": {
-						"channel_size": 1,
-						"live_channel_size": 2,
-						"shorts_channel_size": 3,
-						"auto_start": true,
-						"podcast_detection": true,
-						"default_preset": "archive_all",
-						"default_keep_latest": 5
-					},
-					"downloads": {
-						"limit_speed": 1,
-						"sleep_interval": null,
-						"format": "f",
-						"format_sort": "res",
-						"subtitle": "de",
-						"subtitle_source": "user",
-						"subtitle_index": true,
-						"cookie_import": true,
-						"pot_provider_url": "http://pot",
-						"throttledratelimit": 100,
-						"integrate_sponsorblock": true
-					},
+				"errors": {
 					"application": {
-						"enable_cast": true
+						"error": "Unknown fields: enable_cast"
 					}
 				}
 			}
@@ -1631,9 +1609,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -1660,9 +1636,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			}
 		},
@@ -1724,9 +1698,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -1753,9 +1725,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			}
 		},
@@ -1803,9 +1773,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -1829,9 +1797,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			}
 		},
@@ -1885,9 +1851,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -1914,9 +1878,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			}
 		},
@@ -1981,10 +1943,58 @@
 				"application": {}
 			},
 			"admin": {
-				"crash": "KeyError"
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {}
+				}
 			},
 			"viewer": {
-				"crash": "KeyError"
+				"answer": {
+					"subscriptions": {
+						"channel_size": 50,
+						"live_channel_size": 50,
+						"shorts_channel_size": 50,
+						"auto_start": false,
+						"podcast_detection": false,
+						"default_preset": "keep_latest",
+						"default_keep_latest": 30
+					},
+					"downloads": {
+						"limit_speed": null,
+						"sleep_interval": 10,
+						"format": null,
+						"format_sort": null,
+						"subtitle": null,
+						"subtitle_source": null,
+						"subtitle_index": false,
+						"cookie_import": false,
+						"pot_provider_url": null,
+						"throttledratelimit": null,
+						"integrate_sponsorblock": false
+					},
+					"application": {}
+				}
 			}
 		},
 		{
@@ -2023,9 +2033,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -2044,9 +2052,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			}
 		},
@@ -2153,9 +2159,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": true
 					},
-					"application": {
-						"enable_cast": true
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -2182,9 +2186,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": true
 					},
-					"application": {
-						"enable_cast": true
-					}
+					"application": {}
 				}
 			}
 		},
@@ -2240,9 +2242,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {
@@ -2269,9 +2269,7 @@
 						"throttledratelimit": null,
 						"integrate_sponsorblock": false
 					},
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			}
 		},
@@ -2303,9 +2301,7 @@
 						"default_keep_latest": 30
 					},
 					"downloads": null,
-					"application": {
-						"enable_cast": false
-					}
+					"application": {}
 				}
 			},
 			"viewer": {

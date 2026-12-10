@@ -13,6 +13,7 @@ type State<T> = { query: string; revision: string; pages: PageResult<T>[]; error
  * One list, loaded page by page. With paging on, it shows the ?page= from the URL. With paging
  * off (the default), it starts at page 1 and appends the next page each time loadMore runs.
  * A new query starts over; a new revision reloads the pages already shown, keeping the place.
+ * An inline list, one of several on a page, always appends: the URL's ?page= is not its own.
  */
 export function usePagedList<T>({
   query,
@@ -20,14 +21,19 @@ export function usePagedList<T>({
   load,
   failure = 'Could not load items',
   enabled = true,
+  inline = false,
 }: {
   enabled?: boolean;
+  inline?: boolean;
   query: string;
   revision?: string;
   load: (page: number) => Promise<PageResult<T>>;
   failure?: string;
 }) {
-  const { paging, page_size: pageSize } = useUserConfigStore(state => state.userConfig);
+  const { paging: pagingSetting, page_size: pageSize } = useUserConfigStore(
+    state => state.userConfig,
+  );
+  const paging = pagingSetting && !inline;
   const [params] = useSearchParams();
   const requested = requestedPage(params.get('page'), pageSize);
   const urlPage = Math.max(1, requested ?? 1);

@@ -6,9 +6,7 @@ import {
   loadPendingChannelRequests,
   type ChannelRequestItem,
 } from '../../api/loader/loadChannelRequests';
-import { Link } from 'react-router-dom';
 import type { PresetChoice } from '../lib/channelPresets';
-import NewRoutes from '../routes';
 import { PresetMenu } from './PresetMenu';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -105,31 +103,6 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
   );
 }
 
-// Custom approval: the channel is indexed later, so there is nothing to configure yet.
-/** @public Loaded by new-channel-requests.mjs through SSR. */
-export function CustomApprovalNotice({
-  url,
-  channelId,
-}: {
-  url: string;
-  channelId: string | null;
-}) {
-  return (
-    <p role="status">
-      Approved {url}. The channel will appear on Channels once it is indexed; its Configuration tab
-      is available there.
-      {channelId && (
-        <>
-          {' '}
-          <Link className="underline" to={NewRoutes.ChannelConfiguration(channelId)}>
-            Open Configuration
-          </Link>
-        </>
-      )}
-    </p>
-  );
-}
-
 // Admins: decide pending requests.
 export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
   const [tick, setTick] = useState(0);
@@ -138,7 +111,6 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
   const [reasons, setReasons] = useState<Record<number, string>>({});
   const items = useRequests(loadPendingChannelRequests, tick, setError);
 
-  const [customNotice, setCustomNotice] = useState<{ url: string; channelId: string | null }>();
   const decide = async (item: ChannelRequestItem, approve: boolean, choice?: PresetChoice) => {
     if (busy) return;
     setBusy(item.id);
@@ -149,11 +121,6 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
       );
       setTick(n => n + 1);
       onChange();
-      setCustomNotice(
-        approve && choice?.preset === 'custom'
-          ? { url: item.url, channelId: item.channel_id ?? null }
-          : undefined,
-      );
     } catch (e) {
       setError(errorMessage(e, 'Could not save decision'));
     } finally {
@@ -161,12 +128,11 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
     }
   };
 
-  if (!items?.length && !error && !customNotice) return null;
+  if (!items?.length && !error) return null;
   return (
     <section aria-label="Pending channel requests" className="space-y-2">
       <h2 className="text-lg font-semibold">Channel requests</h2>
       {error && <p role="alert">{error}</p>}
-      {customNotice && <CustomApprovalNotice {...customNotice} />}
       <ul className="divide-y rounded-xl border">
         {items?.map(item => (
           <li key={item.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">

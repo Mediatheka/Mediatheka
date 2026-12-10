@@ -8,4 +8,11 @@ export {
 	provisionDatabase,
 } from "./database.ts";
 export { createOriginStore, normalizeOrigin, type OriginStore, originsRouter } from "./origins.ts";
-export { createSetupService, hasLibrary, type SetupService } from "./service.ts";
+export {
+	administratorExists,
+	CompletionWriteError,
+	confirmCompletion,
+	createSetupService,
+	hasLibrary,
+	type SetupService,
+} from "./service.ts";

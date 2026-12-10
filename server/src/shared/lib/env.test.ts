@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { EnvError, parseEnv, type ReadSecretFile } from "./env.ts";
-import type { StoredSetup } from "./setup-file.ts";
+import { SetupFileError, type StoredSetup } from "./setup-file.ts";
 
 // An install configured by its environment, as every install before the web setup.
 const REQUIRED = {
@@ -104,10 +104,45 @@ describe("parseEnv", () => {
 		});
 	});
 
-	it("names a missing APP_HOST when the environment gives the database and the account", () => {
-		const source: Record<string, string> = { ...REQUIRED };
-		delete source.APP_HOST;
-		expect(problems(source)).toEqual([expect.stringMatching(/^APP_HOST: expected/)]);
+	it("reads the folders with a trailing slash as the same folders", () => {
+		const read: string[] = [];
+		const { env } = parseEnv(
+			{ ...REQUIRED, APP_MEDIA_DIR: "/youtube/", APP_CACHE_DIR: "/cache//", APP_APP_DIR: "/app/" },
+			noFiles,
+			(cacheDir) => {
+				read.push(cacheDir);
+				return null;
+			},
+		);
+		expect(env).toMatchObject({ APP_MEDIA_DIR: "/youtube", APP_CACHE_DIR: "/cache", APP_APP_DIR: "/app" });
+		expect(read).toEqual(["/cache"]);
+		expect(parseEnv({ ...REQUIRED, APP_MEDIA_DIR: "/" }, noFiles, () => null).env.APP_MEDIA_DIR).toBe("/");
+	});
+
+	it("knows whether any web address is set, from APP_HOST or the setup file", () => {
+		const source: Record<string, string> = { ...REQUIRED, APP_HOST: "" };
+		// The start then needs APP_HOST unless setup runs to record the address (index.ts).
+		expect(parseEnv(source, noFiles, () => null).env.HAS_ORIGIN).toBe(false);
+		const recorded = { version: 1 as const, complete: false, database: null, origins: ["http://192.168.1.10:8000"] };
+		const { env } = parseEnv(source, noFiles, () => recorded);
+		expect(env).toMatchObject({ HAS_ORIGIN: true, SETUP_COMPLETE: true });
+		expect(env.SETUP?.origins).toEqual(["http://192.168.1.10:8000"]);
+	});
+
+	it("starts on UTC with a warning when TZ is missing, empty or unknown", () => {
+		for (const [zone, warning] of [
+			[undefined, "TZ: not set, using UTC"],
+			["", "TZ: not set, using UTC"],
+			["Mars/Olympus", 'TZ: unknown time zone "Mars/Olympus", using UTC'],
+		] as const) {
+			const source: Record<string, string> = { ...REQUIRED };
+			if (zone !== undefined) source.TZ = zone;
+			const { env, warnings } = parseEnv(source, noFiles, () => null);
+			expect(env.TZ).toBe("UTC");
+			expect(env.SUBPROCESS_ENV.TZ).toBe("UTC");
+			expect(warnings).toEqual([warning]);
+		}
+		expect(parseEnv({ ...REQUIRED, TZ: "Europe/Berlin" }, noFiles, () => null).warnings).toEqual([]);
 	});
 
 	it.each(["APP_USERNAME", "APP_PASSWORD"])("leaves the account to setup without %s", (name) => {
@@ -182,6 +217,7 @@ describe("parseEnv", () => {
 				APP_LDAP_BIND_PASSWORD: "x",
 				APP_AUTH_PROXY_USERNAME_HEADER: "HTTP_REMOTE_USER",
 				APP_AUTH_PROXY_LOGOUT_URL: "",
+				TZ: "UTC",
 			},
 			noFiles,
 		);
@@ -291,18 +327,18 @@ describe("parseEnv", () => {
 	it.each([
 		["APP_PORT", "http"],
 		["POSTGRES_PORT", "0"],
-		["TZ", "Mars/Olympus"],
 	])("names invalid %s", (name, value) => {
 		expect(problems({ ...REQUIRED, [name]: value })).toEqual([expect.stringMatching(new RegExp(`^${name}: `))]);
 	});
 
 	it("reports every problem at once", () => {
 		const { APP_HOST: _, ...withoutHost } = REQUIRED;
-		expect(problems({ ...withoutHost, APP_LDAP: "1", POSTGRES_PORT: "0", TZ: "Mars/Olympus" })).toHaveLength(4);
+		expect(problems({ ...withoutHost, APP_LDAP: "1", POSTGRES_PORT: "0", APP_PORT: "http" })).toHaveLength(3);
 	});
 
-	it("keeps an install configured by the environment as it was and never reads the setup file", () => {
-		const { env } = parseEnv(REQUIRED, noFiles, noSetup);
+	it("keeps an install configured by the environment as it was, with a broken setup file only a warning", () => {
+		const { env, warnings } = parseEnv({ ...REQUIRED, TZ: "UTC" }, noFiles, noSetup);
+		expect(warnings).toEqual([expect.stringMatching(/setup\.json: .*; its web addresses are ignored$/)]);
 		expect(env).toMatchObject({
 			DATABASE_FROM: "environment",
 			ACCOUNT_FROM: "environment",
@@ -396,6 +432,14 @@ describe("parseEnv without database variables", () => {
 		expect(env).toMatchObject({ DATABASE_FROM: "environment", SETUP_COMPLETE: true, POSTGRES_HOST: "db" });
 		const both = parseEnv({ POSTGRES_PASSWORD: "db-secret" }, noFiles, stored(STORED)).env;
 		expect(both).toMatchObject({ POSTGRES_HOST: "postgres", POSTGRES_USER: "app", POSTGRES_PASSWORD: "db-secret" });
+	});
+
+	it("leaves a setup file it may not read to setup's folder screen instead of stopping the start", () => {
+		const denied = () => {
+			throw new SetupFileError("cannot read the setup file (EACCES)", true);
+		};
+		const { env } = parseEnv({}, noFiles, denied);
+		expect(env).toMatchObject({ SETUP: null, SETUP_COMPLETE: false });
 	});
 
 	it("names a setup file it cannot use", () => {

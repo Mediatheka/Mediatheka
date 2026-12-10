@@ -1,3 +1,4 @@
+import { unlink } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
@@ -5,6 +6,8 @@ import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { deleteAndIgnore, VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
 import { joined } from "../downloads/downloader.ts";
+import { IGNORE_ROLLING_WINDOW } from "../downloads/schema.ts";
+import { lockPins } from "../playlists/service.ts";
 import { type Config, subscriptionsOf } from "./presets.ts";
 import { windowSize } from "./scan.ts";
 
@@ -32,7 +35,7 @@ function nonZero(value: unknown): boolean {
 }
 
 /** RollingWindow.enabled: a window is set and the regular-video page size is not 0. */
-function enabled(config: Config, overrides: Record<string, unknown>): boolean {
+export function enabled(config: Config, overrides: Record<string, unknown>): boolean {
 	if (windowSize(overrides) === null) return false;
 	const depth = overrides.subscriptions_channel_size ?? subscriptionsOf(config).channel_size;
 	return nonZero(depth);
@@ -68,16 +71,71 @@ export async function pendingDownloads(
 /** RollingWindow.pinned: subscribed and custom playlists keep their videos; playlists that are only indexed pin nothing. */
 export async function pinned(executor: Executor, videoIds: ReadonlySet<string>): Promise<Set<string>> {
 	if (!videoIds.size) return new Set();
-	const ids = [...videoIds];
 	const rows = await executor.rows(sql`
 		SELECT DISTINCT entry.video_id FROM playlist_entry entry JOIN playlist ON playlist.id = entry.playlist_id
 		WHERE (playlist.subscribed OR playlist.playlist_type = 'custom')
-			AND entry.video_id IN (${sql.join(
-				ids.map((id) => sql`${id}`),
-				sql`, `,
-			)})
+			AND entry.video_id IN (SELECT jsonb_array_elements_text(${idList(videoIds)}::jsonb))
 	`);
 	return new Set(rows.map((row) => String(row.video_id)));
+}
+
+/** A list of IDs as one bound JSON parameter: a channel's videos can outnumber PostgreSQL's 65,535 parameters. */
+export function idList(ids: Iterable<string>): string {
+	return JSON.stringify([...ids]);
+}
+
+/**
+ * Deletes and ignores videos inside a transaction, staging their file removals instead of unlinking: files go only
+ * after the commit (removeStaged), so a failure rolls back rows whose files all still exist.
+ */
+export async function deleteStaged(
+	tx: Executor,
+	database: Database,
+	mediaDir: string,
+	videoIds: readonly string[],
+	now?: () => number,
+): Promise<string[]> {
+	const staged: string[] = [];
+	await deleteAndIgnore(joined(tx, database), mediaDir, videoIds, now, IGNORE_ROLLING_WINDOW, async (path) => {
+		staged.push(path);
+	});
+	return staged;
+}
+
+/** The code of a filesystem error. */
+export function errorCode(error: unknown): string | undefined {
+	return isRecord(error) && typeof error.code === "string" ? error.code : undefined;
+}
+
+/** Only these say that a file is not there; any other failure (EACCES, EIO, …) leaves that unknown. */
+export function absent(error: unknown): boolean {
+	const code = errorCode(error);
+	return code === "ENOENT" || code === "ENOTDIR";
+}
+
+/**
+ * Unlinks staged files after their rows are committed and answers the ones it removed. A file already missing is
+ * skipped; a failed unlink leaves an orphan file, logged here and reported by the filesystem rescan.
+ */
+export async function removeStaged(
+	channelId: string,
+	paths: readonly string[],
+): Promise<{ removed: Set<string>; failed: number }> {
+	const removed = new Set<string>();
+	let failed = 0;
+	for (const path of paths) {
+		try {
+			await unlink(path);
+			removed.add(path);
+		} catch (error) {
+			if (absent(error)) continue;
+			failed += 1;
+			console.error(
+				`${channelId}: rolling window left an orphan file, unlink failed (${errorCode(error) ?? "error"}): ${path}`,
+			);
+		}
+	}
+	return { removed, failed };
 }
 
 function log(channelId: string, message: string): void {
@@ -89,7 +147,7 @@ async function stopped(task?: JobContext): Promise<boolean> {
 }
 
 /** RollingWindow._valid_entries: a non-empty lookup whose every entry has an ID. */
-function validEntries(entries: readonly unknown[]): boolean {
+export function validEntries(entries: readonly unknown[]): boolean {
 	return (
 		entries.length > 0 && entries.every((entry) => isRecord(entry) && typeof entry.id === "string" && entry.id !== "")
 	);
@@ -114,35 +172,79 @@ async function fetchEntries(
 	}
 }
 
-/** RollingWindow._prune: the lookup took long enough to unsubscribe meanwhile. */
-async function prune(deps: RollingWindowDeps, channelId: string, stale: string[]): Promise<number> {
-	const [row] = await deps.database.rows(sql`SELECT 1 AS found FROM channel WHERE id = ${channelId} AND subscribed`);
-	if (!row) {
-		log(channelId, "skipped, no longer subscribed");
-		return 0;
-	}
-	await deleteAndIgnore(deps.database, deps.mediaDir, stale, deps.now);
-	return stale.length;
-}
-
-/** RollingWindow._prune_reused: policy writes must not race the final check and the deletion. */
-async function pruneReused(
+/**
+ * RollingWindow._prune and _prune_reused: under the channel's row lock, which saving a window also takes, the policy
+ * is checked again and the candidates are recounted, so a window saved or widened meanwhile deletes nothing it would
+ * keep. Files go after the commit. Null when the cleanup is skipped.
+ */
+async function pruneLocked(
 	deps: RollingWindowDeps,
 	config: Config,
 	channelId: string,
-	stale: string[],
+	entries: readonly unknown[],
 	size: number,
-): Promise<number> {
-	return deps.database.transaction(async (tx) => {
+	reused: boolean,
+): Promise<{ plan: Extract<WindowPlan, { blocked: false }>; deleted: number } | null> {
+	const outcome = await deps.database.transaction(async (tx) => {
+		await lockPins(tx.db);
 		const [row] = await tx.rows(sql`SELECT subscribed, overrides FROM channel WHERE id = ${channelId} FOR UPDATE`);
 		const overrides = isRecord(row?.overrides) ? row.overrides : {};
+		const plan = await planWindow(tx, channelId, entries);
+		if (plan.blocked) {
+			log(channelId, "skipped, pending downloads");
+			return null;
+		}
+		if (row?.subscribed !== true && !reused) {
+			log(channelId, "skipped, no longer subscribed");
+			return { plan, staged: null };
+		}
 		if (row?.subscribed !== true || !enabled(config, overrides) || windowSize(overrides) !== size) {
 			log(channelId, "skipped, retention policy changed");
-			return 0;
+			return { plan, staged: null };
 		}
-		await deleteAndIgnore(joined(tx, deps.database), deps.mediaDir, stale, deps.now);
-		return stale.length;
+		const staged = await deleteStaged(tx, deps.database, deps.mediaDir, plan.stale, deps.now);
+		return { plan, staged };
 	});
+	if (!outcome) return null;
+	if (outcome.staged === null) return { plan: outcome.plan, deleted: 0 };
+	await removeStaged(channelId, outcome.staged);
+	return { plan: outcome.plan, deleted: outcome.plan.stale.length };
+}
+
+/** What a window over a valid videos-tab lookup deletes, or blocked while a regular download it counts is queued. */
+export type WindowPlan =
+	| { blocked: false; archived: string[]; kept: string[]; stale: string[]; errored: number }
+	| { blocked: true; errored: number };
+
+/**
+ * The one rule of which archived regular videos a window deletes: those outside the newest entries of the videos
+ * tab and in no subscribed or custom playlist. Both the cleanup and the retention preview and apply (retention.ts)
+ * use it, so a confirmed count is the count this rule deletes.
+ */
+export async function planWindow(
+	executor: Executor,
+	channelId: string,
+	entries: readonly unknown[],
+): Promise<WindowPlan> {
+	const targets = new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
+	const { downloadable: pending, errored } = await pendingDownloads(executor, channelId);
+	// The video model's ordering (newest published first, then ID) decides the deletion order.
+	const archived = (
+		await executor.rows(sql`
+			SELECT id FROM video WHERE channel_id = ${channelId} AND video_type = 'videos' ORDER BY published DESC, id
+		`)
+	).map((row) => String(row.id));
+	const pins = await pinned(executor, new Set([...archived, ...pending]));
+	// A queued playlist video outside the window fills no window slot.
+	if ([...pending].some((id) => !pins.has(id) || targets.has(id))) return { blocked: true, errored };
+	const outside = archived.filter((id) => !targets.has(id));
+	return {
+		blocked: false,
+		archived,
+		kept: outside.filter((id) => pins.has(id)),
+		stale: outside.filter((id) => !pins.has(id)),
+		errored,
+	};
 }
 
 /**
@@ -184,33 +286,16 @@ export async function reconcileWindow(
 		log(channelId, "skipped, empty or invalid fetch");
 		return;
 	}
-	const targets = new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
-	const { downloadable: pending, errored } = await pendingDownloads(deps.database, channelId);
-	// The video model's ordering (newest published first, then ID) decides the deletion order.
-	const archived = (
-		await deps.database.rows(sql`
-			SELECT id FROM video WHERE channel_id = ${channelId} AND video_type = 'videos' ORDER BY published DESC, id
-		`)
-	).map((row) => String(row.id));
-	const pins = await pinned(deps.database, new Set([...archived, ...pending]));
 	if (await stopped(task)) {
 		log(channelId, "skipped, stopped");
 		return;
 	}
-	// A queued playlist video outside the window fills no window slot.
-	if ([...pending].some((id) => !pins.has(id) || targets.has(id))) {
-		log(channelId, "skipped, pending downloads");
-		return;
-	}
-	const outside = archived.filter((id) => !targets.has(id));
-	const kept = outside.filter((id) => pins.has(id));
-	const stale = outside.filter((id) => !pins.has(id));
-	const deleted = fetched
-		? await pruneReused(deps, config, channelId, stale, size)
-		: await prune(deps, channelId, stale);
+	const pruned = await pruneLocked(deps, config, channelId, entries, size, fetched !== undefined);
+	if (!pruned) return;
+	const { archived, kept, errored } = pruned.plan;
 	log(
 		channelId,
-		`size=${size} fetched=${entries.length} archived=${archived.length} pinned=${kept.length} deleted=${deleted}` +
+		`size=${size} fetched=${entries.length} archived=${archived.length} pinned=${kept.length} deleted=${pruned.deleted}` +
 			(errored ? ` errored=${errored}` : ""),
 	);
 }

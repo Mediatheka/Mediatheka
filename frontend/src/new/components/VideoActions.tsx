@@ -1,4 +1,4 @@
-import { Check, Download, Trash2, Undo2, X } from 'lucide-react';
+import { Circle, CircleCheck, Download, Trash2, X } from 'lucide-react';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
@@ -65,7 +65,7 @@ export default function VideoActions({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <Button
-        variant="default"
+        variant="secondary"
         aria-pressed={video.player.watched}
         disabled={pending}
         onClick={() =>
@@ -79,8 +79,8 @@ export default function VideoActions({
           )
         }
       >
-        {video.player.watched ? <Undo2 aria-hidden="true" /> : <Check aria-hidden="true" />}
-        {video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}
+        {video.player.watched ? <CircleCheck aria-hidden="true" /> : <Circle aria-hidden="true" />}
+        Watched
       </Button>
       <Button variant="default" asChild>
         <a download href={playerMediaUrl(video.media_url, getApiUrl())}>

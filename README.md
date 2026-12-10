@@ -9,54 +9,74 @@ channels.
 ## Requirements
 
 - A container runtime such as Docker that runs `linux/amd64` images.
-- PostgreSQL 18, reachable over the network, with a restricted role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`) that owns
-  the application's database. The database administrator installs the `pg_trgm` extension in that database once;
-  the server checks for it at every start and never creates it.
+- A PostgreSQL 18 server reachable over the network, and its administrator login for the setup at the first start.
+  The setup creates a restricted role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`), the database it owns and the `pg_trgm`
+  extension; the administrator password is used once and never stored.
 - Two persistent folders: media at `/youtube` and cache at `/cache` inside the container.
 
 ## Install
 
 No public container image is published yet, so you build the image from this repository.
 
-1. As the PostgreSQL administrator, create the role, its database and the extension:
-
-   ```sql
-   CREATE ROLE app
-     LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
-     PASSWORD 'choose-a-password';
-   CREATE DATABASE youtube_archivar OWNER app;
-   \connect youtube_archivar
-   CREATE EXTENSION IF NOT EXISTS pg_trgm;
-   ```
-
-2. Build the image:
+1. Build the image:
 
    ```sh
    docker build --platform linux/amd64 -f Dockerfile.server -t youtube-archivar .
    ```
 
-3. Start the container. Both host folders must exist and be writable by the user you pass with `--user`:
+2. Start the container with its two folders:
 
    ```sh
    docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-     -v /srv/youtube-archivar/media:/youtube \
-     -v /srv/youtube-archivar/cache:/cache \
-     -e APP_HOST=http://archivar.example.com:8000 \
-     -e APP_USERNAME=admin -e APP_PASSWORD=choose-a-password \
-     -e POSTGRES_HOST=db.example.com -e POSTGRES_PASSWORD=choose-a-password \
-     -e TZ=Europe/Berlin \
+     -v /srv/youtube-archivar/media/:/youtube \
+     -v /srv/youtube-archivar/cache/:/cache \
      youtube-archivar
    ```
 
-4. Open the address from `APP_HOST` (here `http://archivar.example.com:8000`) and sign in with `APP_USERNAME` and
-   `APP_PASSWORD`.
+3. Open `http://<server>:8000/`. The setup walks through three screens:
+   - **Folders**: whether the server can write `/youtube` and `/cache`, with the exact `chown` command for a folder it
+     cannot write.
+   - **Database**: the PostgreSQL 18 host, port and administrator login. The setup creates the role `youtube_archivar`
+     with a generated password, its database and `pg_trgm`, migrates it and stores the connection in
+     `/cache/config/setup.json` (mode `0600`).
+   - **Account**: the first administrator. You land signed in; if `/youtube` already holds `<channel_id>/<video_id>.mp4`
+     files, for example from TubeArchivist, the last screen offers the filesystem rescan.
+
+Until the setup is done the container answers every page with the setup and every API request with `503`, and the
+worker does not run. The setup accepts requests from its own page only and records the address it ran at; add more
+addresses under Settings → System → Web addresses.
+
+Environment variables still work and take precedence: each value the setup asks for can come from the environment,
+which skips or pre-fills that screen. With the database (`POSTGRES_*` including `POSTGRES_PASSWORD`), the account
+(`APP_USERNAME` and `APP_PASSWORD`) and `APP_HOST` set and the database ready, the setup never runs, as for every
+install before it. When `POSTGRES_PASSWORD` names a role whose database does not exist yet, or a role PostgreSQL refuses on a first start (a `/cache` that is empty or holds only `config/`), the setup asks only for the administrator login and creates the role with that password; on an install that ran before, a refused role or a missing `pg_trgm` stops the start as without the setup. To prepare the database by hand instead:
+
+```sql
+CREATE ROLE app
+  LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
+  PASSWORD 'choose-a-password';
+CREATE DATABASE youtube_archivar OWNER app;
+\connect youtube_archivar
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+```
+
+```sh
+docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
+  -v /srv/youtube-archivar/media/:/youtube \
+  -v /srv/youtube-archivar/cache/:/cache \
+  -e APP_HOST=http://archivar.example.com:8000 \
+  -e APP_USERNAME=admin -e APP_PASSWORD=choose-a-password \
+  -e POSTGRES_HOST=db.example.com -e POSTGRES_PASSWORD=choose-a-password \
+  -e TZ=Europe/Berlin \
+  youtube-archivar
+```
 
 To serve it through HTTPS instead, put a reverse proxy in front of port 8000, set `APP_HOST` to the HTTPS address
 (for example `https://youtube.example.com`) and add the proxy's address to `FORWARDED_ALLOW_IPS`. Single sign-on
 requires HTTPS.
 
-At every start the container waits up to 120 seconds for PostgreSQL, applies the database migrations and then starts
-the web server and the background worker. The container log names the cause when a start fails.
+At every start after the setup the container waits up to 120 seconds for PostgreSQL, applies the database migrations
+and then starts the web server and the background worker. The container log names the cause when a start fails.
 
 To try it locally, run `docker compose up --build` in this repository and open `http://localhost:8000`. The
 development Compose file brings its own PostgreSQL 18 with a restricted role and example credentials; use it for local
@@ -66,18 +86,19 @@ On Unraid, use the template in `unraid/youtube-archivar.xml`; [Unraid installati
 
 ## Configure
 
-The server reads its configuration from environment variables:
+The setup covers the database, the first administrator and the accepted web addresses. These environment variables are
+optional; each one the setup asks for skips or pre-fills its screen, and an empty value counts as not set:
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `APP_HOST` | (required) | The origins you open in the browser, separated by spaces. Requests to host names other than these, `localhost` and `youtube-archivar` fail the host and CSRF checks. |
-| `APP_USERNAME`, `APP_PASSWORD` | (required) | The initial administrator account. `APP_USERNAME` is optional with OIDC. |
+| `APP_HOST` | (set by the setup) | Origins you open in the browser, separated by spaces, accepted besides those the setup records. Requests to host names other than these, `localhost` and `youtube-archivar` fail the host and CSRF checks. Required when the environment gives both the database and the account and no address is recorded in `/cache/config/setup.json`. |
+| `APP_USERNAME`, `APP_PASSWORD` | (asked by the setup) | The initial administrator account; both skip the account screen. `APP_USERNAME` is optional with OIDC. |
 | `POSTGRES_HOST` | `postgres` | Host name or address of the PostgreSQL server. |
 | `POSTGRES_PORT` | `5432` | Port of the PostgreSQL server. |
 | `POSTGRES_DB` | `youtube_archivar` | Database owned by the application role. |
 | `POSTGRES_USER` | `app` | The restricted application role. |
-| `POSTGRES_PASSWORD` | (required) | Password of the application role. |
-| `TZ` | `UTC` | IANA time zone of schedules and upload dates. |
+| `POSTGRES_PASSWORD` | (generated by the setup) | Password of the application role. With it the environment names the database and the setup skips its database screen, or creates that role with this password when it is missing. |
+| `TZ` | `UTC` | IANA time zone of schedules and upload dates. Missing, empty or unknown: UTC, with one warning in the log. |
 | `FORWARDED_ALLOW_IPS` | `127.0.0.1` | Reverse proxies whose `X-Forwarded-Proto` header the server trusts. |
 
 `APP_PASSWORD`, `POSTGRES_PASSWORD` and `APP_OIDC_CLIENT_SECRET` can also be read from a file named by the same

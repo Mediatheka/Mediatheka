@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
+import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { type Json, ServerError } from "../../shared/lib/drf-fields.ts";
 import { isHtmlInput } from "../../shared/lib/drf-serializer.ts";
@@ -36,6 +37,7 @@ import {
 	requestWire,
 	TooManyRequestsError,
 } from "./requests.ts";
+import { applyRetention, previewRetention, type RetentionDeps, RetentionError } from "./retention.ts";
 import {
 	channelUpdateWire,
 	type ErrorBody,
@@ -65,6 +67,8 @@ export type SubscriptionsDeps = {
 	indexChannel?: IndexChannel;
 	/** The clock of policy changes (timezone.now). */
 	now?: () => Date;
+	/** The videos-tab lookups and media folder of the Keep videos preview and save; without them those routes fail. */
+	retention?: Pick<RetentionDeps, "ytdlp" | "mediaDir" | "now">;
 };
 
 // Django's URL converters.
@@ -76,6 +80,32 @@ const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 // django.views.defaults.server_error without a 500 template: the page of every uncaught exception.
 const SERVER_ERROR_PAGE =
 	'\n<!doctype html>\n<html lang="en">\n<head>\n  <title>Server Error (500)</title>\n</head>\n<body>\n  <h1>Server Error (500)</h1><p></p>\n</body>\n</html>\n';
+
+const KEEP_LATEST_MESSAGE = "keep_latest must be a whole number from 1 to 2147483647, or empty to keep everything.";
+const windowSizeSchema = z
+	.int({ error: KEEP_LATEST_MESSAGE })
+	.min(1, { error: KEEP_LATEST_MESSAGE })
+	.max(2147483647, { error: KEEP_LATEST_MESSAGE });
+/** ?keep_latest=N previews a window; empty or absent previews Keep everything. */
+const keepLatestQuery = z
+	.string()
+	.regex(/^(?:[1-9][0-9]*)?$/)
+	.transform((value) => (value === "" ? null : Number(value)))
+	.pipe(windowSizeSchema.nullable());
+/** A window needs the confirmation its preview returned; Keep everything deletes nothing. */
+const retentionSave = z
+	.object(
+		{
+			keep_latest: windowSizeSchema.nullable(),
+			confirmation: z.string({ error: "confirmation must be the string the preview returned." }).max(128).optional(),
+		},
+		{ error: "Expected an object with keep_latest and confirmation." },
+	)
+	.strict()
+	.refine((value) => value.keep_latest === null || value.confirmation !== undefined, {
+		error: "confirmation is required with a window: send the one the preview returned.",
+	})
+	.transform((value) => ({ keep_latest: value.keep_latest, confirmation: value.confirmation ?? null }));
 
 /** DRF's AdminWriteOnly after requireAuth: reads for every account, writes for administrators. */
 const adminWriteOnly = createMiddleware<AuthEnv>(async (c, next) =>
@@ -105,6 +135,7 @@ export function subscriptionsRouter({
 	timeZone,
 	indexChannel = cannotIndexChannel,
 	now = () => new Date(),
+	retention,
 	authenticate,
 }: SubscriptionsDeps & { authenticate: Authenticate }) {
 	const auth = requireAuth(authenticate);
@@ -144,6 +175,22 @@ export function subscriptionsRouter({
 			throw error;
 		}
 		return describePolicy(c, channelId);
+	}
+
+	function retentionDeps(): RetentionDeps {
+		if (!retention) throw new ServerError("channel retention is not available in this process");
+		return { database, enqueue, ...retention };
+	}
+
+	/** The Keep videos routes answer a refusal with its status and message. */
+	async function retentionAnswer(c: Context, work: () => Promise<unknown>): Promise<Response> {
+		try {
+			const result = await work();
+			return result === null ? c.json({ detail: "Not found." }, 404) : c.json(result as object);
+		} catch (error) {
+			if (error instanceof RetentionError) return c.json({ error: error.message } satisfies ErrorBody, error.status);
+			throw error;
+		}
 	}
 
 	/** ChannelCheckScheduleView.get */
@@ -261,6 +308,24 @@ export function subscriptionsRouter({
 			.get(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, (c) => describePolicy(c, c.req.param("channel_id")))
 			.post(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, (c) => changePolicy(c, c.req.param("channel_id")))
 			.all(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
+			// Keep videos: what saving a choice does, then the save that deletes exactly the confirmed count.
+			.get(`/api/channel/${SLUG}/retention/`, auth, requireAdmin, async (c) => {
+				const parsed = keepLatestQuery.safeParse(c.req.query("keep_latest") ?? "");
+				if (!parsed.success) return c.json({ error: KEEP_LATEST_MESSAGE } satisfies ErrorBody, 400);
+				return retentionAnswer(c, () => previewRetention(retentionDeps(), c.req.param("channel_id"), parsed.data));
+			})
+			.post(`/api/channel/${SLUG}/retention/`, auth, requireAdmin, async (c) => {
+				const body = await requestData(c);
+				if ("response" in body) return body.response;
+				const parsed = retentionSave.safeParse(body.data);
+				if (!parsed.success)
+					return c.json({ error: parsed.error.issues[0]?.message ?? "invalid" } satisfies ErrorBody, 400);
+				const { keep_latest, confirmation } = parsed.data;
+				return retentionAnswer(c, () =>
+					applyRetention(retentionDeps(), c.req.param("channel_id"), keep_latest, confirmation),
+				);
+			})
+			.all(`/api/channel/${SLUG}/retention/`, auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
 			.get("/api/channel/request/", auth, async (c) =>
 				c.json({ data: await ownRequests(database, c.get("userId"), timeZone) } satisfies RequestList),
 			)

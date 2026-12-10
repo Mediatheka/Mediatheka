@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { readdir } from "node:fs/promises";
 import { join } from "node:path";
 import { hashPassword } from "better-auth/crypto";
@@ -5,7 +6,14 @@ import { eq, sql } from "drizzle-orm";
 import type { Context } from "hono";
 import type { Database } from "../../shared/db/client.ts";
 import { appUser } from "../../shared/db/schema/index.ts";
-import { EMPTY_SETUP, type StoredDatabase, type StoredSetup, writeStoredSetup } from "../../shared/lib/setup-file.ts";
+import {
+	EMPTY_SETUP,
+	readStoredSetup,
+	SetupFileError,
+	type StoredDatabase,
+	type StoredSetup,
+	writeStoredSetup,
+} from "../../shared/lib/setup-file.ts";
 import {
 	type HostProbe,
 	inspectStorage,
@@ -88,8 +96,12 @@ export type SetupDeps = {
 	/** Creates the role (with the given password, or a generated one), its database and pg_trgm, then migrates. */
 	provision: (
 		admin: AdminLogin,
-		target: { role: string; database: string; password?: string },
+		target: { role: string; database: string; password?: string; installation: string },
 	) => Promise<StoredDatabase>;
+	/** Reads the setup file; every step rereads it, so a folder repaired meanwhile counts. */
+	readSetup?: (cacheDir: string) => StoredSetup | null;
+	/** Writes the setup file; a test seam for a write that fails. */
+	writeSetup?: (cacheDir: string, setup: StoredSetup) => Promise<void>;
 	/** Migrates a database setup did not create, before the account step writes to it. */
 	migrate: (database: StoredDatabase) => Promise<void>;
 	connect: (database: StoredDatabase) => Database;
@@ -131,6 +143,45 @@ function withOrigin(origins: readonly string[], origin: string): string[] {
 	return origins.includes(origin) ? [...origins] : [...origins, origin];
 }
 
+/** Whether the database holds an initial administrator: the committed state that finishes the account step. */
+export async function administratorExists(database: Database): Promise<boolean> {
+	const rows = await database.db.select({ id: appUser.id }).from(appUser).where(eq(appUser.isSuperuser, true)).limit(1);
+	return rows.length > 0;
+}
+
+/**
+ * At each start: a setup file that says setup finished counts only when the database holds an initial administrator.
+ * Without one (a stop between creating a database and the account, say) the file goes back to asking for the
+ * account, and the setup to start with is returned.
+ */
+export async function confirmCompletion(
+	cacheDir: string,
+	stored: StoredSetup,
+	database: Database,
+	write: (cacheDir: string, setup: StoredSetup) => Promise<void> = writeStoredSetup,
+): Promise<StoredSetup> {
+	if (!stored.complete || (await administratorExists(database))) return stored;
+	const reopened = { ...stored, complete: false };
+	try {
+		await write(cacheDir, reopened);
+	} catch (error) {
+		// Left as it is, the file would let the start go on without an administrator: the start stops instead.
+		const reason = error instanceof Error ? error.message : String(error);
+		throw new CompletionWriteError(
+			`setup: the database has no initial administrator, but the setup file in ${cacheDir} cannot record that setup must ask for one (${reason}); make the cache folder writable and restart`,
+		);
+	}
+	return reopened;
+}
+
+/** The setup file cannot be reopened for the account: the start must stop rather than run without an administrator. */
+export class CompletionWriteError extends Error {
+	constructor(message: string) {
+		super(message);
+		this.name = "CompletionWriteError";
+	}
+}
+
 /**
  * The web setup's steps. One step runs at a time: every request waits for the one before it, so two browsers
  * cannot create two roles or two first administrators. Once the first administrator exists, every step refuses.
@@ -155,29 +206,74 @@ export function createSetupService(deps: SetupDeps) {
 	}
 
 	async function save(next: StoredSetup): Promise<void> {
-		await writeStoredSetup(deps.cacheDir, next);
+		await (deps.writeSetup ?? writeStoredSetup)(deps.cacheDir, next);
 		stored = next;
+	}
+
+	/**
+	 * Rereads the setup file before a step acts: the cache folder may have been unreadable at the start and repaired
+	 * since, or hold what an earlier run stored.
+	 */
+	function reload(): void {
+		let current: StoredSetup | null;
+		try {
+			current = (deps.readSetup ?? readStoredSetup)(deps.cacheDir);
+		} catch (error) {
+			if (error instanceof SetupFileError && error.unreadable) {
+				throw new SetupConflict("The server cannot read its settings in the appdata folder yet.", "folders");
+			}
+			throw error;
+		}
+		stored = current ?? EMPTY_SETUP;
+		if (plan.from === "setup" && stored.database !== null) migrated = true;
+		// A file repaired while setup runs may say an earlier run finished: then the setup server closes now.
+		if (!open()) finish();
+	}
+
+	/**
+	 * Whether a step is left. The database step and the account are tracked apart: a database the environment names
+	 * can be missing although an earlier run finished the account (POSTGRES_DB changed, say), and then setup asks for
+	 * that database first, whatever the file says about the account.
+	 */
+	function databasePending(): boolean {
+		return plan.from === "environment" ? !environmentReady : stored.database === null;
+	}
+
+	function open(): boolean {
+		return databasePending() || !(deps.accountFromEnvironment || stored.complete);
+	}
+
+	/** Whether the database holds a first administrator: the committed state that finishes the account step. */
+	async function hasAdministrator(settings: StoredDatabase): Promise<boolean> {
+		const database = deps.connect(settings);
+		try {
+			return await administratorExists(database);
+		} finally {
+			await database.close();
+		}
+	}
+
+	/** This installation's identifier, stored before the database step changes anything. */
+	async function installation(): Promise<string> {
+		if (stored.installation) return stored.installation;
+		const id = randomUUID();
+		await save({ ...stored, installation: id });
+		return id;
 	}
 
 	const folders = () => inspectStorage({ mediaDir: deps.mediaDir, cacheDir: deps.cacheDir }, deps.owner, deps.host);
 
 	function requireOpen(): void {
-		if (stored.complete) throw new SetupConflict("Setup is already finished.", "complete");
+		if (!open()) {
+			finish();
+			throw new SetupConflict("Setup is already finished.", "complete");
+		}
 	}
 
 	/** The database the server will use, with its password, once there is one. */
 	function target(): StoredDatabase | null {
 		if (plan.from === "environment") return environmentReady ? plan.settings : null;
 		return stored.database;
-	}
-
-	/** Ends setup when the environment gives the account: nothing is left after the database. */
-	async function finishWithoutAccount(origins: string[]): Promise<boolean> {
-		if (!deps.accountFromEnvironment) return false;
-		await save({ ...stored, origins, complete: true });
-		log("setup: the first administrator comes from the environment; setup is complete");
-		finish();
-		return true;
 	}
 
 	async function requireFolders(): Promise<void> {
@@ -192,6 +288,18 @@ export function createSetupService(deps: SetupDeps) {
 		completed,
 
 		async state(): Promise<SetupState> {
+			let unreadable = false;
+			try {
+				reload();
+			} catch (error) {
+				// A setup file the server may not read shows as an appdata folder to repair, with its chown command.
+				if (!(error instanceof SetupConflict)) throw error;
+				unreadable = true;
+			}
+			const report = await folders();
+			const shown: StorageReport = unreadable
+				? { ...report, cache: { ...report.cache, writable: false, reason: report.cache.reason ?? "EACCES" } }
+				: report;
 			const database = target();
 			let databaseStep: DatabaseStepState | null = null;
 			if (plan.from === "setup") {
@@ -201,8 +309,8 @@ export function createSetupService(deps: SetupDeps) {
 				databaseStep = { mode: "environment", host, port, role: username, database: name };
 			}
 			return {
-				complete: stored.complete,
-				folders: await folders(),
+				complete: !open(),
+				folders: shown,
 				database: database ? info(database) : null,
 				databaseStep,
 				accountStep: !deps.accountFromEnvironment,
@@ -215,35 +323,50 @@ export function createSetupService(deps: SetupDeps) {
 			origin: string,
 		): Promise<{ database: DatabaseInfo; complete: boolean; mediaHasVideos: boolean }> {
 			return serialized(async () => {
-				requireOpen();
 				await requireFolders();
+				reload();
+				requireOpen();
+				// A prepared database is final: a repeated step could swap the connection under an existing administrator.
+				if (!databasePending()) throw new SetupConflict("The database is ready already.", "account");
+				const id = await installation();
+				// The account is pending until this database shows its administrator: saved before provisioning makes the
+				// database ready, so a stop in between never leaves a finished setup without one.
+				if (stored.complete && !deps.accountFromEnvironment) await save({ ...stored, complete: false });
 				const origins = withOrigin(stored.origins, origin);
 				const admin = { username: request.username, password: request.password };
+				let ready: StoredDatabase;
+				let next: StoredSetup;
 				if (plan.from === "environment") {
-					if (environmentReady) throw new SetupConflict("The database is ready already.", "account");
 					// The environment names the database: host and port come from it, whatever the request says.
 					const { host, port, username, database, password } = plan.settings;
-					await deps.provision({ ...admin, host, port }, { role: username, database, password });
-					environmentReady = true;
-					migrated = true;
+					await deps.provision({ ...admin, host, port }, { role: username, database, password, installation: id });
+					ready = plan.settings;
 					// Nothing of the database goes to the file: the environment supplies all of it.
-					await save({ ...stored, origins });
+					next = { ...stored, origins };
 				} else {
 					if (!request.host) throw new DatabaseSetupError("Enter the PostgreSQL host.", "host");
 					if (!request.port) throw new DatabaseSetupError("Enter a port from 1 to 65535.", "port");
-					const database = await deps.provision(
+					ready = await deps.provision(
 						{ ...admin, host: request.host, port: request.port },
-						{ role: plan.role, database: plan.database },
+						{ role: plan.role, database: plan.database, installation: id },
 					);
-					migrated = true;
-					await save({ ...stored, database, origins });
+					next = { ...stored, database: ready, origins };
 				}
+				// The account is done when the environment gives it, or when this database holds an administrator already
+				// (an earlier run's); otherwise the account step follows.
+				const complete = deps.accountFromEnvironment || (await hasAdministrator(ready));
+				// Saved before the step counts as done: a write that fails leaves the step open, and a retry provisions
+				// again (reusing what this run created) and saves.
+				await save({ ...next, complete });
+				if (plan.from === "environment") environmentReady = true;
+				migrated = true;
 				log(`setup: database step done, browser origin ${origin}`);
-				const complete = await finishWithoutAccount(origins);
-				const ready = target();
-				if (!ready) throw new Error("setup: the database step left no database");
+				if (complete) log("setup: the first administrator exists already; setup is complete");
 				// Without an account step this is the last answer: it offers the rescan like the account step does.
-				return { database: info(ready), complete, mediaHasVideos: complete && (await hasLibrary(deps.mediaDir)) };
+				const mediaHasVideos = complete && (await hasLibrary(deps.mediaDir));
+				// Only now, with the answer complete, may the setup server begin to close.
+				if (complete) finish();
+				return { database: info(ready), complete, mediaHasVideos };
 			});
 		},
 
@@ -253,6 +376,8 @@ export function createSetupService(deps: SetupDeps) {
 			origin: string,
 		): Promise<AccountResult> {
 			return serialized(async () => {
+				await requireFolders();
+				reload();
 				requireOpen();
 				if (deps.accountFromEnvironment) {
 					throw new SetupConflict("The first administrator comes from the container settings.", "complete");
@@ -269,19 +394,19 @@ export function createSetupService(deps: SetupDeps) {
 					}
 					migrated = true;
 				}
-				const origins = withOrigin(stored.origins, origin);
 				const database = deps.connect(settings);
+				let saved = false;
 				try {
 					const passwordHash = await hashPassword(account.password);
 					// The lock of ensureInitialAdmin: the environment path and setup never both create a first administrator.
-					const created = await database.transaction(async ({ db, rows }) => {
+					const existing = await database.transaction(async ({ db, rows }) => {
 						await rows(sql`SELECT pg_advisory_xact_lock(hashtextextended('youtube-archivar:initial-admin', 0))`);
 						const superusers = await db
-							.select({ id: appUser.id })
+							.select({ username: appUser.username })
 							.from(appUser)
 							.where(eq(appUser.isSuperuser, true))
 							.limit(1);
-						if (superusers.length > 0) return false;
+						if (superusers[0]) return superusers[0].username;
 						const taken = await db
 							.select({ id: appUser.id })
 							.from(appUser)
@@ -289,29 +414,41 @@ export function createSetupService(deps: SetupDeps) {
 							.limit(1);
 						if (taken.length > 0) throw new SetupConflict("That name belongs to an existing account.", "account");
 						await insertAccount(db, { username: account.username, passwordHash, isStaff: true, isSuperuser: true });
-						return true;
+						return null;
 					});
+					const candidates = withOrigin(stored.origins, origin);
 					const auth = createAuthService(database, {
 						...deps.auth,
-						APP_HOST: [deps.appHost ?? "", ...origins].join(" ").trim(),
+						APP_HOST: [deps.appHost ?? "", ...candidates].join(" ").trim(),
 						APP_USERNAME: null,
 						APP_PASSWORD: "",
 					});
-					// A database an earlier run finished has its administrator already: setup ends, the user signs in.
-					const cookies = created
-						? await auth.signIn(c, { username: account.username, password: account.password, rememberMe: true })
-						: null;
-					const mediaHasVideos = await hasLibrary(deps.mediaDir);
+					// After an attempt that stopped before its write, the same name and password sign in as before; any other
+					// account ends setup without signing in.
+					const cookies =
+						existing === null || existing === account.username
+							? await auth.signIn(c, { username: account.username, password: account.password, rememberMe: true })
+							: null;
+					// The browser's address joins the accepted ones only for the request that created the administrator or
+					// signed in as it; a stranger finishing a stopped setup leaves them as they were.
+					const origins = existing === null || cookies !== null ? candidates : stored.origins;
+					// The committed administrator is what finishes setup; the file follows it. A stop or a failed write
+					// between the commit and this write leaves setup open, and the next attempt finds the administrator and
+					// finishes without creating another.
 					await save({ ...stored, origins, complete: true });
+					saved = true;
 					log(
-						created
+						existing === null
 							? `setup: created the first administrator ${account.username}; setup is complete`
 							: "setup: an initial administrator exists already; setup is complete",
 					);
-					finish();
+					const mediaHasVideos = await hasLibrary(deps.mediaDir);
 					return { cookies, mediaHasVideos, csrf: auth.csrf };
 				} finally {
 					await database.close();
+					// Signalled once setup is complete, even when signing in failed; the setup server drains the answer
+					// before it closes.
+					if (saved) finish();
 				}
 			});
 		},

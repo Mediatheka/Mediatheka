@@ -113,6 +113,26 @@ test('each topic renders one page; navigation and operator topics follow the rol
       assert.match(control, /role="switch"/);
       assert.ok(control.includes(`aria-checked="${podcast_detection ?? false}"`));
     }
+    const legacy = renderToStaticMarkup(
+      createElement(SubscriptionSettings, {
+        subscriptions: { ...defaults, default_preset: 'custom' },
+      }),
+    );
+    const presetSelect =
+      legacy.match(/<select[^>]*id="default-preset"[\s\S]*?<\/select>/)?.[0] ?? '';
+    // The retired custom default (no window, nothing queued) is neither offered nor relabelled
+    // as one of the two choices; it stays selected as No default and cannot be picked again.
+    assert.doesNotMatch(legacy, /Custom/);
+    assert.match(
+      presetSelect,
+      /<option value="custom" disabled="" selected="">No default<\/option>/,
+    );
+    assert.match(presetSelect, /<option value="archive_all">Keep everything<\/option>/);
+    assert.match(presetSelect, /<option value="keep_latest">Keep latest<\/option>/);
+    assert.doesNotMatch(
+      renderToStaticMarkup(createElement(SubscriptionSettings, { subscriptions: defaults })),
+      /No default/,
+    );
     const { defaultSettingsPath, legacySettingsPath } = await server.ssrLoadModule(
       '/src/new/lib/settingsTopics.ts',
     );

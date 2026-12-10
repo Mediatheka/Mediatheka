@@ -5,6 +5,7 @@ import signIn from '../../api/actions/signIn';
 import loadAuth from '../../api/loader/loadAuth';
 import loadAuthOptions, { type AuthOptionsType } from '../../api/loader/loadAuthOptions';
 import { safeReturnTo } from '../lib/navigation';
+import { needsSetup, SETUP_PATH } from '../lib/setup';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '../ui/card';
 import { Input } from '../ui/input';
@@ -46,6 +47,7 @@ export default function Login() {
       .then(response => {
         if (!active) return;
         if (response.ok) window.location.replace(returnTo);
+        else if (needsSetup(response)) window.location.replace(SETUP_PATH);
         else if (response.status !== 401 && response.status !== 403)
           setError('Server unavailable. Check your server configuration and retry.');
         else setAnonymous(true);

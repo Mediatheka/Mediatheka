@@ -137,7 +137,8 @@ test('one icon per action across the app', () => {
     [/\b(Unfollow|Follow)\b/, /UserMinus|UserPlus/],
     [/\b(Uns|S)ubscribe\b/, /BellOff|BellPlus/],
     [/^Cancel$|^Dismiss$/, /<X /],
-    [/[Ww]atched/, /<Check |<Undo2 /],
+    [/^(?!Watched$).*[Ww]atched/, /<Check |<Undo2 /],
+    [/^Watched$/, /<CircleCheck |<Circle /],
     [/autoplay/, /CirclePlay|CirclePause/],
     [/^(Download file|Download now|Download|Start download)\b/, /Download/],
     [/\bShow (more|less)|advanced/, /Chevron(Up|Down)/],
@@ -155,7 +156,6 @@ test('one icon per action across the app', () => {
 
 test('toggles keep one variant in both states; primary actions stay primary', () => {
   for (const [file, text] of [
-    ['components/VideoActions.tsx', "video.player.watched ? 'Mark as unwatched'"],
     ['pages/Channel.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
     ['components/ChannelDiscover.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
     ['components/VideoDetails.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
@@ -186,22 +186,24 @@ function branch(expression, state) {
   return state ? match[1] : match[2];
 }
 
-test('the video card and the video page show the same watched toggle in both states', () => {
-  const label = "{video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}";
+test('the video card and the video page show the same muted watched toggle in both states', () => {
   for (const file of ['components/VideoCard.tsx', 'components/VideoActions.tsx']) {
-    const toggle = button(file, label);
-    assert.equal(toggle.attrs.variant, '"default"', file);
+    const found = all.filter(entry => entry.file === file && entry.text === 'Watched');
+    assert.equal(found.length, 1, file);
+    const [toggle] = found;
+    // No primary colour in either state: the secondary variant is fixed, aria-pressed carries the state.
+    assert.equal(toggle.attrs.variant, '"secondary"', file);
     assert.equal(toggle.attrs['aria-pressed'], '{video.player.watched}', file);
-    // Watched: the click undoes it. Not watched: the click marks it.
-    assert.equal(branch(toggle.icon, true), '<Undo2 aria-hidden="true" />', file);
-    assert.equal(branch(toggle.icon, false), '<Check aria-hidden="true" />', file);
-    assert.equal(branch(toggle.text, true), "'Mark as unwatched'", file);
-    assert.equal(branch(toggle.text, false), "'Mark as watched'", file);
+    assert.equal(branch(toggle.icon, true), '<CircleCheck aria-hidden="true" />', file);
+    assert.equal(branch(toggle.icon, false), '<Circle aria-hidden="true" />', file);
+    assert.doesNotMatch(read(file), /Mark as (un)?watched/, file);
   }
   // The card keeps the video title in its accessible name.
-  assert.match(
-    button('components/VideoCard.tsx', label).attrs['aria-label'],
-    /\$\{video\.player\.watched \? 'Mark as unwatched' : 'Mark as watched'\}: \$\{video\.title\}/,
+  assert.equal(
+    all.find(entry => entry.file === 'components/VideoCard.tsx' && entry.text === 'Watched').attrs[
+      'aria-label'
+    ],
+    '{`Watched: ${video.title}`}',
   );
 });
 
@@ -285,7 +287,6 @@ test('secondary and admin actions share the muted secondary variant', () => {
 test('destructive actions are red and confirmed; reversible ones are not', () => {
   for (const [file, text] of [
     ['components/VideoCollection.tsx', "'Scheduling…' : 'Redownload'"],
-    ['components/ChannelConfiguration.tsx', 'Save rolling window'],
     ['pages/Playlist.tsx', 'Mark as unwatched'],
     ['pages/Channel.tsx', 'Delete channel'],
     ['components/VideoActions.tsx', 'Delete video'],
@@ -306,10 +307,6 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
       "actionLabel: 'Redownload',\n          variant: 'destructive'",
     ],
     [
-      'components/ChannelConfiguration.tsx',
-      "actionLabel: 'Save rolling window',\n                          variant: 'destructive'",
-    ],
-    [
       'pages/Channel.tsx',
       "actionLabel: 'Mark all as unwatched',\n                        variant: 'destructive'",
     ],
@@ -319,6 +316,17 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
     ],
   ])
     assert.ok(read(file).includes(label), file + ': ' + label);
+  // Keep videos: Save is the section's main action; deleting files confirms in red with Trash2,
+  // queueing missing videos confirms in the primary look.
+  assert.equal(button('components/ChannelConfiguration.tsx', 'Save').attrs.variant, '"default"');
+  assert.match(
+    read('components/ChannelConfiguration.tsx'),
+    /\.\.\.deletionRequest\(preview\.delete_count, preview\.missing_count\),\s+variant: 'destructive',\s+icon: Trash2,/,
+  );
+  assert.match(
+    read('components/ChannelConfiguration.tsx'),
+    /actionLabel: 'Queue and save',\s+variant: 'default',\s+icon: ListPlus,/,
+  );
   assert.match(read('components/LibrarySettings.tsx'), /action="Rescan"[\s\S]*?\bdanger\b/);
   assert.match(
     read('components/ActionRow.tsx'),

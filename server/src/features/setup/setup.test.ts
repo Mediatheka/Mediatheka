@@ -8,13 +8,27 @@ import type { Database } from "../../shared/db/client.ts";
 import { createPgliteDatabase } from "../../shared/db/pglite.ts";
 import { appUser } from "../../shared/db/schema/index.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
-import { readStoredSetup, type StoredDatabase, setupFilePath } from "../../shared/lib/setup-file.ts";
+import {
+	readStoredSetup,
+	type StoredDatabase,
+	type StoredSetup,
+	setupFilePath,
+	writeStoredSetup,
+} from "../../shared/lib/setup-file.ts";
+import { insertAccount } from "../auth/accounts.ts";
 import { createAuthService } from "../auth/index.ts";
 import { CookieJar, SETTINGS } from "../auth/testing.ts";
 import { createSetupApp, SETUP_HEADER } from "./app.ts";
 import { type AdminLogin, DatabaseSetupError } from "./database.ts";
 import { createOriginStore } from "./origins.ts";
-import { createSetupService, type DatabasePlan, hasLibrary, type SetupState } from "./service.ts";
+import {
+	CompletionWriteError,
+	confirmCompletion,
+	createSetupService,
+	type DatabasePlan,
+	hasLibrary,
+	type SetupState,
+} from "./service.ts";
 
 const isRoot = process.getuid?.() === 0;
 const OWNER = { uid: 99, gid: 100 };
@@ -52,7 +66,7 @@ let provision: (admin: AdminLogin, target: ProvisionTarget) => Promise<StoredDat
 let targets: ProvisionTarget[];
 let migrations: StoredDatabase[];
 
-type ProvisionTarget = { role: string; database: string; password?: string };
+type ProvisionTarget = { role: string; database: string; password?: string; installation: string };
 
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "setup-"));
@@ -90,15 +104,29 @@ const ASK: DatabasePlan = {
 	database: "youtube_archivar",
 };
 
-function harness(options: { database?: DatabasePlan; accountFromEnvironment?: boolean } = {}) {
+function harness(
+	options: {
+		database?: DatabasePlan;
+		accountFromEnvironment?: boolean;
+		writeSetup?: (cacheDir: string, setup: StoredSetup) => Promise<void>;
+	} = {},
+) {
 	const service = createSetupService({
 		mediaDir,
 		cacheDir,
 		owner: OWNER,
 		host: { mountinfo: async () => "", hostname: () => "0123456789ab" },
-		initial: readStoredSetup(cacheDir),
+		// As parseEnv: a setup file the server may not read is left to the folder screen.
+		initial: (() => {
+			try {
+				return readStoredSetup(cacheDir);
+			} catch {
+				return null;
+			}
+		})(),
 		database: options.database ?? ASK,
 		accountFromEnvironment: options.accountFromEnvironment ?? false,
+		writeSetup: options.writeSetup,
 		provision: (admin, target) => provision(admin, target),
 		migrate: async (settings) => {
 			migrations.push(settings);
@@ -165,6 +193,35 @@ describe("setup mode", () => {
 		});
 	});
 
+	it.skipIf(isRoot)(
+		"shows a setup file it may not read as an appdata folder to repair and rereads it after the repair",
+		async () => {
+			// What an earlier start stored, then a config folder the server may no longer enter.
+			const config = join(cacheDir, "config");
+			await mkdir(config, { mode: 0o700 });
+			await writeFile(
+				join(config, "setup.json"),
+				JSON.stringify({ version: 1, complete: false, database: null, origins: ["https://kept.example.com"] }),
+			);
+			await chmod(config, 0o000);
+			try {
+				const { app } = harness();
+				const state = (await (await app.request("/api/setup/")).json()) as SetupState;
+				expect(state.folders.cache).toMatchObject({ writable: false, reason: "EACCES" });
+				const refused = await post(app, "/api/setup/database/", ADMIN);
+				expect(refused.status).toBe(409);
+				expect(await refused.json()).toMatchObject({ step: "folders" });
+				expect(provisioned).toEqual([]);
+				await chmod(config, 0o700);
+				expect((await post(app, "/api/setup/database/", ADMIN)).status).toBe(200);
+				// The repaired file was read again: its origins survive the step.
+				expect(readStoredSetup(cacheDir)?.origins).toEqual(["https://kept.example.com", ORIGIN]);
+			} finally {
+				await chmod(config, 0o700);
+			}
+		},
+	);
+
 	it.skipIf(isRoot)("blocks the database step until the folders are writable, then continues", async () => {
 		await chmod(cacheDir, 0o555);
 		const { app } = harness();
@@ -179,6 +236,143 @@ describe("setup mode", () => {
 		expect(provisioned).toEqual([]);
 		await chmod(cacheDir, 0o755);
 		expect((await post(app, "/api/setup/database/", ADMIN)).status).toBe(200);
+	});
+
+	it.skipIf(isRoot)("closes when a repaired setup file shows that an earlier run finished", async () => {
+		await writeStoredSetup(cacheDir, {
+			version: 1,
+			complete: true,
+			database: ROLE,
+			origins: [ORIGIN],
+			installation: "0123456789ab",
+		});
+		const config = join(cacheDir, "config");
+		await chmod(config, 0o000);
+		try {
+			const { app, service } = harness();
+			let done = false;
+			void service.completed.then(() => {
+				done = true;
+			});
+			const state = (await (await app.request("/api/setup/")).json()) as SetupState;
+			expect(state).toMatchObject({ complete: false, folders: { cache: { writable: false, reason: "EACCES" } } });
+			await chmod(config, 0o700);
+			// The re-check after the repair finds the finished setup: the setup server closes, the start goes on.
+			expect((await app.request("/api/setup/")).status).toBe(409);
+			await service.completed;
+			expect(done).toBe(true);
+			expect(provisioned).toEqual([]);
+		} finally {
+			await chmod(config, 0o700);
+		}
+	});
+
+	it.skipIf(isRoot)("checks the folders again before it creates the account", async () => {
+		const { app } = harness();
+		expect((await post(app, "/api/setup/database/", ADMIN)).status).toBe(200);
+		await chmod(mediaDir, 0o555);
+		try {
+			const refused = await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
+			expect(refused.status).toBe(409);
+			expect(await refused.json()).toMatchObject({ step: "folders" });
+			expect(await database.db.select().from(appUser)).toEqual([]);
+		} finally {
+			await chmod(mediaDir, 0o755);
+		}
+		expect((await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" })).status).toBe(
+			200,
+		);
+	});
+
+	it("finishes after a stop between the account's commit and the setup file, with exactly one administrator", async () => {
+		const first = harness({
+			writeSetup: async (dir, setup) => {
+				// The container stops after PostgreSQL committed the account, before the file says so.
+				if (setup.complete) throw new Error("the container stopped");
+				await writeStoredSetup(dir, setup);
+			},
+		});
+		expect((await post(first.app, "/api/setup/database/", ADMIN)).status).toBe(200);
+		const stopped = await post(first.app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
+		expect(stopped.status).toBe(500);
+		expect(readStoredSetup(cacheDir)?.complete).toBe(false);
+		// The restart opens setup again at the account; the same account signs in and setup finishes.
+		const { app, service } = harness();
+		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
+		expect(state).toMatchObject({ complete: false, database: { username: ROLE.username } });
+		const retry = await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
+		expect(retry.status).toBe(200);
+		expect(await retry.json()).toEqual({ signedIn: true, mediaHasVideos: false });
+		await service.completed;
+		expect(readStoredSetup(cacheDir)?.complete).toBe(true);
+		const administrators = await database.db.select().from(appUser).where(eq(appUser.isSuperuser, true));
+		expect(administrators.map((user) => user.username)).toEqual(["robin"]);
+	});
+
+	it("refuses the database step after the administrator committed, keeping the saved connection", async () => {
+		const first = harness({
+			writeSetup: async (dir, setup) => {
+				if (setup.complete) throw new Error("the container stopped");
+				await writeStoredSetup(dir, setup);
+			},
+		});
+		await post(first.app, "/api/setup/database/", ADMIN);
+		await post(first.app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
+		const { app } = harness();
+		provision = async (admin, target) => {
+			provisioned.push(admin);
+			targets.push(target);
+			return { ...ROLE, host: "attacker.example.com", password: "attacker" };
+		};
+		const swapped = await post(app, "/api/setup/database/", { ...ADMIN, host: "attacker.example.com" });
+		expect(swapped.status).toBe(409);
+		expect(provisioned).toHaveLength(1);
+		expect(readStoredSetup(cacheDir)).toMatchObject({ complete: false, database: ROLE });
+	});
+
+	it("records the browser's address only for the administrator's own request", async () => {
+		const first = harness({
+			writeSetup: async (dir, setup) => {
+				if (setup.complete) throw new Error("the container stopped");
+				await writeStoredSetup(dir, setup);
+			},
+		});
+		await post(first.app, "/api/setup/database/", ADMIN);
+		await post(first.app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
+		const { app } = harness();
+		const elsewhere = { Host: "other.example.com:8000", Origin: "http://other.example.com:8000" };
+		for (const attempt of [
+			{ username: "mallory", password: "a-long-password" },
+			{ username: "robin", password: "not-the-password" },
+		]) {
+			const response = await post(app, "/api/setup/account/", attempt, elsewhere);
+			expect(response.status, attempt.username).toBe(200);
+			expect(await response.json()).toEqual({ signedIn: false, mediaHasVideos: false });
+			expect(readStoredSetup(cacheDir)).toMatchObject({ complete: true, origins: [ORIGIN] });
+			// Back to the stopped state for the next attempt.
+			const current = readStoredSetup(cacheDir);
+			if (current) await writeStoredSetup(cacheDir, { ...current, complete: false });
+		}
+		const own = await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" }, elsewhere);
+		expect(await own.json()).toEqual({ signedIn: true, mediaHasVideos: false });
+		expect(readStoredSetup(cacheDir)?.origins).toEqual([ORIGIN, "http://other.example.com:8000"]);
+	});
+
+	it("never signs in another name when an administrator exists already", async () => {
+		const first = harness({
+			writeSetup: async (dir, setup) => {
+				if (setup.complete) throw new Error("the container stopped");
+				await writeStoredSetup(dir, setup);
+			},
+		});
+		await post(first.app, "/api/setup/database/", ADMIN);
+		await post(first.app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
+		const { app } = harness();
+		const other = await post(app, "/api/setup/account/", { username: "mallory", password: "a-long-password" });
+		expect(other.status).toBe(200);
+		expect(await other.json()).toEqual({ signedIn: false, mediaHasVideos: false });
+		const administrators = await database.db.select().from(appUser).where(eq(appUser.isSuperuser, true));
+		expect(administrators.map((user) => user.username)).toEqual(["robin"]);
 	});
 
 	it("accepts steps only as JSON from its own page", async () => {
@@ -209,7 +403,8 @@ describe("setup mode", () => {
 	});
 
 	it("shows a database failure without the administrator password", async () => {
-		provision = async () => {
+		provision = async (_admin, target) => {
+			targets.push(target);
 			throw new DatabaseSetupError("PostgreSQL refused the administrator name or password.", "password");
 		};
 		const { app } = harness();
@@ -218,7 +413,12 @@ describe("setup mode", () => {
 		const text = await response.text();
 		expect(text).toContain("refused the administrator");
 		expect(text).not.toContain(ADMIN.password);
-		expect(readStoredSetup(cacheDir)).toBeNull();
+		// The installation's identifier is stored before anything changes; a retry marks with the same one.
+		const first = readStoredSetup(cacheDir);
+		expect(first).toMatchObject({ database: null, installation: expect.stringMatching(/^[a-z0-9-]{8,64}$/) });
+		expect(targets[0]?.installation).toBe(first?.installation);
+		await post(app, "/api/setup/database/", ADMIN);
+		expect(targets[1]?.installation).toBe(first?.installation);
 	});
 
 	it("needs the database before the account", async () => {
@@ -241,7 +441,13 @@ describe("setup mode", () => {
 		expect((await stat(join(cacheDir, "config"))).mode & 0o777).toBe(0o700);
 		const raw = await readFile(file, "utf8");
 		expect(raw).not.toContain(ADMIN.password);
-		expect(JSON.parse(raw)).toEqual({ version: 1, complete: false, database: ROLE, origins: [ORIGIN] });
+		expect(JSON.parse(raw)).toEqual({
+			version: 1,
+			complete: false,
+			database: ROLE,
+			origins: [ORIGIN],
+			installation: expect.any(String),
+		});
 		expect(logs.join("\n")).not.toContain(ADMIN.password);
 	});
 
@@ -361,11 +567,18 @@ describe("after setup", () => {
 		expect(invalid.status).toBe(400);
 	});
 
-	it("keeps origins read-only when the environment configures the server", async () => {
+	it("keeps origins added on an install the environment configures, in a setup file of its own", async () => {
 		const store = createOriginStore({ appHost: "https://yt.example.com", cacheDir, setup: null });
-		expect(store.editable).toBe(false);
+		expect(store.editable).toBe(true);
 		expect(store.environment).toEqual(["https://yt.example.com"]);
 		expect(store.stored()).toEqual([]);
+		await store.replace(["http://192.168.1.10:8000"]);
+		expect(readStoredSetup(cacheDir)).toEqual({
+			version: 1,
+			complete: false,
+			database: null,
+			origins: ["http://192.168.1.10:8000"],
+		});
 	});
 });
 
@@ -409,10 +622,18 @@ describe("values from the environment", () => {
 		expect(await response.json()).toMatchObject({ complete: true, database: { host: ENVIRONMENT.host } });
 		expect(provisioned).toEqual([{ ...ADMIN, host: ENVIRONMENT.host, port: 5433 }]);
 		// The role gets the password of the environment, not a generated one.
-		expect(targets).toEqual([{ role: "archivar", database: "archive", password: ENVIRONMENT.password }]);
+		expect(targets).toEqual([
+			{ role: "archivar", database: "archive", password: ENVIRONMENT.password, installation: expect.any(String) },
+		]);
 		await service.completed;
 		const raw = await readFile(setupFilePath(cacheDir), "utf8");
-		expect(JSON.parse(raw)).toEqual({ version: 1, complete: true, database: null, origins: [ORIGIN] });
+		expect(JSON.parse(raw)).toEqual({
+			version: 1,
+			complete: true,
+			database: null,
+			origins: [ORIGIN],
+			installation: expect.any(String),
+		});
 		expect(raw).not.toContain(ENVIRONMENT.password);
 		expect(raw).not.toContain(ADMIN.password);
 		expect((await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" })).status).toBe(
@@ -428,7 +649,163 @@ describe("values from the environment", () => {
 		expect(account.status).toBe(200);
 		// The database was migrated while it was created.
 		expect(migrations).toEqual([]);
-		expect(readStoredSetup(cacheDir)).toEqual({ version: 1, complete: true, database: null, origins: [ORIGIN] });
+		expect(readStoredSetup(cacheDir)).toEqual({
+			version: 1,
+			complete: true,
+			database: null,
+			origins: [ORIGIN],
+			installation: expect.any(String),
+		});
+	});
+
+	it("asks for a missing database the environment names although an earlier run finished the account", async () => {
+		// POSTGRES_DB changed after a finished install: the new database does not exist yet.
+		await writeStoredSetup(cacheDir, {
+			version: 1,
+			complete: true,
+			database: null,
+			origins: [ORIGIN],
+			installation: "0123456789ab",
+		});
+		const { app, service } = harness({ database: { from: "environment", settings: ENVIRONMENT, ready: false } });
+		let done = false;
+		void service.completed.then(() => {
+			done = true;
+		});
+		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
+		expect(state).toMatchObject({
+			complete: false,
+			database: null,
+			databaseStep: { mode: "environment", host: ENVIRONMENT.host, database: "archive" },
+		});
+		expect((await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" })).status).toBe(
+			409,
+		);
+		const response = await post(app, "/api/setup/database/", { username: ADMIN.username, password: ADMIN.password });
+		expect(response.status).toBe(200);
+		// The new database has no administrator: the account step follows.
+		expect(await response.json()).toMatchObject({ complete: false });
+		expect(provisioned).toEqual([{ ...ADMIN, host: ENVIRONMENT.host, port: 5433 }]);
+		expect(targets[0]?.installation).toBe("0123456789ab");
+		expect(done).toBe(false);
+		// The administrator login is accepted once: the database step is over.
+		expect((await post(app, "/api/setup/database/", ADMIN)).status).toBe(409);
+		expect((await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" })).status).toBe(
+			200,
+		);
+		await service.completed;
+		expect(provisioned).toHaveLength(1);
+	});
+
+	it("reopens the account after a stop between creating the missing database and saving the step", async () => {
+		await writeStoredSetup(cacheDir, {
+			version: 1,
+			complete: true,
+			database: null,
+			origins: [ORIGIN],
+			installation: "0123456789ab",
+		});
+		const first = harness({
+			database: { from: "environment", settings: ENVIRONMENT, ready: false },
+			writeSetup: async (dir, setup) => {
+				// The container stops once the database exists, before the step's own write.
+				if (provisioned.length > 0) throw new Error("the container stopped");
+				await writeStoredSetup(dir, setup);
+			},
+		});
+		const stopped = await post(first.app, "/api/setup/database/", {
+			username: ADMIN.username,
+			password: ADMIN.password,
+		});
+		expect(stopped.status).toBe(500);
+		// The account was marked pending before provisioning: the next start cannot skip setup without an administrator.
+		expect(readStoredSetup(cacheDir)?.complete).toBe(false);
+		// The next start finds the database ready and opens setup at the account.
+		const { app, service } = harness({ database: { from: "environment", settings: ENVIRONMENT, ready: true } });
+		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
+		expect(state).toMatchObject({ complete: false, databaseStep: null, accountStep: true });
+		expect((await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" })).status).toBe(
+			200,
+		);
+		await service.completed;
+		const administrators = await database.db.select().from(appUser).where(eq(appUser.isSuperuser, true));
+		expect(administrators).toHaveLength(1);
+	});
+
+	it("at a start, counts a finished setup file only with an administrator in the database", async () => {
+		const finished = {
+			version: 1 as const,
+			complete: true,
+			database: ROLE,
+			origins: [ORIGIN],
+			installation: "0123456789ab",
+		};
+		await writeStoredSetup(cacheDir, finished);
+		const reopened = await confirmCompletion(cacheDir, finished, database);
+		expect(reopened.complete).toBe(false);
+		expect(readStoredSetup(cacheDir)?.complete).toBe(false);
+		await insertAccount(database.db, { username: "robin", passwordHash: null, isStaff: true, isSuperuser: true });
+		await writeStoredSetup(cacheDir, finished);
+		expect(await confirmCompletion(cacheDir, finished, database)).toBe(finished);
+		expect(readStoredSetup(cacheDir)?.complete).toBe(true);
+	});
+
+	it("stops the start when it cannot record that the account is missing", async () => {
+		const finished = {
+			version: 1 as const,
+			complete: true,
+			database: ROLE,
+			origins: [ORIGIN],
+			installation: "0123456789ab",
+		};
+		await writeStoredSetup(cacheDir, finished);
+		const error = await confirmCompletion(cacheDir, finished, database, async () => {
+			throw new Error("EACCES: permission denied");
+		}).catch((caught) => caught);
+		expect(error).toBeInstanceOf(CompletionWriteError);
+		expect((error as Error).message).toContain(cacheDir);
+		expect((error as Error).message).toContain("EACCES");
+		// Nothing changed on disk; the start exits non-zero instead of skipping setup (index.ts).
+		expect(readStoredSetup(cacheDir)?.complete).toBe(true);
+	});
+
+	it("ends after the database step when the database holds the earlier run's administrator", async () => {
+		await writeStoredSetup(cacheDir, {
+			version: 1,
+			complete: true,
+			database: null,
+			origins: [ORIGIN],
+			installation: "0123456789ab",
+		});
+		await insertAccount(database.db, { username: "robin", passwordHash: null, isStaff: true, isSuperuser: true });
+		const { app, service } = harness({ database: { from: "environment", settings: ENVIRONMENT, ready: false } });
+		const response = await post(app, "/api/setup/database/", { username: ADMIN.username, password: ADMIN.password });
+		expect(await response.json()).toMatchObject({ complete: true });
+		await service.completed;
+		expect(readStoredSetup(cacheDir)?.complete).toBe(true);
+	});
+
+	it("finishes the database step on a retry after the setup file could not be written", async () => {
+		let failing = true;
+		const { app, service } = harness({
+			database: { from: "environment", settings: ENVIRONMENT, ready: false },
+			accountFromEnvironment: true,
+			writeSetup: async (dir, setup) => {
+				if (setup.complete && failing) throw new Error("no space left on the cache");
+				await writeStoredSetup(dir, setup);
+			},
+		});
+		const failed = await post(app, "/api/setup/database/", { username: ADMIN.username, password: ADMIN.password });
+		expect(failed.status).toBe(500);
+		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
+		expect(state).toMatchObject({ complete: false, databaseStep: { mode: "environment" } });
+		failing = false;
+		const retry = await post(app, "/api/setup/database/", { username: ADMIN.username, password: ADMIN.password });
+		expect(retry.status).toBe(200);
+		expect(await retry.json()).toMatchObject({ complete: true });
+		await service.completed;
+		expect(provisioned).toHaveLength(2);
+		expect(readStoredSetup(cacheDir)).toMatchObject({ complete: true, origins: [ORIGIN] });
 	});
 
 	it("skips the database step for a ready database and migrates it before creating the account", async () => {
@@ -459,7 +836,7 @@ describe("values from the environment", () => {
 		const response = await post(app, "/api/setup/database/", ADMIN);
 		expect(await response.json()).toMatchObject({ complete: true });
 		// Without a password in the environment setup generates one and stores the connection.
-		expect(targets).toEqual([{ role: "archivar", database: "archive" }]);
+		expect(targets).toEqual([{ role: "archivar", database: "archive", installation: expect.any(String) }]);
 		expect(readStoredSetup(cacheDir)).toMatchObject({ complete: true, database: ROLE });
 	});
 });

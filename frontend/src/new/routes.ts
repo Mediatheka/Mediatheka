@@ -21,6 +21,7 @@ const NewRoutes = {
   Settings: '/settings/',
   SettingsTopic: (slug: string) => `/settings/${segment(slug)}/`,
   Login: '/login/',
+  Setup: '/setup/',
   Video: (id: string) => `/video/${segment(id)}`,
   VideoAtTimestamp: (id: string, timestamp: string) =>
     `/video/${segment(id)}/?t=${segment(timestamp)}`,

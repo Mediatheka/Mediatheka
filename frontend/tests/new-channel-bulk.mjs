@@ -35,7 +35,7 @@ test('bulk channel actions state their consequences and use their own routes', a
     assert.equal(plain.title, 'Subscribe to 99 channels?');
     // Subscribe all is an admin action: its confirm is secondary unless checks will delete videos.
     assert.equal(plain.variant, 'secondary');
-    assert.doesNotMatch(plain.description, /Archive all|delete/);
+    assert.doesNotMatch(plain.description, /Keep everything|delete/);
     const risky = subscribeAllConfirmation({
       count: 2,
       with_window: 1,

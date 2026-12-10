@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -9,11 +9,11 @@ import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { writeStoredSetup } from "../../shared/lib/setup-file.ts";
 import {
 	type AdminLogin,
-	DATABASE_MARK,
 	DatabaseSetupError,
+	databaseMark,
 	probeApplicationDatabase,
 	provisionDatabase,
-	ROLE_MARK,
+	roleMark,
 } from "./database.ts";
 import { scramVerifier } from "./scram.ts";
 
@@ -44,10 +44,21 @@ describe("scramVerifier", () => {
 	});
 });
 
+describe("scramVerifier with spaces", () => {
+	it("accepts printable ASCII with spaces, the rule setup checks", () => {
+		expect(scramVerifier("a pass phrase")).toMatch(/^SCRAM-SHA-256\$4096:/);
+		expect(() => scramVerifier("pässwörd")).toThrow("printable ASCII");
+	});
+});
+
 describe.skipIf(!otherVersionUrl)("a PostgreSQL server of another major version", () => {
 	it("is refused before anything changes", async () => {
 		const login = loginFrom(otherVersionUrl ?? "");
-		const error = await provisionDatabase(login, { migrate: async () => {}, log: () => {} }).catch((caught) => caught);
+		const error = await provisionDatabase(login, {
+			installation: randomUUID(),
+			migrate: async () => {},
+			log: () => {},
+		}).catch((caught) => caught);
 		expect(error).toBeInstanceOf(DatabaseSetupError);
 		expect((error as Error).message).toMatch(
 			/^YouTube Archivar needs PostgreSQL 18; the server at .* runs PostgreSQL \d+\.$/,
@@ -72,7 +83,8 @@ describe.skipIf(!adminUrl)("the database step on PostgreSQL 18", () => {
 			await database.close();
 		}
 	};
-	const options = { role, database: name, migrate, log: (line: string) => logs.push(line) };
+	const installation = randomUUID();
+	const options = { installation, role, database: name, migrate, log: (line: string) => logs.push(line) };
 
 	// The returned function runs once after all tests of this block.
 	beforeAll(() => async () => {
@@ -152,13 +164,13 @@ describe.skipIf(!adminUrl)("the database step on PostgreSQL 18", () => {
 			rolreplication: false,
 			rolbypassrls: false,
 			rolcanlogin: true,
-			comment: ROLE_MARK,
+			comment: roleMark(installation),
 		});
 		const [database] = await sql`
 			SELECT pg_get_userbyid(datdba) AS owner, shobj_description(oid, 'pg_database') AS comment
 			FROM pg_database WHERE datname = ${name}
 		`;
-		expect(database).toEqual({ owner: role, comment: DATABASE_MARK });
+		expect(database).toEqual({ owner: role, comment: databaseMark(installation) });
 		const target = postgres({ ...admin, database: name, max: 1, onnotice: () => {} });
 		try {
 			const [trgm] = await target`SELECT count(*)::int AS count FROM pg_extension WHERE extname = 'pg_trgm'`;
@@ -238,8 +250,8 @@ describe.skipIf(!adminUrl)("the database step on PostgreSQL 18", () => {
 			POSTGRES_USER: fromEnvironment,
 			POSTGRES_PASSWORD: `template-password-${suffix}`,
 		};
-		// What the start finds: the role cannot sign in yet, so setup shows its database screen.
-		expect(await probeApplicationDatabase(settings)).toBe("missing");
+		// What the start finds: PostgreSQL refuses a role that does not exist like a wrong password.
+		expect(await probeApplicationDatabase(settings)).toBe("refused");
 		const stored = await provisionDatabase(admin, {
 			...options,
 			role: fromEnvironment,
@@ -258,8 +270,10 @@ describe.skipIf(!adminUrl)("the database step on PostgreSQL 18", () => {
 		} finally {
 			await target.end();
 		}
-		expect(await probeApplicationDatabase(settings)).toBe("missing");
+		expect(await probeApplicationDatabase(settings)).toBe("no-trgm");
+		// The role signs in, the database is gone: positive evidence that it does not exist.
 		await sql.unsafe(`DROP DATABASE "${fromEnvironment}" WITH (FORCE)`);
+		expect(await probeApplicationDatabase(settings)).toBe("missing");
 		await sql.unsafe(`DROP ROLE "${fromEnvironment}"`);
 	});
 
@@ -285,8 +299,12 @@ describe.skipIf(!adminUrl)("the database step on PostgreSQL 18", () => {
 		const [row] = await sql`
 			SELECT shobj_description(oid, 'pg_authid') AS comment FROM pg_roles WHERE rolname = ${fromEnvironment}
 		`;
-		// Setup leaves what it did not create unmarked.
+		// Setup leaves the role it did not create unmarked; the empty database it took over is now marked.
 		expect(row?.comment).toBeNull();
+		const [database] = await sql`
+			SELECT shobj_description(oid, 'pg_database') AS comment FROM pg_database WHERE datname = ${fromEnvironment}
+		`;
+		expect(database?.comment).toBe(databaseMark(installation));
 		expect(
 			await probeApplicationDatabase({
 				POSTGRES_HOST: admin.host,
@@ -296,6 +314,183 @@ describe.skipIf(!adminUrl)("the database step on PostgreSQL 18", () => {
 				POSTGRES_PASSWORD: password,
 			}),
 		).toBe("ready");
+		await sql.unsafe(`DROP DATABASE "${fromEnvironment}" WITH (FORCE)`);
+		await sql.unsafe(`DROP ROLE "${fromEnvironment}"`);
+	});
+
+	it("never takes over the role or database of another installation with the same names", async () => {
+		const first = await provisionDatabase(admin, options);
+		const error = await provisionDatabase(admin, { ...options, installation: randomUUID() }).catch((caught) => caught);
+		expect(error).toBeInstanceOf(DatabaseSetupError);
+		expect((error as Error).message).toContain(`A role named ${role} already exists`);
+		// The first installation still signs in: its password was not rotated.
+		await expect(asRole(first)).resolves.toBeDefined();
+	});
+
+	it("refuses an unmarked database that holds only a function or a type, and leaves it alone", async () => {
+		for (const statement of [
+			"CREATE FUNCTION public.kept() RETURNS int LANGUAGE sql AS 'SELECT 1'",
+			"CREATE TYPE public.kept AS ENUM ('a')",
+			"CREATE SCHEMA kept",
+		]) {
+			await sql.unsafe(`CREATE DATABASE "${foreign}"`);
+			const other = postgres({ ...admin, database: foreign, max: 1, onnotice: () => {} });
+			try {
+				await other.unsafe(statement);
+			} finally {
+				await other.end();
+			}
+			const error = await provisionDatabase(admin, { ...options, database: foreign }).catch((caught) => caught);
+			expect(error, statement).toBeInstanceOf(DatabaseSetupError);
+			expect((error as Error).message).toContain(`A database named ${foreign} already exists`);
+			const [row] = await sql`
+				SELECT pg_get_userbyid(datdba) AS owner, shobj_description(oid, 'pg_database') AS comment
+				FROM pg_database WHERE datname = ${foreign}
+			`;
+			expect(row?.owner, statement).not.toBe(role);
+			expect(row?.comment, statement).toBeNull();
+			await sql.unsafe(`DROP DATABASE "${foreign}" WITH (FORCE)`);
+		}
+	});
+
+	it("refuses a hand-made role with more rights than signing in, without changing it", async () => {
+		const password = `privileged-${suffix}`;
+		for (const [grant, check] of [
+			["ALTER ROLE {role} CREATEDB", "rolcreatedb"],
+			["GRANT pg_read_all_data TO {role}", null],
+		] as const) {
+			await sql.unsafe(`CREATE ROLE "${fromEnvironment}" LOGIN PASSWORD '${password}'`);
+			await sql.unsafe(grant.replace("{role}", `"${fromEnvironment}"`));
+			const error = await provisionDatabase(admin, {
+				...options,
+				role: fromEnvironment,
+				database: fromEnvironment,
+				password,
+			}).catch((caught) => caught);
+			expect(error, grant).toBeInstanceOf(DatabaseSetupError);
+			expect((error as Error).message).toContain("with more rights than signing in");
+			if (check) {
+				const [row] = await sql.unsafe(`SELECT ${check} AS value FROM pg_roles WHERE rolname = '${fromEnvironment}'`);
+				expect(row?.value).toBe(true);
+			}
+			const [database] = await sql`SELECT count(*)::int AS count FROM pg_database WHERE datname = ${fromEnvironment}`;
+			expect(database?.count).toBe(0);
+			await sql.unsafe(`DROP ROLE "${fromEnvironment}"`);
+		}
+	});
+
+	it("refuses a password it cannot send as a SCRAM verifier before any statement", async () => {
+		const error = await provisionDatabase(admin, {
+			...options,
+			role: fromEnvironment,
+			database: fromEnvironment,
+			password: "pässwörd",
+		}).catch((caught) => caught);
+		expect(error).toBeInstanceOf(DatabaseSetupError);
+		expect((error as Error).message).toContain("printable ASCII");
+		const [row] = await sql`SELECT count(*)::int AS count FROM pg_roles WHERE rolname = ${fromEnvironment}`;
+		expect(row?.count).toBe(0);
+	});
+
+	it("creates and marks a role in one transaction, so a run stopped in between leaves nothing to block the next", async () => {
+		const fresh = { ...options, role: fromEnvironment, database: fromEnvironment };
+		const stopped = await provisionDatabase(admin, {
+			...fresh,
+			roleCreated: async () => {
+				throw new Error("the container stopped");
+			},
+		}).catch((caught) => caught);
+		expect(stopped).toBeInstanceOf(DatabaseSetupError);
+		const [left] = await sql`SELECT count(*)::int AS count FROM pg_roles WHERE rolname = ${fromEnvironment}`;
+		expect(left?.count).toBe(0);
+		const stored = await provisionDatabase(admin, fresh);
+		await expect(asRole(stored)).resolves.toBeDefined();
+		await sql.unsafe(`DROP DATABASE "${fromEnvironment}" WITH (FORCE)`);
+		await sql.unsafe(`DROP ROLE "${fromEnvironment}"`);
+	});
+
+	it("never uses a template or one of PostgreSQL's own databases, before any role changes", async () => {
+		const fresh = { ...options, role: fromEnvironment, password: `template-${suffix}` };
+		for (const reserved of ["postgres", "template0", "template1"]) {
+			const error = await provisionDatabase(admin, { ...fresh, database: reserved }).catch((caught) => caught);
+			expect(error, reserved).toBeInstanceOf(DatabaseSetupError);
+			expect((error as Error).message).toContain(`PostgreSQL's own database ${reserved}`);
+		}
+		// An empty database marked as a template would pass the emptiness check: the mark alone refuses it.
+		await sql.unsafe(`CREATE DATABASE "${foreign}" IS_TEMPLATE true`);
+		const error = await provisionDatabase(admin, { ...fresh, database: foreign }).catch((caught) => caught);
+		expect(error).toBeInstanceOf(DatabaseSetupError);
+		expect((error as Error).message).toContain(`The database ${foreign} is a template`);
+		const [role] = await sql`SELECT count(*)::int AS count FROM pg_roles WHERE rolname = ${fromEnvironment}`;
+		expect(role?.count).toBe(0);
+		const [database] = await sql`
+			SELECT pg_get_userbyid(datdba) AS owner, shobj_description(oid, 'pg_database') AS comment, datistemplate
+			FROM pg_database WHERE datname = ${foreign}
+		`;
+		expect(database).toMatchObject({ owner: admin.username, comment: null, datistemplate: true });
+		await sql.unsafe(`ALTER DATABASE "${foreign}" IS_TEMPLATE false`);
+		await sql.unsafe(`DROP DATABASE "${foreign}" WITH (FORCE)`);
+	});
+
+	it("refuses an unmarked database whose only content is no table, function or type, and leaves it intact", async () => {
+		for (const statement of [
+			"SELECT lo_from_bytea(0, 'precious'::bytea)",
+			"CREATE PUBLICATION kept",
+			"CREATE FOREIGN DATA WRAPPER kept",
+			'CREATE COLLATION public.kept FROM "C"',
+			"CREATE TEXT SEARCH CONFIGURATION public.kept (COPY = simple)",
+			"CREATE CAST (bytea AS text) WITHOUT FUNCTION",
+		]) {
+			await sql.unsafe(`CREATE DATABASE "${foreign}"`);
+			await sql.unsafe(`COMMENT ON DATABASE "${foreign}" IS 'someone else''s'`);
+			const other = postgres({ ...admin, database: foreign, max: 1, onnotice: () => {} });
+			try {
+				await other.unsafe(statement);
+			} finally {
+				await other.end();
+			}
+			const error = await provisionDatabase(admin, { ...options, database: foreign }).catch((caught) => caught);
+			expect(error, statement).toBeInstanceOf(DatabaseSetupError);
+			expect((error as Error).message).toContain(`A database named ${foreign} already exists`);
+			const [row] = await sql`
+				SELECT pg_get_userbyid(datdba) AS owner, shobj_description(oid, 'pg_database') AS comment
+				FROM pg_database WHERE datname = ${foreign}
+			`;
+			expect(row, statement).toMatchObject({ owner: admin.username, comment: "someone else's" });
+			if (statement.startsWith("SELECT lo_")) {
+				const check = postgres({ ...admin, database: foreign, max: 1, onnotice: () => {} });
+				try {
+					const [object] = await check`SELECT convert_from(lo_get(oid), 'UTF8') AS data FROM pg_largeobject_metadata`;
+					expect(object?.data).toBe("precious");
+				} finally {
+					await check.end();
+				}
+			}
+			await sql.unsafe(`DROP DATABASE "${foreign}" WITH (FORCE)`);
+		}
+	});
+
+	it("creates a role whose environment password is a passphrase with spaces, and it signs in", async () => {
+		const password = `correct horse battery staple ${suffix}`;
+		const stored = await provisionDatabase(admin, {
+			...options,
+			role: fromEnvironment,
+			database: fromEnvironment,
+			password,
+		});
+		expect(stored.password).toBe(password);
+		await expect(asRole(stored)).resolves.toBeDefined();
+		expect(
+			await probeApplicationDatabase({
+				POSTGRES_HOST: admin.host,
+				POSTGRES_PORT: admin.port,
+				POSTGRES_DB: fromEnvironment,
+				POSTGRES_USER: fromEnvironment,
+				POSTGRES_PASSWORD: password,
+			}),
+		).toBe("ready");
+		await sql.unsafe(`DROP DATABASE "${fromEnvironment}" WITH (FORCE)`);
+		await sql.unsafe(`DROP ROLE "${fromEnvironment}"`);
 	});
 
 	it("names an unreachable server", async () => {

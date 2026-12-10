@@ -1,16 +1,122 @@
 # Unraid installation
 
-The Unraid template is `unraid/youtube-archivar.xml`. It is not published in Community Applications yet. Every value
-containing `UNDECIDED` (image repository, registry page, project and support links, template URL, icon) is a
-placeholder: replace the repository with the image you run before you install. The container name
-`YouTube-Archivar` is a working value; the public name awaits the maintainer's confirmation.
+YouTube Archivar installs from Unraid's Community Applications (CA): search for it under Apps, choose Install, check
+the three entries, Apply, and open the Web UI. The setup does the rest.
 
-## PostgreSQL 18
+> **Until the CA listing exists:** the template is `unraid/youtube-archivar.xml` in this repository. Copy it to
+> `/boot/config/plugins/dockerMan/templates-user/my-YouTube-Archivar.xml`, then choose it under Docker → Add
+> Container → Template. Every value containing `UNDECIDED` (image repository, registry page, project and support
+> links, template URL, icon) is a placeholder: replace the repository with the image you run before you install. The
+> container name `YouTube-Archivar` is a working value; the public name awaits the maintainer's confirmation.
 
-YouTube Archivar needs a PostgreSQL 18 server that it reaches over the network, for example a PostgreSQL 18 container
-on the same Unraid server. The application never uses the database administrator's credentials. Once, as the database
-administrator, create the restricted application role, its database and the `pg_trgm` extension (the same steps as
-`docker_assets/postgres-init/10-app-role.sh` in local development):
+## What you need
+
+- A **PostgreSQL 18 server** the container reaches over the network, for example a PostgreSQL 18 container on the same
+  Unraid server.
+- Its **administrator login**, for example the `postgres` user and its password. The setup uses it once to create
+  YouTube Archivar's own restricted role and database; it is never stored, logged or kept in the Unraid template.
+
+## Install
+
+In Apps, search for YouTube Archivar and choose Install. The form shows three entries:
+
+- **Web UI port** `8000`.
+- **Media** (`/youtube` in the container), for example `/mnt/user/youtube-archivar/media/`: the videos, one folder per
+  channel (`<channel_id>/<video_id>.mp4`).
+- **Cache** (`/cache`), for example `/mnt/user/appdata/youtube-archivar/cache/`: the setup's settings
+  (`config/setup.json`), thumbnails, artwork, the native backups in `backup/`. Back it up
+  separately; database dumps hold no files.
+
+Choose Apply, then open the Web UI. The container always starts; until the setup is done it answers every page with the
+setup and every API request with `503`, and the worker does not run.
+
+### Setup
+
+1. **Folders.** The container runs as Unraid's `nobody:users` (`99:100`, the **Extra Parameters** `--user 99:100`), and a
+   folder Docker creates on its own belongs to root. The screen shows whether the server can write Media and Cache and,
+   for each one it cannot write, the exact command to run in the Unraid terminal, for example
+   `chown -R 99:100 /mnt/user/appdata/youtube-archivar/cache/`. Run it, then choose Check again; Continue opens once
+   both folders are writable. Channel folders inside Media the server cannot write are named in a warning: downloads
+   into them fail until you run the command for Media.
+2. **Database.** Enter the PostgreSQL server's host and port and its administrator name and password. The setup checks
+   that the server runs PostgreSQL 18, then creates the role `youtube_archivar` (`LOGIN NOSUPERUSER NOCREATEDB
+   NOCREATEROLE NOREPLICATION NOBYPASSRLS`) with a generated password, the database `youtube_archivar` it owns and the
+   `pg_trgm` extension, then creates the tables as that role. Only the role's connection is stored, in
+   `/cache/config/setup.json` (mode `0600`), with a random identifier of this installation that marks the role and
+   database it created. The setup never changes a role or a database another installation or anyone else created: it
+   takes over only a database that is empty (nothing created after PostgreSQL's own objects: no schema, table,
+   function, type, extension, large object, publication or any other object), never a template or PostgreSQL's own
+   `postgres`, `template0` and `template1`, and reports anything else instead. Running the step again resets the password of the role it created.
+3. **Account.** Choose the first administrator's name and password (at least 8 characters). You land signed in.
+4. **Done.** If Media already holds videos in the `<channel_id>/<video_id>.mp4` layout, the setup offers the
+   filesystem rescan, which adds them to the library; otherwise it opens Home.
+
+The setup accepts requests only from its own page. It records the address you ran it at as an accepted web address;
+add or remove addresses under Settings → System → Web addresses, for example when you add a reverse proxy. This works
+on installs configured by environment variables too; their addresses join `APP_HOST`'s. Once the
+first administrator exists, the setup endpoints answer `404` and every later start skips the setup.
+
+## Values in the template
+
+Every other entry is optional and under *Show more settings*. Whatever you enter there skips or pre-fills the matching
+setup step; empty entries count as not set (Unraid passes every entry, an empty one as an empty value).
+
+- **Database** (`POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD` or
+  `POSTGRES_PASSWORD_FILE`):
+  - Without `POSTGRES_PASSWORD` the setup asks for the database. A host, port, database or role name given here
+    pre-fills that screen and names what the setup creates.
+  - With `POSTGRES_PASSWORD` the template names the database completely. At each start the setup step signs in as that
+    role. When the database exists and has `pg_trgm`, the setup stays closed. It shows only the database screen, with
+    the server, role and database from the template, on positive evidence that they were never created: the role signs
+    in but its database does not exist, or PostgreSQL refuses the role while the Cache folder is still empty or holds nothing
+    but its `config` folder (a first start; any other entry, hidden ones too, counts as an earlier start). It asks once for the administrator login, then creates the role with **the password from the template**
+    (printable ASCII, spaces allowed), its database and `pg_trgm`, and stores none of it: the template stays the source.
+  - On an install that ran before, a refused role (for example a changed password) or a database without `pg_trgm`
+    never reopens the setup: the start fails with the cause in the log, as without the setup, so the first visitor can
+    never take over a running installation.
+  - A database the template names that does not exist (for example after changing `POSTGRES_DB`) reopens only its
+    database screen, even on a finished install. Afterwards the setup ends if that database holds an administrator,
+    and asks for the first administrator otherwise.
+  - A role you created by hand is used as it is when it signs in with that password and holds no rights beyond signing
+    in (no `SUPERUSER`, `CREATEDB`, `CREATEROLE`, `REPLICATION`, `BYPASSRLS` and no membership in a privileged
+    role); otherwise the setup refuses it without changing it.
+- **Account** (`APP_USERNAME` with `APP_PASSWORD` or `APP_PASSWORD_FILE`): skips the account screen. Each start then
+  creates that account as the initial administrator while none exists, as described under
+  [Manual install](#manual-install-with-environment-variables). `APP_USERNAME` alone pre-fills the account screen.
+- **Web addresses** (`APP_HOST`): addresses accepted besides those the setup records, separated by spaces, for example
+  `http://192.168.1.10:8000 https://youtube.example.com`.
+
+The template has no `TZ` entry: Unraid passes its time zone to every container. Without one, or with an unknown zone,
+the server runs on UTC and says so once in the log.
+
+With both the database and the account in the template and a usable database, the setup never runs: the container
+starts exactly as an install configured by environment variables. It then needs a web address, from `APP_HOST` or one
+recorded earlier in `/cache/config/setup.json`; without any the start stops naming `APP_HOST`. The PostgreSQL
+administrator login has no template entry on purpose, so Unraid never saves it.
+
+The remaining entries (OIDC, yt-dlp updates, proxies, ports and folders inside the container) have defaults that fit
+this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without a trailing slash (`/youtube/` is
+`/youtube`). The template lists every variable the server reads.
+
+## Coming from TubeArchivist
+
+YouTube Archivar indexes the videos TubeArchivist downloaded, but not its database:
+
+1. Install YouTube Archivar as above, with **Media** pointing at TubeArchivist's video folder, for example
+   `/mnt/user/youtube/`. It needs its own PostgreSQL 18 database; TubeArchivist's Elasticsearch is not used.
+2. TubeArchivist ran as root, so the folder and its channel folders usually belong to root. The setup's folder screen
+   shows the `chown -R 99:100 …` command for the folder; run it in the Unraid terminal and check again.
+3. Finish the setup. Its last screen finds the existing `<channel_id>/<video_id>.mp4` files and offers the filesystem
+   rescan; start it there, or later under Settings → System → Library.
+
+Watch history, playlists and settings from TubeArchivist do not carry over.
+
+## Manual install with environment variables
+
+Production installs and scripted setups can skip the web setup by naming everything in the environment (in Unraid:
+the entries under *Show more settings*). Once, as the database administrator, create the restricted application role,
+its database and the `pg_trgm` extension (the same steps as `docker_assets/postgres-init/10-app-role.sh` in local
+development):
 
 ```sql
 CREATE ROLE app
@@ -21,86 +127,36 @@ CREATE DATABASE youtube_archivar OWNER app;
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
-The role must own the database: the startup step creates the tables and pg-boss's `pgboss` schema as this role, and
-the [offline restore](postgresql-backup.md) needs ownership too. The startup step only checks that `pg_trgm` is installed
-in the database and refuses the database without it; it never creates the extension, so the administrator installs it
-beforehand. Native backups leave `pg_trgm` out, so a restore
-target needs it preinstalled the same way.
+Then set `POSTGRES_HOST`, `POSTGRES_PORT`, `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `APP_USERNAME`,
+`APP_PASSWORD` and `APP_HOST`. The role must own the database: the startup step creates the tables and pg-boss's
+`pgboss` schema as this role, and the [offline restore](postgresql-backup.md) needs ownership too. The startup step only
+checks that `pg_trgm` is installed and refuses the database without it. Native backups leave `pg_trgm` out, so a
+restore target needs it preinstalled the same way.
 
-## Container
-
-Without a CA listing, copy the template to `/boot/config/plugins/dockerMan/templates-user/my-YouTube-Archivar.xml`,
-then choose it under Docker → Add Container → Template.
-
-- **Web UI port** `8000`, **Media** `/youtube` and **Cache** `/cache` are the image's port and volumes. Media holds
-  `<channel_id>/<video_id>.mp4`; an existing folder in that layout is indexed by the filesystem rescan. Cache holds
-  thumbnails, the native backups in `/cache/backup`; back it up separately, database dumps
-  hold no files.
-- **Extra Parameters** `--user 99:100` runs the container as Unraid's `nobody:users` instead of root. Both host
-  folders must exist and be writable by `99:100` before the first start, for example
-  `chown -R 99:100 /mnt/user/appdata/youtube-archivar/cache`; a folder Docker creates on its own belongs to root. The
-  startup step checks this: a Media or Cache folder it cannot write stops the start with the `chown` command to run, and
-  channel folders inside Media it cannot write are named in one warning in the log.
-- **APP_HOST**: the origin you open in the browser, for example `http://192.168.1.10:8000` or
-  `https://youtube.example.com`; separate several with spaces. The server adds these hosts and origins to its built-in
-  ones (hosts `localhost` and `youtube-archivar`, origins `http://localhost` and `http://youtube-archivar`); requests to
-  any other host name fail the host and CSRF checks.
-- **APP_USERNAME** and **APP_PASSWORD**: the administrator account and the password it gets when the startup step
-  creates it (see below).
-- **POSTGRES_HOST**, **POSTGRES_PORT**, **POSTGRES_DB**, **POSTGRES_USER**, **POSTGRES_PASSWORD**: the server, database
-  and application role from above.
-- **TZ**: your IANA time zone. Unraid passes its own time zone, but this entry replaces it.
-
-The other entries are under *Show more settings*; their defaults fit this image. The template lists every variable the
-server reads.
-
-### Empty entries
-
-Unraid passes every entry, an empty one as an empty value instead of leaving it unset. For this server:
-
-- An empty secret entry counts as not set. To read `APP_PASSWORD`, `POSTGRES_PASSWORD` or `APP_OIDC_CLIENT_SECRET`
-  from a mounted file, leave the plain entry empty and set the `_FILE` entry to the file's container path; a non-empty
-  plain entry wins over its `_FILE` variant. `APP_PASSWORD` or `POSTGRES_PASSWORD` empty both ways, or a `_FILE`
-  entry naming no readable file, stops the start with a message naming the variable.
-- An empty `POSTGRES_HOST` counts as not set and means `postgres`.
-- `DISABLE_STATIC_AUTH` makes media public for any non-empty value, `false` included. Leave it empty.
-- `TZ`, the ports and the folder entries must not be empty.
-
-## First start and sign-in
+To read `APP_PASSWORD`, `POSTGRES_PASSWORD` or `APP_OIDC_CLIENT_SECRET` from a mounted file, leave the plain entry empty
+and set the `_FILE` entry to the file's container path; a non-empty plain entry wins, and a `_FILE` entry naming no
+readable file stops the start. `DISABLE_STATIC_AUTH` makes media public for any non-empty value, `false` included; leave
+it empty.
 
 At each start the container runs the startup step before the web server and worker. It waits up to 120 seconds for
-PostgreSQL, applies the migrations as the application role, creates the cache folders and then handles the `APP_USERNAME` account:
+PostgreSQL, applies the migrations as the application role, creates the cache folders and then handles the
+`APP_USERNAME` account:
 
 - Without `APP_OIDC_ISSUER`: while no initial administrator (database flag `is_superuser`) exists, it creates
   `APP_USERNAME` as the initial administrator with `APP_PASSWORD`; it refuses to start when that name already belongs
-  to an account that is not an initial administrator. Once an initial administrator exists it changes nothing, so a later `APP_USERNAME` or `APP_PASSWORD` creates and changes no account.
+  to an account that is not an initial administrator. Once an initial administrator exists it changes nothing, so a
+  later `APP_USERNAME` or `APP_PASSWORD` creates and changes no account.
 - With `APP_OIDC_ISSUER`: the account named `APP_USERNAME` must be the password fallback. When it does not exist, the
-  step creates it as an initial administrator with `APP_PASSWORD`, even when other administrators exist. When it exists it must be an
-  administrator with a password and no provider identity; otherwise (not an administrator, no password, or an account
-  that signs in through OIDC) the container refuses to start. Changing `APP_USERNAME` therefore creates another
-  administrator; earlier password accounts stay, but only `APP_USERNAME` may sign in with a password.
-- With `APP_OIDC_ISSUER` and no `APP_USERNAME` entry, no account is created.
+  step creates it as an initial administrator with `APP_PASSWORD`, even when other administrators exist. When it exists
+  it must be an administrator with a password and no provider identity; otherwise the container refuses to start.
+- With `APP_OIDC_ISSUER` and an empty `APP_USERNAME`, no account is created.
+
+Changing `APP_PASSWORD` later does not change the administrator's password. To reset a forgotten password run
+`bun src/index.ts change-password <username> <new password>` in `/app/server` inside the container (Unraid: the
+container's Console); this works for accounts the web setup created too.
 
 The container log shows each step; a refused database or an invalid variable stops the container with a message naming
-the cause.
-
-Open the web UI and sign in with `APP_USERNAME` and `APP_PASSWORD`.
-`APP_PASSWORD` stays required at every start, but changing it later does not change the administrator's password; to
-reset a forgotten password run `bun src/index.ts change-password <APP_USERNAME> <new password>` in `/app/server` inside
-the container (Unraid: the container's Console).
-
-## Coming from TubeArchivist
-
-YouTube Archivar indexes the videos TubeArchivist downloaded, but not its database:
-
-1. Create a new YouTube Archivar container with its own PostgreSQL 18 database, as above.
-2. Mount TubeArchivist's video folder at **Media** `/youtube`.
-3. Give the folder and its channel folders to `99:100`: TubeArchivist ran as root, so they usually belong to root. Run
-   `chown -R 99:100 /mnt/user/youtube` on the host, with your video folder's path.
-4. Start the container, sign in and run Rescan filesystem (Settings → System → Library). It indexes every
-   `<channel_id>/<video_id>.mp4` file.
-
-Watch history, playlists and settings from TubeArchivist do not carry over.
+the cause. Folders the server cannot write do not stop it: the log names them with the `chown` command to run.
 
 ## OIDC (optional)
 
@@ -110,11 +166,13 @@ at your provider and set `APP_OIDC_ISSUER`, `APP_OIDC_CLIENT_ID`, `APP_OIDC_CLIE
 `APP_OIDC_ADMIN_GROUP`. OIDC requires HTTPS: serve the application through a reverse proxy and add the proxy's address
 to `FORWARDED_ALLOW_IPS` so its `X-Forwarded-Proto` counts. `DISABLE_STATIC_AUTH` cannot be combined with OIDC.
 
-With OIDC, the `APP_USERNAME` administrator is the only password account, the fallback while the provider is down. To
-run without any password account, remove the `APP_USERNAME` entry from the container; an empty entry still names an
-account. Provider requirements, the administrator group and emergency access are in [OIDC sign-in](oidc.md).
+With OIDC, the `APP_USERNAME` administrator is the only password account, the fallback while the provider is down; leave
+`APP_USERNAME` empty to run without one. Provider requirements, the administrator group and emergency access are in
+[OIDC sign-in](oidc.md).
 
 ## Updates and backups
 
-Each start applies new migrations. Take a native backup (Settings → System → Database backups) before updating the image, and keep the
-previous image to roll back; a rollback does not undo migrations, see [PostgreSQL backups](postgresql-backup.md).
+Each start applies new migrations. Take a native backup (Settings → System → Database backups) before updating the
+image, and keep the previous image to roll back; a rollback does not undo migrations, see
+[PostgreSQL backups](postgresql-backup.md). Keep `/cache/config/setup.json` with the Cache folder: it holds the
+database connection the setup created.

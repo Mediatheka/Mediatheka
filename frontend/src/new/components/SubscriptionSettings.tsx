@@ -3,12 +3,12 @@ import type { AppSettingsConfigType } from '../../api/loader/loadAppsettingsConf
 import { saveApplicationSetting } from '../lib/settingsApplication';
 import { useRowSave } from '../lib/settingsRow';
 import { optionalWhole, whole } from '../lib/settingsValues';
-import { PRESET_LABELS, type ChannelPreset } from '../lib/channelPresets';
+import { PRESET_LABELS } from '../lib/channelPresets';
 import { NativeSelect } from '../ui/native-select';
 import { Switch } from '../ui/switch';
 import { SettingsGroup, SettingsRow, TextField } from './SettingsRows';
 
-function DefaultPreset({ preset, keepLatest }: { preset: ChannelPreset; keepLatest: number }) {
+function DefaultPreset({ preset, keepLatest }: { preset: string; keepLatest: number }) {
   const row = useRowSave('Default preset');
   const keep = useRowSave('Videos to keep');
   return (
@@ -32,6 +32,14 @@ function DefaultPreset({ preset, keepLatest }: { preset: ChannelPreset; keepLate
             {label}
           </option>
         ))}
+        {/* The retired custom default leaves a new subscription as it is: no window, nothing
+            queued. Keep everything would queue and Keep latest would add a window, so neither may
+            stand in for it; it shows as No default and stays stored until another is chosen. */}
+        {!(preset in PRESET_LABELS) && (
+          <option value={preset} disabled>
+            No default
+          </option>
+        )}
       </NativeSelect>
       {preset === 'keep_latest' && (
         <>

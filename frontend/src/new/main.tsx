@@ -66,6 +66,8 @@ import Playlist from './pages/Playlist';
 import Search from './pages/Search';
 import Download from './pages/Download';
 import Login from './pages/Login';
+import Setup from './pages/Setup';
+import { needsSetup } from './lib/setup';
 import Settings from './pages/Settings';
 import NotFound from './pages/NotFound';
 import ErrorPage from './pages/ErrorPage';
@@ -79,6 +81,8 @@ useAppSettingsStore.subscribe(({ appSettingsConfig }) =>
 
 async function bootstrap({ request }: LoaderFunctionArgs) {
   const authResponse = await loadAuth();
+  // A fresh install answers every API request this way until its web setup is done.
+  if (needsSetup(authResponse)) return redirect(NewRoutes.Setup);
   if (authResponse.status === 401 || authResponse.status === 403) {
     const url = new URL(request.url);
     return redirect(loginHref(url.pathname + url.search));
@@ -267,6 +271,7 @@ const router = createBrowserRouter([
     ),
     children: [
       { path: NewRoutes.Login, element: <Login /> },
+      { path: NewRoutes.Setup, element: <Setup /> },
       {
         path: '/',
         loader: bootstrap,

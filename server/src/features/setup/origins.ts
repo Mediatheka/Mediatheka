@@ -1,6 +1,6 @@
 import { Hono } from "hono";
 import { z } from "zod";
-import { readStoredSetup, type StoredSetup, writeStoredSetup } from "../../shared/lib/setup-file.ts";
+import { EMPTY_SETUP, readStoredSetup, type StoredSetup, writeStoredSetup } from "../../shared/lib/setup-file.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 
 const MAX_ORIGINS = 20;
@@ -27,7 +27,7 @@ export type OriginStore = {
 	/** APP_HOST's entries; they come from the environment and Settings cannot change them. */
 	readonly environment: readonly string[];
 	stored(): readonly string[];
-	/** False when the environment configures the server: there is no setup file to keep origins in. */
+	/** Administrators may change the stored origins; they live in the setup file, created if needed. */
 	readonly editable: boolean;
 	replace(origins: readonly string[]): Promise<void>;
 };
@@ -38,12 +38,12 @@ export function createOriginStore(deps: { appHost: string; cacheDir: string; set
 	return {
 		environment: deps.appHost.split(/\s+/).filter(Boolean),
 		stored: () => current?.origins ?? [],
-		editable: current !== null,
+		editable: true,
 		replace(origins) {
 			const run = queue.then(async () => {
 				// The file on disk is the authority; this process only changes its origins.
-				const base = readStoredSetup(deps.cacheDir) ?? current;
-				if (!base) throw new Error("no setup file to store origins in");
+				// An install the environment configures gets a setup file holding only its origins.
+				const base = readStoredSetup(deps.cacheDir) ?? current ?? EMPTY_SETUP;
 				const next = { ...base, origins: [...origins] };
 				await writeStoredSetup(deps.cacheDir, next);
 				current = next;

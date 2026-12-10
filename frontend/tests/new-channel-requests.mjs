@@ -27,24 +27,9 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     const { ChannelRequestForm } = await server.ssrLoadModule(
       '/src/new/components/ChannelRequests.tsx',
     );
-    // Custom approval never navigates: the channel may not be indexed yet.
-    const { CustomApprovalNotice } = await server.ssrLoadModule(
-      '/src/new/components/ChannelRequests.tsx',
-    );
-    const notice = channelId =>
-      renderToStaticMarkup(
-        createElement(
-          MemoryRouter,
-          null,
-          createElement(CustomApprovalNotice, { url: 'https://example.com/@handle', channelId }),
-        ),
-      );
-    assert.match(notice(null), /role="status"[^>]*>Approved .*once it is indexed/);
-    assert.doesNotMatch(notice(null), /<a /);
-    assert.match(
-      notice('UC' + 'a'.repeat(22)),
-      /<a [^>]*href="\/channel\/UCa{22}\/configuration\/"/,
-    );
+    // Custom is no longer offered, so no approval explains it.
+    const requests = await server.ssrLoadModule('/src/new/components/ChannelRequests.tsx');
+    assert.equal(requests.CustomApprovalNotice, undefined);
     const html = renderToStaticMarkup(createElement(ChannelRequestForm, { onChange() {} }));
     assert.match(html, /<label[^>]*>Request a channel<input[^>]*maxLength="300"/);
     assert.match(
@@ -82,12 +67,12 @@ test('channel request form is labelled and bounded; actions hit the admin routes
       /lucide-circle-check[\s\S]*?<\/svg>Approve<svg[^>]*lucide-chevron-down/,
     );
     assert.doesNotMatch(adminMenu, /data-variant="default"/);
-    const { MENU_CHOICES, derivePreset, presetBody } = await server.ssrLoadModule(
+    const { MENU_CHOICES, presetBody } = await server.ssrLoadModule(
       '/src/new/lib/channelPresets.ts',
     );
     assert.deepEqual(
       MENU_CHOICES.map(i => i.label),
-      ['Archive all', 'Keep latest 30', 'Custom'],
+      ['Keep everything', 'Keep latest 30'],
     );
     assert.deepEqual(presetBody(), {});
     assert.deepEqual(presetBody({ preset: 'keep_latest' }), {
@@ -97,13 +82,6 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     assert.deepEqual(presetBody({ preset: 'archive_all', keep_latest: 5 }), {
       preset: 'archive_all',
     });
-    for (const [overrides, preset] of [
-      [{}, 'archive_all'],
-      [{ rolling_window_size: 5 }, 'keep_latest'],
-      [{ download_format: 'x' }, 'custom'],
-      [{ rolling_window_size: 5, subscriptions_channel_size: 10 }, 'custom'],
-    ])
-      assert.equal(derivePreset(overrides).preset, preset);
 
     const calls = [];
     globalThis.fetch = async (url, init) => {
@@ -118,7 +96,6 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     await decideChannelRequest(8, false);
     await decideChannelRequest(9, true, '', { preset: 'archive_all' });
     await decideChannelRequest(10, true, '', { preset: 'keep_latest', keep_latest: 30 });
-    await decideChannelRequest(11, true, '', { preset: 'custom' });
     await decideChannelRequest(12, false, '', { preset: 'archive_all' });
     assert.deepEqual(
       calls.map(([url, method, body]) => [new URL(url, 'http://localhost').pathname, method, body]),
@@ -132,7 +109,6 @@ test('channel request form is labelled and bounded; actions hit the admin routes
           'POST',
           '{"reason":"","preset":"keep_latest","keep_latest":30}',
         ],
-        ['/api/channel/request/11/approve/', 'POST', '{"reason":"","preset":"custom"}'],
         ['/api/channel/request/12/reject/', 'POST', '{"reason":""}'],
       ],
     );

@@ -1,7 +1,7 @@
 import { BellOff, BellPlus, UserMinus, UserPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
 import useCanManageApp from '../../functions/useCanManageApp';
@@ -62,21 +62,15 @@ function ChannelCard({
   admin: boolean;
   view: string;
 }) {
-  const navigate = useNavigate();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const run = async (
-    request: () => ReturnType<typeof updateChannelFollow>,
-    failure: string,
-    done?: () => void,
-  ) => {
+  const run = async (request: () => ReturnType<typeof updateChannelFollow>, failure: string) => {
     if (pending) return;
     setPending(true);
     setError('');
     try {
       assertResponse(await request());
       refresh();
-      done?.();
     } catch (caught) {
       setError(errorMessage(caught, failure));
     } finally {
@@ -109,10 +103,6 @@ function ChannelCard({
     run(
       () => updateChannelSubscription(channel.channel_id, true, choice),
       'Subscription update failed',
-      () => {
-        if (choice.preset === 'custom')
-          navigate(NewRoutes.ChannelConfiguration(channel.channel_id));
-      },
     );
   const action = (
     <div className="flex w-full flex-wrap items-start justify-between gap-2">

@@ -9,10 +9,12 @@
 	and the first administrator. Every Variable entry is optional and under "Show more settings"; a value given there
 	skips or pre-fills its setup step. The PostgreSQL administrator login has no entry on purpose: it is typed once in
 	the setup screen and never stored, so it never lands in Unraid's saved template.
-	Every Variable entry must be a variable server/src/shared/lib/env.ts parses, and every one it parses has an entry:
+	Every Variable entry must be a variable server/src/shared/lib/env.ts parses, and every one it parses except TZ has
+	an entry:
 	node scripts/test-unraid-template.mjs checks that.
 	Unraid passes every Variable entry to the container, an empty one as NAME="" rather than leaving it unset; the
-	server counts an empty value as not set.
+	server counts an empty value as not set. There is no TZ entry: Unraid passes its own time zone to every container,
+	and an entry left empty would replace it (the server runs on UTC without one).
 -->
 <Container version="2">
 	<Name>YouTube-Archivar</Name>
@@ -44,7 +46,6 @@
 	<Config Name="APP_PASSWORD" Target="APP_PASSWORD" Default="" Mode="" Description="Optional. Initial password of the APP_USERNAME administrator, used when that account is created; changing it later does not change the account's password (see the install notes). Empty: the setup asks for the account. A value here takes precedence over APP_PASSWORD_FILE." Type="Variable" Display="advanced" Required="false" Mask="true"></Config>
 	<Config Name="APP_PASSWORD_FILE" Target="APP_PASSWORD_FILE" Default="" Mode="" Description="Optional. Container path of a file holding APP_PASSWORD. Read only while the APP_PASSWORD entry is empty." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 	<Config Name="APP_HOST" Target="APP_HOST" Default="" Mode="" Description="Optional. Web addresses you open YouTube Archivar at, for example http://192.168.1.10:8000 https://youtube.example.com, separated by spaces. Empty: the setup records the address it runs at; add more under Settings → System. Required when the template gives both the database (POSTGRES_PASSWORD) and the account (APP_USERNAME with APP_PASSWORD), since the setup then does not run." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
-	<Config Name="TZ" Target="TZ" Default="UTC" Mode="" Description="Optional. IANA time zone, for example Europe/Berlin. This entry replaces the time zone Unraid passes on its own; an empty or unknown zone stops the start." Type="Variable" Display="advanced" Required="false" Mask="false">UTC</Config>
 	<Config Name="APP_PORT" Target="APP_PORT" Default="8000" Mode="" Description="Optional. Port the web server and the setup listen on inside the container. Keep 8000 unless you also change the Web UI port mapping." Type="Variable" Display="advanced" Required="false" Mask="false">8000</Config>
 	<Config Name="APP_OIDC_ISSUER" Target="APP_OIDC_ISSUER" Default="" Mode="" Description="Optional. OIDC sign-in. Exact issuer URL from the provider's discovery document (HTTPS). Empty: OIDC is off and every account signs in with its password. Cannot be combined with DISABLE_STATIC_AUTH." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 	<Config Name="APP_OIDC_CLIENT_ID" Target="APP_OIDC_CLIENT_ID" Default="" Mode="" Description="Optional. OIDC client ID of the confidential authorization-code client." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
@@ -57,8 +58,8 @@
 	<Config Name="DISABLE_STATIC_AUTH" Target="DISABLE_STATIC_AUTH" Default="" Mode="" Description="Leave empty. Any non-empty value, even false, makes every /media/ file public without sign-in. Refused together with APP_OIDC_ISSUER." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 	<Config Name="DISABLE_CORS" Target="DISABLE_CORS" Default="" Mode="" Description="Leave empty. Accepted for compatibility with earlier releases; it has no effect in this server." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 	<Config Name="APP_LOGIN_AUTH_MODE" Target="APP_LOGIN_AUTH_MODE" Default="single" Mode="" Description="Optional. single (default) or local. Accepted for compatibility with earlier releases; both behave the same in this server. The removed modes ldap, ldap_local and forwardauth stop the start." Type="Variable" Display="advanced" Required="false" Mask="false">single</Config>
-	<Config Name="APP_MEDIA_DIR" Target="APP_MEDIA_DIR" Default="/youtube" Mode="" Description="Optional. Container path of the media folder. Keep /youtube, the container path of the Media mapping." Type="Variable" Display="advanced" Required="false" Mask="false">/youtube</Config>
-	<Config Name="APP_CACHE_DIR" Target="APP_CACHE_DIR" Default="/cache" Mode="" Description="Optional. Container path of the cache folder. Keep /cache, the container path of the Cache mapping." Type="Variable" Display="advanced" Required="false" Mask="false">/cache</Config>
-	<Config Name="APP_APP_DIR" Target="APP_APP_DIR" Default="/app" Mode="" Description="Optional. Application folder inside the image (web UI build, build identity). Keep /app." Type="Variable" Display="advanced" Required="false" Mask="false">/app</Config>
+	<Config Name="APP_MEDIA_DIR" Target="APP_MEDIA_DIR" Default="/youtube/" Mode="" Description="Optional. Container path of the media folder. Keep /youtube/, the container path of the Media mapping." Type="Variable" Display="advanced" Required="false" Mask="false">/youtube/</Config>
+	<Config Name="APP_CACHE_DIR" Target="APP_CACHE_DIR" Default="/cache/" Mode="" Description="Optional. Container path of the cache folder. Keep /cache/, the container path of the Cache mapping." Type="Variable" Display="advanced" Required="false" Mask="false">/cache/</Config>
+	<Config Name="APP_APP_DIR" Target="APP_APP_DIR" Default="/app/" Mode="" Description="Optional. Application folder inside the image (web UI build, build identity). Keep /app/." Type="Variable" Display="advanced" Required="false" Mask="false">/app/</Config>
 	<Config Name="APP_START" Target="APP_START" Default="" Mode="" Description="Leave empty. Sent as X-Start-Timestamp so clients notice restarts; empty means a new random value at each start." Type="Variable" Display="advanced" Required="false" Mask="false"></Config>
 </Container>

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { readFileSync, statSync } from "node:fs";
 import { z } from "zod";
-import { readStoredSetup, type StoredSetup, setupFilePath } from "./setup-file.ts";
+import { readStoredSetup, SetupFileError, type StoredSetup, setupFilePath } from "./setup-file.ts";
 
 // The variable names and defaults are the Django contract (django:common/src/env_settings.py,
 // django:config/settings.py, the envcheck command); production sets them, so none is renamed.
@@ -43,6 +43,11 @@ export type Env = Readonly<{
 	SETUP: StoredSetup | null;
 	/** Whether the server may start normally; false until the web setup has done every step the environment left. */
 	SETUP_COMPLETE: boolean;
+	/**
+	 * Whether any web address is known (APP_HOST or the setup file). Without one only localhost passes the host and
+	 * CSRF checks; the start then needs APP_HOST unless setup runs and records the address it is opened at.
+	 */
+	HAS_ORIGIN: boolean;
 	/** Values the environment gives for the setup screens without completing a step. */
 	SETUP_PREFILL: {
 		host: string | null;
@@ -74,6 +79,8 @@ export class EnvError extends Error {
 }
 
 const INSTALLATION = "https://github.com/Mediatheka/mediatheka#install";
+/** The start without any web address and without setup to record one. */
+export const MISSING_APP_HOST = `APP_HOST: expected to be set, see ${INSTALLATION}`;
 
 // Rejected since earlier releases (envcheck UNEXPECTED_ENV_VARS).
 const REMOVED: Readonly<Record<string, string>> = {
@@ -102,6 +109,11 @@ function isTimeZone(value: string): boolean {
 // Django joins a missing leading slash onto these directories (get_media_root, get_cache_root).
 function rooted(value: string): string {
 	return value.startsWith("/") ? value : `/${value}`;
+}
+
+// A folder written with a trailing slash, as the Unraid form shows folders, names the same folder.
+function folder(value: string): string {
+	return value.replace(/(?<=.)\/+$/, "");
 }
 
 export type ReadSecretFile = (path: string) => string;
@@ -196,22 +208,21 @@ export function parseEnv(
 		oidcIssuer || (accountName && (text("APP_PASSWORD") || text("APP_PASSWORD_FILE"))),
 	);
 	const byEnvironment = databaseFromEnvironment && accountFromEnvironment;
-	const cacheDir = rooted(text("APP_CACHE_DIR") || "/cache");
+	const cacheDir = folder(rooted(text("APP_CACHE_DIR") || "/cache"));
+	// The setup file is read in every mode: it holds the origins setup recorded and administrators added, which count
+	// besides APP_HOST even when the environment gives everything else.
 	let stored: StoredSetup | null = null;
-	if (!byEnvironment) {
-		try {
-			stored = readSetup(cacheDir);
-		} catch (error) {
-			problems.push(`${setupFilePath(cacheDir)}: ${error instanceof Error ? error.message : String(error)}`);
-		}
+	try {
+		stored = readSetup(cacheDir);
+	} catch (error) {
+		const message = `${setupFilePath(cacheDir)}: ${error instanceof Error ? error.message : String(error)}`;
+		// A folder the server cannot read yet is for setup's folder screen to repair; with everything in the
+		// environment only its origins are missing.
+		if (byEnvironment) warnings.push(`${message}; its web addresses are ignored`);
+		else if (!(error instanceof SetupFileError && error.unreadable)) problems.push(message);
 	}
 	const storedDatabase = databaseFromEnvironment ? null : (stored?.database ?? null);
-
-	if (byEnvironment) {
-		// Setup records the address it runs at; without setup the environment has to name it. Unraid passes an empty
-		// entry, which names nothing.
-		if (!text("APP_HOST")) problems.push(`APP_HOST: expected to be set, see ${INSTALLATION}`);
-	}
+	const origins = [...text("APP_HOST").split(/\s+/).filter(Boolean), ...(stored?.origins ?? [])];
 	// An APP_USERNAME without its password only pre-fills the setup's account step; with OIDC it is the password
 	// fallback and needs its password, as before. An empty entry names no account (Unraid passes every template
 	// entry, an empty one as NAME="").
@@ -219,8 +230,13 @@ export function parseEnv(
 	const passwordRequired = username !== null;
 
 	const postgresPort = number("POSTGRES_PORT", "5432");
-	const timeZone = text("TZ", "UTC");
-	if (!isTimeZone(timeZone)) problems.push(`TZ: unknown time zone "${timeZone}"`);
+	// The container always starts: without a usable zone it runs on UTC and says so once. Unraid passes TZ to every
+	// container itself, so the template has no entry that could override it with an empty value.
+	const zone = text("TZ");
+	let timeZone = "UTC";
+	if (!zone) warnings.push("TZ: not set, using UTC");
+	else if (!isTimeZone(zone)) warnings.push(`TZ: unknown time zone "${zone}", using UTC`);
+	else timeZone = zone;
 
 	const ytdlpUpdate = text("APP_AUTO_UPDATE_YTDLP").toLowerCase();
 
@@ -232,8 +248,8 @@ export function parseEnv(
 		APP_PORT: number("APP_PORT", "8000"),
 		APP_USERNAME: username,
 		APP_PASSWORD: secret("APP_PASSWORD", passwordRequired),
-		APP_MEDIA_DIR: rooted(text("APP_MEDIA_DIR") || "/youtube"),
-		APP_APP_DIR: text("APP_APP_DIR") || "/app",
+		APP_MEDIA_DIR: folder(rooted(text("APP_MEDIA_DIR") || "/youtube")),
+		APP_APP_DIR: folder(text("APP_APP_DIR") || "/app"),
 		APP_CACHE_DIR: cacheDir,
 		APP_START: text("APP_START") || randomUUID().replaceAll("-", ""),
 		APP_LOGIN_AUTH_MODE: authMode === "local" ? "local" : "single",
@@ -258,6 +274,7 @@ export function parseEnv(
 		// the setup step at the start to find out (probeApplicationDatabase).
 		SETUP_COMPLETE:
 			(databaseFromEnvironment || storedDatabase !== null) && (accountFromEnvironment || stored?.complete === true),
+		HAS_ORIGIN: origins.length > 0,
 		SETUP_PREFILL: {
 			host: text("POSTGRES_HOST") || null,
 			port: text("POSTGRES_PORT") ? postgresPort : null,

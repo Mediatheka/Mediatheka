@@ -1,3 +1,4 @@
+import { readdir } from "node:fs/promises";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import { AccountError, changePassword, ensureInitialAdmin } from "./features/auth/accounts.ts";
@@ -25,6 +26,8 @@ import {
 import {
 	APP_DATABASE,
 	APP_ROLE,
+	CompletionWriteError,
+	confirmCompletion,
 	createOriginStore,
 	createSetupApp,
 	createSetupService,
@@ -54,7 +57,7 @@ import {
 	startScheduler,
 	startWorker,
 } from "./shared/jobs/index.ts";
-import { EnvError, loadEnv } from "./shared/lib/env.ts";
+import { EnvError, loadEnv, MISSING_APP_HOST } from "./shared/lib/env.ts";
 import { postgresCookieStore } from "./shared/runtime/cookie-store.ts";
 import { checkStorageWritable, createStorage } from "./shared/storage/index.ts";
 import { createYtDlp, type PythonCommand, prepareYtDlp } from "./shared/ytdlp/index.ts";
@@ -85,6 +88,20 @@ try {
 
 const owner = { uid: process.getuid?.() ?? -1, gid: process.getgid?.() ?? -1 };
 
+/**
+ * An empty cache folder, or one that holds nothing but setup's own config folder: no earlier start of this
+ * installation wrote to it. Any other entry, hidden ones too, counts as an earlier start.
+ */
+async function freshCache(cacheDir: string): Promise<boolean> {
+	try {
+		return (await readdir(cacheDir, { withFileTypes: true })).every(
+			(entry) => entry.name === "config" && entry.isDirectory(),
+		);
+	} catch (error) {
+		return error instanceof Error && "code" in error && error.code === "ENOENT";
+	}
+}
+
 if (role === "setup") {
 	const environmentDatabase = {
 		host: env.POSTGRES_HOST,
@@ -94,16 +111,54 @@ if (role === "setup") {
 		password: env.POSTGRES_PASSWORD,
 	};
 	// A database the environment names may not exist yet: then setup asks only for the administrator who creates it.
-	// A server that does not answer is left to the startup step, which waits for it as before.
+	// Setup opens for that only on positive evidence: the role signs in but its database does not exist, or PostgreSQL
+	// refuses the role on a fresh install (a cache folder holding nothing yet). A refused role on an install that ran
+	// before (a rotated password), a missing pg_trgm, or a server that does not answer leave it to the startup step,
+	// which fails or waits as before; the first visitor never gets the setup of a running installation.
+	const where = `${env.POSTGRES_USER}@${env.POSTGRES_HOST}:${env.POSTGRES_PORT}/${env.POSTGRES_DB}`;
 	const probe = env.DATABASE_FROM === "environment" ? await probeApplicationDatabase(env) : null;
-	if (env.SETUP_COMPLETE && probe !== "missing") {
-		console.log(env.SETUP === null ? "setup: configured by the environment" : "setup: complete");
+	const fresh = probe === "refused" && (await freshCache(env.APP_CACHE_DIR));
+	const createDatabase = probe === "missing" || fresh;
+	if (probe === "no-trgm") {
+		console.error(
+			`setup: the database ${where} has no pg_trgm extension; as the PostgreSQL administrator run CREATE EXTENSION pg_trgm in it`,
+		);
+	} else if (probe === "refused" && !fresh) {
+		console.warn(`setup: PostgreSQL refused ${where}; the cache folder shows an earlier start, so setup stays closed`);
+	}
+	// A setup file that says setup finished counts only with an initial administrator in the database: a stop between
+	// creating the database and the account reopens the account step instead of starting without an administrator.
+	// A database that does not answer leaves setup closed, and the startup step waits or fails as before.
+	let initial = env.SETUP;
+	let complete = env.SETUP_COMPLETE;
+	if (complete && !createDatabase && env.ACCOUNT_FROM === "setup" && initial) {
+		const database = connectPostgres(env, { max: 1 });
+		try {
+			const confirmed = await confirmCompletion(env.APP_CACHE_DIR, initial, database);
+			if (!confirmed.complete) {
+				console.warn("setup: the database has no initial administrator yet; setup opens at the account");
+				initial = confirmed;
+				complete = false;
+			}
+		} catch (error) {
+			if (error instanceof CompletionWriteError) {
+				await database.close();
+				fail(error.message);
+			}
+			console.warn(
+				`setup: cannot confirm the initial administrator (${error instanceof Error ? error.message : String(error)}); setup stays closed`,
+			);
+		} finally {
+			await database.close();
+		}
+	}
+	if (complete && !createDatabase) {
+		if (!env.HAS_ORIGIN) fail(MISSING_APP_HOST);
+		console.log(env.SETUP?.complete ? "setup: complete" : "setup: configured by the environment");
 		process.exit(0);
 	}
-	if (probe === "missing") {
-		console.warn(
-			`setup: ${env.POSTGRES_USER} cannot use the database ${env.POSTGRES_DB} at ${env.POSTGRES_HOST}:${env.POSTGRES_PORT} yet; open the web UI to create it`,
-		);
+	if (createDatabase) {
+		console.warn(`setup: ${where} does not exist yet; open the web UI to create it`);
 	}
 	// Folders the server cannot write show on the first setup screen and here; the start goes on.
 	await checkStorageWritable({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }, owner, (line) =>
@@ -129,10 +184,10 @@ if (role === "setup") {
 		mediaDir: env.APP_MEDIA_DIR,
 		cacheDir: env.APP_CACHE_DIR,
 		owner,
-		initial: env.SETUP,
+		initial,
 		database:
 			env.DATABASE_FROM === "environment"
-				? { from: "environment", settings: environmentDatabase, ready: probe !== "missing" }
+				? { from: "environment", settings: environmentDatabase, ready: !createDatabase }
 				: {
 						from: "setup",
 						host: env.SETUP_PREFILL.host,
@@ -158,10 +213,21 @@ if (role === "setup") {
 		console.log(`setup listening on port ${info.port}: open the web UI to set up YouTube Archivar`);
 	});
 	await service.completed;
-	// The last answer, with the session cookie, leaves before the port goes to the web server.
-	await new Promise((resolve) => setTimeout(resolve, 250));
-	server.close();
-	if ("closeAllConnections" in server) server.closeAllConnections();
+	// The last answer, with the session cookie, must leave before the port goes to the web server: stop accepting,
+	// let the open request finish, close connections as they fall idle, and cut the rest only after a deadline.
+	await new Promise<void>((resolve) => {
+		const idle = setInterval(() => {
+			if ("closeIdleConnections" in server) server.closeIdleConnections();
+		}, 50);
+		const deadline = setTimeout(() => {
+			if ("closeAllConnections" in server) server.closeAllConnections();
+		}, 10_000);
+		server.close(() => {
+			clearInterval(idle);
+			clearTimeout(deadline);
+			resolve();
+		});
+	});
 	console.log("setup: starting YouTube Archivar");
 	process.exit(0);
 }
@@ -169,6 +235,8 @@ if (role === "setup") {
 if (!env.SETUP_COMPLETE) {
 	fail("YouTube Archivar is not set up yet: start the container and open its web UI to run the setup");
 }
+// Without any web address only localhost could sign in: name APP_HOST, or let setup record the address.
+if ((role === "web" || role === "migrate") && !env.HAS_ORIGIN) fail(MISSING_APP_HOST);
 
 if (role === "migrate") {
 	// The startup step needs one connection: it runs in one transaction.
@@ -413,6 +481,8 @@ if (role === "worker") {
 			enqueue,
 			timeZone: env.TZ,
 			indexChannel: webIndexer.indexChannel,
+			// Keep videos counts and deletes in the web process, through the rolling window's rule and deletion.
+			retention: { ytdlp: webYtdlp, mediaDir: env.APP_MEDIA_DIR },
 		},
 		stats: { database },
 		playlists: {

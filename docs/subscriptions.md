@@ -36,16 +36,47 @@ missing and no account has watch history for it.
 Presets are shortcuts over a channel's overrides; the preset a channel shows is derived from its stored overrides, so
 the channel stores no preset of its own.
 
-- **Archive all**: no `rolling_window_size`; every regular video is queued once through the normal queue (the ignore
-  list and Auto download apply; Shorts and live streams are not queued). Later checks keep picking up uploads at the
-  regular-video page size.
-- **Keep latest N**: sets `rolling_window_size` (default 30). The channel's Settings tab prefills 30 and saves 30 for a
-  blank field; only Reset turns the window off.
-- **Custom**: changes no override and is edited in the channel's Settings tab (administrators). Any override
-  besides the window shows the channel as Custom.
+- **Keep everything** (`archive_all`): no `rolling_window_size`; every regular video is queued once through the normal
+  queue (the ignore list and Auto download apply; Shorts and live streams are not queued). Later checks keep picking up
+  uploads at the regular-video page size.
+- **Keep latest N** (`keep_latest`): sets `rolling_window_size` (default 30).
+
+The Subscribe and Approve menus offer Keep everything and Keep latest 30. The API still accepts the retired `custom`
+preset, which changes no override, and the API still reports a channel with other overrides as `custom`.
+
+A channel's **Settings** tab (administrators) has two parts. **Keep videos** chooses Keep everything or Keep the latest
+N regular videos; **Save** is enabled once the choice differs from the saved one. Before saving, the server counts
+what the choice does (`GET /api/channel/{id}/retention/?keep_latest=N`, empty for Keep everything):
+
+- A window counts the downloaded regular videos outside it with the rolling window's own rule below:
+  `delete_count` is the media files that exist, `missing_count` the videos whose file is already gone, and
+  `confirmation` a digest of the window, the IDs of those videos and whether each one's file exists. Only deleting
+  files opens a confirmation, which names both numbers; entries whose files are already gone save directly. Saving (`POST /api/channel/{id}/retention/` with `keep_latest` and that `confirmation`) deletes exactly
+  those videos at once and answers the files it removed (`deleted`), the videos it removed (`removed`) and the files
+  it could not delete (`failed`), which the page names instead of Saved. The save recounts under the channel's row
+  lock and refuses with 409 unless the videos and their files are exactly the confirmed ones, saving and deleting
+  nothing. It also refuses while regular downloads of the channel are queued, and with 502 when YouTube
+  cannot list the channel's videos. Only a path that does not exist counts as a missing file: when a media file
+  cannot be checked for another reason (permissions, an I/O error), the preview and the save refuse with 500 and
+  change nothing. The save unlinks only the files its recount found, so a file that appears afterwards for a video
+  counted as missing stays.
+- Keep everything counts the listed regular videos that are neither archived, queued nor ignored, confirms that it
+  queues them, then clears the window and queues the channel.
+
+**Download settings for this channel** (upload types and their page sizes, playlist indexing, format, SponsorBlock)
+start at Use global setting and each saves on its own.
+
+Deleting by a window (the save and the cleanup) commits the rows and ignore entries first and unlinks the files after
+the commit, so a failed transaction keeps every file. An unlink that fails after the commit leaves an orphan file,
+which is logged and listed by the filesystem rescan. Both cleanup paths take the same channel row lock as a save and
+recheck the window and recount the videos under it, so a cleanup that read the old window deletes nothing after Keep
+everything or a wider window was saved. The save, both cleanup paths and every playlist write (`savePlaylist`, and
+the subscribe and custom-playlist edits before their row lock) also take one transaction-scoped advisory lock first,
+so a playlist subscribed or extended meanwhile keeps the videos it pins.
 
 The application settings `subscriptions.default_preset` and `subscriptions.default_keep_latest` (default 30)
-apply to subscriptions made without an explicit preset, from the Downloads page or the API. The default never opens
+apply to subscriptions made without an explicit preset, from the Downloads page or the API. A stored `custom`
+default, which leaves new subscriptions unchanged, shows as No default until another is chosen. The default never opens
 a window over a channel that already has overrides or, for Keep latest, downloaded videos. Approving a channel request
 stores the administrator's preset on the request; it applies once the channel is indexed.
 

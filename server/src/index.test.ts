@@ -7,6 +7,9 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import postgres from "postgres";
 import { beforeAll, describe, expect, it } from "vitest";
+import { connectPostgres } from "./shared/db/client.ts";
+import { migrateAtStartup } from "./shared/db/startup.ts";
+import { writeStoredSetup } from "./shared/lib/setup-file.ts";
 
 // The entry must run unchanged on Bun and Node; both runtimes come from PATH (mise locally, CI's setup).
 const ENTRY = join(import.meta.dirname, "index.ts");
@@ -206,6 +209,32 @@ describe.each(RUNTIMES)("a fresh install on %s", (runtime) => {
 		},
 	);
 
+	it.skipIf(isRoot)(
+		"starts with a setup file it may not read and shows the appdata folder to repair",
+		{ timeout: 20_000 },
+		async () => {
+			const config = join(root, "cache", "config");
+			await mkdir(config, { recursive: true });
+			await writeFile(join(config, "setup.json"), "{}");
+			await chmod(config, 0o000);
+			const port = await freePort();
+			const child = run(runtime, { ...env, APP_PORT: String(port) }, ["setup"]);
+			try {
+				const base = `http://127.0.0.1:${port}`;
+				expect((await waitForHealth(`${base}/api/health/`, child)).status).toBe(200);
+				const state = (await (await fetch(`${base}/api/setup/`)).json()) as {
+					folders: { cache: { writable: boolean; reason: string } };
+				};
+				expect(state.folders.cache).toMatchObject({ writable: false, reason: "EACCES" });
+			} finally {
+				child.kill("SIGTERM");
+				await once(child, "exit");
+				await chmod(config, 0o700);
+				await rm(config, { recursive: true, force: true });
+			}
+		},
+	);
+
 	it.each(["web", "worker", "migrate"])("does not start %s before setup", { timeout: 20_000 }, async (name) => {
 		const { code, stderr } = await exited(run(runtime, env, [name]));
 		expect(code).toBe(1);
@@ -261,6 +290,113 @@ describe.skipIf(!applicationUrl || !adminUrl)("a database the environment names"
 		};
 	});
 
+	it("keeps setup closed when PostgreSQL refuses the role of an install that ran before", {
+		timeout: 30_000,
+	}, async () => {
+		// A cache folder an earlier start wrote to, and a password that no longer signs in.
+		const cache = join(root, "used-cache");
+		await mkdir(join(cache, "backup"), { recursive: true });
+		const child = run(
+			"bun",
+			{ ...env, APP_CACHE_DIR: cache, ...databaseEnv(applicationUrl ?? ""), POSTGRES_PASSWORD: "rotated" },
+			["setup"],
+		);
+		let stdout = "";
+		child.stdout?.on("data", (chunk) => {
+			stdout += chunk;
+		});
+		const { code, stderr } = await exited(child);
+		expect(code).toBe(0);
+		expect(stderr).toContain("the cache folder shows an earlier start, so setup stays closed");
+		expect(stdout).toContain("setup: configured by the environment");
+	});
+
+	it("keeps setup closed when PostgreSQL refuses the role and the cache folder holds only a hidden entry", {
+		timeout: 30_000,
+	}, async () => {
+		// Only an empty cache folder, or one with nothing but config/, is a first start.
+		const cache = join(root, "hidden-cache");
+		await mkdir(join(cache, "config"), { recursive: true });
+		await writeFile(join(cache, ".earlier-start"), "");
+		const child = run(
+			"bun",
+			{ ...env, APP_CACHE_DIR: cache, ...databaseEnv(applicationUrl ?? ""), POSTGRES_PASSWORD: "rotated" },
+			["setup"],
+		);
+		let stdout = "";
+		child.stdout?.on("data", (chunk) => {
+			stdout += chunk;
+		});
+		const { code, stderr } = await exited(child);
+		expect(code).toBe(0);
+		expect(stderr).toContain("the cache folder shows an earlier start, so setup stays closed");
+		expect(stdout).toContain("setup: configured by the environment");
+	});
+
+	// macOS lets the owner lock a folder against every change (chflags uchg); Linux needs root for that (chattr).
+	it.skipIf(process.platform !== "darwin" || process.getuid?.() === 0)(
+		"stops the start when a finished setup file without an administrator cannot be reopened",
+		{ timeout: 60_000 },
+		async () => {
+			// A setup the web setup managed, a file that says it finished, a migrated database without an administrator,
+			// and a config folder the server may read but not change.
+			const application = new URL(applicationUrl ?? "");
+			const owner = decodeURIComponent(application.username);
+			const database = `${name}_no_admin`;
+			await sql.unsafe(`CREATE DATABASE "${database}" OWNER "${owner}"`);
+			try {
+				const target = postgres(adminUrl ?? "", { database, max: 1, onnotice: () => {} });
+				try {
+					await target.unsafe("CREATE EXTENSION pg_trgm");
+				} finally {
+					await target.end();
+				}
+				const stored = {
+					host: application.hostname,
+					port: Number(application.port || 5432),
+					database,
+					username: owner,
+					password: decodeURIComponent(application.password),
+				};
+				const app = connectPostgres(
+					{
+						POSTGRES_HOST: stored.host,
+						POSTGRES_PORT: stored.port,
+						POSTGRES_DB: database,
+						POSTGRES_USER: owner,
+						POSTGRES_PASSWORD: stored.password,
+					},
+					{ max: 1 },
+				);
+				try {
+					await migrateAtStartup(app);
+				} finally {
+					await app.close();
+				}
+				const cache = join(root, "locked-cache");
+				await writeStoredSetup(cache, {
+					version: 1,
+					complete: true,
+					database: stored,
+					origins: ["http://localhost"],
+					installation: "0123456789ab",
+				});
+				spawnSync("chflags", ["uchg", join(cache, "config")]);
+				try {
+					const { APP_USERNAME: _user, APP_PASSWORD: _password, ...setupManaged } = env;
+					const { code, stderr } = await exited(run("bun", { ...setupManaged, APP_CACHE_DIR: cache }, ["setup"]));
+					expect(code).toBe(1);
+					expect(stderr).toContain("the database has no initial administrator");
+					expect(stderr).toContain(cache);
+				} finally {
+					spawnSync("chflags", ["nouchg", join(cache, "config")]);
+				}
+			} finally {
+				await sql.unsafe(`DROP DATABASE IF EXISTS "${database}" WITH (FORCE)`);
+			}
+		},
+	);
+
 	it("skips setup entirely for a usable database", { timeout: 30_000 }, async () => {
 		const child = run("bun", { ...env, ...databaseEnv(applicationUrl ?? "") }, ["setup"]);
 		let stdout = "";
@@ -283,7 +419,8 @@ describe.skipIf(!applicationUrl || !adminUrl)("a database the environment names"
 			POSTGRES_USER: name,
 			POSTGRES_PASSWORD: `template-${suffix}`,
 		};
-		const child = run("bun", { ...env, ...database, APP_PORT: String(port) }, ["setup"]);
+		// No APP_HOST: setup records the address it is opened at.
+		const child = run("bun", { ...env, ...database, APP_HOST: "", APP_PORT: String(port) }, ["setup"]);
 		const result = exited(child);
 		try {
 			const base = `http://127.0.0.1:${port}`;
@@ -325,7 +462,7 @@ describe.skipIf(!applicationUrl || !adminUrl)("a database the environment names"
 		}
 		// The environment supplies the database, so the setup file holds none of it.
 		const stored = await readFile(join(root, "cache", "config", "setup.json"), "utf8");
-		expect(JSON.parse(stored)).toMatchObject({ complete: true, database: null });
+		expect(JSON.parse(stored)).toMatchObject({ complete: true, database: null, origins: [`http://127.0.0.1:${port}`] });
 		expect(stored).not.toContain(database.POSTGRES_PASSWORD);
 	});
 });

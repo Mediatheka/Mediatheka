@@ -111,8 +111,19 @@ export async function loadPlaylist(
 	return (await toData(db, rows))[0];
 }
 
+/**
+ * Serializes changes to which playlists keep videos from a channel's rolling window with the window's deletions
+ *: the save and the cleanup take it before they read the pins, playlist writers before they lock a playlist
+ * row, so a playlist subscribed or extended meanwhile cannot lose a video it just pinned. Transaction-scoped; it is
+ * reentrant, and always taken before row locks to keep one lock order.
+ */
+export async function lockPins(db: AppDatabase): Promise<void> {
+	await db.execute(sql`SELECT pg_advisory_xact_lock(hashtext('youtube-archivar:retention'))`);
+}
+
 /** save_playlist(): the row with extra as its metadata, and the entries renumbered in list order. */
 export async function savePlaylist(db: AppDatabase, data: PlaylistData): Promise<void> {
+	await lockPins(db);
 	const values = {
 		name: data.name,
 		description: data.description,
@@ -310,6 +321,7 @@ export function editCustomPlaylist(
 	edit: CustomEdit,
 ): Promise<PlaylistData | undefined> {
 	return database.transaction(async ({ db }) => {
+		await lockPins(db);
 		const data = await loadPlaylist(db, playlistId, { lock: true });
 		if (!data) throw new Error(`playlist ${playlistId} disappeared during the edit`);
 		if (edit.action === "create") return addVideo(db, art, data, edit.videoId);
@@ -324,6 +336,7 @@ export function updatePlaylist(
 	change: { subscribed: boolean } | { sortOrder: SortOrder },
 ): Promise<PlaylistData> {
 	return database.transaction(async ({ db }) => {
+		await lockPins(db);
 		const data = await loadPlaylist(db, playlistId, { lock: true });
 		if (!data) throw new Error(`playlist ${playlistId} disappeared during the update`);
 		if ("subscribed" in change) data.subscribed = change.subscribed;

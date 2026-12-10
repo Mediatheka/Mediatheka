@@ -5,8 +5,8 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
-  Check,
-  Undo2,
+  Circle,
+  CircleCheck,
   ListX,
   Play,
   RotateCcw,
@@ -164,11 +164,11 @@ export default function VideoCard({
       actions={
         <div className="flex flex-wrap gap-1">
           <Button
-            variant="default"
+            variant="secondary"
             type="button"
             tabIndex={tabIndex}
-            // The label names what the click does; aria-pressed keeps the watched state.
-            aria-label={`${video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}: ${video.title}`}
+            // A muted toggle: aria-pressed carries the watched state, the name keeps the title.
+            aria-label={`Watched: ${video.title}`}
             aria-pressed={video.player.watched}
             aria-disabled={pending}
             className="aria-disabled:opacity-50"
@@ -182,8 +182,12 @@ export default function VideoCard({
               })
             }
           >
-            {video.player.watched ? <Undo2 aria-hidden="true" /> : <Check aria-hidden="true" />}
-            {video.player.watched ? 'Mark as unwatched' : 'Mark as watched'}
+            {video.player.watched ? (
+              <CircleCheck aria-hidden="true" />
+            ) : (
+              <Circle aria-hidden="true" />
+            )}
+            Watched
           </Button>
           {isAdmin &&
             reorder &&

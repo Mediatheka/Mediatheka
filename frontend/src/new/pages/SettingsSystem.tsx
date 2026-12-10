@@ -3,6 +3,7 @@ import useCanManageApp from '../../functions/useCanManageApp';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { ApiTokenSetting } from '../components/ApiTokenSetting';
 import { LibrarySettings } from '../components/LibrarySettings';
+import { OriginSettings } from '../components/OriginSettings';
 import { InterfaceSettings } from '../components/InterfaceSettings';
 import { RestoreGuide, SettingsBackups } from '../components/SettingsBackups';
 import { TaskScheduleRow } from '../components/ScheduleRow';
@@ -74,6 +75,7 @@ function Application() {
   return (
     <SettingsGroup title="Application">
       <ApiTokenSetting />
+      <OriginSettings />
     </SettingsGroup>
   );
 }

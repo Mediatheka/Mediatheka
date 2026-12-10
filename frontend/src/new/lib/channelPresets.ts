@@ -1,27 +1,13 @@
-export type ChannelPreset = 'archive_all' | 'keep_latest' | 'custom';
+// The presets the UI offers. The server keeps stored per-channel overrides and still accepts its
+// legacy "custom" preset, but the UI sets download settings on the channel's settings page instead.
+export type ChannelPreset = 'archive_all' | 'keep_latest';
 export type PresetChoice = { preset: ChannelPreset; keep_latest?: number };
 
 export const DEFAULT_KEEP_LATEST = 30;
 export const PRESET_LABELS: Record<ChannelPreset, string> = {
-  archive_all: 'Archive all',
+  archive_all: 'Keep everything',
   keep_latest: 'Keep latest',
-  custom: 'Custom',
 };
-
-// Mirrors backend channel.src.presets.derive_preset: the preset is implied by the stored
-// overrides, so nothing extra is persisted.
-export function derivePreset(overrides: Record<string, unknown> | undefined): {
-  preset: ChannelPreset;
-  keepLatest: number | null;
-} {
-  const stored = overrides ?? {};
-  const window = typeof stored.rolling_window_size === 'number' ? stored.rolling_window_size : null;
-  if (Object.keys(stored).some(key => key !== 'rolling_window_size' && stored[key] != null))
-    return { preset: 'custom', keepLatest: window };
-  return window === null
-    ? { preset: 'archive_all', keepLatest: null }
-    : { preset: 'keep_latest', keepLatest: window };
-}
 
 export function presetBody(choice?: PresetChoice) {
   if (!choice) return {};
@@ -30,12 +16,11 @@ export function presetBody(choice?: PresetChoice) {
     : { preset: choice.preset };
 }
 
-// Approve and Subscribe menus offer the same three choices.
+// Approve and Subscribe menus offer the same choices.
 export const MENU_CHOICES: { label: string; choice: PresetChoice }[] = [
-  { label: 'Archive all', choice: { preset: 'archive_all' } },
+  { label: PRESET_LABELS.archive_all, choice: { preset: 'archive_all' } },
   {
     label: `Keep latest ${DEFAULT_KEEP_LATEST}`,
     choice: { preset: 'keep_latest', keep_latest: DEFAULT_KEEP_LATEST },
   },
-  { label: 'Custom', choice: { preset: 'custom' } },
 ];

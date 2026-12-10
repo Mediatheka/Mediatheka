@@ -23,6 +23,14 @@ const storedSetup = z.object({
 	database: database.nullable(),
 	/** Origins the host and CSRF checks accept, besides APP_HOST: the one setup ran from and those added later. */
 	origins: z.array(z.string()),
+	/**
+	 * This installation's identifier, stored before the database step changes anything: it marks the role and the
+	 * database setup creates, so a later run recognises its own and never another installation's.
+	 */
+	installation: z
+		.string()
+		.regex(/^[a-z0-9-]{8,64}$/)
+		.optional(),
 });
 
 export type StoredSetup = z.infer<typeof storedSetup>;
@@ -31,9 +39,13 @@ export type StoredDatabase = z.infer<typeof database>;
 export const EMPTY_SETUP: StoredSetup = { version: 1, complete: false, database: null, origins: [] };
 
 export class SetupFileError extends Error {
-	constructor(message: string) {
+	/** The server may not read the file or its folder: a folder to repair, not a broken file. */
+	readonly unreadable: boolean;
+
+	constructor(message: string, unreadable = false) {
 		super(message);
 		this.name = "SetupFileError";
+		this.unreadable = unreadable;
 	}
 }
 
@@ -49,7 +61,7 @@ export function readStoredSetup(cacheDir: string): StoredSetup | null {
 	} catch (error) {
 		if (error instanceof Error && "code" in error && error.code === "ENOENT") return null;
 		const code = error instanceof Error && "code" in error ? String(error.code) : "unreadable";
-		throw new SetupFileError(`cannot read the setup file (${code})`);
+		throw new SetupFileError(`cannot read the setup file (${code})`, code === "EACCES" || code === "EPERM");
 	}
 	let json: unknown;
 	try {

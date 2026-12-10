@@ -37,6 +37,7 @@ const routes = [
   ['channel', /^\/api\/channel\/([\w-]+)\/$/, ['GET', 'POST', 'DELETE']],
   ['channel-extra', /^\/api\/channel\/([\w-]+)\/(nav|aggs)\/$/, ['GET']],
   ['channel-schedule', /^\/api\/channel\/([\w-]+)\/schedule\/$/, ['GET', 'POST']],
+  ['channel-retention', /^\/api\/channel\/([\w-]+)\/retention\/$/, ['GET', 'POST']],
   ['title-filter-titles', /^\/api\/channel\/([\w-]+)\/title-filter\/titles\/$/, ['POST']],
   ['title-filter-apply', /^\/api\/channel\/([\w-]+)\/title-filter\/apply\/$/, ['POST']],
   ['playlist-list', /^\/api\/playlist\/$/, ['GET', 'POST']],
@@ -100,6 +101,8 @@ const safeFields = new Set([
   'rotate',
   'auto_ignore_filter',
   'rolling_window_size',
+  'keep_latest',
+  'confirmation',
   'download_format',
   'index_playlists',
   'integrate_sponsorblock',
@@ -468,6 +471,7 @@ export function createPreviewServer({
               'notification',
               'refresh',
               'schedule',
+              'retention',
               'token',
               'cookie',
               'backup',
@@ -906,6 +910,49 @@ export function createPreviewServer({
               });
             }
             return send(200, { deleted: eligible.length, ...(skipped.length ? { skipped } : {}) });
+          }
+          // Keep videos: regular fixture videos beyond the newest N count as deletions, as the
+          // server's rolling-window rule does without playlists; the save checks the confirmed IDs.
+          case 'channel-retention': {
+            if (!data.channel || match[1] !== data.channel.channel_id)
+              return send(404, { error: 'No fixture channel' });
+            const raw = write ? body.keep_latest : url.searchParams.get('keep_latest') || null;
+            const keep = raw === null ? null : Number(raw);
+            if (keep !== null && !(Number.isSafeInteger(keep) && keep >= 1))
+              return send(400, { error: 'keep_latest must be a whole number from 1' });
+            const regular = data.videos
+              .filter(video => video.vid_type === 'videos')
+              .sort((a, b) => String(b.published).localeCompare(String(a.published)));
+            const stale =
+              keep === null || !data.channel.channel_subscribed ? [] : regular.slice(keep);
+            const confirmation =
+              keep === null
+                ? null
+                : JSON.stringify([keep, stale.map(video => video.youtube_id).sort()]);
+            if (!write)
+              return send(200, {
+                keep_latest: keep,
+                delete_count: stale.length,
+                missing_count: 0,
+                confirmation,
+                queue_count: keep === null ? 3 : null,
+              });
+            if (keep !== null && body.confirmation !== confirmation)
+              return send(409, {
+                error:
+                  'The videos outside the window changed since they were counted. Nothing was saved or deleted; save again to see the new count.',
+              });
+            const overrides = { ...(data.channel.channel_overwrites ?? {}) };
+            if (keep === null) delete overrides.rolling_window_size;
+            else overrides.rolling_window_size = keep;
+            data.channel.channel_overwrites = overrides;
+            data.videos = data.videos.filter(video => !stale.includes(video));
+            return send(200, {
+              keep_latest: keep,
+              deleted: stale.length,
+              removed: stale.length,
+              failed: 0,
+            });
           }
           case 'channel-schedule': {
             if (!data.channel || match[1] !== data.channel.channel_id)

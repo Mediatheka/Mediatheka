@@ -82,6 +82,9 @@ function readTemplate(xml) {
 	return JSON.parse(result.stdout);
 }
 
+// Variables Unraid sets on every container; the server reads them, the template leaves them alone.
+const UNRAID_PASSES = new Set(['TZ']);
+
 // What the setup screens ask for: an empty entry means "ask in setup".
 const SETUP_VALUES = [
 	'POSTGRES_HOST',
@@ -95,6 +98,9 @@ const SETUP_VALUES = [
 	'APP_PASSWORD_FILE',
 	'APP_HOST',
 ];
+
+// Container folders and the folder mapping (or image folder) each names.
+const FOLDERS = { APP_MEDIA_DIR: '/youtube', APP_CACHE_DIR: '/cache', APP_APP_DIR: '/app' };
 
 export function checkTemplate(xml, envSource) {
 	const template = readTemplate(xml);
@@ -130,7 +136,9 @@ export function checkTemplate(xml, envSource) {
 	const duplicates = targets.filter((target, index) => targets.indexOf(target) !== index);
 	assert(duplicates.length === 0, `${TEMPLATE}: duplicate variables: ${duplicates.join(', ')}`);
 	const expected = parsedVariables(envSource);
-	const missing = [...expected].filter((name) => !targets.includes(name)).sort();
+	// Unraid passes TZ to every container itself; an entry, even empty, would replace it.
+	assert(!targets.includes('TZ'), `${TEMPLATE}: TZ must have no entry, Unraid passes it`);
+	const missing = [...expected].filter((name) => !targets.includes(name) && !UNRAID_PASSES.has(name)).sort();
 	const extra = targets.filter((name) => !expected.has(name)).sort();
 	assert(missing.length === 0, `${TEMPLATE}: variables parsed by ${ENV} but missing: ${missing.join(', ')}`);
 	assert(extra.length === 0, `${TEMPLATE}: variables ${ENV} does not parse: ${extra.join(', ')}`);
@@ -155,6 +163,15 @@ export function checkTemplate(xml, envSource) {
 			assert.equal(config.Default, '', `${TEMPLATE}: ${config.Target} must have no default`);
 			assert.equal(config.text, '', `${TEMPLATE}: ${config.Target} must have no value`);
 		}
+		// Container folders read as folders in the form too; the server reads the trailing slash as the same folder.
+		const folder = FOLDERS[config.Target];
+		if (folder) {
+			const mapping = template.configs.find((candidate) => candidate.Type === 'Path' && candidate.Target === folder);
+			assert(folder === '/app' || mapping, `${TEMPLATE}: ${config.Target} names no folder mapping`);
+			assert.equal(config.Default, `${folder}/`, `${TEMPLATE}: ${config.Target} default must be ${folder}/`);
+			assert.equal(config.text, config.Default, `${TEMPLATE}: ${config.Target} value must equal its default`);
+			assert(config.Description.includes(`Keep ${folder}/`), `${TEMPLATE}: ${config.Target} description must name ${folder}/`);
+		}
 		if (SETUP_VALUES.includes(config.Target)) {
 			assert.equal(config.Default, '', `${TEMPLATE}: ${config.Target} must default to empty, so setup asks`);
 			assert.equal(config.text, '', `${TEMPLATE}: ${config.Target} must have no value, so setup asks`);
@@ -171,9 +188,15 @@ const expected = checkTemplate(xml, envSource);
 const rejects = (label, candidateXml, candidateEnv, pattern) => {
 	assert.throws(() => checkTemplate(candidateXml, candidateEnv), pattern, label);
 };
-const tz = /\n\t<Config Name="TZ"[^\n]*\n/;
-assert.match(xml, tz);
-rejects('missing variable', xml.replace(tz, '\n'), envSource, /missing: TZ$/);
+const start = /\n\t<Config Name="APP_START"[^\n]*\n/;
+assert.match(xml, start);
+rejects('missing variable', xml.replace(start, '\n'), envSource, /missing: APP_START$/);
+rejects(
+	'TZ entry',
+	xml.replace('</Container>', '\t<Config Name="TZ" Target="TZ" Default="" Mode="" Description="Optional. x" Type="Variable" Display="advanced" Required="false" Mask="false"/>\n</Container>'),
+	envSource,
+	/TZ must have no entry/,
+);
 rejects(
 	'extra variable',
 	xml.replace('</Container>', '\t<Config Name="APP_EXTRA" Target="APP_EXTRA" Default="" Description="x" Type="Variable"/>\n</Container>'),
@@ -195,10 +218,14 @@ rejects('unmasked secret', xml.replace(/(Target="APP_PASSWORD"[^\n]*)Mask="true"
 rejects('secret default', xml.replace('Target="POSTGRES_PASSWORD" Default=""', 'Target="POSTGRES_PASSWORD" Default="example"'), envSource, /POSTGRES_PASSWORD must have no default/);
 rejects('unknown dynamic read', xml, envSource.replace('text("APP_START")', 'source[key]'), /unrecognised environment read/);
 const entry = (name) => new RegExp(`(<Config Name="${name}"[^\n]*)`);
-rejects('required variable', xml.replace(entry('TZ'), (line) => line.replace('Required="false"', 'Required="true"')), envSource, /TZ must be optional/);
+rejects('required variable', xml.replace(entry('APP_PORT'), (line) => line.replace('Required="false"', 'Required="true"')), envSource, /APP_PORT must be optional/);
 rejects('visible variable', xml.replace(entry('APP_HOST'), (line) => line.replace('Display="advanced"', 'Display="always"')), envSource, /only the two folders and the Web UI port/);
 rejects('setup value with a default', xml.replace(entry('POSTGRES_USER'), (line) => line.replace('Default=""', 'Default="app"')), envSource, /POSTGRES_USER must default to empty/);
 rejects('folder without a slash', xml.replaceAll('/mnt/user/youtube-archivar/media/', '/mnt/user/youtube-archivar/media'), envSource, /\/youtube default must end with \//);
+for (const [name, path] of Object.entries(FOLDERS)) {
+	rejects(`${name} without a slash`, xml.replace(entry(name), (line) => line.replaceAll(`${path}/`, path)), envSource, new RegExp(`${name} default must be ${path}/`));
+	rejects(`${name} value without a slash`, xml.replace(entry(name), (line) => line.replace(`>${path}/<`, `>${path}<`)), envSource, new RegExp(`${name} value must equal its default`));
+}
 rejects('overview without the requirement', xml.replace('Requires a PostgreSQL 18 server and its administrator login', 'Requires a database'), envSource, /must open with the PostgreSQL 18 requirement/);
 rejects('description without optional', xml.replace(entry('POSTGRES_DB'), (line) => line.replace('Description="Optional. ', 'Description="')), envSource, /POSTGRES_DB must say it is optional/);
 

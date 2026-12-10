@@ -30,7 +30,7 @@ import loadVideoListByFilter, { WatchTypesEnum } from '../../api/loader/loadVide
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
-import applyChannelPreset from '../../api/actions/applyChannelPreset';
+import { previewChannelRetention, saveChannelRetention } from '../../api/actions/channelRetention';
 import updateChannelOverwrites from '../../api/actions/updateChannelOverwrite';
 import deleteChannel from '../../api/actions/deleteChannel';
 import queueReindex from '../../api/actions/queueReindex';
@@ -312,13 +312,7 @@ export default function Channel() {
                   ariaLabel={`Subscribe to ${channel.channel_name}`}
                   disabled={pending}
                   onSelect={choice =>
-                    void mutate(
-                      () => updateChannelSubscription(channelId, true, choice),
-                      () => {
-                        if (choice.preset === 'custom')
-                          navigate(NewRoutes.ChannelConfiguration(channelId));
-                      },
-                    )
+                    void mutate(() => updateChannelSubscription(channelId, true, choice))
                   }
                 />
               ))}
@@ -458,12 +452,25 @@ export default function Channel() {
         <>
           <ChannelConfiguration
             key={channelId}
-            channelName={channel.channel_name}
             values={channel.channel_overwrites ?? {}}
             pending={pending}
             error={error}
             overwrite={overwrite}
-            applyPreset={choice => mutate(() => applyChannelPreset(channelId, choice))}
+            previewRetention={async keepLatest => {
+              const r = await previewChannelRetention(channelId, keepLatest);
+              assertResponse(r);
+              if (!r.data) throw new Error('Retention preview response missing');
+              return r.data;
+            }}
+            saveRetention={async (keepLatest, confirmation) => {
+              let saved: Awaited<ReturnType<typeof saveChannelRetention>>['data'];
+              const ok = await mutate(async () => {
+                const r = await saveChannelRetention(channelId, keepLatest, confirmation);
+                saved = r.data;
+                return r;
+              });
+              return ok ? (saved ?? null) : null;
+            }}
             checks={
               <ChannelCheckSchedule
                 key={`schedule-${channelId}`}

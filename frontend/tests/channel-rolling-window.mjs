@@ -38,7 +38,7 @@ runInNewContext(
   { exports: metadata },
 );
 
-// Run actual parent mutation handler: failures must reach About's alert, not only return false.
+// Run actual parent mutation handler: failures must reach the page alert, not only return false.
 const channelAst = ts.createSourceFile('Channel.tsx', source, ts.ScriptTarget.Latest, true);
 const channel = channelAst.statements.find(
   node => ts.isFunctionDeclaration(node) && node.name?.text === 'Channel',
@@ -54,12 +54,17 @@ const parentHandler = ts.transpileModule(
   },
 ).outputText;
 
-function mount(initialValue) {
+const settle = () => new Promise(resolve => setImmediate(resolve));
+
+function mount(saved) {
   const state = [];
-  const calls = [];
-  const applied = [];
+  const previews = [];
+  const saves = [];
+  const confirms = [];
   let cursor = 0;
-  let response = { status: 200 };
+  let preview = { delete_count: 0, missing_count: 0, confirmation: 'c', queue_count: null };
+  let response = { status: 200, data: { deleted: 0, removed: 0 } };
+  let answer = true;
   let error = '';
   const parent = {};
   runInNewContext(parentHandler, {
@@ -94,72 +99,108 @@ function mount(initialValue) {
         };
       if (name === '../videoMetadata') return metadata;
       if (name === '../lib/channelPresets') return presets;
-      if (name === './useConfirm') return { useConfirm: () => ({ confirm: async () => true }) };
+      if (name === 'lucide-react') return new Proxy({}, { get: (_, icon) => icon });
+      if (name === './useConfirm')
+        return {
+          useConfirm: () => ({
+            confirm: async request => {
+              confirms.push(request);
+              return answer;
+            },
+          }),
+        };
       return {};
     },
   });
   function render() {
     cursor = 0;
     return exports.ChannelConfiguration({
-      channelName: 'Example Channel',
-      values: { rolling_window_size: initialValue },
-      applyPreset: async choice => {
-        applied.push(choice);
-        return true;
-      },
+      values: { rolling_window_size: saved ?? null },
       pending: false,
       error,
-      overwrite: (...args) =>
-        parent.mutate(async () => {
-          calls.push(['channel-id', ...args]);
+      overwrite: async () => true,
+      previewRetention: async keepLatest => {
+        previews.push(keepLatest);
+        const result = await preview;
+        if (result instanceof Error) throw result;
+        return { keep_latest: keepLatest, ...result };
+      },
+      saveRetention: async (keepLatest, confirmation) => {
+        let saved = null;
+        const ok = await parent.mutate(async () => {
+          saves.push([keepLatest, confirmation]);
           const result = await response;
           if (result instanceof Error) throw result;
+          saved = result.data;
           return result;
-        }),
+        });
+        return ok ? saved : null;
+      },
     });
   }
   function nodes(node) {
     if (!node || typeof node !== 'object') return [];
     return [node, ...[node.props?.children].flat(Infinity).flatMap(child => nodes(child))];
   }
+  const saveButton = () => nodes(render()).find(node => buttonText(node) === 'Save');
   return {
-    calls,
-    applied,
-    preset(name) {
+    previews,
+    saves,
+    confirms,
+    choose(value) {
       nodes(render())
-        .find(node => node.props?.type === 'radio' && node.props?.value === name)
+        .find(node => node.props?.type === 'radio' && node.props?.value === value)
         .props.onChange();
-    },
-    response(value) {
-      response = value;
     },
     input(value) {
       nodes(render())
         .find(node => node.props?.inputMode === 'numeric')
         .props.onChange({ target: { value } });
     },
-    submit() {
-      return nodes(render())
-        .find(node => buttonText(node) === 'Save rolling window')
-        .props.onClick();
+    preview(value) {
+      preview = value;
     },
-    reset() {
-      return nodes(render())
-        .find(node => buttonText(node) === 'Reset (off)')
-        .props.onClick();
+    response(value) {
+      response = value;
     },
-    nodesFor(label) {
-      return nodes(render()).find(node => buttonText(node) === label);
+    answer(value) {
+      answer = value;
     },
-    hasRole(role) {
-      return nodes(render()).some(node => node.props?.role === role);
+    // The handler is fire-and-forget (void save()); settle lets its promise chain finish.
+    save() {
+      saveButton().props.onClick();
+      return settle();
+    },
+    disabled() {
+      return saveButton().props.disabled;
+    },
+    focusable() {
+      return nodes(render()).filter(
+        node =>
+          node.props?.type === 'radio' || node.props?.inputMode === 'numeric' || buttonText(node),
+      );
+    },
+    checked() {
+      return nodes(render()).find(node => node.props?.type === 'radio' && node.props?.checked).props
+        .value;
     },
     value() {
       return nodes(render()).find(node => node.props?.inputMode === 'numeric').props.value;
     },
-    disabled() {
-      return nodes(render()).find(node => buttonText(node) === 'Save rolling window').props
-        .disabled;
+    status() {
+      return nodes(render())
+        .filter(node => node.props?.role === 'status')
+        .map(node => node.props.children)
+        .join(' | ');
+    },
+    alert() {
+      return nodes(render())
+        .filter(node => node.props?.role === 'alert')
+        .map(node => node.props.children)
+        .join(' | ');
+    },
+    buttons() {
+      return nodes(render()).map(buttonText).filter(Boolean);
     },
     text() {
       return JSON.stringify(render());
@@ -167,126 +208,192 @@ function mount(initialValue) {
   };
 }
 
-test('validates positive whole numbers without sending invalid requests', async () => {
-  const ui = mount();
-  assert.equal(ui.text().includes('inputMode'), false);
-  ui.preset('keep_latest');
-  // literal default, not a placeholder; the result line follows the draft
-  assert.equal(ui.value(), '30');
-  assert.equal(ui.text().includes('placeholder'), false);
-  assert.match(ui.text(), /Keeps the .*"30".* latest regular videos of .*Example Channel/);
-  assert.match(ui.text(), /Videos in subscribed playlists are kept/);
-  assert.equal(ui.text().includes('Warning: permanent deletion'), false);
-  for (const value of [
-    '0',
-    '-1',
-    '1.5',
-    '1e2',
-    'Infinity',
-    'abc',
-    '2147483648',
-    '9007199254740992',
-  ]) {
-    ui.input(value);
-    await ui.submit();
-    assert.equal(ui.hasRole('alert'), true, value);
-    assert.equal(ui.calls.length, 0, value);
-  }
-  ui.input('12');
-  assert.match(ui.text(), /Keeps the .*"12".* latest/);
-  await ui.submit();
-  assert.deepEqual(ui.calls[0], ['channel-id', 'rolling_window_size', 12]);
-  assert.equal(ui.hasRole('status'), true);
-  assert.match(ui.text(), /Saved policy:.*12/);
-  ui.input('2147483647');
-  await ui.submit();
-  assert.deepEqual(ui.calls.at(-1), ['channel-id', 'rolling_window_size', 2147483647]);
-  assert.equal(ui.hasRole('status'), true);
-});
-
-test('blank Keep latest saves the default, reset saves null; failures preserve saved state', async () => {
+test('Keep videos offers two choices and one Save; Cancel, Reset and Custom are gone', () => {
   const ui = mount(8);
+  assert.equal(ui.checked(), 'latest');
   assert.equal(ui.value(), '8');
-  ui.input('4');
-  for (const response of [
-    { status: 500 },
-    { status: 200, error: { error: 'failure' } },
-    new Error('offline'),
-  ]) {
-    ui.response(response);
-    await ui.submit();
-    assert.equal(ui.hasRole('alert'), true);
-    assert.match(ui.text(), /Request failed \(500\)|failure|offline/);
-    assert.equal(ui.hasRole('status'), false);
-    assert.match(ui.text(), /Saved policy:.*8/);
-  }
-  ui.response({ status: 200 });
-  ui.input('');
-  await ui.submit();
-  assert.equal(ui.calls.at(-1)[2], 30);
-  assert.equal(ui.value(), '30');
-  assert.equal(ui.hasRole('status'), true);
-  ui.input('7');
-  await ui.submit();
-  ui.reset();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(ui.calls.at(-1)[2], null);
-  assert.equal(ui.value(), '');
-  assert.match(ui.text(), /Saved policy: ","Off"/);
+  assert.match(ui.text(), /"Keep everything"/);
+  assert.match(ui.text(), /"Keep the latest"[\s\S]*"regular videos"/);
+  assert.deepEqual(
+    ui.buttons().filter(text => /Save|Cancel|Reset|Archive all/.test(text)),
+    ['Save'],
+  );
+  assert.doesNotMatch(ui.text(), /Custom|Preset|Reset \(off\)|Apply Archive all|Cancel/);
+  // Download settings for this channel are always shown.
+  assert.match(ui.text(), /"title":"Download settings for this channel"/);
+  assert.equal(mount().checked(), 'everything');
+  assert.equal(mount().value(), '30');
 });
 
-test('pending save disables controls and ignores another submit', async () => {
+test('Save is enabled only when the choice differs from the saved one', () => {
+  const ui = mount(8);
+  assert.equal(ui.disabled(), true);
+  ui.input('5');
+  assert.equal(ui.disabled(), false);
+  ui.input('8');
+  assert.equal(ui.disabled(), true);
+  ui.choose('everything');
+  assert.equal(ui.disabled(), false);
+  const all = mount();
+  assert.equal(all.disabled(), true);
+  all.choose('latest');
+  assert.equal(all.disabled(), false);
+});
+
+test('invalid numbers are refused before anything is counted', async () => {
+  const ui = mount(8);
+  for (const value of ['', '0', '-1', '1.5', '1e2', 'abc', '2147483648']) {
+    ui.input(value);
+    await ui.save();
+    assert.match(ui.alert(), /Enter a whole number of videos to keep/, value);
+  }
+  assert.deepEqual(ui.previews, []);
+  assert.deepEqual(ui.saves, []);
+});
+
+test('a window that deletes nothing saves without a modal', async () => {
   const ui = mount();
-  ui.preset('keep_latest');
+  ui.choose('latest');
+  ui.input('12');
+  ui.preview({ delete_count: 0, missing_count: 0, confirmation: 'none', queue_count: null });
+  await ui.save();
+  assert.deepEqual(ui.previews, [12]);
+  assert.deepEqual(ui.confirms, []);
+  assert.deepEqual(ui.saves, [[12, 'none']]);
+  assert.equal(ui.status(), 'Saved');
+});
+
+test('a window that deletes files asks in red and saves with its confirmation', async () => {
+  const ui = mount(8);
+  ui.input('5');
+  ui.preview({ delete_count: 3, missing_count: 0, confirmation: 'three', queue_count: null });
+  ui.response({ status: 200, data: { deleted: 3, removed: 3 } });
+  ui.answer(false);
+  await ui.save();
+  assert.equal(ui.confirms.length, 1);
+  const [request] = ui.confirms;
+  assert.equal(
+    request.description,
+    'This will delete 3 video files that are outside the rolling window. Videos in subscribed playlists are kept.',
+  );
+  assert.equal(request.actionLabel, 'Delete 3 videos and save');
+  assert.equal(request.variant, 'destructive');
+  assert.equal(request.icon, 'Trash2');
+  // Declining saves and deletes nothing.
+  assert.deepEqual(ui.saves, []);
+  ui.answer(true);
+  await ui.save();
+  assert.deepEqual(ui.saves, [[5, 'three']]);
+  assert.equal(ui.status(), 'Saved. Deleted 3 video files.');
+  const one = mount(8);
+  one.input('7');
+  one.preview({ delete_count: 1, missing_count: 0, confirmation: 'one', queue_count: null });
+  await one.save();
+  assert.equal(
+    one.confirms[0].description,
+    'This will delete 1 video file that is outside the rolling window. Videos in subscribed playlists are kept.',
+  );
+  assert.equal(one.confirms[0].actionLabel, 'Delete 1 video and save');
+});
+
+test('missing entries are named beside deleted files, and alone save without a modal', async () => {
+  const both = mount(8);
+  both.input('5');
+  both.preview({ delete_count: 2, missing_count: 1, confirmation: 'mixed', queue_count: null });
+  // The server reports the files it actually removed.
+  both.response({ status: 200, data: { deleted: 1, removed: 3 } });
+  await both.save();
+  assert.equal(
+    both.confirms[0].description,
+    'This will delete 2 video files that are outside the rolling window and remove 1 entry whose file is already missing. Videos in subscribed playlists are kept.',
+  );
+  assert.equal(both.confirms[0].actionLabel, 'Delete 2 videos and save');
+  assert.deepEqual(both.saves, [[5, 'mixed']]);
+  assert.equal(both.status(), 'Saved. Deleted 1 video file.');
+  // Only entries whose files are already gone: no modal, the confirmation still goes along.
+  const gone = mount(8);
+  gone.input('5');
+  gone.preview({ delete_count: 0, missing_count: 2, confirmation: 'gone', queue_count: null });
+  gone.response({ status: 200, data: { deleted: 0, removed: 2, failed: 0 } });
+  await gone.save();
+  assert.deepEqual(gone.confirms, []);
+  assert.deepEqual(gone.saves, [[5, 'gone']]);
+  assert.equal(gone.status(), 'Saved');
+});
+
+test('files that could not be deleted are reported instead of Saved', async () => {
+  const ui = mount(8);
+  ui.input('5');
+  ui.preview({ delete_count: 3, missing_count: 0, confirmation: 'three', queue_count: null });
+  ui.response({ status: 200, data: { deleted: 2, removed: 3, failed: 1 } });
+  await ui.save();
+  assert.equal(ui.status(), '1 file could not be deleted; the filesystem rescan lists them.');
+  const many = mount(8);
+  many.input('5');
+  many.preview({ delete_count: 3, missing_count: 0, confirmation: 'three', queue_count: null });
+  many.response({ status: 200, data: { deleted: 0, removed: 3, failed: 4 } });
+  await many.save();
+  assert.equal(many.status(), '4 files could not be deleted; the filesystem rescan lists them.');
+});
+
+test('tabbing through the unchanged form selects nothing and leaves Save disabled', () => {
+  for (const saved of [undefined, 8]) {
+    const ui = mount(saved);
+    const before = ui.checked();
+    // Keyboard focus visits every control; only choosing or typing may change the window.
+    for (const node of ui.focusable()) node.props.onFocus?.({ target: node });
+    assert.equal(ui.checked(), before);
+    assert.equal(ui.disabled(), true);
+  }
+});
+
+test('Keep everything names the videos it queues in a primary confirm', async () => {
+  const ui = mount(8);
+  ui.choose('everything');
+  ui.preview({ delete_count: 0, missing_count: 0, confirmation: null, queue_count: 12 });
+  await ui.save();
+  assert.deepEqual(ui.previews, [null]);
+  assert.equal(ui.confirms[0].description, 'This queues 12 missing videos for download.');
+  assert.equal(ui.confirms[0].variant, 'default');
+  assert.deepEqual(ui.saves, [[null, null]]);
+  assert.equal(ui.status(), 'Saved');
+});
+
+test('refusals and failed counts reach the alert; nothing is reported as saved', async () => {
+  const ui = mount(8);
+  ui.input('5');
+  ui.preview({ delete_count: 2, missing_count: 0, confirmation: 'two', queue_count: null });
+  ui.response({
+    status: 409,
+    error: { error: 'The videos outside the window changed since they were counted.' },
+  });
+  await ui.save();
+  assert.match(ui.alert(), /changed since they were counted/);
+  assert.equal(ui.status(), '');
+  const failed = mount(8);
+  failed.input('5');
+  failed.preview(new Error("Could not list the channel's videos on YouTube (unavailable)."));
+  await failed.save();
+  assert.match(failed.alert(), /Could not list the channel's videos/);
+  assert.deepEqual(failed.saves, []);
+});
+
+test('while counting, Save is disabled and another click is ignored', async () => {
+  const ui = mount(8);
+  ui.input('5');
   let finish;
-  ui.response(
+  ui.preview(
     new Promise(resolve => {
       finish = resolve;
     }),
   );
-  ui.input('5');
-  const pending = ui.submit();
+  const first = ui.save();
   assert.equal(ui.disabled(), true);
-  await ui.submit();
-  assert.equal(ui.calls.length, 1);
-  finish({ status: 200 });
-  await pending;
-  assert.equal(ui.disabled(), false);
-  assert.equal(ui.hasRole('status'), true);
-});
-
-test('preset is derived from stored overrides and Archive all applies through the preset action', async () => {
-  assert.match(mount(8).text(), /"value":"keep_latest","checked":true/);
-  assert.match(mount().text(), /"value":"archive_all","checked":true/);
-  const ui = mount();
-  ui.nodesFor('Apply Archive all').props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(JSON.stringify(ui.applied), '[{"preset":"archive_all"}]');
-  assert.equal(ui.calls.length, 0);
-});
-
-test('Keep latest, then Archive all, then Custom shows Off with an empty draft', async () => {
-  const ui = mount(30);
-  assert.match(ui.text(), /Saved policy: ","30"/);
-  ui.preset('archive_all');
-  ui.nodesFor('Apply Archive all').props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.equal(JSON.stringify(ui.applied), '[{"preset":"archive_all"}]');
-  ui.preset('custom');
-  assert.match(ui.text(), /Saved policy: ","Off"/);
-  assert.equal(ui.value(), '');
-});
-
-test('untouched Keep latest saves 30; Custom keeps blank as no window', async () => {
-  const ui = mount();
-  ui.preset('keep_latest');
-  await ui.submit();
-  assert.deepEqual(ui.calls, [['channel-id', 'rolling_window_size', 30]]);
-  assert.match(ui.text(), /Saved policy: ","30"/);
-  const custom = mount();
-  custom.preset('custom');
-  assert.equal(custom.value(), '');
-  assert.match(custom.text(), /No rolling window/);
-  await custom.submit();
-  assert.equal(custom.calls.at(-1)[2], null);
+  assert.equal(ui.status(), 'Counting videos…');
+  await ui.save();
+  assert.deepEqual(ui.previews, [5]);
+  finish({ delete_count: 0, missing_count: 0, confirmation: 'five', queue_count: null });
+  await first;
+  await settle();
+  assert.deepEqual(ui.saves, [[5, 'five']]);
 });

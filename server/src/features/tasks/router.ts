@@ -48,6 +48,8 @@ function representSchedule(row: ScheduleRow, timeZone: string) {
 		schedule: row.schedule,
 		schedule_human: row.schedule,
 		last_run_at: row.last_run_at === null ? null : drfDateTime(row.last_run_at, timeZone),
+		// Not Django's: what the settings show as the last run, since last_run_at moves when a schedule is saved.
+		last_done_at: row.last_done_at === null ? null : drfDateTime(row.last_done_at, timeZone),
 		config: row.task_config,
 	};
 }

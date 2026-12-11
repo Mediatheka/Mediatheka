@@ -1,6 +1,17 @@
 import { readdir } from "node:fs/promises";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
+import {
+	type AudiobookJobDeps,
+	audiobookJobs,
+	audiobookSettingsService,
+	audiobooksAvailability,
+	audiobookshelfNotifier,
+	audioTools,
+	cachedAvailability,
+	createAudiobookDownloader,
+	memo,
+} from "./features/audiobooks/index.ts";
 import { AccountError, changePassword, ensureInitialAdmin } from "./features/auth/accounts.ts";
 import { createAuthService } from "./features/auth/index.ts";
 import { loadAuthSecret } from "./features/auth/secret.ts";
@@ -42,7 +53,7 @@ import {
 	subscriptionJobs,
 } from "./features/subscriptions/index.ts";
 import { readBuildIdentity, uiRoots } from "./features/system/index.ts";
-import { createTaskService, TASK_JOBS } from "./features/tasks/index.ts";
+import { createScheduleService, createTaskService, TASK_JOBS } from "./features/tasks/index.ts";
 import { createUsersService } from "./features/users/index.ts";
 import { createSponsorBlockLookup } from "./features/videos/index.ts";
 import { connectPostgres } from "./shared/db/client.ts";
@@ -258,6 +269,13 @@ if (role === "migrate") {
 			await createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }).ensureCacheFolders();
 		}
 		await recoverTitleFilterFiles(database, env.APP_MEDIA_DIR);
+		// Audiobooks are optional: without their folder the video archive starts as usual and health says degraded.
+		const audiobooks = await audiobooksAvailability(env.APP_AUDIOBOOKS_DIR);
+		if (!audiobooks.available) {
+			console.warn(
+				`audiobooks: ${env.APP_AUDIOBOOKS_DIR} is not available (${audiobooks.reason}); mount a writable folder there to use audiobooks`,
+			);
+		}
 		for (const line of await applyStartupDefaults(database)) console.log(line);
 		// The startup step creates the signing secret, so no web request pays for it.
 		await loadAuthSecret(database);
@@ -312,6 +330,12 @@ if (role === "restore") {
 }
 
 const database = connectPostgres(env);
+// The audiobooks switch and the Audiobookshelf connection, whose API key is encrypted with the auth secret.
+const audiobookSettings = audiobookSettingsService(
+	database,
+	memo(() => loadAuthSecret(database)),
+);
+const audiobookshelfNotify = audiobookshelfNotifier(() => audiobookSettings.connection());
 // The image's Python: it runs yt-dlp and the mutagen tag helper; its PATH comes from the minimal subprocess env.
 const PYTHON: PythonCommand = ["python"];
 const storage = createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR });
@@ -363,6 +387,25 @@ if (role === "worker") {
 	const videos = videoQueue(downloadDeps);
 	const playlistArt = (playlistId: string, source: string | false) => videos.thumbs.playlistArt(playlistId, source);
 	const playlistDeps = { database, ytdlp, indexChannel: videos.indexChannel, art: playlistArt };
+	const audiobookDeps: AudiobookJobDeps = {
+		database,
+		root: env.APP_AUDIOBOOKS_DIR,
+		ytdlp,
+		tools: audioTools({ python: PYTHON, env: env.SUBPROCESS_ENV }),
+		enqueue: (name, data, executor) => queue.enqueue(name, data, executor),
+		notify: audiobookshelfNotify,
+		enabled: (executor) => audiobookSettings.enabled(executor),
+	};
+	// Moves and deletes a stopped process left half done are settled before any job touches a book folder.
+	if ((await audiobookSettings.enabled()) && (await audiobooksAvailability(env.APP_AUDIOBOOKS_DIR)).available) {
+		await createAudiobookDownloader(audiobookDeps)
+			.recover()
+			.catch((error: unknown) => {
+				console.warn(
+					`audiobooks: recovery failed (${error instanceof Error ? error.name : "error"}); it runs again with the next playlist check`,
+				);
+			});
+	}
 	const ported = new Map(
 		[
 			...downloadJobs(downloadDeps),
@@ -383,6 +426,7 @@ if (role === "worker") {
 				playlistArt,
 			}),
 			...backupJobs({ backups, postgres: env }),
+			...audiobookJobs(audiobookDeps),
 			...maintenanceJobs({
 				database,
 				storage,
@@ -513,6 +557,18 @@ if (role === "worker") {
 			},
 		}),
 		origins,
+		audiobooks: {
+			database,
+			root: env.APP_AUDIOBOOKS_DIR,
+			enqueue: (name, data, executor) => enqueue(name, data, executor),
+			stopTask: queue.requestStop,
+			ytdlp: webYtdlp,
+			tools: audioTools({ python: PYTHON, env: env.SUBPROCESS_ENV }),
+			followSchedule: () => createScheduleService(database).ensure("check_audiobooks"),
+			availability: cachedAvailability(() => audiobooksAvailability(env.APP_AUDIOBOOKS_DIR)),
+			notify: audiobookshelfNotify,
+			settings: audiobookSettings,
+		},
 		ui: { ...uiRoots(env.APP_APP_DIR), csrf: auth.csrf },
 	});
 

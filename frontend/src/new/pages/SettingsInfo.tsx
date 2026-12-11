@@ -260,52 +260,53 @@ export default function SettingsInfo() {
               </div>
             )}
           </Section>
-          <div className="grid gap-4 lg:grid-cols-2">
-            <Section
-              title="Download queue"
-              action={
-                canManageApp && (
-                  <Button variant="secondary" asChild>
-                    <Link to={NewRoutes.Activity}>
-                      <ArrowRight aria-hidden="true" />
-                      Open activity
-                    </Link>
-                  </Button>
-                )
-              }
-            >
-              <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
-                {[
-                  ['Pending videos', data.download.pending_videos],
-                  ['Pending shorts', data.download.pending_shorts],
-                  ['Pending live streams', data.download.pending_streams],
-                  ['Ignored', data.download.ignore],
-                ].map(([label, value]) => (
-                  <div key={String(label)}>
-                    <dt className="text-muted-foreground">{String(label)}</dt>
-                    <dd className="font-semibold tabular-nums">
-                      {number.format(Number(value ?? 0))}
-                    </dd>
-                  </div>
-                ))}
-              </dl>
-              <p className="text-xs text-muted-foreground">
-                {canManageApp
-                  ? 'Counts cover all channels.'
-                  : 'Counts cover your followed channels.'}
-              </p>
-            </Section>
-            <Section title="Application">
-              <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
-                <dt className="text-muted-foreground">Version</dt>
-                <dd className="font-medium tabular-nums">{auth?.version ?? 'unknown'}</dd>
-                <dt className="text-muted-foreground">Revision</dt>
-                <dd className="font-mono text-xs break-all">{auth?.revision ?? 'unknown'}</dd>
-              </dl>
-            </Section>
-          </div>
         </>
       )}
+      <div className="grid gap-4 lg:grid-cols-2">
+        {data && (
+          <Section
+            title="Download queue"
+            action={
+              canManageApp && (
+                <Button variant="secondary" asChild>
+                  <Link to={NewRoutes.Activity}>
+                    <ArrowRight aria-hidden="true" />
+                    Open activity
+                  </Link>
+                </Button>
+              )
+            }
+          >
+            <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
+              {[
+                ['Pending videos', data.download.pending_videos],
+                ['Pending shorts', data.download.pending_shorts],
+                ['Pending live streams', data.download.pending_streams],
+                ['Ignored', data.download.ignore],
+              ].map(([label, value]) => (
+                <div key={String(label)}>
+                  <dt className="text-muted-foreground">{String(label)}</dt>
+                  <dd className="font-semibold tabular-nums">
+                    {number.format(Number(value ?? 0))}
+                  </dd>
+                </div>
+              ))}
+            </dl>
+            <p className="text-xs text-muted-foreground">
+              {canManageApp ? 'Counts cover all channels.' : 'Counts cover your followed channels.'}
+            </p>
+          </Section>
+        )}
+        {/* Outside the numbers, so the version shows even while they load or fail. */}
+        <Section title="Application">
+          <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-2 text-sm">
+            <dt className="text-muted-foreground">Version</dt>
+            <dd className="font-medium tabular-nums">{auth?.version ?? 'unknown'}</dd>
+            <dt className="text-muted-foreground">Revision</dt>
+            <dd className="font-mono text-xs break-all">{auth?.revision ?? 'unknown'}</dd>
+          </dl>
+        </Section>
+      </div>
     </div>
   );
 }

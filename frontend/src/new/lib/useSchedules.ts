@@ -17,6 +17,7 @@ function validateSchedules(value: unknown): ScheduleResponseType {
         typeof item.name === 'string' &&
         typeof item.schedule === 'string' &&
         (item.last_run_at === null || typeof item.last_run_at === 'string') &&
+        (item.last_done_at === null || typeof item.last_done_at === 'string') &&
         item.config &&
         !Array.isArray(item.config) &&
         typeof item.config === 'object' &&

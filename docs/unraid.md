@@ -18,7 +18,7 @@ the three entries, Apply, and open the Web UI. The setup does the rest.
 
 ## Install
 
-In Apps, search for YouTube Archivar and choose Install. The form shows three entries:
+In Apps, search for YouTube Archivar and choose Install. The form shows four entries:
 
 - **Web UI port** `8000`.
 - **Media** (`/videos` in the container), for example `/mnt/user/youtube-archivar/media/`: the videos, one folder per
@@ -26,6 +26,11 @@ In Apps, search for YouTube Archivar and choose Install. The form shows three en
 - **Cache** (`/cache`), for example `/mnt/user/appdata/youtube-archivar/cache/`: the setup's settings
   (`config/setup.json`), thumbnails, artwork, the native backups in `backup/`. Back it up
   separately; database dumps hold no files.
+- **Audiobooks** (`/audiobooks`), optional, for example `/mnt/user/youtube-archivar/audiobooks/`: audiobooks made from
+  YouTube videos and playlists, one folder per book in the Audiobookshelf layout
+  (`<Author>/[<Series>/][Vol <n> - ][<Year> - ]<Title>[ {<Narrator>}]/`). Point an Audiobookshelf book library at the
+  same folder. It must be writable by `99:100` like the others (`chown -R 99:100 <folder>`); without a writable folder
+  the video archive runs as usual, `/api/health/features/` reports audiobooks unavailable and adding them is refused.
 
 Choose Apply, then open the Web UI. The container always starts; until the setup is done it answers every page with the
 setup and every API request with `503`, and the worker does not run.

@@ -2,7 +2,6 @@ import { RotateCcw, FilterX, Users, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import type { VideoType } from '../pages/Home';
-import loadVideoListByFilter from '../api/loader/loadVideoListByPage';
 import loadVideoById from '../api/loader/loadVideoById';
 import updateWatchedState from '../api/actions/updateWatchedState';
 import updateVideoProgressById from '../api/actions/updateVideoProgressById';
@@ -16,18 +15,10 @@ import { Button } from './ui/button';
 import CollectionToolbar from './components/CollectionToolbar';
 import CollectionFooter from './components/CollectionFooter';
 import { usePagedList } from './lib/usePagedList';
+import { loadVideos } from './lib/videoList';
 import { errorMessage, assertResponse } from './videoMetadata';
 import { Alert, AlertTitle } from './ui/alert';
 import NewRoutes from './routes';
-
-async function loadVideos(filter: Parameters<typeof loadVideoListByFilter>[0]) {
-  const response = await loadVideoListByFilter(filter);
-  assertResponse(response);
-  const data = response.data;
-  if (Array.isArray(data)) return { items: data as VideoType[] };
-  if (!Array.isArray(data?.data)) throw new Error('Invalid video list response');
-  return { items: data.data, pagination: data.paginate };
-}
 
 type HiddenVideo = {
   video: VideoType;
@@ -248,8 +239,8 @@ export function Home() {
 
   return (
     <div className="space-y-4">
-      <title>YouTube Archivar | Home</title>
-      <h1 className="sr-only">Home</h1>
+      <title>YouTube Archivar | Videos</title>
+      <h1 className="sr-only">Videos</h1>
       <VideoQueryRedirect />
       {library.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <div className={canUndo || restoredTitle ? 'space-y-2' : 'sr-only'}>

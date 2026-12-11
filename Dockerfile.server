@@ -114,7 +114,7 @@ RUN --mount=type=bind,source=docker_assets/apt-install.sh,target=/usr/local/sbin
     && pg_dump --version | grep -Eq ' 18([.]|$)' \
     && pg_restore --version | grep -Eq ' 18([.]|$)' \
     && psql --version | grep -Eq ' 18([.]|$)' \
-    && mkdir -p /cache /videos \
+    && mkdir -p /cache /videos /audiobooks \
     && rm -rf /var/lib/apt/lists/*
 
 # APP_APP_DIR layout (features/system/ui.ts): the web UI build in static/. There is no staticfiles/: Django's
@@ -124,7 +124,7 @@ COPY --from=server-builder /app/server /app/server
 COPY --chmod=755 ./docker_assets/server-run.sh /app/run.sh
 
 # volumes
-VOLUME ["/cache", "/videos"]
+VOLUME ["/cache", "/videos", "/audiobooks"]
 
 # start
 WORKDIR /app

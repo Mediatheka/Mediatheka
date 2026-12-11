@@ -41,6 +41,12 @@ const TARGET_TABLES = [
 	"api_token",
 	"app_settings",
 	"app_user",
+	"audiobook",
+	"audiobook_library",
+	"audiobook_part",
+	"audiobook_progress",
+	"audiobook_removed_video",
+	"audiobook_settings",
 	"auth_account",
 	"auth_secret",
 	"auth_session",
@@ -68,6 +74,10 @@ const TARGET_TABLES = [
 // The foreign-key table of the server migration design: c = CASCADE, n = SET NULL, r = RESTRICT.
 const FOREIGN_KEYS = [
 	"api_token.user_id -> app_user c",
+	"audiobook_part.book_id -> audiobook c",
+	"audiobook_progress.book_id -> audiobook c",
+	"audiobook_progress.user_id -> app_user c",
+	"audiobook_removed_video.book_id -> audiobook c",
 	"auth_account.user_id -> app_user c",
 	"auth_session.user_id -> app_user c",
 	"channel_follow.channel_id -> channel c",
@@ -343,7 +353,7 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 		await database.rows(sql`DROP TABLE __drizzle_migrations`);
 		for (let start = 0; start < 2; start++) {
 			await expect(migrateAtStartup(database)).rejects.toThrow(
-				/schema public holds tables \(api_token, app_settings, app_user, auth_account, auth_secret and 20 more\)/,
+				/schema public holds tables \(api_token, app_settings, app_user, audiobook, audiobook_library and 26 more\)/,
 			);
 		}
 		expect(await publicTables(database)).not.toContain("__drizzle_migrations");

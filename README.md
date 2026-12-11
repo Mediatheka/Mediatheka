@@ -12,7 +12,9 @@ channels.
 - A PostgreSQL 18 server reachable over the network, and its administrator login for the setup at the first start.
   The setup creates a restricted role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`), the database it owns and the `pg_trgm`
   extension; the administrator password is used once and never stored.
-- Two persistent folders: media at `/videos` and cache at `/cache` inside the container.
+- Two persistent folders: media at `/videos` and cache at `/cache` inside the container, plus an optional third,
+  `/audiobooks`, for audiobooks made from YouTube videos and playlists in the Audiobookshelf layout. Without a
+  writable `/audiobooks` the archive runs as usual and audiobooks show as unavailable.
 
 ## Install
 
@@ -24,12 +26,13 @@ No public container image is published yet, so you build the image from this rep
    docker build --platform linux/amd64 -f Dockerfile.server -t youtube-archivar .
    ```
 
-2. Start the container with its two folders:
+2. Start the container with its folders:
 
    ```sh
    docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
      -v /srv/youtube-archivar/media/:/videos \
      -v /srv/youtube-archivar/cache/:/cache \
+     -v /srv/youtube-archivar/audiobooks/:/audiobooks \
      youtube-archivar
    ```
 
@@ -64,6 +67,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
   -v /srv/youtube-archivar/media/:/videos \
   -v /srv/youtube-archivar/cache/:/cache \
+  -v /srv/youtube-archivar/audiobooks/:/audiobooks \
   -e APP_HOST=http://archivar.example.com:8000 \
   -e APP_USERNAME=admin -e APP_PASSWORD=choose-a-password \
   -e POSTGRES_HOST=db.example.com -e POSTGRES_PASSWORD=choose-a-password \

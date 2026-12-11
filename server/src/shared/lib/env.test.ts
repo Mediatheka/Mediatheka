@@ -47,6 +47,7 @@ describe("parseEnv", () => {
 			APP_MEDIA_DIR: "/videos",
 			APP_APP_DIR: "/app",
 			APP_CACHE_DIR: "/cache",
+			APP_AUDIOBOOKS_DIR: "/audiobooks",
 			APP_LOGIN_AUTH_MODE: "single",
 			APP_OIDC_ISSUER: "",
 			APP_OIDC_CLIENT_SECRET: "",

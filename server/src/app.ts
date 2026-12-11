@@ -1,4 +1,5 @@
 import { Hono } from "hono";
+import { type AudiobooksDeps, audiobooksHealth, audiobooksRouter } from "./features/audiobooks/index.ts";
 import { type AuthService, authRouter } from "./features/auth/index.ts";
 import { type BackupsDeps, backupsRouter } from "./features/backups/index.ts";
 import { type ChannelsDeps, channelsRouter } from "./features/channels/index.ts";
@@ -72,6 +73,8 @@ export type AppDeps = {
 	search?: SearchDeps;
 	/** /api/appsettings/origins/: the web addresses the host and CSRF checks accept besides APP_HOST. */
 	origins?: OriginStore;
+	/** /api/audiobooks/ and the audiobooks entry of /api/health/features/. */
+	audiobooks?: AudiobooksDeps;
 	/** The built web UI and Django's 404 page for every path nothing else answers; mounted last. */
 	ui?: UiDeps;
 };
@@ -99,6 +102,7 @@ export function createApp({
 	videos,
 	search,
 	origins,
+	audiobooks,
 	ui,
 }: AppDeps) {
 	const base = new Hono();
@@ -107,7 +111,14 @@ export function createApp({
 		.use(securityHeaders())
 		.use(startTimestamp(start))
 		.use(appendSlash(() => base.routes))
-		.route("/", systemRouter({ build, authenticate }));
+		.route(
+			"/",
+			systemRouter({
+				build,
+				authenticate,
+				features: audiobooks ? async () => ({ audiobooks: await audiobooksHealth(audiobooks) }) : undefined,
+			}),
+		);
 	if (settings) app.route("/", settingsRouter({ service: settings, authenticate }));
 	if (cookies) app.route("/", cookieRouter({ cookies, authenticate }));
 	if (origins) app.route("/", originsRouter({ store: origins, authenticate }));
@@ -125,6 +136,7 @@ export function createApp({
 	if (media) app.route("/", mediaRouter({ ...media, authenticate }));
 	if (videos) app.route("/", videosRouter({ ...videos, authenticate }));
 	if (search) app.route("/", searchRouter({ ...search, authenticate }));
+	if (audiobooks) app.route("/", audiobooksRouter({ ...audiobooks, authenticate }));
 	if (auth) app.route("/", authRouter(auth));
 	if (ui) app.route("/", uiRouter(ui));
 	return app;

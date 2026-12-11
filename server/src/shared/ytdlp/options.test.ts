@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { baseParams, DOWNLOAD_SETTINGS_DEFAULTS, deepMerge, downloadParams, potProviderParams } from "./options.ts";
+import {
+	audioDownloadParams,
+	baseParams,
+	DOWNLOAD_SETTINGS_DEFAULTS,
+	deepMerge,
+	downloadParams,
+	potProviderParams,
+} from "./options.ts";
 
 const settings = (values: Partial<typeof DOWNLOAD_SETTINGS_DEFAULTS> = {}) => ({
 	...DOWNLOAD_SETTINGS_DEFAULTS,
@@ -43,6 +50,22 @@ describe("downloadParams", () => {
 	it("lets a channel's download format win", () => {
 		expect(downloadParams(settings({ format: "b" }), "/cache", { format: "worst" }).format).toBe("worst");
 		expect(downloadParams(settings({ format: "b" }), "/cache", { format: null }).format).toBe("b");
+	});
+});
+
+describe("audioDownloadParams", () => {
+	it("takes YouTube's AAC track as it is, into the given folder, with the rate limits", () => {
+		expect(audioDownloadParams(settings({ limit_speed: 100 }), "/audiobooks/.youtube-archivar/abc")).toEqual({
+			format: "140/bestaudio[ext=m4a]",
+			outtmpl: "/audiobooks/.youtube-archivar/abc/%(id)s.%(ext)s",
+			noprogress: true,
+			continuedl: true,
+			writethumbnail: false,
+			noplaylist: true,
+			color: "no_color",
+			check_formats: "selected",
+			ratelimit: 100_000,
+		});
 	});
 });
 

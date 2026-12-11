@@ -518,10 +518,10 @@ export function DoneStep({
       {/* A full load, so the app starts with the new session. */}
       {phase === 'ready' && signedIn && (
         <a
-          href="/"
+          href="/videos/"
           className="inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2"
         >
-          Go to Home
+          Go to Videos
         </a>
       )}
     </section>

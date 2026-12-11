@@ -215,6 +215,7 @@ export function previewData() {
         schedule: '0 8 * * *',
         schedule_human: 'At 08:00',
         last_run_at: '2026-01-12T08:00:00Z',
+        last_done_at: '2026-01-12T08:01:12Z',
         config: {},
       },
       {
@@ -223,6 +224,7 @@ export function previewData() {
         schedule_human: '0 13 *',
         config: {},
         last_run_at: null,
+        last_done_at: null,
       },
     ],
     channelChecks: 'auto',

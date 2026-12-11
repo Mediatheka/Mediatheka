@@ -10,7 +10,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createServer } from 'vite';
 
 // Tasks moved to the Activity page.
-const topics = ['downloads', 'filter', 'ignored', 'system', 'info'];
+const topics = ['system', 'downloads', 'filter', 'ignored', 'info'];
 // Topics only accounts that manage the application may open.
 const managed = ['downloads', 'filter', 'ignored'];
 
@@ -108,13 +108,35 @@ test('each topic renders one page; navigation and operator topics follow the rol
     );
     delete application.custom_theme;
     const defaults = useAppSettingsStore.getInitialState().appSettingsConfig.subscriptions;
-    for (const podcast_detection of [undefined, defaults.podcast_detection, true]) {
-      const subscriptions = { ...defaults, podcast_detection };
-      const html = renderToStaticMarkup(createElement(SubscriptionSettings, { subscriptions }));
-      assert.match(html, /<label[^>]*for="podcast-detection"[^>]*>Podcast detection<\/label>/);
-      const control = html.match(/<button[^>]*id="podcast-detection"[^>]*>/)?.[0] ?? '';
-      assert.match(control, /role="switch"/);
-      assert.ok(control.includes(`aria-checked="${podcast_detection ?? false}"`));
+    // Podcast detection moved from Downloads to the Podcasts group, first on the System page.
+    assert.doesNotMatch(
+      renderToStaticMarkup(createElement(SubscriptionSettings, { subscriptions: defaults })),
+      /podcast-detection/,
+    );
+    for (const account of [
+      { can_manage_app: true, can_administer: false },
+      { can_manage_app: true, can_administer: true },
+    ]) {
+      Object.assign(useUserAccountStore.getInitialState(), { userAccount: account });
+      const html = render('/settings/system/', createElement(Settings));
+      // Before the settings are loaded the row shows that, not a switch that would read as off.
+      assert.match(html, /<h2[^>]*>Podcasts<\/h2>[\s\S]*Loading settings…/);
+      assert.doesNotMatch(html, /id="podcast-detection"/);
+      const headings = [...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1]);
+      assert.equal(headings[0], 'Podcasts');
+      if (account.can_administer) {
+        // Each feature has its own group at the top; Database backups close the right column.
+        assert.equal(headings[1], 'Audiobooks');
+        assert.match(
+          html,
+          /<h2[^>]*>Podcasts<\/h2>[\s\S]*Loading settings…[\s\S]*<h2[^>]*>Audiobooks<\/h2>[\s\S]*Loading audiobook settings/,
+        );
+        assert.equal(headings.at(-1), 'Database backups');
+        assert.match(html, /Stored backups[\s\S]*Show backups[\s\S]*Restore[\s\S]*How to restore/);
+        assert.doesNotMatch(html, /<details/);
+      } else {
+        assert.doesNotMatch(html, /audiobook|Audiobook/);
+      }
     }
     const legacy = renderToStaticMarkup(
       createElement(SubscriptionSettings, {
@@ -139,8 +161,8 @@ test('each topic renders one page; navigation and operator topics follow the rol
     const { defaultSettingsPath, legacySettingsPath } = await server.ssrLoadModule(
       '/src/new/lib/settingsTopics.ts',
     );
-    assert.equal(defaultSettingsPath(true), '/settings/downloads/');
-    assert.equal(defaultSettingsPath(false), '/settings/system/');
+    // System is the first topic and the default page for every account.
+    assert.equal(defaultSettingsPath(), '/settings/system/');
     assert.equal(legacySettingsPath('toString'), undefined);
     assert.equal(legacySettingsPath(''), undefined);
     assert.deepEqual(
@@ -227,17 +249,17 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     nodes.some(node => node.props?.to === '/settings/' && node.props.children.includes('Settings')),
   );
   assert.ok(!nodes.some(node => node.props?.to === '/about/'));
-  const footer = nodes.find(node => node.type === 'footer');
-  const footerNodes = [];
-  const oldLength = nodes.length;
-  walk(footer);
-  footerNodes.push(...nodes.slice(oldLength));
-  assert.ok(!footerNodes.some(node => node.type === 'a' || node.props?.href || node.props?.to));
+  // The version moved to Settings → System information; the shell has no footer.
+  assert.ok(!nodes.some(node => node.type === 'footer'));
+  // The Videos page lives at /videos/; "/" is the start page and sends its old links on to /videos/.
   assert.ok(
-    footerNodes.some(node => node.type === 'span' && node.props.children.flat().includes('0.5.1')),
+    nodes.some(node => node.props?.to === '/videos/' && node.props.children.includes('Videos')),
   );
   const paths = app.children.map(route => route.path);
   assert.ok(paths.includes('dashboard'));
+  assert.ok(paths.includes('videos'));
+  const index = app.children.find(route => route.index);
+  assert.equal(typeof index.loader, 'function');
   assert.ok(paths.includes('settings'));
   assert.ok(paths.includes('settings/:topic'));
   assert.ok(paths.includes('channel/:channelId/about'));

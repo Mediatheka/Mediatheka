@@ -1,6 +1,7 @@
 export { TASK_JOBS } from "./jobs/index.ts";
 export { tasksRouter } from "./router.ts";
 export {
+	createScheduleService,
 	DEFAULT_SCHEDULES,
 	ScheduleRuleError,
 	type ScheduleService,

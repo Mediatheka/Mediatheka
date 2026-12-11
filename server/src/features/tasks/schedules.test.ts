@@ -7,7 +7,7 @@ import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { createBoss, createTaskQueue, dispatchSchedules, ensureQueues } from "../../shared/jobs/index.ts";
 import recorded from "../../shared/jobs/schedule-fixtures.json" with { type: "json" };
 import { TASK_JOBS } from "./jobs/index.ts";
-import { ScheduleRuleError, validateConfig, validateCron } from "./schedules.ts";
+import { createScheduleService, ScheduleRuleError, validateConfig, validateCron } from "./schedules.ts";
 import { createTaskService } from "./service.ts";
 
 describe("validateCron against CrontabValidator", () => {
@@ -131,9 +131,17 @@ describe("schedule routes", () => {
 					schedule: "0 12 *",
 					schedule_human: "0 12 *",
 					last_run_at: "2026-12-06T22:02:25.481326+01:00",
+					last_done_at: null,
 					config: { days: 90 },
 				},
-				{ name: "thumbnail_check", schedule: "0 17 *", schedule_human: "0 17 *", last_run_at: null, config: {} },
+				{
+					name: "thumbnail_check",
+					schedule: "0 17 *",
+					schedule_human: "0 17 *",
+					last_run_at: null,
+					last_done_at: null,
+					config: {},
+				},
 			],
 		});
 		const missing = { status: 404, body: { detail: "No CustomPeriodicTask matches the given query." } };
@@ -181,6 +189,24 @@ describe("schedule routes", () => {
 			body: { error: "task has no default schedule" },
 		});
 		expect(await database.rows(sql`SELECT name FROM task_schedule`)).toEqual([]);
+	});
+
+	it("answers the last finished run from the task history, which saving a schedule leaves alone", async () => {
+		const insertRun = (taskId: string, name: string, status: string, done: string | null) =>
+			database.rows(sql`
+				INSERT INTO task_run (task_id, name, status, date_done, interruptions)
+				VALUES (${taskId}, ${name}, ${status}, ${done}::timestamptz, 0)
+			`);
+		await insertRun("a", "run_backup", "SUCCESS", "2026-12-07T18:00:01Z");
+		await insertRun("b", "run_backup", "FAILURE", "2026-12-05T18:00:01Z");
+		await insertRun("c", "run_backup", "STARTED", null);
+		await insertRun("d", "thumbnail_check", "SUCCESS", "2026-12-10T17:00:00Z");
+		// Switching to weekly sets the dispatcher's anchor to now, but no backup ran.
+		const weekly = await answer(post("/api/task/schedule/run_backup/", { schedule: "30 3 0" }));
+		expect(weekly.body).toMatchObject({ last_done_at: "2026-12-07T18:00:01Z" });
+		expect((weekly.body as { last_run_at: string }).last_run_at).not.toBe("2026-12-07T18:00:01Z");
+		const never = await answer(post("/api/task/schedule/check_reindex/", { schedule: "auto" }));
+		expect(never.body).toMatchObject({ last_done_at: null });
 	});
 
 	it("creates, changes, configures and deletes schedules like ScheduleBuilder", async () => {
@@ -234,5 +260,17 @@ describe("schedule routes", () => {
 
 		await app().request("/api/task/schedule/thumbnail_check/", { method: "DELETE" });
 		expect(await dispatch(iso(second + 86_400_000))).toEqual([]);
+	});
+});
+
+describe("ensure", () => {
+	it("creates a schedule with its default once and keeps what an administrator set", async () => {
+		const schedules = createScheduleService(database);
+		await schedules.ensure("check_audiobooks");
+		expect(await schedules.get("check_audiobooks")).toMatchObject({ schedule: "0 6 *" });
+		await schedules.update("check_audiobooks", "30 2 *", undefined);
+		await schedules.ensure("check_audiobooks");
+		expect(await schedules.get("check_audiobooks")).toMatchObject({ schedule: "30 2 *" });
+		await expect(schedules.ensure("rescan_filesystem_unknown")).rejects.toThrow("has no default schedule");
 	});
 });

@@ -102,3 +102,23 @@ export function downloadParams(
 	params.check_formats = "selected";
 	return params;
 }
+
+/**
+ * An audiobook part: YouTube's AAC track (itag 140, else another M4A audio stream) as it is, never
+ * re-encoded, to <directory>/<id>.m4a. The video settings' format and sort do not apply; the rate limits do.
+ */
+export function audioDownloadParams(settings: DownloadSettings, directory: string): YtDlpParams {
+	const params: YtDlpParams = {
+		format: "140/bestaudio[ext=m4a]",
+		outtmpl: `${directory}/%(id)s.%(ext)s`,
+		noprogress: true,
+		continuedl: true,
+		writethumbnail: false,
+		noplaylist: true,
+		color: "no_color",
+		check_formats: "selected",
+	};
+	if (settings.limit_speed) params.ratelimit = settings.limit_speed * 1000;
+	if (settings.throttledratelimit) params.throttledratelimit = settings.throttledratelimit * 1000;
+	return params;
+}

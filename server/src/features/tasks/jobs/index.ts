@@ -1,6 +1,8 @@
 import { registry } from "../../../shared/jobs/index.ts";
+import { checkAudiobooks } from "./check-audiobooks.ts";
 import { checkReindex } from "./check-reindex.ts";
 import { checkVideoAvailability } from "./check-video-availability.ts";
+import { downloadAudiobook } from "./download-audiobook.ts";
 import { downloadPending } from "./download-pending.ts";
 import { extractDownload } from "./extract-download.ts";
 import { indexPlaylists } from "./index-playlists.ts";
@@ -28,4 +30,6 @@ export const TASK_JOBS = registry([
 	thumbnailCheck,
 	indexPlaylists,
 	subscribeTo,
+	downloadAudiobook,
+	checkAudiobooks,
 ]);

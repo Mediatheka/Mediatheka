@@ -33,6 +33,7 @@ test('known routes preserve query and hash', () => {
     '/playlist/PL123',
     '/settings/user/',
     '/search/?query=cats#results',
+    '/audiobooks/',
   ]) {
     assert.equal(safeReturnTo(path), path);
     assert.equal(new URL(loginHref(path), 'https://local.test').searchParams.get('next'), path);
@@ -147,4 +148,20 @@ test('API 401 redirects safely without logout; 403 preserves session', async () 
     assert.equal(logoutCalls, 0);
     if (status === 401) assert.equal(assigned, '/login/?next=%2Fvideo%2Fabc%3Ft%3D12');
   }
+});
+
+test('old Videos page links on "/" keep their query on /videos/', () => {
+  const { indexRedirect } = load('../src/new/lib/navigation.ts', {
+    '../routes': { default: routes },
+    'react-router-dom': { redirect: to => ({ redirect: to }) },
+  });
+  assert.equal(indexRedirect('https://local.test/'), null);
+  assert.deepEqual(
+    { ...indexRedirect('https://local.test/?videoId=abc&t=5') },
+    { redirect: '/videos/?videoId=abc&t=5' },
+  );
+  assert.deepEqual(
+    { ...indexRedirect('https://local.test/?page=3#top') },
+    { redirect: '/videos/?page=3#top' },
+  );
 });

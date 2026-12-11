@@ -1,4 +1,18 @@
-import { DatabaseBackup } from 'lucide-react';
+import { ArchiveRestore, DatabaseBackup, List } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { AudiobookSettings } from '../components/AudiobookSettings';
+import type { BackupListType } from '../../api/loader/loadBackupList';
+import { lastBackupText, validateBackups } from '../lib/settingsBackup';
+import { saveApplicationSetting } from '../lib/settingsApplication';
+import { useApplicationSettings } from '../lib/useApplicationSettings';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+  DialogTrigger,
+} from '../ui/dialog';
 import useCanManageApp from '../../functions/useCanManageApp';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { ApiTokenSetting } from '../components/ApiTokenSetting';
@@ -19,7 +33,7 @@ import { useRowSave } from '../lib/settingsRow';
 import { useSchedules } from '../lib/useSchedules';
 import { Button } from '../ui/button';
 
-function CreateBackup() {
+function CreateBackup({ onQueued }: { onQueued: () => void }) {
   const row = useRowSave('Create backup');
   return (
     <SettingsRow
@@ -31,10 +45,10 @@ function CreateBackup() {
         variant="default"
         disabled={row.state.phase === 'saving'}
         onClick={() =>
-          void row.run(
-            () => requestJson('/api/appsettings/backup/', { method: 'POST' }),
-            'Queued, progress is in the header',
-          )
+          void row.run(async () => {
+            await requestJson('/api/appsettings/backup/', { method: 'POST' });
+            onQueued();
+          }, 'Queued, progress is in the header')
         }
       >
         <DatabaseBackup aria-hidden="true" />
@@ -44,7 +58,45 @@ function CreateBackup() {
   );
 }
 
+/**
+ * The stored backups behind the "last backup" detail: the dialog reports every list it loads (so a deletion shows
+ * at once), and after Run the list is read again every few seconds until the queued backup appears.
+ */
+function useBackupList() {
+  const [list, setList] = useState<BackupListType>();
+  const [revision, setRevision] = useState(0);
+  // The detail when Run was pressed while waiting for the new backup, else null.
+  const [waitingFrom, setWaitingFrom] = useState<string | null>(null);
+  useEffect(() => {
+    const controller = new AbortController();
+    requestJson<unknown>('/api/appsettings/backup/', { signal: controller.signal })
+      .then(value => {
+        if (!controller.signal.aborted) setList(validateBackups(value));
+      })
+      .catch(() => {});
+    return () => controller.abort();
+  }, [revision]);
+  const detail = list ? lastBackupText(list) : undefined;
+  const waiting = waitingFrom !== null && detail === waitingFrom;
+  useEffect(() => {
+    if (!waiting) return;
+    let tries = 0;
+    const timer = setInterval(() => {
+      tries += 1;
+      if (tries > 24) setWaitingFrom(null);
+      else setRevision(value => value + 1);
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [waiting]);
+  return {
+    detail,
+    setList,
+    watchForNew: () => setWaitingFrom(detail ?? ''),
+  };
+}
+
 function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) {
+  const backups = useBackupList();
   return (
     <SettingsGroup title="Database backups">
       {schedules.error || !schedules.data ? (
@@ -64,9 +116,45 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           reload={schedules.reload}
         />
       )}
-      <CreateBackup />
-      <SettingsBackups />
-      <RestoreGuide />
+      <CreateBackup onQueued={backups.watchForNew} />
+      <SettingsRow
+        label="Stored backups"
+        help="Download or delete the backups in /cache/backup."
+        detail={backups.detail}
+      >
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant="secondary">
+              <List aria-hidden="true" />
+              Show backups
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Stored backups</DialogTitle>
+              <DialogDescription>Native PostgreSQL backups in /cache/backup.</DialogDescription>
+            </DialogHeader>
+            <SettingsBackups onList={backups.setList} />
+          </DialogContent>
+        </Dialog>
+      </SettingsRow>
+      <SettingsRow label="Restore" help="Restoring runs offline from the command line.">
+        <Dialog>
+          <DialogTrigger asChild>
+            <Button variant="secondary">
+              <ArchiveRestore aria-hidden="true" />
+              How to restore
+            </Button>
+          </DialogTrigger>
+          <DialogContent className="sm:max-w-2xl">
+            <DialogHeader>
+              <DialogTitle>Restore a backup</DialogTitle>
+              <DialogDescription>Steps for an offline restore.</DialogDescription>
+            </DialogHeader>
+            <RestoreGuide />
+          </DialogContent>
+        </Dialog>
+      </SettingsRow>
     </SettingsGroup>
   );
 }
@@ -80,6 +168,34 @@ function Application() {
   );
 }
 
+function Podcasts() {
+  const { settings, error, retry } = useApplicationSettings();
+  return (
+    <SettingsGroup title="Podcasts">
+      {/* Until the stored value is known, the switch would show a guess. */}
+      {settings ? (
+        <SwitchSetting
+          id="podcast-detection"
+          label="Podcast detection"
+          help="Use YouTube's podcast label to show podcasts in their own channel tab."
+          checked={settings.subscriptions.podcast_detection ?? false}
+          onSave={value => saveApplicationSetting('subscriptions', 'podcast_detection', value)}
+        />
+      ) : (
+        <SettingsLoad name="settings" error={error} retry={retry} />
+      )}
+    </SettingsGroup>
+  );
+}
+
+function Audiobooks() {
+  return (
+    <SettingsGroup title="Audiobooks">
+      <AudiobookSettings />
+    </SettingsGroup>
+  );
+}
+
 function ManagedSystem() {
   const admin = Boolean(useIsAdmin());
   const schedules = useSchedules();
@@ -87,7 +203,8 @@ function ManagedSystem() {
     <SettingsColumns
       left={
         <>
-          {admin && <Backups schedules={schedules} />}
+          <Podcasts />
+          {admin && <Audiobooks />}
           <LibrarySettings schedules={schedules} />
         </>
       }
@@ -95,6 +212,7 @@ function ManagedSystem() {
         <>
           <InterfaceSettings />
           {admin && <Application />}
+          {admin && <Backups schedules={schedules} />}
         </>
       }
     />

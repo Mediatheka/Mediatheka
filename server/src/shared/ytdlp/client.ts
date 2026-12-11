@@ -10,6 +10,7 @@ import {
 	type YtDlpFailure,
 } from "./errors.ts";
 import {
+	audioDownloadParams,
 	baseParams,
 	type DownloadSettings,
 	deepMerge,
@@ -259,6 +260,36 @@ export function createYtDlp(config: YtDlpConfig) {
 		await sleep((low + Math.floor(random() * (high - low))) * 1000);
 	}
 
+	/** YtWrap.download with the given params: cookies, write-back and the bot-check handling of a video request. */
+	async function runDownload(
+		videoId: string,
+		params: YtDlpParams,
+		options: Omit<DownloadOptions, "format">,
+	): Promise<Result<Info>> {
+		const onProgress = options.onProgress;
+		const outcome = await call({
+			action: "download",
+			url: videoId,
+			params,
+			jar: { kind: "settings" },
+			checking: false,
+			signal: options.signal,
+			onProgress: onProgress && ((raw) => onProgress(progress(raw))),
+		});
+		const settled = await settle(outcome.result, videoId, {
+			checking: false,
+			settings: outcome.settings,
+			download: true,
+		});
+		if (!settled.ok) return settled;
+		await writeBack(outcome, false);
+		await clearBlock(false);
+		const parsed = infoSchema.safeParse(settled.value);
+		if (!parsed.success)
+			return { ok: false, failure: { kind: "other", reason: "incomplete", message: "Missing download metadata" } };
+		return { ok: true, value: parsed.data };
+	}
+
 	async function extract(url: string, params: YtDlpParams, anonymous: boolean): Promise<Result<unknown>> {
 		const request: Call = {
 			action: "extract",
@@ -301,29 +332,19 @@ export function createYtDlp(config: YtDlpConfig) {
 		 */
 		async download(videoId: string, options: DownloadOptions = {}): Promise<Result<Info>> {
 			const settings = await config.settings();
-			const params = downloadParams(settings, config.cacheDir, { format: options.format });
-			const onProgress = options.onProgress;
-			const outcome = await call({
-				action: "download",
-				url: videoId,
-				params,
-				jar: { kind: "settings" },
-				checking: false,
-				signal: options.signal,
-				onProgress: onProgress && ((raw) => onProgress(progress(raw))),
-			});
-			const settled = await settle(outcome.result, videoId, {
-				checking: false,
-				settings: outcome.settings,
-				download: true,
-			});
-			if (!settled.ok) return settled;
-			await writeBack(outcome, false);
-			await clearBlock(false);
-			const parsed = infoSchema.safeParse(settled.value);
-			if (!parsed.success)
-				return { ok: false, failure: { kind: "other", reason: "incomplete", message: "Missing download metadata" } };
-			return { ok: true, value: parsed.data };
+			return runDownload(videoId, downloadParams(settings, config.cacheDir, { format: options.format }), options);
+		},
+
+		/**
+		 * Downloads the audio of one video for an audiobook to <directory>/<id>.m4a without re-encoding; a partial
+		 * file there resumes. Returns the metadata of that extraction (chapters, thumbnails, title, duration).
+		 */
+		async downloadAudio(
+			videoId: string,
+			directory: string,
+			options: Omit<DownloadOptions, "format"> = {},
+		): Promise<Result<Info>> {
+			return runDownload(videoId, audioDownloadParams(await config.settings(), directory), options);
 		},
 
 		/** A URL as UTF-8 text through yt-dlp's networking and cookies (subtitles). */

@@ -135,6 +135,10 @@ async function fingerprint(database: Executor): Promise<Record<string, string[]>
 // The foreign-key table of the server migration design: c = CASCADE, n = SET NULL, r = RESTRICT.
 const FOREIGN_KEYS = [
 	"api_token.user_id -> app_user c",
+	"audiobook_part.book_id -> audiobook c",
+	"audiobook_progress.book_id -> audiobook c",
+	"audiobook_progress.user_id -> app_user c",
+	"audiobook_removed_video.book_id -> audiobook c",
 	"auth_account.user_id -> app_user c",
 	"auth_session.user_id -> app_user c",
 	"channel_follow.channel_id -> channel c",

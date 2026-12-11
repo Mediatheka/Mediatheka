@@ -442,7 +442,7 @@ export default function Playlist() {
           loading={videoList.loading && videoList.items.length === 0}
         />
         {playlist && entries.length === 0 && (
-          <p>{custom ? 'Add videos from Home.' : 'No videos in this playlist yet.'}</p>
+          <p>{custom ? 'Add videos from Videos.' : 'No videos in this playlist yet.'}</p>
         )}
         <CollectionFooter list={videoList} noun="videos" />
       </section>

@@ -4,7 +4,7 @@ import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/600.css';
 import '@fontsource/roboto/700.css';
 import {
-  House,
+  Video as VideoIcon,
   Tv,
   ListVideo,
   Activity as ActivityIcon,
@@ -13,6 +13,7 @@ import {
   Sun,
   Moon,
   LogOut,
+  BookHeadphones,
 } from 'lucide-react';
 import { Tooltip } from 'radix-ui';
 import { createRoot } from 'react-dom/client';
@@ -39,7 +40,7 @@ import { useAppSettingsStore } from '../stores/AppSettingsStore';
 import useCanManageApp from '../functions/useCanManageApp';
 import type { AuthenticationType } from '../pages/Base';
 import NewRoutes from './routes';
-import { activityRedirect, loginHref } from './lib/navigation';
+import { activityRedirect, indexRedirect, loginHref } from './lib/navigation';
 import { applyTheme, readTheme } from './lib/theme';
 import { chooseTheme, useThemeStore } from './lib/themeStore';
 import { applyCustomTheme, restoreCustomTheme } from './lib/customTheme';
@@ -58,6 +59,7 @@ import {
   SheetTrigger,
 } from './ui/sheet';
 import { Home } from './Home';
+import { Start } from './pages/Start';
 import Video from './pages/Video';
 import Channels from './pages/Channels';
 import Channel from './pages/Channel';
@@ -65,6 +67,9 @@ import Playlists from './pages/Playlists';
 import Playlist from './pages/Playlist';
 import Search from './pages/Search';
 import Activity from './pages/Activity';
+import Audiobooks from './pages/Audiobooks';
+import { AudiobookPlayer } from './components/AudiobookPlayer';
+import { loadAudiobooksFeature, useAudiobooksFeature } from './lib/audiobooks';
 import Login from './pages/Login';
 import Setup from './pages/Setup';
 import { needsSetup } from './lib/setup';
@@ -137,19 +142,26 @@ function HeaderAction({ label, children }: { label: string; children: ReactEleme
 function App() {
   const canManageApp = useCanManageApp();
   const location = useLocation();
-  const auth = useAuthStore(state => state.auth);
   const [error, setError] = useState('');
   const [loggingOut, setLoggingOut] = useState(false);
   const [menuOpen, setMenuOpen] = useState(false);
   const theme = useThemeStore(state => state.theme);
   useEffect(() => (canManageApp ? startTaskPolling() : undefined), [canManageApp]);
+  const audiobooks = useAudiobooksFeature(state => state.enabled);
+  useEffect(() => {
+    // Without an answer the entry stays hidden; the page itself still says when the feature is off.
+    loadAudiobooksFeature().catch(() => {});
+  }, []);
   const nextTheme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
   const ThemeIcon = { system: Monitor, light: Sun, dark: Moon }[theme];
   const themeLabel = `Theme: ${theme}. Switch to ${nextTheme}`;
   const links = [
-    { label: 'Home', href: NewRoutes.Home, icon: House },
+    { label: 'Videos', href: NewRoutes.Videos, icon: VideoIcon },
     { label: 'Channels', href: NewRoutes.Channels, icon: Tv },
     { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
+    ...(audiobooks
+      ? [{ label: 'Audiobooks', href: NewRoutes.Audiobooks, icon: BookHeadphones }]
+      : []),
     ...(canManageApp ? [{ label: 'Activity', href: NewRoutes.Activity, icon: ActivityIcon }] : []),
     { label: 'Settings', href: NewRoutes.Settings, icon: SettingsIcon },
   ];
@@ -157,7 +169,6 @@ function App() {
     <NavLink
       key={href}
       to={href}
-      end={href === NewRoutes.Home}
       onClick={() => setMenuOpen(false)}
       className={({ isActive }) =>
         `inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive ? 'bg-secondary text-secondary-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`
@@ -249,11 +260,7 @@ function App() {
         {error && <p role="alert">{error}</p>}
         <Outlet />
       </main>
-      <footer className="mx-auto flex max-w-screen-2xl flex-wrap gap-3 border-t p-4 text-sm">
-        <span>
-          YouTube Archivar {auth?.version} — {auth?.revision?.slice(0, 8) || 'unknown revision'}
-        </span>
-      </footer>
+      <AudiobookPlayer />
     </>
   );
 }
@@ -276,7 +283,13 @@ const router = createBrowserRouter([
         element: <App />,
         errorElement: <ErrorPage />,
         children: [
-          { index: true, element: <Home /> },
+          {
+            index: true,
+            // "/" was the Videos page: its old links (?videoId=, ?page=, filters) keep going there.
+            loader: ({ request }) => indexRedirect(request.url),
+            element: <Start />,
+          },
+          { path: 'videos', element: <Home /> },
           { path: 'video/:videoId', element: <Video /> },
           { path: 'channel', element: <Channels /> },
           { path: 'channel/:channelId', element: <Channel /> },
@@ -292,6 +305,7 @@ const router = createBrowserRouter([
           { path: 'playlist/:playlistId', element: <Playlist /> },
           { path: 'search', element: <Search /> },
           { path: 'activity', element: <Activity /> },
+          { path: 'audiobooks', element: <Audiobooks /> },
           ...['downloads', 'settings/tasks'].map(path => ({
             path,
             loader: ({ request }: LoaderFunctionArgs) => redirect(activityRedirect(request.url)),

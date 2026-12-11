@@ -32,7 +32,7 @@ export default function Settings() {
   if (legacy) return <Navigate to={legacy} replace />;
   const current = settingsTopics.find(item => item.slug === topic);
   if (!current || (current.manage && !canManageApp))
-    return <Navigate to={defaultSettingsPath(Boolean(canManageApp))} replace />;
+    return <Navigate to={defaultSettingsPath()} replace />;
   const Page = pages[current.slug];
   return (
     <section className="space-y-4">

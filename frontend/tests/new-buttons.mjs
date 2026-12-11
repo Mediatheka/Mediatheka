@@ -428,7 +428,7 @@ test('every button variant gets the visible foerge-theme focus outline', () => {
     createElement(
       exports.Button,
       { asChild: true, variant: 'outline' },
-      createElement('a', { href: '/' }, 'Home'),
+      createElement('a', { href: '/' }, 'Videos'),
     ),
   );
   assert.match(link, /^<a[^>]*data-variant="outline"/);

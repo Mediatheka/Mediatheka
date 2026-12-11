@@ -1,0 +1,1 @@
+ALTER TABLE "audiobook_part" ALTER COLUMN "source_position" SET NOT NULL;

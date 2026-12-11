@@ -10,7 +10,8 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
-        exclude: ^(frontend/package-lock\.json|server/bun\.lock)$
+        # Recorded YouTube titles and descriptions are German and English text, not our spelling.
+        exclude: ^(frontend/package-lock\.json|server/bun\.lock|server/src/features/audiobooks/fixtures/sources\.json|frontend/src/new/lib/languageCodes\.ts)$
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v10.12.0
     hooks:

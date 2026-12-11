@@ -37,9 +37,13 @@ export function statsRouter({
 		.all("/api/stats/download/", auth, GET_ONLY)
 		.get("/api/stats/watch/", auth, async (c) => c.json(await watchStats(db, c.get("userId"))))
 		.all("/api/stats/watch/", auth, GET_ONLY)
-		.get("/api/stats/downloadhist/", auth, async (c) =>
-			c.json(await downloadHistory(db, c.get("userId"), timeZone, new Date())),
-		)
+		.get("/api/stats/downloadhist/", auth, async (c) => {
+			// Days before today, a week unless asked: the start page asks for two weeks, every day listed.
+			const asked = c.req.query("days");
+			const days = asked === undefined ? 7 : /^\d{1,2}$/.test(asked) ? Number(asked) : Number.NaN;
+			if (!(days >= 1 && days <= 90)) return c.json({ days: ["Enter a whole number of days from 1 to 90."] }, 400);
+			return c.json(await downloadHistory(db, c.get("userId"), timeZone, new Date(), days, asked !== undefined));
+		})
 		.all("/api/stats/downloadhist/", auth, GET_ONLY)
 		.get("/api/stats/biggestchannels/", auth, async (c) => {
 			const parsed = parseBiggestQuery(QueryDict.fromUrl(c.req.url));

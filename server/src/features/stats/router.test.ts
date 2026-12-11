@@ -293,6 +293,24 @@ describe("statistics", () => {
 		]);
 		expect(await downloadHistory(db, h.users.get("boss")?.id ?? 0, "UTC", now)).toEqual([]);
 		expect(await get(h, "viewer", "/api/stats/downloadhist/")).toEqual([]);
+		// Further back on request: 2026-03-02 is the 8th day before 2026-03-10.
+		expect(await downloadHistory(db, viewer, "UTC", now, 8)).toEqual([
+			{ date: "2026-03-10", count: 2, media_size: 20 },
+			{ date: "2026-03-02", count: 2, media_size: 20 },
+		]);
+		// Every day, newest first, starting with today where the server counts days: Berlin is past midnight already.
+		const late = new Date("2026-03-10T23:30:00Z");
+		expect(await downloadHistory(db, viewer, "Europe/Berlin", late, 8, true)).toEqual([
+			{ date: "2026-03-11", count: 0, media_size: 0 },
+			{ date: "2026-03-10", count: 2, media_size: 20 },
+			...["09", "08", "07", "06", "05", "04"].map((day) => ({ date: `2026-03-${day}`, count: 0, media_size: 0 })),
+			{ date: "2026-03-03", count: 1, media_size: 10 },
+		]);
+		const asked = (await get(h, "viewer", "/api/stats/downloadhist/?days=13")) as { date: string; count: number }[];
+		expect(asked).toHaveLength(14);
+		expect(asked.every((row) => row.count === 0)).toBe(true);
+		for (const days of ["0", "91", "x", "1.5", "-3"])
+			expect((await h.as("viewer", `/api/stats/downloadhist/?days=${days}`)).status, days).toBe(400);
 	});
 
 	it("ranks the library's channels and pages them on request", async () => {

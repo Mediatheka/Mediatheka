@@ -183,16 +183,20 @@ export async function watchStats(db: AppDatabase, userId: number): Promise<Watch
 
 /**
  * Downloads per day of the last week, newest first. Days are dates in Django's TIME_ZONE (timeZone), counted
- * from the local date of now minus seven days, as downloaded_at__date and TruncDate do.
+ * from the local date of now minus seven days, as downloaded_at__date and TruncDate do. With every, each day of
+ * the range is listed, days without downloads at zero, so the first entry is today in timeZone: the start page
+ * charts those days and needs no date of its own, which could differ from the server's near midnight.
  */
 export async function downloadHistory(
 	db: AppDatabase,
 	userId: number,
 	timeZone: string,
 	now: Date,
+	days = 7,
+	every = false,
 ): Promise<DownloadHistItem[]> {
 	const day = sql`(${video.downloadedAt} at time zone ${timeZone})::date`;
-	const start = sql`(${now.toISOString()}::timestamptz at time zone ${timeZone})::date - 7`;
+	const start = sql`(${now.toISOString()}::timestamptz at time zone ${timeZone})::date - ${days}::integer`;
 	const rows = await db
 		.select({
 			date: sql<string>`to_char(${day}, 'YYYY-MM-DD')`,
@@ -205,7 +209,22 @@ export async function downloadHistory(
 		// does not recognise as the same expression. The ISO date text sorts like the date.
 		.groupBy(sql`1`)
 		.orderBy(sql`1 desc`);
-	return rows.map((row) => ({ ...row, media_size: Math.trunc(row.media_size) }));
+	const counted = rows.map((row) => ({ ...row, media_size: Math.trunc(row.media_size) }));
+	if (!every) return counted;
+	// en-CA writes YYYY-MM-DD.
+	const today = new Intl.DateTimeFormat("en-CA", {
+		timeZone,
+		year: "numeric",
+		month: "2-digit",
+		day: "2-digit",
+	}).format(now);
+	const byDate = new Map(counted.map((row) => [row.date, row]));
+	return Array.from({ length: days + 1 }, (_, back) => {
+		const date = new Date(`${today}T00:00:00Z`);
+		date.setUTCDate(date.getUTCDate() - back);
+		const iso = date.toISOString().slice(0, 10);
+		return byDate.get(iso) ?? { date: iso, count: 0, media_size: 0 };
+	});
 }
 
 /**

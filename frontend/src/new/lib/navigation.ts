@@ -1,7 +1,8 @@
+import { redirect } from 'react-router-dom';
 import NewRoutes from '../routes';
 
 const knownPath =
-  /^\/(?:$|channel\/(?:[\w-]+(?:\/(?:streams\/|shorts\/|podcasts\/|playlist\/|about\/|configuration\/|filter\/|ignored\/)?)?)?$|playlist\/(?:[\w-]+\/?)?$|video\/[\w-]+\/?$|(?:activity|downloads|search|dashboard)\/?$|debug\/issues\/?$|settings\/(?:(?:subscriptions|downloads|filter|ignored|library|system|tasks|info|user|application|scheduling|actions)\/)?$)/;
+  /^\/(?:$|channel\/(?:[\w-]+(?:\/(?:streams\/|shorts\/|podcasts\/|playlist\/|about\/|configuration\/|filter\/|ignored\/)?)?)?$|playlist\/(?:[\w-]+\/?)?$|video\/[\w-]+\/?$|(?:activity|audiobooks|videos|downloads|search|dashboard)\/?$|debug\/issues\/?$|settings\/(?:(?:subscriptions|downloads|filter|ignored|library|system|tasks|info|user|application|scheduling|actions)\/)?$)/;
 
 /** Accept known new UI routes only, never protocols, traversal or encoded separators. */
 export function safeReturnTo(value: string | null): string {
@@ -21,6 +22,12 @@ export function safeReturnTo(value: string | null): string {
   } catch {
     return NewRoutes.Home;
   }
+}
+
+/** "/" with a query string is an old Videos page link: it goes on to /videos/ with the same query. */
+export function indexRedirect(url: string): Response | null {
+  const { search, hash } = new URL(url);
+  return search ? redirect(NewRoutes.Videos + search + hash) : null;
 }
 
 /** Downloads and Settings → Tasks became Activity; their links keep the query, such as ?channel=. */

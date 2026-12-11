@@ -74,7 +74,7 @@ export function SettingsRow({
   return (
     <div className="px-4 py-2">
       <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
-        <div className="flex min-w-36 flex-1 flex-wrap items-center gap-x-2">
+        <div className="flex min-w-36 flex-1 flex-col items-start">
           <span className="inline-flex items-center gap-1">
             {htmlFor ? (
               <label htmlFor={htmlFor} className="text-sm font-medium">
@@ -85,7 +85,7 @@ export function SettingsRow({
             )}
             {help && <HelpTip label={label}>{help}</HelpTip>}
           </span>
-          {detail && <span className="text-sm text-muted-foreground">{detail}</span>}
+          {detail && <span className="text-xs text-muted-foreground">{detail}</span>}
         </div>
         <div className="flex max-w-full flex-wrap items-center gap-2">
           {/* The empty live region stays rendered, without the gap it would add. */}
@@ -131,10 +131,13 @@ export function TextField<T>({
   numeric = false,
   placeholder,
   className,
+  type,
 }: {
   id: string;
   label?: string;
   placeholder?: string;
+  /** password for a write-only secret. */
+  type?: 'password';
   value: string;
   parse: (draft: string) => T;
   onSave: (value: T) => Promise<unknown>;
@@ -166,6 +169,7 @@ export function TextField<T>({
   return (
     <Input
       id={id}
+      type={type}
       aria-label={label}
       aria-invalid={row.state.phase === 'error' || undefined}
       inputMode={numeric ? 'decimal' : undefined}

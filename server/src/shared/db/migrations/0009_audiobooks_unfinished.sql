@@ -1,0 +1,1 @@
+ALTER TABLE "audiobook" ADD COLUMN "published" boolean DEFAULT false NOT NULL;

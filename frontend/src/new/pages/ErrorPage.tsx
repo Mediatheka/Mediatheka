@@ -1,4 +1,4 @@
-import { RotateCcw, House } from 'lucide-react';
+import { RotateCcw, Video } from 'lucide-react';
 import { useRouteError, isRouteErrorResponse, Link } from 'react-router-dom';
 import NewRoutes from '../routes';
 import { Button } from '../ui/button';
@@ -23,9 +23,9 @@ export default function ErrorPage() {
           Retry
         </Button>
         <Button variant="secondary" asChild>
-          <Link to={NewRoutes.Home}>
-            <House aria-hidden="true" />
-            Home
+          <Link to={NewRoutes.Videos}>
+            <Video aria-hidden="true" />
+            Videos
           </Link>
         </Button>
       </div>

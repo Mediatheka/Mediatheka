@@ -57,6 +57,62 @@
       "when": 1796934859377,
       "tag": "0007_task_error_acknowledgement",
       "breakpoints": true
+    },
+    {
+      "idx": 8,
+      "version": "7",
+      "when": 1796994281772,
+      "tag": "0008_audiobooks",
+      "breakpoints": true
+    },
+    {
+      "idx": 9,
+      "version": "7",
+      "when": 1797000980139,
+      "tag": "0009_audiobooks_unfinished",
+      "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "7",
+      "when": 1797000980362,
+      "tag": "0010_audiobooks_published",
+      "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "7",
+      "when": 1797000980813,
+      "tag": "0011_audiobook_settings",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "7",
+      "when": 1797005718835,
+      "tag": "0012_audiobook_library_name_source_order",
+      "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1797005724102,
+      "tag": "0013_audiobook_source_order_backfill",
+      "breakpoints": true
+    },
+    {
+      "idx": 14,
+      "version": "7",
+      "when": 1797005724704,
+      "tag": "0014_audiobook_source_order_required",
+      "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797008182051,
+      "tag": "0015_audiobook_removed_video",
+      "breakpoints": true
     }
   ]
 }

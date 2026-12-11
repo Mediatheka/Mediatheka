@@ -7,7 +7,8 @@ import { requestJson, settingsError } from '../lib/settings';
 import { backupDate, validateBackups, downloadBackup } from '../lib/settingsBackup';
 import { Button } from '../ui/button';
 
-export function SettingsBackups() {
+/** onList: every list it loads, so the group's "last backup" follows deletions made here. */
+export function SettingsBackups({ onList }: { onList?: (list: BackupListType) => void } = {}) {
   const { confirm, dialog } = useConfirm();
   const [backups, setBackups] = useState<BackupListType>();
   const [error, setError] = useState('');
@@ -22,12 +23,15 @@ export function SettingsBackups() {
         if (!controller.signal.aborted) {
           setBackups(list);
           setError('');
+          onList?.(list);
         }
       })
       .catch(caught => {
         if (!controller.signal.aborted) setError(settingsError(caught));
       });
     return () => controller.abort();
+    // onList only reports; a new callback is no reason to load again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [revision]);
   async function act(filename: string, action: () => Promise<void>) {
     if (pending) return;
@@ -143,9 +147,8 @@ export function SettingsBackups() {
 
 export function RestoreGuide() {
   return (
-    <details className="px-4 py-2 text-sm">
-      <summary className="cursor-pointer py-1 font-medium">Restore a backup</summary>
-      <div className="space-y-2 py-2">
+    <div className="text-sm">
+      <div className="space-y-2">
         <p>
           The web UI cannot restore a backup. A restore needs shell access to the server&apos;s
           container; administrator access in the web UI does not grant it.
@@ -174,6 +177,6 @@ export function RestoreGuide() {
           backup.
         </p>
       </div>
-    </details>
+    </div>
   );
 }

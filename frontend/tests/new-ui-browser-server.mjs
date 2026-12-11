@@ -60,6 +60,22 @@ const routes = [
   ],
   ['channel-checks', /^\/api\/task\/channel-checks\/$/, ['GET', 'POST']],
   ['schedule', /^\/api\/task\/schedule\/$/, ['GET']],
+  ['audiobooks-settings', /^\/api\/audiobooks\/settings\/$/, ['GET', 'PUT']],
+  ['audiobookshelf', /^\/api\/audiobooks\/audiobookshelf\/$/, ['GET', 'PUT']],
+  ['audiobookshelf-test', /^\/api\/audiobooks\/audiobookshelf\/test\/$/, ['POST']],
+  ['health-features', /^\/api\/health\/features\/$/, ['GET']],
+  ['audiobooks', /^\/api\/audiobooks\/$/, ['GET', 'POST']],
+  ['audiobook-lookup', /^\/api\/audiobooks\/lookup\/$/, ['POST']],
+  ['audiobook-preview', /^\/api\/audiobooks\/preview\/$/, ['POST']],
+  ['audiobook', /^\/api\/audiobooks\/(\d+)\/$/, ['GET', 'PATCH', 'DELETE']],
+  ['audiobook-order', /^\/api\/audiobooks\/(\d+)\/order\/$/, ['PUT']],
+  ['audiobook-parts', /^\/api\/audiobooks\/(\d+)\/parts\/$/, ['POST']],
+  ['audiobook-part', /^\/api\/audiobooks\/(\d+)\/parts\/([\w-]{11})\/$/, ['DELETE']],
+  ['audiobook-download', /^\/api\/audiobooks\/(\d+)\/download\/$/, ['POST']],
+  ['audiobook-cover', /^\/api\/audiobooks\/(\d+)\/cover\/$/, ['GET']],
+  ['audiobooks-continue', /^\/api\/audiobooks\/continue\/$/, ['GET']],
+  ['audiobook-progress', /^\/api\/audiobooks\/(\d+)\/progress\/$/, ['GET', 'PUT']],
+  ['audiobook-audio', /^\/api\/audiobooks\/(\d+)\/parts\/([\w-]{11})\/audio\/$/, ['GET']],
   ['schedule-item', /^\/api\/task\/schedule\/([\w-]+)\/$/, ['POST', 'DELETE']],
   ['task', /^\/api\/task\/(by-name|by-id)\/([\w-]+)\/$/, ['GET', 'POST']],
   ['cookie', /^\/api\/appsettings\/cookie\/$/, ['GET', 'POST', 'PUT', 'DELETE']],
@@ -521,6 +537,9 @@ export function createPreviewServer({
           'channel-schedule',
           'schedule',
           'schedule-item',
+          'audiobooks-settings',
+          'audiobookshelf',
+          'audiobookshelf-test',
           'task',
           'refresh',
           'cookie',
@@ -1285,6 +1304,21 @@ export function createPreviewServer({
                     ? 0
                     : value;
             const result = empty ? zero(raw) : raw;
+            // As the server does with ?days=: every day back from today, newest first, empty days at zero.
+            if (match[1] === 'downloadhist' && url.searchParams.has('days')) {
+              const pad = value => String(value).padStart(2, '0');
+              const now = new Date();
+              return send(
+                200,
+                Array.from({ length: Number(url.searchParams.get('days')) + 1 }, (_, back) => {
+                  const day = new Date(now.getFullYear(), now.getMonth(), now.getDate() - back);
+                  const date = `${day.getFullYear()}-${pad(day.getMonth() + 1)}-${pad(day.getDate())}`;
+                  return (
+                    result.find(item => item.date === date) ?? { date, count: 0, media_size: 0 }
+                  );
+                }),
+              );
+            }
             if (match[1] !== 'biggestchannels' || !url.searchParams.has('page'))
               return send(200, result);
             const key = url.searchParams.get('order') || 'doc_count';
@@ -1337,6 +1371,103 @@ export function createPreviewServer({
             return send(200, { schedule: data.channelChecks, timezone: 'Europe/Berlin' });
           case 'schedule':
             return send(200, empty ? [] : data.schedules);
+          case 'health-features':
+            return send(200, {
+              status: 'ok',
+              features: {
+                audiobooks: data.audiobooksEnabled
+                  ? { enabled: true, available: true, reason: null }
+                  : { enabled: false, available: false, reason: 'turned off' },
+              },
+            });
+          case 'audiobooks':
+          case 'audiobook-lookup':
+          case 'audiobook-preview':
+          case 'audiobook':
+          case 'audiobook-order':
+          case 'audiobook-parts':
+          case 'audiobook-part':
+          case 'audiobook-download':
+          case 'audiobooks-continue':
+          case 'audiobook-progress':
+          case 'audiobook-cover': {
+            if (!data.audiobooksEnabled)
+              return send(503, {
+                error: 'Audiobooks are turned off.',
+                available: false,
+                reason: 'turned off',
+              });
+            const [status, value] = audiobookRoute(name, request.method, match, body, data);
+            if (status === 204) {
+              response.writeHead(204);
+              return response.end();
+            }
+            return send(status, value);
+          }
+          case 'audiobook-audio': {
+            // Every ready part plays the same short tone, so the player can be tried end to end.
+            if (!data.audiobooksEnabled) return send(503, { error: 'Audiobooks are turned off.' });
+            const [status, value] = audiobookRoute('audiobook', 'GET', match, {}, data);
+            const item = value.parts?.find(entry => entry.youtube_id === match[2]);
+            if (status !== 200 || item?.status !== 'ready')
+              return send(404, { error: 'file not found' });
+            const audio = fixtureAudio();
+            const range = /^bytes=(\d+)-(\d*)$/.exec(request.headers.range ?? '');
+            if (!range) {
+              response.writeHead(200, {
+                'Content-Type': 'audio/wav',
+                'Content-Length': audio.length,
+                'Accept-Ranges': 'bytes',
+              });
+              return response.end(audio);
+            }
+            const first = Number(range[1]);
+            const last = Math.min(range[2] ? Number(range[2]) : audio.length - 1, audio.length - 1);
+            response.writeHead(206, {
+              'Content-Type': 'audio/wav',
+              'Content-Length': last - first + 1,
+              'Content-Range': `bytes ${first}-${last}/${audio.length}`,
+              'Accept-Ranges': 'bytes',
+            });
+            return response.end(audio.subarray(first, last + 1));
+          }
+          case 'audiobooks-settings':
+            if (request.method === 'PUT') data.audiobooksEnabled = body.enabled === true;
+            return send(200, { enabled: Boolean(data.audiobooksEnabled) });
+          case 'audiobookshelf': {
+            // The fixture keeps whether a key is set, never a key.
+            const abs = (data.audiobookshelf ??= {
+              url: null,
+              api_key_set: false,
+              library_id: null,
+              library_name: null,
+            });
+            if (request.method === 'PUT') {
+              if ('url' in body && body.url !== abs.url)
+                Object.assign(abs, {
+                  url: body.url,
+                  api_key_set: false,
+                  library_id: null,
+                  library_name: null,
+                });
+              if ('api_key' in body) abs.api_key_set = body.api_key !== null;
+              if ('library_id' in body)
+                Object.assign(abs, {
+                  library_id: body.library_id,
+                  library_name: body.library_id ? (body.library_name ?? null) : null,
+                });
+            }
+            return send(200, abs);
+          }
+          case 'audiobookshelf-test': {
+            const abs = data.audiobookshelf;
+            if (!abs?.api_key_set)
+              return send(400, { error: 'Set the Audiobookshelf URL and API key first.' });
+            const libraries = [{ id: 'fixture-books', name: 'YouTube Audiobooks' }];
+            const found = libraries.find(library => library.id === abs.library_id);
+            if (found) abs.library_name = found.name;
+            return send(200, { libraries, settings: abs });
+          }
           case 'schedule-item':
             data.schedules = data.schedules.filter(s => s.name !== match[1]);
             if (request.method === 'POST')
@@ -1345,7 +1476,8 @@ export function createPreviewServer({
                 schedule: body.schedule,
                 schedule_human: body.schedule,
                 config: body.config || {},
-                last_run_at: null,
+                last_run_at: new Date().toISOString(),
+                last_done_at: null,
               });
             return ok();
           case 'task':
@@ -1472,4 +1604,538 @@ if (
   console.log(
     `LOCAL FIXTURES ONLY: http://127.0.0.1:${port}/ PID ${process.pid}; dist ${process.env.PREVIEW_DIST || defaultDist}`,
   );
+}
+
+// Audiobooks: a small in-memory library with every status the page shows. Every part plays the same short
+// tone; no covers.
+const AUDIO_SECONDS = 24;
+let audioFixture;
+/** A quiet 220 Hz tone as 8 kHz 16-bit mono WAV, made once. */
+function fixtureAudio() {
+  if (audioFixture) return audioFixture;
+  const rate = 8000;
+  const samples = rate * AUDIO_SECONDS;
+  const wav = Buffer.alloc(44 + samples * 2);
+  wav.write('RIFF', 0);
+  wav.writeUInt32LE(36 + samples * 2, 4);
+  wav.write('WAVEfmt ', 8);
+  wav.writeUInt32LE(16, 16);
+  wav.writeUInt16LE(1, 20);
+  wav.writeUInt16LE(1, 22);
+  wav.writeUInt32LE(rate, 24);
+  wav.writeUInt32LE(rate * 2, 28);
+  wav.writeUInt16LE(2, 32);
+  wav.writeUInt16LE(16, 34);
+  wav.write('data', 36);
+  wav.writeUInt32LE(samples * 2, 40);
+  for (let index = 0; index < samples; index++)
+    wav.writeInt16LE(
+      Math.round(1500 * Math.sin((2 * Math.PI * 220 * index) / rate)),
+      44 + index * 2,
+    );
+  return (audioFixture = wav);
+}
+const ROOT = '/audiobooks';
+const clean = value =>
+  String(value ?? '')
+    .replace(/[\\/:*?"<>|]/g, '')
+    .trim();
+function folderOf(details) {
+  const name = [
+    details.volume ? `Vol ${details.volume}` : '',
+    details.year ?? '',
+    clean(details.title),
+  ]
+    .filter(Boolean)
+    .join(' - ');
+  return [
+    clean(details.author) || 'Unknown author',
+    details.series ? clean(details.series) : '',
+    `${name}${details.narrator ? ` {${clean(details.narrator)}}` : ''}`,
+  ]
+    .filter(Boolean)
+    .join('/');
+}
+function filesOf(details, parts) {
+  if (parts.length === 1) return [`${clean(details.title)}.m4a`];
+  const width = String(parts.length).length;
+  return parts.map(
+    (part, index) =>
+      `${String(index + 1).padStart(width, '0')} - ${clean(part.title ?? 'Part')}.m4a`,
+  );
+}
+const part = (youtube_id, title, duration, status = 'ready', error = null) => ({
+  youtube_id,
+  title,
+  duration,
+  chapters: [],
+  status,
+  error,
+});
+function audiobookFixtures() {
+  const details = {
+    narrator: null,
+    series: null,
+    volume: null,
+    year: null,
+    language: 'en',
+    description: '',
+  };
+  return [
+    {
+      ...details,
+      id: 1,
+      title: 'Blindsight',
+      author: 'Peter Watts',
+      narrator: 'Zachary Reed',
+      series: 'Firefall',
+      volume: '1',
+      year: 2006,
+      source_kind: 'video',
+      playlist_id: null,
+      youtube_title: 'Peter Watts: Blindsight (2006) | Audiobook',
+      channel_name: 'Fixture Readings',
+      status: 'ready',
+      published: true,
+      created_at: '2026-12-01T10:00:00Z',
+      parts: [part('localbook01', 'Blindsight', 35868)],
+      progress: {
+        youtube_id: 'localbook01',
+        position: 14200,
+        finished: false,
+        updated_at: '2026-12-09T20:00:00Z',
+      },
+    },
+    {
+      ...details,
+      id: 2,
+      title: 'Fall of Civilizations',
+      author: 'Paul M. M. Cooper',
+      source_kind: 'playlist',
+      playlist_id: 'PLlocalfixture',
+      youtube_title: 'Fall of Civilizations',
+      channel_name: 'Fixture History',
+      follow: true,
+      status: 'downloading',
+      published: false,
+      created_at: '2026-12-05T10:00:00Z',
+      parts: [
+        {
+          ...part('localbook02', '1. Roman Britain', 3820),
+          chapters: [
+            { start: 0, end: 8, title: 'The Edge of Empire' },
+            { start: 8, end: 16, title: 'Hadrian’s Wall' },
+            { start: 16, end: 24, title: 'The Last Legion' },
+          ],
+        },
+        part('localbook03', '2. The Bronze Age Collapse', 3825),
+        part('localbook04', '3. The Mayan Collapse', 4197, 'downloading'),
+        part('localbook05', null, null, 'pending'),
+      ],
+    },
+    {
+      ...details,
+      id: 3,
+      title: 'Gav and Bob',
+      author: null,
+      series: 'Warhammer 40,000',
+      source_kind: 'video',
+      playlist_id: null,
+      youtube_title: '"GAV AND BOB" - AN OGRYN STORY',
+      channel_name: 'Fixture Voices',
+      status: 'needs_details',
+      published: false,
+      created_at: '2026-12-10T10:00:00Z',
+      parts: [part('localbook06', 'GAV AND BOB', 1256)],
+    },
+    {
+      ...details,
+      id: 4,
+      title: 'The Count of Monte Cristo',
+      author: 'Alexandre Dumas',
+      year: 1844,
+      source_kind: 'list',
+      playlist_id: null,
+      youtube_title: 'The Count of Monte Cristo Part 1/3',
+      channel_name: null,
+      status: 'error',
+      error: '1 part could not be downloaded.',
+      published: false,
+      created_at: '2026-12-04T10:00:00Z',
+      parts: [
+        part('localbook07', 'The Count of Monte Cristo Part 1/3', 26373),
+        part('localbook08', 'The Count of Monte Cristo Part 2/3', 26373, 'error', 'HTTP 403'),
+        part('localbook09', 'The Count of Monte Cristo Part 3/3', 26373),
+      ],
+    },
+    {
+      ...details,
+      id: 5,
+      title: 'The Hound of the Baskervilles',
+      author: 'Arthur Conan Doyle',
+      series: 'Sherlock Holmes',
+      volume: '3',
+      year: 1902,
+      source_kind: 'video',
+      playlist_id: null,
+      youtube_title: 'The Hound of the Baskervilles Audiobook',
+      channel_name: 'Fixture Readings',
+      status: 'ready',
+      published: true,
+      created_at: '2026-11-20T10:00:00Z',
+      parts: [part('localbook10', 'The Hound of the Baskervilles', 21376)],
+      progress: {
+        youtube_id: 'localbook10',
+        position: 21376,
+        finished: true,
+        updated_at: '2026-11-25T20:00:00Z',
+      },
+    },
+  ];
+}
+/** The account's progress as the API answers it: the part by its video, and the seconds before it added up. */
+function progressOf(book, parts) {
+  if (!book.progress) return null;
+  const current = parts.find(item => item.youtube_id === book.progress.youtube_id) ?? parts[0];
+  const before = parts
+    .filter(
+      item => item.position < (current?.position ?? 1) && item.status !== 'skipped_unavailable',
+    )
+    .reduce((sum, item) => sum + (item.duration ?? 0), 0);
+  return {
+    youtube_id: current?.youtube_id ?? null,
+    part: current?.position ?? 1,
+    position: book.progress.position,
+    finished: book.progress.finished,
+    listened: before + book.progress.position,
+    updated_at: book.progress.updated_at,
+  };
+}
+function audiobookDetail(book) {
+  const parts = book.parts.map((item, index) => ({
+    ...item,
+    position: index + 1,
+    source_position: item.source,
+    file_name: item.status === 'ready' ? filesOf(book, book.parts)[index] : null,
+    stream_url:
+      item.status === 'ready' ? `/api/audiobooks/${book.id}/parts/${item.youtube_id}/audio/` : null,
+  }));
+  const playable = parts.filter(item => item.status !== 'skipped_unavailable');
+  const folder = folderOf(book);
+  return {
+    id: book.id,
+    title: book.title,
+    author: book.author,
+    narrator: book.narrator,
+    series: book.series,
+    volume: book.volume,
+    year: book.year,
+    language: book.language,
+    description: book.description,
+    source_kind: book.source_kind,
+    playlist_id: book.playlist_id,
+    youtube_title: book.youtube_title,
+    channel_name: book.channel_name,
+    follow: Boolean(book.follow),
+    part_order: book.part_order ?? 'playlist',
+    unfinished: !book.published,
+    status: book.status,
+    error: book.error ?? null,
+    needs_details: !book.author,
+    part_count: parts.length,
+    ready_parts: parts.filter(item => item.status === 'ready').length,
+    skipped_parts: parts.filter(item => item.status === 'skipped_unavailable').length,
+    duration: playable.reduce((sum, item) => sum + (item.duration ?? 0), 0),
+    chapter_count: 0,
+    cover_youtube_id: playable[0]?.youtube_id ?? null,
+    cover_url: `/api/audiobooks/${book.id}/cover/`,
+    created_at: book.created_at,
+    updated_at: book.updated_at ?? book.created_at,
+    progress: progressOf(book, parts),
+    folder: book.published
+      ? `${ROOT}/${folder}`
+      : `${ROOT}/.youtube-archivar/unfinished/${book.id}`,
+    library_folder: `${ROOT}/${folder}`,
+    parts,
+  };
+}
+const DETAIL_KEYS = [
+  'title',
+  'author',
+  'narrator',
+  'series',
+  'volume',
+  'year',
+  'language',
+  'description',
+];
+function lookupFixture(links) {
+  const lines = String(links ?? '')
+    .split(/\s+/)
+    .filter(Boolean);
+  if (lines.length === 0) return [400, { error: 'Paste at least one YouTube link.' }];
+  const details = {
+    title: 'The War of the Worlds',
+    author: 'H. G. Wells',
+    narrator: null,
+    series: null,
+    volume: null,
+    year: 1898,
+    language: 'en',
+    description: 'Read for the local fixtures.',
+  };
+  let proposal;
+  if (lines.some(line => line.includes('list='))) {
+    const parts = [
+      {
+        youtube_id: 'localplay01',
+        title: 'Episode 1',
+        duration: 1800,
+        chapter_count: null,
+        available: true,
+      },
+      {
+        youtube_id: 'localplay02',
+        title: null,
+        duration: null,
+        chapter_count: null,
+        available: false,
+      },
+      {
+        youtube_id: 'localplay03',
+        title: 'Episode 3',
+        duration: 1900,
+        chapter_count: null,
+        available: true,
+      },
+    ];
+    proposal = {
+      source_kind: 'playlist',
+      playlist_id: 'PLlocalnew',
+      youtube_title: 'Fixture Podcast',
+      channel_name: 'Fixture Channel',
+      details: { ...details, title: 'Fixture Podcast', author: 'Fixture Channel', year: null },
+      parts,
+    };
+  } else if (lines.length > 1) {
+    proposal = {
+      source_kind: 'list',
+      playlist_id: null,
+      youtube_title: 'Fixture serial part 1',
+      channel_name: 'Fixture Channel',
+      // No author in the title: the proposal needs details.
+      details: { ...details, title: 'Fixture serial', author: null },
+      parts: lines.map((_, index) => ({
+        youtube_id: `locallist${String(index + 1).padStart(2, '0')}`,
+        title: `Fixture serial part ${index + 1}`,
+        duration: 1200,
+        chapter_count: 0,
+        available: true,
+      })),
+    };
+  } else {
+    proposal = {
+      source_kind: 'video',
+      playlist_id: null,
+      youtube_title: 'The War of the Worlds by H. G. Wells | Audiobook',
+      channel_name: 'Fixture Readings',
+      details,
+      parts: [
+        {
+          youtube_id: 'localvideo1',
+          title: 'The War of the Worlds',
+          duration: 24521,
+          chapter_count: 29,
+          available: true,
+        },
+      ],
+    };
+  }
+  const reading = proposal.parts.filter(item => item.available);
+  return [
+    200,
+    {
+      ...proposal,
+      needs_details: !proposal.details.author,
+      part_order: 'playlist',
+      folder: `${ROOT}/${folderOf(proposal.details)}`,
+      files: filesOf(proposal.details, reading),
+    },
+  ];
+}
+function audiobookRoute(name, method, match, body, data) {
+  if (!data.audiobooks) {
+    data.audiobooks = audiobookFixtures();
+    for (const item of data.audiobooks)
+      item.parts.forEach((entry, index) => (entry.source = index + 1));
+  }
+  const books = data.audiobooks;
+  const book = match[1] ? books.find(item => item.id === Number(match[1])) : undefined;
+  if (match[1] && !book) return [404, { error: 'Audiobook not found' }];
+  const settle = item => {
+    if (item.status === 'ready' || item.status === 'needs_details') {
+      item.status = item.author ? 'ready' : 'needs_details';
+      item.published = Boolean(item.author);
+    }
+    item.updated_at = new Date().toISOString();
+  };
+  switch (name) {
+    case 'audiobooks':
+      if (method === 'GET')
+        return [
+          200,
+          {
+            available: true,
+            reason: null,
+            root: ROOT,
+            books: books
+              .map(audiobookDetail)
+              .map(({ description, folder, library_folder, parts, ...summary }) => summary),
+          },
+        ];
+      {
+        const id = Math.max(0, ...books.map(item => item.id)) + 1;
+        // Numbered in the source's order, then read in the chosen one.
+        const sourced = body.parts.map((item, index) => ({
+          ...part(
+            item.youtube_id,
+            item.title ?? null,
+            item.duration ?? null,
+            item.available === false ? 'skipped_unavailable' : 'pending',
+          ),
+          source: index + 1,
+        }));
+        const parts = body.part_order === 'reversed' ? sourced.reverse() : sourced;
+        const created = {
+          ...Object.fromEntries(DETAIL_KEYS.map(key => [key, body.details?.[key] ?? null])),
+          description: body.details?.description ?? '',
+          id,
+          source_kind: body.source_kind,
+          playlist_id: body.playlist_id ?? null,
+          youtube_title: body.youtube_title,
+          channel_name: body.channel_name ?? null,
+          follow: Boolean(body.follow),
+          part_order: body.part_order ?? 'playlist',
+          status: 'queued',
+          published: false,
+          created_at: new Date().toISOString(),
+          parts,
+        };
+        books.push(created);
+        return [201, audiobookDetail(created)];
+      }
+    case 'audiobook-lookup':
+      return lookupFixture(body.links);
+    case 'audiobook-preview': {
+      const details = body.details ?? {};
+      if (!String(details.title ?? '').trim()) return [400, { error: 'Enter a title.' }];
+      return [
+        200,
+        { folder: `${ROOT}/${folderOf(details)}`, files: filesOf(details, body.parts ?? []) },
+      ];
+    }
+    case 'audiobook':
+      if (method === 'DELETE') {
+        books.splice(books.indexOf(book), 1);
+        return [204, null];
+      }
+      if (method === 'PATCH') {
+        for (const key of [...DETAIL_KEYS, 'follow']) if (key in body) book[key] = body[key];
+        settle(book);
+      }
+      return [200, audiobookDetail(book)];
+    case 'audiobook-order': {
+      const ids = body.youtube_ids ?? [];
+      const known = new Set(book.parts.map(item => item.youtube_id));
+      if (
+        ids.length !== known.size ||
+        new Set(ids).size !== ids.length ||
+        !ids.every(id => known.has(id))
+      )
+        return [400, { error: "Give every part's video ID exactly once, in the new order." }];
+      book.parts = ids.map(id => book.parts.find(item => item.youtube_id === id));
+      if (body.part_order) book.part_order = body.part_order;
+      settle(book);
+      return [200, audiobookDetail(book)];
+    }
+    case 'audiobook-parts': {
+      const known = new Set(book.parts.map(item => item.youtube_id));
+      for (const item of body.parts ?? [])
+        if (!known.has(item.youtube_id))
+          book.parts.push({
+            ...part(item.youtube_id, item.title ?? null, item.duration ?? null, 'pending'),
+            source: Math.max(0, ...book.parts.map(other => other.source)) + 1,
+          });
+      book.status = 'queued';
+      book.updated_at = new Date().toISOString();
+      return [200, audiobookDetail(book)];
+    }
+    case 'audiobook-part': {
+      const index = book.parts.findIndex(item => item.youtube_id === match[2]);
+      if (index < 0) return [404, { error: 'Part not found' }];
+      if (book.parts.length === 1)
+        return [409, { error: 'A book keeps at least one part; delete the book instead.' }];
+      book.parts.splice(index, 1);
+      settle(book);
+      return [200, audiobookDetail(book)];
+    }
+    case 'audiobooks-continue':
+      return [
+        200,
+        {
+          books: books
+            .map(audiobookDetail)
+            .filter(
+              item =>
+                item.progress &&
+                !item.progress.finished &&
+                (item.progress.position > 0 || item.progress.part > 1),
+            )
+            .sort((a, b) => b.progress.updated_at.localeCompare(a.progress.updated_at))
+            .map(({ description, folder, library_folder, parts, ...summary }) => summary),
+        },
+      ];
+    case 'audiobook-progress': {
+      if (method === 'PUT') {
+        if (
+          body.youtube_id !== undefined &&
+          !book.parts.some(item => item.youtube_id === body.youtube_id)
+        )
+          return [400, { error: 'The book has no such part.' }];
+        const current = book.progress ?? {
+          youtube_id: book.parts[0]?.youtube_id ?? null,
+          position: 0,
+          finished: false,
+        };
+        const moved = body.youtube_id !== undefined && body.youtube_id !== current.youtube_id;
+        book.progress = {
+          youtube_id: body.youtube_id ?? current.youtube_id,
+          position: body.position ?? (moved ? 0 : current.position),
+          finished: body.finished ?? current.finished,
+          updated_at: new Date().toISOString(),
+        };
+        (data.progressSaves ??= []).push({ book: book.id, ...body });
+      }
+      const detail = audiobookDetail(book);
+      return [
+        200,
+        detail.progress ?? {
+          youtube_id: detail.parts[0]?.youtube_id ?? null,
+          part: 1,
+          position: 0,
+          finished: false,
+          listened: 0,
+          updated_at: null,
+        },
+      ];
+    }
+    case 'audiobook-download':
+      book.status = 'queued';
+      book.error = null;
+      for (const item of book.parts) if (item.status === 'error') item.status = 'pending';
+      return [200, { task_id: 'local-audiobook-task', status: 'PENDING' }];
+    default:
+      // No covers in the fixtures: the page shows its placeholder.
+      return [404, { error: 'file not found' }];
+  }
 }

@@ -16,6 +16,8 @@ export const DEFAULT_SCHEDULES: Readonly<Record<string, string>> = {
 	check_video_availability: "0 13 *",
 	thumbnail_check: "0 17 *",
 	run_backup: "0 18 0",
+	// Not Django's: the playlist check of audiobooks that follow their playlist.
+	check_audiobooks: "0 6 *",
 };
 
 // CrontabValidator.CONFIG: the only tasks whose schedule takes configuration, and its keys.
@@ -75,14 +77,23 @@ export const scheduleRow = z.object({
 	name: z.string(),
 	schedule: z.string(),
 	task_config: z.unknown(),
-	/** "YYYY-MM-DD HH:MM:SS.ffffff" in UTC, or null. */
+	/**
+	 * "YYYY-MM-DD HH:MM:SS.ffffff" in UTC, or null: the dispatcher's anchor, which saving a schedule also sets, so
+	 * it is not when the task last ran.
+	 */
 	last_run_at: z.string().nullable(),
+	/** When a run of the task last finished, from the task history, in the same form; null when none is recorded. */
+	last_done_at: z.string().nullable(),
 });
 export type ScheduleRow = z.infer<typeof scheduleRow>;
 
 const SELECT = sql`
 	SELECT name, schedule, task_config,
-		to_char(last_run_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') AS last_run_at
+		to_char(last_run_at AT TIME ZONE 'UTC', 'YYYY-MM-DD HH24:MI:SS.US') AS last_run_at,
+		to_char(
+			(SELECT max(date_done) FROM task_run WHERE task_run.name = task_schedule.name) AT TIME ZONE 'UTC',
+			'YYYY-MM-DD HH24:MI:SS.US'
+		) AS last_done_at
 	FROM task_schedule
 `;
 
@@ -124,6 +135,18 @@ export function createScheduleService(database: Database) {
 			const [row] = await select(sql`WHERE name = ${name}`);
 			if (!row) throw new Error(`schedule ${name} vanished after its update`);
 			return row;
+		},
+		/**
+		 * Creates a schedule with its default unless one exists, so a feature can turn its periodic task on without
+		 * overriding what an administrator set; last_run_at now lets it first fire at its next occurrence.
+		 */
+		async ensure(name: string): Promise<void> {
+			const cron = DEFAULT_SCHEDULES[name];
+			if (cron === undefined) throw new Error(`task ${name} has no default schedule`);
+			await database.rows(sql`
+				INSERT INTO task_schedule (name, schedule, task_config, last_run_at) VALUES (${name}, ${cron}, '{}'::jsonb, now())
+				ON CONFLICT (name) DO NOTHING
+			`);
 		},
 		/** Deletes a schedule; false when there is none (the channel-check policy never counts). */
 		async remove(name: string): Promise<boolean> {

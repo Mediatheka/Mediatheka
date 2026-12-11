@@ -267,7 +267,7 @@ test('done: offers the rescan only for an existing library', () => {
   );
   assert(
     withVideos.some(
-      node => node.type === 'a' && node.props.href === '/' && text(node) === 'Go to Home',
+      node => node.type === 'a' && node.props.href === '/videos/' && text(node) === 'Go to Videos',
     ),
   );
   const empty = nodes(screens.DoneStep({ ...props, mediaHasVideos: false }));

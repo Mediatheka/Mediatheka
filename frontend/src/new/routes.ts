@@ -2,6 +2,7 @@ const segment = (id: string) => encodeURIComponent(id);
 
 const NewRoutes = {
   Home: '/',
+  Videos: '/videos/',
   Channels: '/channel/',
   Channel: (id: string) => `/channel/${segment(id)}`,
   ChannelVideo: (id: string) => `/channel/${segment(id)}`,
@@ -15,6 +16,7 @@ const NewRoutes = {
   ChannelIgnored: (id: string) => `/channel/${segment(id)}/ignored/`,
   Playlists: '/playlist/',
   Playlist: (id: string) => `/playlist/${segment(id)}`,
+  Audiobooks: '/audiobooks/',
   Activity: '/activity/',
   ActivityByChannelId: (id: string) => `/activity/?channel=${segment(id)}`,
   Search: '/search/',

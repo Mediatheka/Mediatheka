@@ -43,6 +43,14 @@ export const TASK_CONFIG = {
 		api_stop: false,
 	},
 	subscribe_to: { title: "Add subscription", group: "subscription:add", api_start: false, api_stop: false },
+	// Audiobooks, not Django tasks.
+	download_audiobook: { title: "Download audiobook", group: "audiobook:download", api_start: false, api_stop: true },
+	check_audiobooks: {
+		title: "Check audiobook playlists",
+		group: "audiobook:check",
+		api_start: true,
+		api_stop: true,
+	},
 } as const satisfies Record<string, TaskConfig>;
 
 export type TaskName = keyof typeof TASK_CONFIG;
@@ -70,6 +78,9 @@ export const EXCLUSIVE_TASKS: ReadonlySet<TaskName> = new Set<TaskName>([
 	"thumbnail_check",
 	"subscribe_to",
 	"index_playlists",
+	// One book at a time, so a long playlist does not run beside another and double the load on YouTube.
+	"download_audiobook",
+	"check_audiobooks",
 ]);
 
 /** The one task whose run resumes after worker loss; every other interrupted task fails. */

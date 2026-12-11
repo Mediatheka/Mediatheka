@@ -13,6 +13,15 @@ export function backupDate(value: string): string {
     : isoDateTime(iso);
 }
 
+/** The detail of the Stored backups row. */
+export function lastBackupText(list: BackupListType): string {
+  const latest = list
+    .map(backup => backup.timestamp)
+    .sort()
+    .at(-1);
+  return latest ? `last backup ${backupDate(latest)}` : 'no backup yet';
+}
+
 export function validateBackups(value: unknown): BackupListType {
   if (
     !Array.isArray(value) ||

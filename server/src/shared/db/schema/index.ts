@@ -1,4 +1,5 @@
 // One schema file per feature; the target mapping lives in the server migration design.
+export * from "./audiobooks.ts";
 export * from "./auth.ts";
 export * from "./channels.ts";
 export * from "./downloads.ts";

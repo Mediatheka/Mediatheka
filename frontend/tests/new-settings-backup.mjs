@@ -101,6 +101,17 @@ test('download validates access with HEAD then uses native attachment, never buf
   credentials = 'same-origin';
 });
 
+test('the last backup detail names the newest backup, or none', () => {
+  assert.equal(backup.lastBackupText([]), 'no backup yet');
+  const list = previewData().backups;
+  const newest = list
+    .map(item => item.timestamp)
+    .sort()
+    .at(-1);
+  assert.equal(backup.lastBackupText(list), `last backup ${backup.backupDate(newest)}`);
+  assert.match(backup.lastBackupText(list), /^last backup \d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+});
+
 test('database backup page supports download/delete, no restore; failed list surfaces alert', async () => {
   for (const fail of [false, true]) {
     const exports = {},
@@ -143,9 +154,11 @@ test('database backup page supports download/delete, no restore; failed list sur
         return {};
       },
     });
+    // The System page's "last backup" follows every list the dialog loads.
+    const reported = [];
     function render() {
       cursor = 0;
-      return exports.SettingsBackups();
+      return exports.SettingsBackups({ onList: list => reported.push(list.length) });
     }
     const nodes = node =>
       !node || typeof node !== 'object'
@@ -181,6 +194,10 @@ test('database backup page supports download/delete, no restore; failed list sur
         `/api/appsettings/backup/${previewData().backups[0].filename}/`,
         'DELETE',
       ]);
+      render();
+      effects.at(-1)();
+      await new Promise(resolve => setImmediate(resolve));
+      assert.equal(reported.length, 2);
     }
   }
 });

@@ -3,7 +3,9 @@
 	"entries": [
 		{
 			"match": "GET /api/channel/{channel_id}/nav/",
-			"ignore": ["/json/videos_on"],
+			"ignore": [
+				"/json/videos_on"
+			],
 			"reason": "channel navigation distinguishes a disabled Videos tab from an enabled tab with an empty archive",
 			"decision": "channel layout and upload-type settings"
 		},
@@ -54,6 +56,24 @@
 			],
 			"reason": "video, channel and playlist search read the pg_trgm and full-text indexes instead of comparing every row; the same results come back, their order may differ",
 			"decision": "accepted 2026-12-07"
+		},
+		{
+			"match": "GET /api/task/schedule/",
+			"ignore": [
+				"/json/0/last_done_at",
+				"/json/1/last_done_at",
+				"/json/2/last_done_at"
+			],
+			"reason": "schedules also report when the task last finished, since last_run_at is only the scheduler anchor that saving a schedule resets",
+			"decision": "accepted 2026-12-11"
+		},
+		{
+			"match": "* /api/task/schedule/{task_name}/",
+			"ignore": [
+				"/json/last_done_at"
+			],
+			"reason": "schedules also report when the task last finished, since last_run_at is only the scheduler anchor that saving a schedule resets",
+			"decision": "accepted 2026-12-11"
 		}
 	]
 }

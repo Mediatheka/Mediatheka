@@ -12,7 +12,7 @@ channels.
 - A PostgreSQL 18 server reachable over the network, and its administrator login for the setup at the first start.
   The setup creates a restricted role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`), the database it owns and the `pg_trgm`
   extension; the administrator password is used once and never stored.
-- Two persistent folders: media at `/youtube` and cache at `/cache` inside the container.
+- Two persistent folders: media at `/videos` and cache at `/cache` inside the container.
 
 ## Install
 
@@ -28,18 +28,18 @@ No public container image is published yet, so you build the image from this rep
 
    ```sh
    docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-     -v /srv/youtube-archivar/media/:/youtube \
+     -v /srv/youtube-archivar/media/:/videos \
      -v /srv/youtube-archivar/cache/:/cache \
      youtube-archivar
    ```
 
 3. Open `http://<server>:8000/`. The setup walks through three screens:
-   - **Folders**: whether the server can write `/youtube` and `/cache`, with the exact `chown` command for a folder it
+   - **Folders**: whether the server can write `/videos` and `/cache`, with the exact `chown` command for a folder it
      cannot write.
    - **Database**: the PostgreSQL 18 host, port and administrator login. The setup creates the role `youtube_archivar`
      with a generated password, its database and `pg_trgm`, migrates it and stores the connection in
      `/cache/config/setup.json` (mode `0600`).
-   - **Account**: the first administrator. You land signed in; if `/youtube` already holds `<channel_id>/<video_id>.mp4`
+   - **Account**: the first administrator. You land signed in; if `/videos` already holds `<channel_id>/<video_id>.mp4`
      files, for example from TubeArchivist, the last screen offers the filesystem rescan.
 
 Until the setup is done the container answers every page with the setup and every API request with `503`, and the
@@ -62,7 +62,7 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 ```sh
 docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-  -v /srv/youtube-archivar/media/:/youtube \
+  -v /srv/youtube-archivar/media/:/videos \
   -v /srv/youtube-archivar/cache/:/cache \
   -e APP_HOST=http://archivar.example.com:8000 \
   -e APP_USERNAME=admin -e APP_PASSWORD=choose-a-password \

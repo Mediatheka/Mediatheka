@@ -33,8 +33,10 @@ export type PageWindow = { offset: number; limit: number; finish(count: number):
 /**
  * Reads ?page= and returns the slice to load; finish() takes the row count and builds `paginate`.
  * Where Django answers 500 (a page Python's int() rejects, a negative page, a page size of 0) this throws.
+ * Django's lists end at the result window; a list that must reach every row asks for no window (not in Django).
  */
-export function pageWindow(query: QueryDict, pageSize: number): PageWindow {
+export function pageWindow(query: QueryDict, pageSize: number, { unbounded = false } = {}): PageWindow {
+	const window = unbounded ? Number.POSITIVE_INFINITY : MAX_RESULTS;
 	const raw = query.get("page") ?? "0";
 	const page = parseInt10(raw);
 	if (page === null) throw new Error(`invalid literal for int() with base 10: ${JSON.stringify(raw)}`);
@@ -49,17 +51,17 @@ export function pageWindow(query: QueryDict, pageSize: number): PageWindow {
 		for (let i = page - 1; i > page - 6; i -= 1) if (i > 1) prevPages.push(i);
 		prevPages.reverse();
 	}
-	if (pageFrom >= MAX_RESULTS) throw new PageWindowError();
+	if (pageFrom >= window) throw new PageWindowError();
 
-	const limit = Math.min(pageSize, MAX_RESULTS - pageFrom);
+	const limit = Math.min(pageSize, window - pageFrom);
 	const params = query.without("page").urlencode();
 	return {
 		offset: pageFrom,
 		limit,
 		finish(count) {
 			// get_document_list counts at most the result window.
-			const total = Math.min(count, MAX_RESULTS);
-			const maxPages = Math.ceil(Math.min(total, MAX_RESULTS) / pageSize);
+			const total = Math.min(count, window);
+			const maxPages = Math.ceil(total / pageSize);
 			const nextPages: number[] = [];
 			for (let i = page + 1; i < page + 6; i += 1) if (i > 1 && i < maxPages) nextPages.push(i);
 			return {
@@ -67,7 +69,7 @@ export function pageWindow(query: QueryDict, pageSize: number): PageWindow {
 				page_from: pageFrom,
 				prev_pages: prevPages,
 				current_page: page,
-				max_hits: total >= MAX_RESULTS,
+				max_hits: total >= window,
 				params,
 				// Django stores False here; the serializer's IntegerField writes it as 0.
 				last_page: page < maxPages && maxPages > 1 ? maxPages : 0,

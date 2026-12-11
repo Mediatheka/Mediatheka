@@ -9,7 +9,10 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createServer } from 'vite';
 
-const topics = ['downloads', 'system', 'tasks', 'info'];
+// Tasks moved to the Activity page.
+const topics = ['downloads', 'filter', 'ignored', 'system', 'info'];
+// Topics only accounts that manage the application may open.
+const managed = ['downloads', 'filter', 'ignored'];
 
 test('each topic renders one page; navigation and operator topics follow the role', async () => {
   const previous = globalThis.window;
@@ -46,7 +49,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
       Object.assign(useUserAccountStore.getInitialState(), { userAccount: account });
       for (const topic of topics) {
         const html = render(`/settings/${topic}/`, createElement(Settings));
-        if ((topic === 'downloads' || topic === 'tasks') && !account.can_manage_app) {
+        if (managed.includes(topic) && !account.can_manage_app) {
           assert.equal(html, '', topic);
           continue;
         }

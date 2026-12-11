@@ -36,35 +36,22 @@ test('ignored entries of channels without a page stay actionable, and untitled e
       configFile: false,
       server: { middlewareMode: true, hmr: false, ws: false },
     });
-    const { IgnoredChannelList } = await server.ssrLoadModule(
-      '/src/new/components/ChannelIgnored.tsx',
-    );
     const { DownloadItem } = await server.ssrLoadModule('/src/new/components/DownloadItem.tsx');
     const wrap = element => renderToStaticMarkup(createElement(MemoryRouter, null, element));
 
-    await t.test('a channel that is not indexed has a closed list in place of a link', () => {
-      const html = wrap(
-        createElement(IgnoredChannelList, {
-          channels: [
-            { channel_id: 'UC_INDEXED', channel_name: 'Indexed', channel_indexed: true, count: 2 },
-            {
-              channel_id: 'UC_NOT_INDEXED',
-              channel_name: 'Not indexed',
-              channel_indexed: false,
-              count: 1,
-            },
-            { channel_id: '', channel_name: '', channel_indexed: false, count: 1 },
-          ],
-          refresh() {},
-        }),
-      );
-      assert.match(html, /<a[^>]*href="\/channel\/UC_INDEXED\/filter\/"[^>]*>Indexed<\/a>/);
-      assert.doesNotMatch(html, /href="\/channel\/UC_NOT_INDEXED/);
-      // Closed by default: nothing of the channel is loaded until its list is opened.
-      assert.match(html, /<details[^>]*><summary[^>]*>.*Not indexed.*· not indexed/);
-      assert.match(html, /<summary[^>]*>.*Unknown channel.*· not indexed/);
-      assert.doesNotMatch(html, /<details[^>]* open/);
-      assert.doesNotMatch(html, /Loading/);
+    await t.test('both scopes open with a labelled search, before anything is loaded', async () => {
+      const { IgnoredVideos } = await server.ssrLoadModule('/src/new/components/IgnoredVideos.tsx');
+      for (const channelId of [undefined, 'UC_INDEXED']) {
+        const html = wrap(createElement(IgnoredVideos, { channelId, revision: 0, refresh() {} }));
+        assert.match(html, /<h2[^>]*><label for="ignored-search">Search<\/label><\/h2>/);
+        assert.match(
+          html,
+          /<input[^>]*type="search"[^>]*id="ignored-search"|id="ignored-search"[^>]*type="search"/,
+        );
+        assert.match(html, /<h2[^>]*>Ignored videos<\/h2>/);
+        assert.match(html, /Loading ignored videos…/);
+        assert.doesNotMatch(html, /<details/);
+      }
     });
 
     await t.test('an empty channel ID asks the server for the rows without one', async () => {
@@ -88,6 +75,10 @@ test('ignored entries of channels without a page stay actionable, and untitled e
         await loadDownloadQueue({ channelId: null });
         await loadIgnoredSummary('');
         await loadIgnoredSummary();
+        // The search of the ignored pages: its own parameter, not the queue's title prefix.
+        await loadDownloadQueue({ filter: 'ignore', ignoreReason: 'none', contains: 'a b&c' });
+        await loadIgnoredSummary('UC_X', 'a b&c');
+        await loadIgnoredSummary(undefined, 'live');
       } finally {
         globalThis.fetch = originalFetch;
         if (originalDocument === undefined) delete globalThis.document;
@@ -99,6 +90,9 @@ test('ignored entries of channels without a page stay actionable, and untitled e
         '/api/download/?filter=pending',
         '/api/download/ignored/?channel_unknown=true',
         '/api/download/ignored/',
+        '/api/download/?filter=ignore&ignore_reason=none&search=a+b%26c',
+        '/api/download/ignored/?channel=UC_X&search=a+b%26c',
+        '/api/download/ignored/?search=live',
       ]);
     });
 

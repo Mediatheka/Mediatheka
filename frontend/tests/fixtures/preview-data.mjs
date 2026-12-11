@@ -188,6 +188,7 @@ export function previewData() {
       pot_provider_url: null,
       throttledratelimit: null,
       integrate_sponsorblock: false,
+      title_filter: null,
     },
     application: {},
   };

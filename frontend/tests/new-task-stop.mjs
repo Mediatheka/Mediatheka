@@ -4,46 +4,27 @@ import { runInNewContext } from 'node:vm';
 import test from 'node:test';
 import ts from 'typescript';
 
-// Buttons lead with an icon; find them by their text.
-const buttonText = node =>
-  [node?.props?.children]
-    .flat()
-    .filter(child => typeof child === 'string')
-    .join('');
-
+// useTaskStop drives Stop in TaskItem on the Activity page and in the activity popover.
 const source = ts.transpileModule(
-  readFileSync(new URL('../src/new/components/TaskNotifications.tsx', import.meta.url), 'utf8'),
+  readFileSync(new URL('../src/new/lib/useTaskStop.ts', import.meta.url), 'utf8'),
   {
     compilerOptions: {
       module: ts.ModuleKind.CommonJS,
-      jsx: ts.JsxEmit.ReactJSX,
       esModuleInterop: false,
     },
   },
 ).outputText;
-const nodes = node =>
-  !node || typeof node !== 'object'
-    ? []
-    : [node, ...[node.props?.children].flat(Infinity).flatMap(nodes)];
-test('task controls expose cooperative Stop only, preserve pending and surface failure', async () => {
+
+test('Stop is cooperative only, sends one request at a time and surfaces failure', async () => {
   const state = [],
     calls = [],
     exports = {};
   let cursor = 0,
     response = { status: 204 };
-  const task = {
-    id: 'task/id',
-    title: 'Database backup',
-    api_stop: true,
-    messages: [],
-    level: 'info',
-  };
-  const jsx = (type, props) => ({ type, props });
   runInNewContext(source, {
     exports,
     Error,
     require: name => {
-      if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (name === 'react')
         return {
           useState: initial => {
@@ -57,7 +38,6 @@ test('task controls expose cooperative Stop only, preserve pending and surface f
             ];
           },
         };
-      if (name.endsWith('/tasks')) return { useTaskStore: () => ({ tasks: [task] }) };
       if (name.endsWith('/APIClient'))
         return {
           default: async (...args) => {
@@ -68,39 +48,27 @@ test('task controls expose cooperative Stop only, preserve pending and surface f
       return {};
     },
   });
-  function render() {
+  const render = () => {
     cursor = 0;
-    return exports.default();
-  }
-  const stop = () =>
-    nodes(render()).find(node => node.props?.['aria-label'] === 'Stop Database backup');
-  assert.ok(stop());
-  assert.match(JSON.stringify(render()), /Force termination is unsupported/);
-  assert.ok(!nodes(render()).some(node => /kill/i.test(node.props?.['aria-label'] || '')));
+    return exports.useTaskStop();
+  };
   let finish;
   response = new Promise(resolve => {
     finish = resolve;
   });
-  stop().props.onClick();
-  assert.equal(stop().props.disabled, true);
-  assert.equal(buttonText(stop()), 'Stopping…');
-  stop().props.onClick();
+  void render().stop('task/id');
+  assert.equal(render().stopping, 'task/id');
+  void render().stop('other');
   assert.equal(calls.length, 1);
   finish({ status: 503, error: { error: 'Stop request failed' } });
   await new Promise(resolve => setImmediate(resolve));
-  assert.match(JSON.stringify(render()), /Stop request failed/);
-  assert.equal(stop().props.disabled, false);
+  assert.equal(render().error, 'Stop request failed');
+  assert.equal(render().stopping, undefined);
   assert.equal(calls[0][0], '/api/task/by-id/task%2Fid/');
-  assert.equal(calls[0][1].body.command, 'stop');
+  // Built in another realm, so compare its JSON.
+  assert.equal(JSON.stringify(calls[0][1]), '{"method":"POST","body":{"command":"stop"}}');
   response = { status: 204 };
-  stop().props.onClick();
-  await new Promise(resolve => setImmediate(resolve));
-  assert.doesNotMatch(JSON.stringify(render()), /Stop request failed/);
-  for (const command of ['STOP', 'KILL']) {
-    task.command = command;
-    assert.equal(stop(), undefined);
-  }
-  task.command = undefined;
-  task.api_stop = false;
-  assert.equal(stop(), undefined);
+  await render().stop('task/id');
+  assert.equal(render().error, '');
+  assert.ok(!calls.some(([, init]) => /kill/i.test(JSON.stringify(init))));
 });

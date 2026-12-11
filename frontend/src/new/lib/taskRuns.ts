@@ -72,6 +72,13 @@ function isFinishedGroup(item: unknown): item is FinishedRunGroup {
   );
 }
 
+/** The open errors of /api/task/errors/: one failed run per task, newest first. */
+export function validateTaskErrors(value: unknown): TaskRun[] {
+  if (!Array.isArray(value) || !value.every(run => isRun(run) && run.status === 'FAILURE'))
+    throw new Error('Invalid task errors returned by server.');
+  return value;
+}
+
 export function validateTaskRuns(value: unknown): TaskRuns {
   const record = value as Record<string, unknown> | null;
   if (
@@ -88,20 +95,29 @@ export function validateTaskRuns(value: unknown): TaskRuns {
   return record as TaskRuns;
 }
 
-// task_run statuses (server/src/shared/jobs/run.ts) as the page names them.
-const statusLabels: Record<string, string> = {
-  PENDING: 'Queued',
-  RETRY: 'Waiting to resume',
-  STARTED: 'Running',
-  SUCCESS: 'Succeeded',
-  FAILURE: 'Failed',
-  REVOKED: 'Stopped',
+/** How TaskItem shows a task, by icon and text. */
+export type TaskItemState = 'waiting' | 'running' | 'stopping' | 'succeeded' | 'failed' | 'stopped';
+
+// task_run statuses (server/src/shared/jobs/run.ts) as TaskItem shows them.
+const runStates: Record<string, TaskItemState> = {
+  PENDING: 'waiting',
+  RETRY: 'waiting',
+  STARTED: 'running',
+  SUCCESS: 'succeeded',
+  FAILURE: 'failed',
+  REVOKED: 'stopped',
 };
 
-export function runStatusLabel(run: Pick<TaskRun, 'status' | 'command'>): string {
+export function runState(run: Pick<TaskRun, 'status' | 'command'>): TaskItemState {
   if (run.command === 'STOP' && (run.status === 'PENDING' || run.status === 'STARTED'))
-    return 'Stopping';
-  return statusLabels[run.status] ?? run.status;
+    return 'stopping';
+  // A status this UI does not know yet looks finished without claiming success or failure.
+  return runStates[run.status] ?? 'stopped';
+}
+
+/** Whether a run offers Stop: it can stop cooperatively and nobody asked it to yet. */
+export function runStoppable(run: Pick<TaskRun, 'api_stop' | 'command'>): boolean {
+  return run.api_stop && run.command !== 'STOP' && run.command !== 'KILL';
 }
 
 export function runFinishedAt(run: Pick<TaskRun, 'date_done'>): string {

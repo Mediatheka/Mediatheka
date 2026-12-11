@@ -52,8 +52,8 @@ import { errorMessage, isoDate } from '../videoMetadata';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
 import { usePagedList } from '../lib/usePagedList';
-import { ChannelFilter } from '../components/ChannelFilter';
-import { ChannelIgnored } from '../components/ChannelIgnored';
+import { IgnoredVideos } from '../components/IgnoredVideos';
+import { TitleFilter } from '../components/TitleFilter';
 import { SettingsGroup, SettingsRow } from '../components/SettingsRows';
 import { ChannelConfiguration } from '../components/ChannelConfiguration';
 import { ChannelCheckSchedule } from '../components/ChannelCheckSchedule';
@@ -83,6 +83,7 @@ export default function Channel() {
     'about',
     'configuration',
     'filter',
+    'ignored',
   ].includes(lastSegment ?? '')
     ? lastSegment === 'playlist'
       ? 'playlists'
@@ -108,7 +109,7 @@ export default function Channel() {
   const { confirm, dialog } = useConfirm();
   const [error, setError] = useState('');
   const subscribedPlaylists = userConfig.show_subed_only_playlists;
-  const listsTab = tab !== 'about' && tab !== 'configuration' && tab !== 'filter';
+  const listsTab = !['about', 'configuration', 'filter', 'ignored'].includes(tab ?? '');
   const videoList = usePagedList<VideoType>({
     enabled: Boolean(channelId) && listsTab && tab !== 'playlists',
     query: JSON.stringify([
@@ -238,7 +239,9 @@ export default function Channel() {
                 ? NewRoutes.ChannelConfiguration(channelId)
                 : name === 'filter'
                   ? NewRoutes.ChannelFilter(channelId)
-                  : NewRoutes.Channel(channelId);
+                  : name === 'ignored'
+                    ? NewRoutes.ChannelIgnored(channelId)
+                    : NewRoutes.Channel(channelId);
   const loaded = nav?.id === channelId ? nav.data : undefined;
   const tabs = [
     // Types that checks skip for this channel have no tab; the server decides, also for accounts.
@@ -247,7 +250,7 @@ export default function Channel() {
     ...(nav?.id === channelId && nav.data?.has_shorts === true ? ['shorts'] : []),
     ...(nav?.id === channelId && nav.data?.has_podcasts === true ? ['podcasts'] : []),
     ...(nav?.id === channelId && nav.data?.has_playlists === true ? ['playlists'] : []),
-    ...(admin ? ['filter', 'configuration'] : []),
+    ...(admin ? ['filter', 'ignored', 'configuration'] : []),
     'about',
   ];
   if (tab === 'videos' && !videoId && !tabs.includes('videos'))
@@ -340,8 +343,8 @@ export default function Channel() {
             label:
               t === 'streams'
                 ? 'Live streams'
-                : t === 'filter'
-                  ? 'Filter & Ignore'
+                : t === 'ignored'
+                  ? 'Ignored videos'
                   : t === 'configuration'
                     ? 'Settings'
                     : t[0].toUpperCase() + t.slice(1),
@@ -363,7 +366,7 @@ export default function Channel() {
       {tab === 'filter' && admin && loaded?.has_pending && (
         <nav aria-label="Channel download queue" className="flex flex-wrap gap-2">
           <Button asChild variant="secondary">
-            <Link to={NewRoutes.DownloadsByChannelId(channelId)}>
+            <Link to={NewRoutes.ActivityByChannelId(channelId)}>
               <Download aria-hidden="true" />
               Pending downloads
             </Link>
@@ -431,22 +434,17 @@ export default function Channel() {
       )}
       {tab === 'about' && <About key={channelId} channel={channel} />}
       {tab === 'filter' && admin && (
-        <>
-          <ChannelFilter
-            key={channelId}
-            channelId={channelId}
-            stored={channel.channel_overwrites?.auto_ignore_filter ?? ''}
-            pending={pending}
-            overwrite={overwrite}
-            refresh={refresh}
-          />
-          <ChannelIgnored
-            key={`ignored-${channelId}`}
-            channelId={channelId}
-            revision={count}
-            refresh={refresh}
-          />
-        </>
+        <TitleFilter
+          key={channelId}
+          channelId={channelId}
+          stored={channel.channel_overwrites?.auto_ignore_filter ?? ''}
+          pending={pending}
+          save={pattern => overwrite('auto_ignore_filter', pattern)}
+          refresh={refresh}
+        />
+      )}
+      {tab === 'ignored' && admin && (
+        <IgnoredVideos key={channelId} channelId={channelId} revision={count} refresh={refresh} />
       )}
       {tab === 'configuration' && admin && (
         <>

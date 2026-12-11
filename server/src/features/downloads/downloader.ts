@@ -14,7 +14,8 @@ import { YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { indexVideo } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
-import { IGNORE_TITLE_FILTER } from "./schema.ts";
+import { globalTitleFilter } from "./global-filter.ts";
+import { IGNORE_GLOBAL_TITLE_FILTER, IGNORE_TITLE_FILTER } from "./schema.ts";
 import {
 	COLUMNS,
 	type DownloadData,
@@ -167,33 +168,48 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		return false;
 	}
 
-	/** _auto_ignore: the channel's title filter, checked right before the download. */
+	/**
+	 * _auto_ignore: the title filters, checked right before the download. The global filter applies to every
+	 * channel, indexed or not, in addition to the channel's own; it is checked first and names the reason when
+	 * both match.
+	 */
 	async function filterDownload(item: DownloadData): Promise<"allowed" | "ignored" | "blocked"> {
-		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
-		if (!owner) return "allowed";
-		const overrides = (owner.overrides ?? {}) as Record<string, unknown>;
-		const pattern = overrides.auto_ignore_filter;
 		const title = item.title;
-		if (typeof pattern !== "string" || !pattern || !title) return "allowed";
-		try {
-			const [span] = await matchChannelTitles(pattern, [title]);
-			if (!span) return "allowed";
-		} catch (error) {
-			const detail = error instanceof Error ? error.message : "Title matching failed";
-			const message = `Check the channel's title filter, then retry this video. ${detail}`;
-			// A channel rule is a per-item failure. An immediate job retry would see the same rule.
-			await recordDownloadFailure(deps.database, item.youtube_id, message, { now: now() });
-			await notify(item, message);
-			return "blocked";
+		if (!title) return "allowed";
+		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
+		const own = ((owner?.overrides ?? {}) as Record<string, unknown>).auto_ignore_filter;
+		const filters = [
+			{
+				name: "global title filter",
+				label: "global title filter",
+				pattern: await globalTitleFilter(deps.database),
+				reason: IGNORE_GLOBAL_TITLE_FILTER,
+			},
+			{ name: "channel's title filter", label: "channel title filter", pattern: own, reason: IGNORE_TITLE_FILTER },
+		];
+		for (const { name, label, pattern, reason } of filters) {
+			if (typeof pattern !== "string" || !pattern) continue;
+			try {
+				const [span] = await matchChannelTitles(pattern, [title]);
+				if (!span) continue;
+			} catch (error) {
+				const detail = error instanceof Error ? error.message : "Title matching failed";
+				const message = `Check the ${name}, then retry this video. ${detail}`;
+				// A filter rule is a per-item failure. An immediate job retry would see the same rule.
+				await recordDownloadFailure(deps.database, item.youtube_id, message, { now: now() });
+				await notify(item, message);
+				return "blocked";
+			}
+			await deps.database.rows(sql`
+				UPDATE download SET status = 'ignore',
+					metadata = metadata || jsonb_build_object('ignore_reason', ${reason}::text)
+				WHERE id = ${item.youtube_id}
+			`);
+			await notify(item, `Auto-ignored by ${label}`);
+			console.log(`${item.youtube_id}: auto-ignored by ${label}`);
+			return "ignored";
 		}
-		await deps.database.rows(sql`
-			UPDATE download SET status = 'ignore',
-				metadata = metadata || jsonb_build_object('ignore_reason', ${IGNORE_TITLE_FILTER}::text)
-			WHERE id = ${item.youtube_id}
-		`);
-		await notify(item, "Auto-ignored by channel title filter");
-		console.log(`${item.youtube_id}: auto-ignored by channel title filter`);
-		return "ignored";
+		return "allowed";
 	}
 
 	/** record_download_failure: the row stays pending with its message; a daily retry keeps no job ID. */

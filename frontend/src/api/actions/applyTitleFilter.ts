@@ -4,12 +4,20 @@ import { assertResponse, errorMessage } from '../../new/videoMetadata';
 // Each request carries the exact pattern and titles from the same confirmation dialog.
 const APPLY_BATCH = 1000;
 
+/** The title filter endpoints of one channel, or without a channel ID of every channel. */
+export function titleFilterPath(channelId: string | undefined, action: 'titles' | 'apply') {
+  return channelId === undefined
+    ? `/api/title-filter/${action}/`
+    : `/api/channel/${encodeURIComponent(channelId)}/title-filter/${action}/`;
+}
+
 function validCount(value: unknown, limit: number): value is number {
   return typeof value === 'number' && Number.isInteger(value) && value >= 0 && value <= limit;
 }
 
-const applyChannelTitleFilter = async (
-  channelId: string,
+/** Applies the stored filter of one channel, or without a channel ID the global one, to the named videos. */
+const applyTitleFilter = async (
+  channelId: string | undefined,
   pattern: string,
   videos: { id: string; title: string }[],
 ): Promise<{ deleted: number; error?: string }> => {
@@ -18,13 +26,10 @@ const applyChannelTitleFilter = async (
     const batch = videos.slice(start, start + APPLY_BATCH);
     let status: number | undefined;
     try {
-      const response = await APIClient<{ deleted: number }>(
-        `/api/channel/${channelId}/title-filter/apply/`,
-        {
-          method: 'POST',
-          body: { pattern, videos: batch },
-        },
-      );
+      const response = await APIClient<{ deleted: number }>(titleFilterPath(channelId, 'apply'), {
+        method: 'POST',
+        body: { pattern, videos: batch },
+      });
       status = response.status;
       const failure = response.error;
       if (
@@ -64,4 +69,4 @@ const applyChannelTitleFilter = async (
   return { deleted };
 };
 
-export default applyChannelTitleFilter;
+export default applyTitleFilter;

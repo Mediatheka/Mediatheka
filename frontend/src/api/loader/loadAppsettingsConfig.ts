@@ -23,6 +23,8 @@ export type AppSettingsConfigType = {
     pot_provider_url: string | null;
     throttledratelimit: number | null;
     integrate_sponsorblock: boolean;
+    /** Administrators only; absent until one was saved. */
+    title_filter?: string | null;
   };
   application: {
     custom_theme?: CustomTheme;

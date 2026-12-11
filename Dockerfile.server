@@ -1,11 +1,16 @@
 # Build and package YouTube Archivar on the new server (server/): Bun runs web, worker and the startup step; Python
 # stays only for yt-dlp, its PO token plugin and the mutagen archive tag helper. The Django image is still Dockerfile.
 
-FROM --platform=$BUILDPLATFORM node:24.21.0-alpine AS npm-builder
+ARG NODE_ALPINE_IMAGE=node:24.21.0-alpine
+ARG PYTHON_IMAGE=python:3.14.7-slim-trixie
+ARG DENO_IMAGE=denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543
+ARG APT_SOURCE=public
+
+FROM --platform=$BUILDPLATFORM ${NODE_ALPINE_IMAGE} AS npm-builder
 COPY frontend/package.json frontend/package-lock.json /
 RUN npm ci
 
-FROM --platform=$BUILDPLATFORM node:24.21.0-alpine AS node-builder
+FROM --platform=$BUILDPLATFORM ${NODE_ALPINE_IMAGE} AS node-builder
 
 COPY --from=npm-builder ./node_modules /frontend/node_modules
 COPY ./frontend /frontend
@@ -15,18 +20,20 @@ RUN npm run build:deploy
 
 WORKDIR /
 
+FROM ${DENO_IMAGE} AS deno
+
 # The Bun that .mise.toml pins, checksummed by scripts/install-bun.sh (linux-x64 baseline only).
-FROM python:3.14.7-slim-trixie AS bun-builder
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/*
+FROM ${PYTHON_IMAGE} AS bun-builder
+ARG APT_SOURCE
+RUN --mount=type=bind,source=docker_assets/apt-install.sh,target=/usr/local/sbin/apt-install.sh \
+    bash /usr/local/sbin/apt-install.sh "$APT_SOURCE" ca-certificates curl
 WORKDIR /build
 COPY .mise.toml ./
 COPY scripts/install-bun.sh scripts/
 RUN bash scripts/install-bun.sh /opt/bun
 
 # The server's production dependencies from its lockfile
-FROM python:3.14.7-slim-trixie AS server-builder
+FROM ${PYTHON_IMAGE} AS server-builder
 COPY --from=bun-builder /opt/bun/bun /usr/local/bin/bun
 WORKDIR /app/server
 COPY server/package.json server/bun.lock ./
@@ -35,11 +42,11 @@ COPY server/tsconfig.json ./
 COPY server/src ./src
 
 # yt-dlp, its PO token plugin and mutagen
-FROM python:3.14.7-slim-trixie AS python-builder
+FROM ${PYTHON_IMAGE} AS python-builder
 
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends git \
-    && rm -rf /var/lib/apt/lists/*
+ARG APT_SOURCE
+RUN --mount=type=bind,source=docker_assets/apt-install.sh,target=/usr/local/sbin/apt-install.sh \
+    bash /usr/local/sbin/apt-install.sh "$APT_SOURCE" git
 
 COPY docker_assets/server-requirements.txt /requirements.txt
 ENV VIRTUAL_ENV=/opt/venv \
@@ -53,7 +60,7 @@ RUN python -m venv "$VIRTUAL_ENV" \
     && pip check
 
 # pinned, checksummed FFmpeg build
-FROM python:3.14.7-slim-trixie AS ffmpeg-builder
+FROM ${PYTHON_IMAGE} AS ffmpeg-builder
 
 ARG TARGETPLATFORM
 
@@ -61,7 +68,7 @@ COPY docker_assets/ffmpeg_download.py ffmpeg_download.py
 RUN python ffmpeg_download.py $TARGETPLATFORM
 
 # build final image
-FROM python:3.14.7-slim-trixie AS runtime
+FROM ${PYTHON_IMAGE} AS runtime
 
 ARG APP_BUILD_VERSION="local"
 ARG APP_BUILD_REVISION="unknown"
@@ -79,7 +86,7 @@ ENV PYTHONUNBUFFERED=1 \
     PATH="/opt/venv/bin:$PATH" \
     HOME=/tmp
 
-COPY --from=denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543 /deno /usr/local/bin/deno
+COPY --from=deno /deno /usr/local/bin/deno
 
 COPY --from=bun-builder /opt/bun/bun /usr/local/bin/bun
 
@@ -95,24 +102,19 @@ COPY --from=ffmpeg-builder \
 
 # install distro packages needed, including the PostgreSQL 18 client: pg_dump for backups, pg_restore and psql for
 # the offline restore
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends \
+ARG APT_SOURCE
+RUN --mount=type=bind,source=docker_assets/apt-install.sh,target=/usr/local/sbin/apt-install.sh \
+    bash /usr/local/sbin/apt-install.sh "$APT_SOURCE" --pgdg \
         atomicparsley \
         tini \
         curl \
         ca-certificates \
         gnupg \
-    && install -d /usr/share/postgresql-common/pgdg \
-    && curl -fsSL https://www.postgresql.org/media/keys/ACCC4CF8.asc \
-        | gpg --dearmor -o /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg \
-    && gpg --show-keys --with-colons /usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg | awk -F: '$10 == "B97B0AFCAA1A47F044F244A07FCC7D46ACCC4CF8" {found=1} END {exit !found}' \
-    && echo "deb [signed-by=/usr/share/postgresql-common/pgdg/apt.postgresql.org.gpg] https://apt.postgresql.org/pub/repos/apt trixie-pgdg main" > /etc/apt/sources.list.d/pgdg.list \
-    && apt-get update \
-    && apt-get install -y --no-install-recommends postgresql-client-18 \
+        postgresql-client-18 \
     && pg_dump --version | grep -Eq ' 18([.]|$)' \
     && pg_restore --version | grep -Eq ' 18([.]|$)' \
     && psql --version | grep -Eq ' 18([.]|$)' \
-    && mkdir -p /cache /youtube \
+    && mkdir -p /cache /videos \
     && rm -rf /var/lib/apt/lists/*
 
 # APP_APP_DIR layout (features/system/ui.ts): the web UI build in static/. There is no staticfiles/: Django's
@@ -122,7 +124,7 @@ COPY --from=server-builder /app/server /app/server
 COPY --chmod=755 ./docker_assets/server-run.sh /app/run.sh
 
 # volumes
-VOLUME ["/cache", "/youtube"]
+VOLUME ["/cache", "/videos"]
 
 # start
 WORKDIR /app

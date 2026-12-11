@@ -75,17 +75,22 @@ the subscribe and custom-playlist edits before their row lock) also take one tra
 so a playlist subscribed or extended meanwhile keeps the videos it pins.
 
 The application settings `subscriptions.default_preset` and `subscriptions.default_keep_latest` (default 30)
-apply to subscriptions made without an explicit preset, from the Downloads page or the API. A stored `custom`
+apply to subscriptions made without an explicit preset, from the Activity page or the API. A stored `custom`
 default, which leaves new subscriptions unchanged, shows as No default until another is chosen. The default never opens
 a window over a channel that already has overrides or, for Keep latest, downloaded videos. Approving a channel request
 stores the administrator's preset on the request; it applies once the channel is indexed.
 
 ## Title filters
 
-Administrators can open **Filter & Ignore** on a channel to preview a pattern against archived, pending and ignored
+Administrators can open **Filter** on a channel to preview a pattern against archived, pending and ignored
 titles. **Save Filter** applies the rule to future downloads. **Save Filter & Apply** also lists the matching archived
-videos for confirmation. Confirming deletes their media and adds them to the ignore queue. For channels with more
-than 10,000 distinct titles, the preview shows a partial list and only saving the filter is available.
+videos for confirmation. Confirming deletes their media and adds them to the ignore queue. The title list is paged and
+has its own search; the match count and Apply always cover every title of the channel, whatever the search shows.
+
+Settings → Filter holds the global title filter, with the same workbench over the titles of all channels, where the
+search also finds channel names. It applies to every channel in addition to the channel's own filter, with no
+per-channel exception: a queued video is ignored before download when either filter matches its title. Archived
+videos are only deleted through **Save Filter & Apply**.
 
 Filters use PCRE2 with Unicode character properties. For example, `(?i)boat` finds “Boat” anywhere in a title.
 Verbose patterns with `(?x)` and named groups such as `(?P<word>...)` are supported. When checking a pattern
@@ -137,19 +142,19 @@ since. Archived, pending and ignored entries are skipped. Unavailable, private o
 downloaded and leave the playlist short.
 
 Each ignored queue entry records why it is ignored: `rolling_window` (pruned by a channel's window),
-`title_filter` (the channel's auto-ignore filter), `members_only` (a members-only video, shown as "Members-only"; a
+`title_filter` (the channel's auto-ignore filter), `global_title_filter` (the global title filter), `members_only` (a members-only video, shown as "Members-only"; a
 later lookup with a YouTube cookie can bring it back) or no reason (ignored by a user). A subscribed playlist queues its entries again that only the rolling window ignored; once downloaded they are
 pinned by the playlist and survive the window. User and title-filter ignores stay skipped, and channel checks keep
 skipping window ignores, so videos outside the window are not downloaded again. Changing an entry's status by hand
 makes it a user decision and drops the reason. Entries ignored before reasons existed count as user ignores;
 un-ignore them by hand to let a playlist restore them.
 
-Administrators find a channel's ignored entries on its **Filter & Ignore** tab, grouped by reason. Entries ignored by
-hand are listed one by one, each with **Add to queue** and **Forget**. Rolling window, Members-only and Title filter
-show their count and what the reason means; their entries, with the same actions, sit in a closed list below.
-Settings → Downloads → Ignored videos counts all ignored entries, by reason and by channel, and links each channel to
-its tab. A channel that is not indexed yet has no page, so its ignored entries are listed right there behind its name, with
-the same actions; entries stored without a channel are listed under "Unknown channel". The Downloads page shows only what waits to download; ignoring a pending entry there moves it to its
+Administrators find a channel's ignored entries on its **Ignored videos** tab, grouped by reason. Entries ignored by
+hand are listed one by one, each with **Add to queue** and **Forget**. Global filter, Channel filter, Rolling window
+and Members-only show their count and what the reason means; their entries, with the same actions, sit in a closed
+list below. Settings → Ignored videos shows the ignored entries of all channels the same way, every group closed at
+first, including those of channels that are not indexed yet and so have no page. Both pages have a search: on a
+channel it reads that channel's titles, across channels also the channel names. The queue on the Activity page shows only what waits to download; ignoring a pending entry there moves it to its
 channel's list. Deleting a channel forgets its queue entries, pending and ignored.
 
 ## Podcast detection

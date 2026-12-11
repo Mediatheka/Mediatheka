@@ -38,15 +38,15 @@ const check = (host: HostProbe = NO_HOST) =>
 // Two lines of an Unraid container's /proc/self/mountinfo: user shares are fuse.shfs mounted at /mnt/user.
 const UNRAID_MOUNTS = [
 	"1520 1490 0:51 /appdata/youtube-archivar/cache /cache rw,noatime - fuse.shfs shfs rw,user_id=0",
-	"1521 1490 0:51 /data/my\\040videos /youtube rw,noatime - fuse.shfs shfs rw,user_id=0",
+	"1521 1490 0:51 /data/my\\040videos /videos rw,noatime - fuse.shfs shfs rw,user_id=0",
 	"1522 1490 8:3 /docker/containers/abc/hosts /etc/hosts rw - btrfs /dev/sdb1 rw",
 ].join("\n");
 
 describe("hostFolderOf", () => {
 	it("names the Unraid share behind a container path, with a trailing slash", () => {
 		expect(hostFolderOf(UNRAID_MOUNTS, "/cache")).toBe("/mnt/user/appdata/youtube-archivar/cache/");
-		expect(hostFolderOf(UNRAID_MOUNTS, "/youtube")).toBe("/mnt/user/data/my videos/");
-		expect(hostFolderOf(UNRAID_MOUNTS, "/youtube/UCchannel")).toBe("/mnt/user/data/my videos/UCchannel/");
+		expect(hostFolderOf(UNRAID_MOUNTS, "/videos")).toBe("/mnt/user/data/my videos/");
+		expect(hostFolderOf(UNRAID_MOUNTS, "/videos/UCchannel")).toBe("/mnt/user/data/my videos/UCchannel/");
 	});
 
 	it("gives null for mounts whose host location the container cannot see", () => {

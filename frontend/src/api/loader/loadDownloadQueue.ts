@@ -8,6 +8,8 @@ type DownloadQueueQuery = {
   vid_type?: string | null;
   errorFilterFromUrl?: string | null;
   search?: string;
+  /** Text anywhere in the title, or in the channel name when no channel is selected. */
+  contains?: string;
   filter?: 'pending' | 'ignore';
   ignoreReason?: IgnoreReasonKey;
 };
@@ -18,6 +20,7 @@ const loadDownloadQueue = async ({
   vid_type,
   errorFilterFromUrl = null,
   search,
+  contains,
   filter = 'pending',
   ignoreReason,
 }: DownloadQueueQuery = {}) => {
@@ -32,6 +35,7 @@ const loadDownloadQueue = async ({
   if (errorFilterFromUrl !== null) searchParams.append('error', errorFilterFromUrl);
   searchParams.append('filter', filter);
   if (ignoreReason) searchParams.append('ignore_reason', ignoreReason);
+  if (contains) searchParams.append('search', contains);
 
   const endpoint = `/api/download/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 

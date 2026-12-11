@@ -24,7 +24,8 @@ try {
   for (const transientStatus of [408, 429, 503]) {
     const reset = await fetch(url + '/__preview__/reset', { method: 'POST' });
     assert.equal(reset.ok, true);
-    const page = await browser.newPage();
+    // Counts are shown in the browser's number format.
+    const page = await browser.newPage({ locale: 'en-US' });
     let requests = 0;
     let refreshStatus;
     await page.route('**/*', route =>
@@ -44,10 +45,10 @@ try {
     await page.goto(`${url}/channel/${channelId}/filter/`);
     const apply = page.getByRole('button', { name: 'Save Filter & Apply' });
     await apply.click();
-    await page.getByRole('button', { name: 'Delete 1001 videos', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete 1,001 videos', exact: true }).click();
     await page.getByText('Channel refresh failed', { exact: true }).waitFor();
     await page
-      .getByText('1000 videos confirmed deleted.', { exact: true })
+      .getByText('1,000 videos confirmed deleted.', { exact: true })
       .waitFor({ timeout: 3000 });
     await page.getByText(/outcome of this batch is unknown/).waitFor();
     // Losing access on the next refresh must clear this channel's controls and cached data.

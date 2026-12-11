@@ -92,6 +92,25 @@ const IGNORE_REASON = sql`CASE WHEN metadata ->> 'ignore_reason' IN (${sql.join(
 	sql`, `,
 )}) THEN metadata ->> 'ignore_reason' ELSE 'none' END`;
 
+/** Text anywhere in a value, case-insensitive; the pattern's LIKE wildcards are literal. */
+export function contains(text: string): string {
+	return `%${text.replace(/[\\%_]/g, (char) => `\\${char}`)}%`;
+}
+
+/** A row's channel name as the channel table has it now; NULL without a channel row or without a name. */
+const LIVE_NAME = sql`(SELECT nullif(c.name, '') FROM channel c WHERE c.id = download.channel_id)`;
+
+/**
+ * The search of the ignored lists: the title, and across channels also the channel's name as the list shows
+ * it, the channel's current one or else the one the row stored; a name the channel no longer has finds
+ * nothing. Within one channel only titles count, so a search never finds the whole channel.
+ */
+function searchFilter(search: string, oneChannel: boolean): SQL {
+	const like = contains(search);
+	if (oneChannel) return sql`title ILIKE ${like}`;
+	return sql`(title ILIKE ${like} OR coalesce(${LIVE_NAME}, metadata ->> 'channel_name', '') ILIKE ${like})`;
+}
+
 function listFilter(query: ListQuery): SQL {
 	const parts: SQL[] = [sql`TRUE`];
 	if (query.filter) parts.push(sql`status = ${query.filter}`);
@@ -102,10 +121,15 @@ function listFilter(query: ListQuery): SQL {
 	if (query.error === false) parts.push(sql`NOT (metadata ? 'message')`);
 	if (query.ignore_reason) parts.push(sql`${IGNORE_REASON} = ${query.ignore_reason}`);
 	if (query.channel_unknown) parts.push(sql`channel_id = ''`);
+	if (query.search) parts.push(searchFilter(query.search, Boolean(query.channel) || query.channel_unknown));
 	return sql.join(parts, sql` AND `);
 }
 
-/** GET /api/download/: the filtered queue in queue order, one page of it. */
+/**
+ * GET /api/download/: the filtered queue in queue order, one page of it. A row stores its channel's name and
+ * whether it was indexed when the row was written; the answer reads both from the channel table as it is now,
+ * so a row ignored before its channel was indexed links to it. The stored name stays for channels without a row.
+ */
 export async function listDownloads(
 	executor: Executor,
 	query: ListQuery,
@@ -113,11 +137,27 @@ export async function listDownloads(
 ): Promise<{ rows: DownloadWire[]; count: number }> {
 	const where = listFilter(query);
 	const [counted] = await executor.rows(sql`SELECT count(*)::int AS n FROM download WHERE ${where}`);
-	const rows = await selectRows(
-		executor,
-		sql`SELECT ${COLUMNS} FROM download WHERE ${where} ORDER BY timestamp, id LIMIT ${window.limit} OFFSET ${window.offset}`,
-	);
-	return { rows: rows.map(downloadWire), count: Number(counted?.n ?? 0) };
+	const rows = await executor.rows(sql`
+		SELECT ${COLUMNS}, ${LIVE_NAME} AS live_name,
+			EXISTS (SELECT 1 FROM channel c WHERE c.id = download.channel_id) AS live
+		FROM download WHERE ${where} ORDER BY timestamp, id LIMIT ${window.limit} OFFSET ${window.offset}
+	`);
+	return {
+		rows: rows.map((raw) => {
+			const live = typeof raw.live_name === "string" ? raw.live_name : null;
+			const row = rowSchema.parse(raw);
+			const metadata = metadataOf(row);
+			return downloadWire({
+				...row,
+				metadata: {
+					...metadata,
+					channel_indexed: raw.live === true,
+					channel_name: live ?? metadata.channel_name ?? "",
+				},
+			});
+		}),
+		count: Number(counted?.n ?? 0),
+	};
 }
 
 export async function findDownload(executor: Executor, videoId: string): Promise<Row | undefined> {
@@ -147,55 +187,29 @@ export async function downloadAggs(executor: Executor, status: string): Promise<
 	};
 }
 
-const summaryRow = z.object({
-	channel_id: z.string(),
-	reason: z.enum([...IGNORE_REASONS, "none"]),
-	n: z.coerce.number(),
-	indexed_name: z.string().nullable(),
-	stored_name: z.string().nullable(),
-});
+const summaryRow = z.object({ reason: z.enum([...IGNORE_REASONS, "none"]), n: z.coerce.number() });
 
 /**
- * GET /api/download/ignored/: the ignored rows by reason and by channel, optionally of one channel; an empty
- * channel ID selects the rows without one. A channel is named by its channel row, else by the greatest non-empty
- * name its rows stored, else by its ID.
+ * GET /api/download/ignored/: the ignored rows counted by reason, optionally of one channel; an empty channel
+ * ID selects the rows without one. A search counts only the rows it finds, as the list does.
  */
-export async function ignoredSummary(executor: Executor, channelId?: string): Promise<IgnoredSummary> {
+export async function ignoredSummary(executor: Executor, channelId?: string, search?: string): Promise<IgnoredSummary> {
 	const rows = await executor.rows(sql`
-		SELECT d.channel_id, d.reason, count(*)::int AS n,
-			max(c.name) AS indexed_name, max(nullif(d.stored_name, '')) AS stored_name
-		FROM (
-			SELECT channel_id, metadata ->> 'channel_name' AS stored_name, ${IGNORE_REASON} AS reason FROM download
+		SELECT d.reason, count(*)::int AS n FROM (
+			SELECT ${IGNORE_REASON} AS reason FROM download
 			WHERE status = 'ignore' ${channelId === undefined ? sql`` : sql`AND channel_id = ${channelId}`}
-		) d LEFT JOIN channel c ON c.id = d.channel_id
-		GROUP BY d.channel_id, d.reason
+				${search ? sql`AND ${searchFilter(search, channelId !== undefined)}` : sql``}
+		) d GROUP BY d.reason
 	`);
-	const reasons: Record<IgnoreReasonKey, number> = { rolling_window: 0, members_only: 0, title_filter: 0, none: 0 };
-	const channels = new Map<string, { indexed: string | null; stored: string | null; count: number }>();
-	for (const row of rows.map((raw) => summaryRow.parse(raw))) {
-		reasons[row.reason] += row.n;
-		const known = channels.get(row.channel_id) ?? { indexed: null, stored: null, count: 0 };
-		known.count += row.n;
-		known.indexed ??= row.indexed_name;
-		if (row.stored_name !== null && (known.stored === null || row.stored_name > known.stored))
-			known.stored = row.stored_name;
-		channels.set(row.channel_id, known);
-	}
-	return {
-		total: Object.values(reasons).reduce((sum, n) => sum + n, 0),
-		reasons,
-		channels: [...channels.entries()]
-			.map(([id, { indexed, stored, count }]) => ({
-				channel_id: id,
-				channel_name: indexed || stored || id,
-				channel_indexed: indexed !== null,
-				count,
-			}))
-			.sort(
-				(a, b) =>
-					b.count - a.count || a.channel_name.localeCompare(b.channel_name) || a.channel_id.localeCompare(b.channel_id),
-			),
+	const reasons: Record<IgnoreReasonKey, number> = {
+		rolling_window: 0,
+		members_only: 0,
+		title_filter: 0,
+		global_title_filter: 0,
+		none: 0,
 	};
+	for (const row of rows.map((raw) => summaryRow.parse(raw))) reasons[row.reason] = row.n;
+	return { total: Object.values(reasons).reduce((sum, n) => sum + n, 0), reasons };
 }
 
 /** clear_failure: forget a failed download; a retry by hand starts over. */

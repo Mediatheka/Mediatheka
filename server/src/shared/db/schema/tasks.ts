@@ -18,6 +18,9 @@ export const taskRun = pgTable(
 		interruptions: smallint("interruptions").notNull(),
 		// Target-only: an outstanding Procrastinate job translated at cutover, enqueued once and cleared.
 		payload: jsonb("payload"),
+		// Target-only: when this failure stopped counting as open: an administrator dismissed it for everyone, or
+		// the history cleanup recorded that a later success cleared it before removing that success. Null otherwise.
+		acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
 	},
 	(t) => [
 		safeInteger("task_run", t.id),

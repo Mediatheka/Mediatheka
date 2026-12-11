@@ -1,4 +1,4 @@
-import { RefreshCw, Download } from 'lucide-react';
+import { RefreshCw, ArrowRight } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Link } from 'react-router-dom';
 import humanFileSize from '../../functions/humanFileSize';
@@ -266,9 +266,9 @@ export default function SettingsInfo() {
               action={
                 canManageApp && (
                   <Button variant="secondary" asChild>
-                    <Link to={NewRoutes.Downloads}>
-                      <Download aria-hidden="true" />
-                      Open downloads
+                    <Link to={NewRoutes.Activity}>
+                      <ArrowRight aria-hidden="true" />
+                      Open activity
                     </Link>
                   </Button>
                 )

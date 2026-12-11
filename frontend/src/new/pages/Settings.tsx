@@ -10,14 +10,16 @@ import {
 import { useSettingsNotice } from '../lib/settingsRow';
 import { Button } from '../ui/button';
 import SettingsDownloads from './SettingsDownloads';
+import SettingsFilter from './SettingsFilter';
+import SettingsIgnored from './SettingsIgnored';
 import SettingsSystem from './SettingsSystem';
 import SettingsInfo from './SettingsInfo';
-import SettingsTasks from './SettingsTasks';
 
 const pages: Record<SettingsTopic, () => React.ReactNode> = {
   downloads: SettingsDownloads,
+  filter: SettingsFilter,
+  ignored: SettingsIgnored,
   system: SettingsSystem,
-  tasks: SettingsTasks,
   info: SettingsInfo,
 };
 

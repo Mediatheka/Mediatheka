@@ -29,9 +29,27 @@ const confirmed = (...ids: string[]) => ({ pattern, videos: ids.map((id) => ({ i
 
 let database: Database;
 let mediaDir: string;
-type Preview = { complete: boolean; rows: unknown[] };
-let preview: (as?: string, pattern?: string) => Promise<Response>;
+type Preview = {
+	rows: { id: string; channel_name: string | null; match: [number, number] | null }[];
+	page: number;
+	page_size: number;
+	found: number;
+	total: number;
+	matches: number;
+	archived_matches: number;
+	channels: number;
+	matching_channels: number;
+	targets?: { id: string; title: string; published: string | null; channel_name: string | null }[];
+};
+let preview: (as?: string, pattern?: string, more?: Record<string, unknown>) => Promise<Response>;
+let previewAll: (body: Record<string, unknown>, as?: string) => Promise<Response>;
 let apply: (channelId: string, body: unknown, as?: string) => Promise<Response>;
+let applyAll: (body: unknown, as?: string) => Promise<Response>;
+const setGlobal = (value: string | null) =>
+	database.rows(sql`
+		INSERT INTO app_settings (id, sections) VALUES (1, ${JSON.stringify({ downloads: { title_filter: value } })}::jsonb)
+		ON CONFLICT (id) DO UPDATE SET sections = EXCLUDED.sections
+	`);
 
 async function addChannel(id: string, overrides: Record<string, unknown>) {
 	await database.db.insert(channel).values({
@@ -95,18 +113,17 @@ beforeEach(async () => {
 		authenticate,
 		downloads: { database, enqueue: async () => "task-1", mediaDir },
 	});
-	preview = async (as = "admin", pattern = "") =>
-		app.request(`/api/channel/${CH}/title-filter/titles/`, {
-			method: "POST",
-			headers: { "x-user": as, "Content-Type": "application/json" },
-			body: JSON.stringify({ pattern }),
-		});
-	apply = async (channelId, body, as = "admin") =>
-		app.request(`/api/channel/${channelId}/title-filter/apply/`, {
+	const post = (path: string, body: unknown, as: string) =>
+		app.request(path, {
 			method: "POST",
 			headers: { "x-user": as, "Content-Type": "application/json" },
 			body: JSON.stringify(body),
 		});
+	preview = async (as = "admin", pattern = "", more = {}) =>
+		post(`/api/channel/${CH}/title-filter/titles/`, { pattern, ...more }, as);
+	previewAll = async (body, as = "admin") => post("/api/title-filter/titles/", body, as);
+	apply = async (channelId, body, as = "admin") => post(`/api/channel/${channelId}/title-filter/apply/`, body, as);
+	applyAll = async (body, as = "admin") => post("/api/title-filter/apply/", body, as);
 	await addChannel(CH, { auto_ignore_filter: pattern });
 	await addChannel(OTHER, {});
 	await addVideo(BOAT, CH, "My new Boat");
@@ -116,48 +133,281 @@ beforeEach(async () => {
 });
 
 describe("previewing channel titles", () => {
-	it("reads the archive and queue together and counts overlapping IDs once", async () => {
-		await database.rows(sql`
+	const queue = () =>
+		database.rows(sql`
 			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata) VALUES
 			(${BOAT}, ${CH}, 'Superseded title', 'pending', 'videos', 1, '{}'),
 			('ignored', ${CH}, 'Old upload', 'ignore', 'videos', 1, '{"ignore_reason":"rolling_window","published":"2026-01-01"}'),
-			('new', ${CH}, 'Fresh upload', 'pending', 'videos', 1, '{}'),
-			('other', ${OTHER}, 'Foreign title', 'ignore', 'videos', 1, '{}')
+			('new', ${CH}, 'Fresh upload', 'pending', 'videos', 1, '{"published":1767312000}'),
+			('other', ${OTHER}, 'Foreign title', 'ignore', 'videos', 1, '{}'),
+			('orphan', 'UCnotindexed', 'Boat of a stranger', 'ignore', 'videos', 1, '{"channel_name":"Stranger"}')
 		`);
+
+	it("reads the archive and queue together and counts overlapping IDs once", async () => {
+		await queue();
 		const response = await preview("admin", "(?ix) boat | 東京");
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as Preview;
-		expect(body.complete).toBe(true);
-		expect(body.rows).toHaveLength(5);
-		expect(body.rows).toEqual(
-			expect.arrayContaining([
-				{ id: BOAT, match: [7, 11], title: "My new Boat", status: "archived", published: null, ignore_reason: null },
-				{
-					id: "ignored",
-					match: null,
-					title: "Old upload",
-					status: "ignore",
-					published: "2026-01-01",
-					ignore_reason: "rolling_window",
-				},
-				{ id: "new", match: null, title: "Fresh upload", status: "pending", published: null, ignore_reason: null },
-			]),
-		);
+		expect(body).toMatchObject({ page: 1, page_size: 50, found: 5, total: 5, matches: 1, archived_matches: 1 });
+		expect(body).toMatchObject({ channels: 1, matching_channels: 1 });
+		expect(body).not.toHaveProperty("targets");
+		const channelOf = { channel_id: CH, channel_name: "Alpha", channel_indexed: true };
+		// Newest first, a date and Unix seconds alike; undated rows follow by ID.
+		expect(body.rows).toEqual([
+			{
+				id: "new",
+				match: null,
+				title: "Fresh upload",
+				status: "pending",
+				published: "2026-01-02",
+				ignore_reason: null,
+				...channelOf,
+			},
+			{
+				id: "ignored",
+				match: null,
+				title: "Old upload",
+				status: "ignore",
+				published: "2026-01-01",
+				ignore_reason: "rolling_window",
+				...channelOf,
+			},
+			{
+				id: BIKE,
+				match: null,
+				title: titles[BIKE],
+				status: "archived",
+				published: null,
+				ignore_reason: null,
+				...channelOf,
+			},
+			{
+				id: BOAT,
+				match: [7, 11],
+				title: "My new Boat",
+				status: "archived",
+				published: null,
+				ignore_reason: null,
+				...channelOf,
+			},
+			{
+				id: FISH,
+				match: null,
+				title: titles[FISH],
+				status: "archived",
+				published: null,
+				ignore_reason: null,
+				...channelOf,
+			},
+		]);
 		expect((await preview("viewer")).status).toBe(403);
+		expect((await preview("admin", "(")).status).toBe(400);
+		expect((await preview("admin", "", { page: 0 })).status).toBe(400);
 	});
 
-	it("marks exactly 10000 titles complete and an extra upload incomplete", async () => {
+	it("searches titles of the channel only, while the match counts keep covering the channel", async () => {
+		await queue();
+		const body = (await (await preview("admin", pattern, { search: "  UPLOAD " })).json()) as Preview;
+		expect(body.rows.map((row) => row.id)).toEqual(["new", "ignored"]);
+		expect(body).toMatchObject({ found: 2, total: 5, matches: 2, archived_matches: 2 });
+		// The channel's own name finds nothing: every row would match it.
+		expect(((await (await preview("admin", pattern, { search: "alpha" })).json()) as Preview).found).toBe(0);
+		const only = (await (await preview("admin", pattern, { only_matching: true, targets: true })).json()) as Preview;
+		expect(only.rows.map((row) => row.id)).toEqual([BOAT, FISH]);
+		expect(only.found).toBe(2);
+		expect(only.targets).toEqual([
+			{ id: BOAT, title: titles[BOAT], published: null, channel_name: "Alpha" },
+			{ id: FISH, title: titles[FISH], published: null, channel_name: "Alpha" },
+		]);
+	});
+
+	it("pages a large channel and counts all of it", async () => {
 		await database.rows(sql`
 			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
-			SELECT 'q' || i, ${CH}, 'Extra', 'pending', 'videos', 1, '{}' FROM generate_series(1, 9997) AS i
+			SELECT 'q' || lpad(i::text, 5, '0'), ${CH}, 'Extra boat ' || i, 'pending', 'videos', 1, '{}'
+			FROM generate_series(1, 10100) AS i
 		`);
-		const full = (await (await preview()).json()) as Preview;
-		expect(full.complete).toBe(true);
-		expect(full.rows).toHaveLength(10000);
-		await addVideo("newupload", CH, "New upload");
-		const truncated = (await (await preview()).json()) as Preview;
-		expect(truncated.complete).toBe(false);
-		expect(truncated.rows).toHaveLength(10000);
+		const first = (await (await preview("admin", "(?i)boat")).json()) as Preview;
+		expect(first.rows).toHaveLength(50);
+		expect(first).toMatchObject({ page: 1, found: 10103, total: 10103, matches: 10101, archived_matches: 1 });
+		const third = (await (await preview("admin", "(?i)boat", { page: 3, search: "extra" })).json()) as Preview;
+		expect(third.rows[0]?.id).toBe("q00101");
+		expect(third).toMatchObject({ page: 3, found: 10100 });
+		// A page past the end answers the last one, so a shrinking result never shows an empty list.
+		const last = (await (await preview("admin", "(?i)boat", { page: 999 })).json()) as Preview;
+		expect(last.page).toBe(203);
+		expect(last.rows).toHaveLength(3);
+	});
+});
+
+describe("previewing titles without a pattern", () => {
+	it("pages, searches and counts in the database, in the order a pattern shows", async () => {
+		await database.rows(sql`
+			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+			SELECT 'q' || lpad(i::text, 5, '0'), ${CH}, 'Extra boat ' || i, 'pending', 'videos', 1,
+				jsonb_build_object('published', CASE i % 3 WHEN 0 THEN to_jsonb(1767312000 + i * 86400) WHEN 1 THEN to_jsonb('2025-05-0' || (i % 9 + 1)) END)
+			FROM generate_series(1, 200) AS i
+		`);
+		const ids = (body: Preview) => body.rows.map((row) => row.id);
+		const none = (await (await preview("admin", "", { page: 3 })).json()) as Preview;
+		expect(none).toMatchObject({ page: 3, page_size: 50, found: 203, total: 203, matches: 0, archived_matches: 0 });
+		expect(none).toMatchObject({ channels: 1, matching_channels: 0 });
+		expect(none.rows).toHaveLength(50);
+		expect(none.rows.every((row) => row.match === null)).toBe(true);
+		// A pattern that matches nothing reads the whole channel; both must show the same rows on every page.
+		for (const page of [1, 2, 3, 4, 5]) {
+			const paged = (await (await preview("admin", "", { page })).json()) as Preview;
+			const matched = (await (await preview("admin", "no such title", { page })).json()) as Preview;
+			expect(ids(paged)).toEqual(ids(matched));
+			expect(paged.rows).toEqual(matched.rows);
+		}
+		expect(((await (await preview("admin", "", { page: 99 })).json()) as Preview).page).toBe(5);
+		const searched = (await (await preview("admin", "", { search: " BOAT 19 " })).json()) as Preview;
+		expect(searched).toMatchObject({ found: 11, total: 203 });
+		expect(searched.rows).toHaveLength(11);
+		expect(((await (await preview("admin", "", { search: "100%" })).json()) as Preview).found).toBe(0);
+		expect(((await (await preview("admin", "", { search: "alpha" })).json()) as Preview).found).toBe(0);
+		const only = (await (await preview("admin", "", { only_matching: true, targets: true })).json()) as Preview;
+		expect(only).toMatchObject({ found: 0, rows: [], targets: [], total: 203 });
+		await database.rows(sql`UPDATE channel SET name = 'Bravo' WHERE id = ${OTHER}`);
+		const all = (await (await previewAll({ pattern: "", search: "ALPHA" })).json()) as Preview;
+		expect(all).toMatchObject({ found: 203, total: 204, channels: 2 });
+	});
+});
+
+describe("previewing the titles of all channels", () => {
+	it("marks every channel's titles and searches titles and channel names", async () => {
+		await database.rows(sql`UPDATE channel SET name = 'Bravo' WHERE id = ${OTHER}`);
+		await database.rows(sql`
+			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata) VALUES
+			('orphan', 'UCnotindexed', 'Boat of a stranger', 'ignore', 'videos', 1, '{"channel_name":"Stranger","ignore_reason":"global_title_filter"}')
+		`);
+		const all = (await (await previewAll({ pattern: "(?i)boat", targets: true })).json()) as Preview;
+		expect(all).toMatchObject({
+			found: 5,
+			total: 5,
+			matches: 3,
+			archived_matches: 2,
+			channels: 3,
+			matching_channels: 3,
+		});
+		expect(all.targets?.map((target) => [target.id, target.channel_name])).toEqual([
+			[BOAT, "Alpha"],
+			[FOREIGN, "Bravo"],
+		]);
+		expect(all.rows.find((row) => row.id === "orphan")).toMatchObject({
+			channel_id: "UCnotindexed",
+			channel_name: "Stranger",
+			channel_indexed: false,
+			ignore_reason: "global_title_filter",
+		});
+		const byChannel = (await (await previewAll({ pattern: "(?i)boat", search: "BRAVO" })).json()) as Preview;
+		expect(byChannel.rows.map((row) => row.id)).toEqual([FOREIGN]);
+		expect(byChannel).toMatchObject({ found: 1, total: 5, matches: 3, archived_matches: 2 });
+		const byTitle = (await (await previewAll({ pattern: "", search: "stranger" })).json()) as Preview;
+		expect(byTitle.rows.map((row) => row.id)).toEqual(["orphan"]);
+		expect((await previewAll({ pattern: "" }, "viewer")).status).toBe(403);
+		expect((await previewAll({})).status).toBe(400);
+	});
+
+	it("lists an archived video once when a queue row without a channel ID has the same video ID", async () => {
+		// A members-only row found without its channel; the video was archived all the same.
+		await database.rows(sql`
+			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata) VALUES
+			(${BOAT}, '', 'My new Boat', 'ignore', 'videos', 1, '{"ignore_reason":"members_only"}')
+		`);
+		for (const pattern of ["(?i)boat", ""]) {
+			const all = (await (await previewAll({ pattern, targets: true })).json()) as Preview & {
+				rows: { status: string; channel_id: string }[];
+			};
+			expect(all.rows.filter((row) => row.id === BOAT)).toMatchObject([{ status: "archived", channel_id: CH }]);
+			expect(all).toMatchObject({ found: 4, total: 4, channels: 2 });
+			if (pattern) {
+				expect(all).toMatchObject({ matches: 2, archived_matches: 2, matching_channels: 2 });
+				expect(all.targets?.map((target) => target.id)).toEqual([BOAT, FOREIGN]);
+			}
+		}
+		// One channel's page is unchanged: the row without a channel ID is not in any channel.
+		expect(((await (await preview("admin", "(?i)boat")).json()) as Preview).total).toBe(3);
+	});
+
+	it("names a search that is too long apart from the pattern", async () => {
+		expect((await previewAll({ pattern: "(?i)boat", search: "x".repeat(200) })).status).toBe(200);
+		const long = await previewAll({ pattern: "(?i)boat", search: "x".repeat(201) });
+		expect([long.status, await long.json()]).toEqual([400, { error: "Invalid search: at most 200 characters." }]);
+		const channelLong = await preview("admin", "(?i)boat", { search: "x".repeat(201) });
+		expect([channelLong.status, await channelLong.json()]).toEqual([
+			400,
+			{ error: "Invalid search: at most 200 characters." },
+		]);
+		expect(await (await previewAll({ search: "x".repeat(201) })).json()).toEqual({
+			error: "pattern must be a string; search, page, only_matching and targets are optional",
+		});
+	});
+});
+
+describe("applying the global title filter to archived videos", () => {
+	const boats = { pattern: "(?i)boat", videos: [BOAT, FOREIGN].map((id) => ({ id, title: titles[id] })) };
+
+	it("deletes the named matches of every channel and ignores them with the global reason", async () => {
+		await setGlobal("(?i)boat");
+		const response = await applyAll(boats);
+		expect([response.status, await response.json()]).toEqual([200, { deleted: 2 }]);
+		expect(await videoIds()).toEqual([BIKE, FISH]);
+		expect(await ignored()).toEqual([
+			[BOAT, "ignore", "global_title_filter"],
+			[FOREIGN, "ignore", "global_title_filter"],
+		]);
+		expect([await exists(CH, BOAT), await exists(OTHER, FOREIGN), await exists(CH, FISH)]).toEqual([
+			false,
+			false,
+			true,
+		]);
+	});
+
+	it("refuses without a stored filter, a named video that does not match, and other accounts", async () => {
+		expect((await applyAll(boats)).status).toBe(400);
+		await setGlobal("(?i)boat");
+		const stray = await applyAll({ pattern: "(?i)boat", videos: [...boats.videos, { id: BIKE, title: titles[BIKE] }] });
+		expect([stray.status, await stray.json()]).toEqual([
+			400,
+			{ error: "videos are not archived or do not match the global title filter", video_ids: [BIKE] },
+		]);
+		expect((await applyAll(boats, "viewer")).status).toBe(403);
+		expect(await videoIds()).toEqual([BIKE, BOAT, FISH, FOREIGN]);
+		expect(await ignored()).toEqual([]);
+	});
+
+	it("skips everything when another pattern was confirmed, and a video renamed meanwhile", async () => {
+		await setGlobal("boat");
+		expect(await (await applyAll(boats)).json()).toEqual({ deleted: 0, skipped: [BOAT, FOREIGN] });
+		await setGlobal("(?i)boat");
+		await database.rows(sql`UPDATE video SET title = 'Another boat' WHERE id = ${BOAT}`);
+		expect(await (await applyAll(boats)).json()).toEqual({ deleted: 1, skipped: [BOAT] });
+		expect(await videoIds()).toEqual([BIKE, BOAT, FISH]);
+	});
+
+	it("spares the file if the global filter changes before the deletion transaction", async () => {
+		await setGlobal("(?i)boat");
+		const transaction = database.transaction.bind(database);
+		let changed = false;
+		database.transaction = async (work) => {
+			if (!changed) {
+				changed = true;
+				await setGlobal("fish");
+			}
+			return transaction(work);
+		};
+		const response = await applyAll({ pattern: "(?i)boat", videos: [{ id: BOAT, title: titles[BOAT] }] });
+		expect([response.status, await response.json()]).toEqual([200, { deleted: 0, skipped: [BOAT] }]);
+		expect(await exists(CH, BOAT)).toBe(true);
+		expect(await ignored()).toEqual([]);
+	});
+
+	it("leaves the channel's own filter and its reason alone", async () => {
+		await setGlobal("(?i)boat");
+		expect(await (await apply(CH, confirmed(FISH))).json()).toEqual({ deleted: 1 });
+		expect(await ignored()).toEqual([[FISH, "ignore", "title_filter"]]);
 	});
 });
 

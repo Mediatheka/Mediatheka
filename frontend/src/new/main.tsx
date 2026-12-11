@@ -7,7 +7,7 @@ import {
   House,
   Tv,
   ListVideo,
-  Download as DownloadIcon,
+  Activity as ActivityIcon,
   Settings as SettingsIcon,
   Monitor,
   Sun,
@@ -39,13 +39,13 @@ import { useAppSettingsStore } from '../stores/AppSettingsStore';
 import useCanManageApp from '../functions/useCanManageApp';
 import type { AuthenticationType } from '../pages/Base';
 import NewRoutes from './routes';
-import { loginHref } from './lib/navigation';
+import { activityRedirect, loginHref } from './lib/navigation';
 import { applyTheme, readTheme } from './lib/theme';
 import { chooseTheme, useThemeStore } from './lib/themeStore';
 import { applyCustomTheme, restoreCustomTheme } from './lib/customTheme';
 import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
-import { TaskIndicator } from './components/TaskNotifications';
+import { ActivityIndicator } from './components/ActivityIndicator';
 import SettingsNav from './components/SettingsNav';
 import { SearchSpotlight } from './components/SearchSpotlight';
 import { Button } from './ui/button';
@@ -64,7 +64,7 @@ import Channel from './pages/Channel';
 import Playlists from './pages/Playlists';
 import Playlist from './pages/Playlist';
 import Search from './pages/Search';
-import Download from './pages/Download';
+import Activity from './pages/Activity';
 import Login from './pages/Login';
 import Setup from './pages/Setup';
 import { needsSetup } from './lib/setup';
@@ -150,9 +150,7 @@ function App() {
     { label: 'Home', href: NewRoutes.Home, icon: House },
     { label: 'Channels', href: NewRoutes.Channels, icon: Tv },
     { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
-    ...(canManageApp
-      ? [{ label: 'Downloads', href: NewRoutes.Downloads, icon: DownloadIcon }]
-      : []),
+    ...(canManageApp ? [{ label: 'Activity', href: NewRoutes.Activity, icon: ActivityIcon }] : []),
     { label: 'Settings', href: NewRoutes.Settings, icon: SettingsIcon },
   ];
   const navigation = links.map(({ label, href, icon: Icon }) => (
@@ -219,7 +217,7 @@ function App() {
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1">
             <SearchSpotlight />
-            {canManageApp && <TaskIndicator />}
+            {canManageApp && <ActivityIndicator />}
             <Tooltip.Provider>
               <HeaderAction label={themeLabel}>
                 <Button
@@ -289,10 +287,15 @@ const router = createBrowserRouter([
           { path: 'channel/:channelId/about', element: <Channel /> },
           { path: 'channel/:channelId/configuration', element: <Channel /> },
           { path: 'channel/:channelId/filter', element: <Channel /> },
+          { path: 'channel/:channelId/ignored', element: <Channel /> },
           { path: 'playlist', element: <Playlists /> },
           { path: 'playlist/:playlistId', element: <Playlist /> },
           { path: 'search', element: <Search /> },
-          { path: 'downloads', element: <Download /> },
+          { path: 'activity', element: <Activity /> },
+          ...['downloads', 'settings/tasks'].map(path => ({
+            path,
+            loader: ({ request }: LoaderFunctionArgs) => redirect(activityRedirect(request.url)),
+          })),
           // The former Dashboard lives on as Settings → System information.
           { path: 'dashboard', element: <Navigate to={NewRoutes.SettingsTopic('info')} replace /> },
           { path: 'settings', element: <Settings /> },

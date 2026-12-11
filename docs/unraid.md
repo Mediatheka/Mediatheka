@@ -21,7 +21,7 @@ the three entries, Apply, and open the Web UI. The setup does the rest.
 In Apps, search for YouTube Archivar and choose Install. The form shows three entries:
 
 - **Web UI port** `8000`.
-- **Media** (`/youtube` in the container), for example `/mnt/user/youtube-archivar/media/`: the videos, one folder per
+- **Media** (`/videos` in the container), for example `/mnt/user/youtube-archivar/media/`: the videos, one folder per
   channel (`<channel_id>/<video_id>.mp4`).
 - **Cache** (`/cache`), for example `/mnt/user/appdata/youtube-archivar/cache/`: the setup's settings
   (`config/setup.json`), thumbnails, artwork, the native backups in `backup/`. Back it up
@@ -95,8 +95,8 @@ recorded earlier in `/cache/config/setup.json`; without any the start stops nami
 administrator login has no template entry on purpose, so Unraid never saves it.
 
 The remaining entries (OIDC, yt-dlp updates, proxies, ports and folders inside the container) have defaults that fit
-this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without a trailing slash (`/youtube/` is
-`/youtube`). The template lists every variable the server reads.
+this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without a trailing slash (`/videos/` is
+`/videos`). The template lists every variable the server reads.
 
 ## Coming from TubeArchivist
 

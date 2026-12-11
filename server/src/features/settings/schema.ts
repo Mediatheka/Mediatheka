@@ -40,6 +40,8 @@ export type DownloadsSettings = {
 	pot_provider_url: string | null;
 	throttledratelimit: number | null;
 	integrate_sponsorblock: boolean;
+	/** A PCRE2 pattern: a video of any channel whose title matches is ignored before download. */
+	title_filter?: string | null;
 };
 
 // Cast is always on, so the former enable_cast setting is gone.
@@ -85,6 +87,8 @@ type Declared = Field<unknown> & {
 	/** default=…: a missing stored key is answered with it. */
 	fallback?: Json;
 	writeOnly?: boolean;
+	/** Not in Django: a missing stored key is left out even when null is allowed, so answers recorded there stay as they are. */
+	omitMissing?: boolean;
 };
 
 const optional = (field: Field<unknown>): Declared => ({ ...field, optional: true });
@@ -113,6 +117,16 @@ const SECTIONS: Record<keyof AppSettings, Record<string, Declared>> = {
 		pot_provider_url: charField({ allowNull: true }),
 		throttledratelimit: integerField({ allowNull: true }),
 		integrate_sponsorblock: booleanField(),
+		title_filter: {
+			allowNull: true,
+			omitMissing: true,
+			// A pattern keeps its spaces; none at all is no filter. The router compiles it before it is stored.
+			parse(value) {
+				if (typeof value !== "string") throw new FieldError("Not a valid string.");
+				return value === "" ? null : value;
+			},
+			represent: (value) => value,
+		},
 	},
 	application: {
 		theme_url: {
@@ -234,6 +248,7 @@ export function representSettings(stored: Record<string, Json>): AppSettings {
 		for (const [key, field] of Object.entries(SECTIONS[name])) {
 			if (field.writeOnly) continue;
 			if (!(key in section)) {
+				if (field.omitMissing) continue;
 				// Field.get_attribute: default, then null, then skip an optional field, else KeyError.
 				if (field.fallback !== undefined) values[key] = field.fallback;
 				else if (field.allowNull) values[key] = null;
@@ -249,10 +264,14 @@ export function representSettings(stored: Record<string, Json>): AppSettings {
 	return out as AppSettings;
 }
 
-/** AppConfigApiView._serialize_config: ordinary accounts never see the PO token provider URL. */
+/**
+ * AppConfigApiView._serialize_config: ordinary accounts never see the PO token provider URL, nor the global
+ * title filter, which only administrators read and write.
+ */
 export function settingsFor(stored: Record<string, Json>, isAdmin: boolean): AppSettings {
 	if (isAdmin) return representSettings(stored);
 	const downloads = stored.downloads;
 	if (!isObject(downloads)) throw new ServerError("stored settings lack downloads");
-	return representSettings({ ...stored, downloads: { ...downloads, pot_provider_url: null } });
+	const { title_filter: _, ...shown } = downloads;
+	return representSettings({ ...stored, downloads: { ...shown, pot_provider_url: null } });
 }

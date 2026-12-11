@@ -81,7 +81,15 @@ beforeAll(async () => {
 });
 
 beforeEach(async () => {
-	for (const table of ["subtitle_fragment", "video", "channel", "download", "runtime_queue_entry", "runtime_value"]) {
+	for (const table of [
+		"subtitle_fragment",
+		"video",
+		"channel",
+		"download",
+		"runtime_queue_entry",
+		"runtime_value",
+		"app_settings",
+	]) {
 		await database.rows(sql.raw(`DELETE FROM ${table}`));
 	}
 });
@@ -422,4 +430,81 @@ describe("title filter", () => {
 			}
 		});
 	}
+
+	// The global filter of the application settings applies to every channel in addition to its own.
+	const both: [string, string | null, string | null, boolean, string | null][] = [
+		["a global match ignores with the global reason", TITLE, null, true, "global_title_filter"],
+		["a global match also ignores a video whose channel is not indexed", TITLE, null, false, "global_title_filter"],
+		["a channel match keeps the channel's reason", "mathematics", TITLE, true, "title_filter"],
+		["the global filter names the reason when both match", TITLE, TITLE, true, "global_title_filter"],
+		["no match of either filter downloads", "mathematics", "physics", true, null],
+		["an empty global filter ignores nothing", "", null, true, null],
+	];
+	for (const [name, global, own, indexed, reason] of both) {
+		it(name, async () => {
+			await database.rows(sql`
+				INSERT INTO app_settings (id, sections) VALUES (1, ${JSON.stringify({ downloads: { title_filter: global } })}::jsonb)
+				ON CONFLICT (id) DO UPDATE SET sections = jsonb_set(app_settings.sections, '{downloads,title_filter}', ${JSON.stringify(global)}::jsonb)
+			`);
+			if (indexed) {
+				await database.rows(sql`
+					INSERT INTO channel (id, name, description, active, subscribed, last_refresh, overrides, metadata,
+						subscription_schedule, check_generation, check_policy)
+					VALUES (${CH}, 'jawed', '', true, false, 0, ${JSON.stringify(own === null ? {} : { auto_ignore_filter: own })}::jsonb,
+						'{}'::jsonb, '{}'::jsonb, 0, 'inherit')
+				`);
+			}
+			await database.rows(sql`
+				INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+				VALUES ('podcastid01', ${CH}, ${`New episode | ${TITLE}`}, 'pending', 'videos', 1, '{}')
+			`);
+			await runtimeQueue(database, PENDING_QUEUE).add("podcastid01");
+			const downloads: string[] = [];
+			const h = harness({
+				download: (id) => {
+					downloads.push(id);
+					return { ok: false, failure: failure("ERROR: stop here") };
+				},
+			});
+			const job = task();
+			await createDownloader(h.deps, job).runQueue();
+			const row = await pendingRow("podcastid01");
+			if (reason) {
+				expect(row).toEqual({ status: "ignore", metadata: { ignore_reason: reason } });
+				expect(downloads).toEqual([]);
+				expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual([]);
+				const filter = reason === "title_filter" ? "channel" : "global";
+				expect(job.lines.map((lines) => lines[1])).toContain(`Auto-ignored by ${filter} title filter`);
+			} else {
+				expect(row?.status).toBe("pending");
+				expect(downloads).toEqual(["podcastid01"]);
+			}
+		});
+	}
+
+	it("fails the item when the stored global filter cannot be evaluated", async () => {
+		await database.rows(sql`
+			INSERT INTO app_settings (id, sections) VALUES (1, '{"downloads": {"title_filter": "(?L)invalid"}}'::jsonb)
+			ON CONFLICT (id) DO UPDATE SET sections = jsonb_set(app_settings.sections, '{downloads,title_filter}', '"(?L)invalid"'::jsonb)
+		`);
+		await database.rows(sql`
+			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+			VALUES ('podcastid01', ${CH}, 'A title', 'pending', 'videos', 1, '{}')
+		`);
+		const pending = runtimeQueue(database, PENDING_QUEUE);
+		await pending.add("podcastid01");
+		const downloads: string[] = [];
+		const h = harness({
+			download: (id) => {
+				downloads.push(id);
+				return { ok: false, failure: failure("ERROR: stop here") };
+			},
+		});
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([0, 0]);
+		expect(downloads).toEqual([]);
+		const row = await pendingRow("podcastid01");
+		expect(row?.status).toBe("pending");
+		expect(row?.metadata.message).toMatch(/^Check the global title filter, then retry this video\. .*compile error/);
+		expect(await pending.getAll()).toEqual(["podcastid01"]);
+	});
 });

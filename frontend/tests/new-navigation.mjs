@@ -67,6 +67,9 @@ test('known routes preserve query and hash', () => {
     assert.equal(safeReturnTo(path), path);
   }
   assert.equal(safeReturnTo(routes.ChannelConfiguration('UC123')), '/channel/UC123/configuration/');
+  // The channel filter keeps its old address; the ignored videos have their own.
+  assert.equal(safeReturnTo(routes.ChannelFilter('UC123')), '/channel/UC123/filter/');
+  assert.equal(safeReturnTo(routes.ChannelIgnored('UC123')), '/channel/UC123/ignored/');
   assert.equal(safeReturnTo('/about/'), '/');
   assert.equal(safeReturnTo('/channel/UC123/about/'), '/channel/UC123/about/');
 });

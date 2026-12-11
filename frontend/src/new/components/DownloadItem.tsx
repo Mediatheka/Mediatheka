@@ -9,9 +9,9 @@ import updateDownloadQueueStatusById from '../../api/actions/updateDownloadQueue
 import NewRoutes from '../routes';
 import { Button } from '../ui/button';
 import { CollectionImage, CollectionItem } from './Collection';
-import { downloadStatusLabel, type DownloadRecord } from '../lib/download';
+import { downloadStatusLabel, taskPercent, type DownloadRecord } from '../lib/download';
 import type { Task } from '../lib/tasks';
-import { TaskProgress } from './TaskNotifications';
+import { Progress } from '../ui/progress';
 
 export function DownloadItem({
   download,
@@ -193,7 +193,15 @@ export function DownloadItem({
         {download.published && `${isoDate(download.published)} · `}
         {download.duration} · {download.youtube_id}
       </p>
-      {task && <TaskProgress task={task} label={name} />}
+      {task && (
+        // The video's own download progress; the task itself shows under Now on the Activity page.
+        <div className="space-y-1">
+          <Progress value={taskPercent(task.progress)} aria-label={`${name} progress`} />
+          <p className="text-xs text-muted-foreground">
+            {taskPercent(task.progress)}% · {task.messages.at(-1)}
+          </p>
+        </div>
+      )}
       {download.message && <p className="text-sm text-foreground">{download.message}</p>}
       {error && (
         <p role="alert" className="text-xs text-foreground">

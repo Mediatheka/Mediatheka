@@ -7,11 +7,18 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.server
+      # Local builds have no forge mirror token: public base images and Debian/PGDG packages.
+      args:
+        NODE_ALPINE_IMAGE: node:24.21.0-alpine
+        NODE_SLIM_IMAGE: node:24.21.0-trixie-slim
+        PYTHON_IMAGE: python:3.14.7-slim-trixie
+        DENO_IMAGE: denoland/deno:bin-2.9.8@sha256:b507583d3c68ba69f3ed2ce5969ae5b8b70f43421c781279c7aea06435263543
+        APT_SOURCE: public
     pull_policy: never
     ports:
       - 8000:8000
     volumes:
-      - media:/youtube
+      - media:/videos
       - cache:/cache
     environment:
       - POSTGRES_HOST=postgres

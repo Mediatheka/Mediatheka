@@ -56,6 +56,8 @@ export function validateAppSettings(value: unknown): AppSettingsConfigType {
   for (const key of ['format', 'format_sort', 'subtitle', 'subtitle_source', 'pot_provider_url'])
     if (downloads[key] !== null && typeof downloads[key] !== 'string')
       throw invalidSetting(`downloads.${key}`);
+  if (downloads.title_filter != null && typeof downloads.title_filter !== 'string')
+    throw invalidSetting('downloads.title_filter');
   for (const key of ['subtitle_index', 'cookie_import', 'integrate_sponsorblock'])
     if (typeof downloads[key] !== 'boolean') throw invalidSetting(`downloads.${key}`);
   if (application.custom_theme !== undefined && !isCustomTheme(application.custom_theme))

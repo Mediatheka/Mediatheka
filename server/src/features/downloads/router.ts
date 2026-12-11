@@ -1,4 +1,4 @@
-import { Hono } from "hono";
+import { type Context, Hono } from "hono";
 import type { Database } from "../../shared/db/client.ts";
 import type { TaskName } from "../../shared/jobs/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
@@ -33,13 +33,19 @@ import {
 	updateBulk,
 	updateStatus,
 } from "./service.ts";
-import { applyTitleFilter, channelFilterTitles, titleFilterConfirmation } from "./title-filter.ts";
+import {
+	applyTitleFilter,
+	filterTitles,
+	TITLE_SEARCH_MAX,
+	titleFilterConfirmation,
+	titleFilterQuery,
+} from "./title-filter.ts";
 
 export type DownloadsDeps = {
 	database: Database;
 	/** Queues a task and returns its task ID (the job runner's enqueue). */
 	enqueue: (name: TaskName, data: Record<string, unknown>) => Promise<string>;
-	/** APP_MEDIA_DIR: applying a title filter deletes files there. Without it that route is absent. */
+	/** APP_MEDIA_DIR: applying a title filter deletes files there. Without it those routes are absent. */
 	mediaDir?: string;
 };
 
@@ -59,43 +65,57 @@ export function downloadsRouter({
 }: DownloadsDeps & { authenticate: Authenticate }) {
 	const auth = requireAuth(authenticate);
 	const router = new Hono<AuthEnv>();
+	// A title filter's workbench, for a channel's own filter and, without a channel, the global one of the
+	// application settings. It lives here because applying a filter leaves ignore rows of the download queue.
+	const titles = async (c: Context<AuthEnv>) => {
+		const body = await readBody(c.req.raw);
+		if ("status" in body) return c.json({ detail: body.detail }, body.status);
+		const query = titleFilterQuery.safeParse(body.data);
+		// Named apart from the other fields: the page shows this one at its search, not at the pattern.
+		if (!query.success && query.error.issues.every((issue) => issue.path[0] === "search"))
+			return c.json({ error: `Invalid search: at most ${TITLE_SEARCH_MAX} characters.` }, 400);
+		if (!query.success)
+			return c.json({ error: "pattern must be a string; search, page, only_matching and targets are optional" }, 400);
+		try {
+			return c.json(await filterTitles(database, c.req.param("channel_id"), query.data, c.req.raw.signal));
+		} catch (error) {
+			if (error instanceof SyntaxError) return c.json({ error: `Invalid pattern: ${error.message}` }, 400);
+			throw error;
+		}
+	};
+	const apply = (mediaDir: string) => async (c: Context<AuthEnv>) => {
+		const body = await readBody(c.req.raw);
+		if ("status" in body) return c.json({ detail: body.detail }, body.status);
+		const confirmed = titleFilterConfirmation.safeParse(body.data);
+		if (!confirmed.success)
+			return c.json({ error: "Confirm the pattern and 1 to 1000 distinct videos with their titles." }, 400);
+		const result = await applyTitleFilter(database, mediaDir, c.req.param("channel_id"), confirmed.data);
+		if (result.ok) {
+			return c.json({ deleted: result.deleted, ...(result.skipped.length ? { skipped: result.skipped } : {}) });
+		}
+		const { status, ok: _ok, ...error } = result;
+		return c.json(error, status);
+	};
 	if (mediaDir !== undefined) {
-		// The channel's title filter, applied to what is already archived. It lives here because the result is
-		// ignore rows of the download queue.
-		router.post(`/api/channel/${CHANNEL_ID}/title-filter/apply/`, auth, requireAdmin, async (c) => {
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			const confirmed = titleFilterConfirmation.safeParse(body.data);
-			if (!confirmed.success)
-				return c.json({ error: "Confirm the pattern and 1 to 1000 distinct videos with their titles." }, 400);
-			const result = await applyTitleFilter(database, mediaDir, c.req.param("channel_id"), confirmed.data);
-			if (result.ok) {
-				return c.json({ deleted: result.deleted, ...(result.skipped.length ? { skipped: result.skipped } : {}) });
-			}
-			const { status, ok: _ok, ...error } = result;
-			return c.json(error, status);
-		});
+		// Applying deletes files of APP_MEDIA_DIR; without it these routes are absent.
+		router
+			.post(`/api/channel/${CHANNEL_ID}/title-filter/apply/`, auth, requireAdmin, apply(mediaDir))
+			.post("/api/title-filter/apply/", auth, requireAdmin, apply(mediaDir));
 	}
 	return router
-		.post(`/api/channel/${CHANNEL_ID}/title-filter/titles/`, auth, requireAdmin, async (c) => {
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			const pattern = (body.data as { pattern?: unknown } | null)?.pattern;
-			if (typeof pattern !== "string") return c.json({ error: "pattern must be a string" }, 400);
-			try {
-				return c.json(await channelFilterTitles(database, c.req.param("channel_id"), pattern, c.req.raw.signal));
-			} catch (error) {
-				if (error instanceof SyntaxError) return c.json({ error: `Invalid pattern: ${error.message}` }, 400);
-				throw error;
-			}
-		})
+		.post(`/api/channel/${CHANNEL_ID}/title-filter/titles/`, auth, requireAdmin, titles)
+		.post("/api/title-filter/titles/", auth, requireAdmin, titles)
 		.get("/api/download/", auth, requireAdmin, async (c) => {
 			const query = QueryDict.fromUrl(c.req.url);
 			const parsed = parseListQuery(query);
 			if (!parsed.ok) return c.json(parsed.errors, 400);
 			let window: ReturnType<typeof pageWindow>;
 			try {
-				window = pageWindow(query, await pageSizeOf(database.db, c.get("userId")));
+				// A reason's group on the Ignored videos pages can hold more rows than Django's result window, and
+				// each of them must stay reachable; every other list, the pending queue too, keeps the window.
+				window = pageWindow(query, await pageSizeOf(database.db, c.get("userId")), {
+					unbounded: parsed.value.filter === "ignore" && parsed.value.ignore_reason !== undefined,
+				});
 			} catch (error) {
 				if (error instanceof PageWindowError) return c.json(error.body, 400);
 				throw error;
@@ -160,7 +180,7 @@ export function downloadsRouter({
 			const query = parseIgnoredQuery(QueryDict.fromUrl(c.req.url));
 			if (!query.ok) return c.json(query.errors, 400);
 			const channel = query.value.channel_unknown ? "" : query.value.channel;
-			return c.json((await ignoredSummary(database, channel)) satisfies IgnoredSummary);
+			return c.json((await ignoredSummary(database, channel, query.value.search)) satisfies IgnoredSummary);
 		})
 		.all("/api/download/ignored/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
 		.get(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {

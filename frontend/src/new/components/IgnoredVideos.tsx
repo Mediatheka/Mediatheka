@@ -1,6 +1,5 @@
 import { RotateCcw } from 'lucide-react';
-import { useEffect, useId, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { useEffect, useId, useState } from 'react';
 import loadDownloadQueue from '../../api/loader/loadDownloadQueue';
 import loadIgnoredSummary from '../../api/loader/loadIgnoredSummary';
 import {
@@ -19,57 +18,81 @@ import { Card } from '../ui/card';
 import CollectionFooter from './CollectionFooter';
 import { Collection } from './Collection';
 import { DownloadItem } from './DownloadItem';
-import NewRoutes from '../routes';
+import { useSettled } from '../lib/useSettled';
+import { PinnedSearch } from './PinnedSearch';
 
-const videosText = (count: number) => `${count} ${count === 1 ? 'video' : 'videos'}`;
+const number = new Intl.NumberFormat();
+const videosText = (count: number) => `${number.format(count)} ${count === 1 ? 'video' : 'videos'}`;
 
-/** A channel's ignored download queue entries, grouped by why they are ignored. */
-export function ChannelIgnored({
+/**
+ * The ignored download queue entries, grouped by why they are ignored: with a channel ID that channel's,
+ * without one those of every channel, indexed or not. The search narrows the groups and their counts.
+ */
+export function IgnoredVideos({
   channelId,
   revision,
   refresh,
 }: {
-  channelId: string;
-  /** Changes when the channel page reloads, so counts and lists follow every action. */
+  channelId?: string;
+  /** Changes when the surrounding page reloads, so counts and lists follow every action. */
   revision: number;
   refresh: () => void;
 }) {
+  const global = channelId === undefined;
+  const [search, setSearch] = useState('');
+  const query = useSettled(search).trim();
   const [retry, setRetry] = useState(0);
-  const key = JSON.stringify([channelId, revision, retry]);
-  const [result, setResult] = useState<{
-    key: string;
-    channelId: string;
-    data?: IgnoredSummary;
-    error?: string;
-  }>();
+  const key = JSON.stringify([channelId, revision, retry, query]);
+  const [result, setResult] = useState<{ key: string; data?: IgnoredSummary; error?: string }>();
+  // How many there are without a search, for the field's placeholder.
+  const [all, setAll] = useState<number>();
   // The last counts stay while a reload runs, so open lists keep their place after an action.
-  const summary = result?.channelId === channelId ? result.data : undefined;
+  const summary = result?.data;
   const error = result?.key === key ? result.error : undefined;
 
   useEffect(() => {
     let active = true;
-    void loadIgnoredSummary(channelId)
+    void loadIgnoredSummary(channelId, query)
       .then(response => {
         const data = assertIgnoredSummary(response);
-        if (active) setResult({ key, channelId, data });
+        if (!active) return;
+        setResult({ key, data });
+        if (!query) setAll(data.total);
       })
       .catch(caught => {
         if (active)
           setResult(previous => ({
             key,
-            channelId,
-            data: previous?.channelId === channelId ? previous.data : undefined,
+            data: previous?.data,
             error: errorMessage(caught, 'Could not load ignored videos'),
           }));
       });
     return () => {
       active = false;
     };
-  }, [channelId, key]);
+  }, [channelId, query, key]);
 
   const headingId = useId();
   return (
     <section className="space-y-2" aria-labelledby={headingId}>
+      <PinnedSearch
+        id="ignored-search"
+        belowNav={global}
+        value={search}
+        onChange={setSearch}
+        placeholder={
+          all === undefined
+            ? 'Search ignored videos'
+            : global
+              ? `Search ${number.format(all)} ignored videos and their channels`
+              : `Search ${number.format(all)} ignored videos of this channel`
+        }
+        status={
+          query && summary && result?.key === key
+            ? `${number.format(summary.total)} ignored ${summary.total === 1 ? 'video' : 'videos'} found.`
+            : ''
+        }
+      />
       <h2 id={headingId} className="px-1 text-sm font-semibold">
         Ignored videos
       </h2>
@@ -90,13 +113,18 @@ export function ChannelIgnored({
         )
       ) : summary.total === 0 ? (
         <Card className="px-4 py-2 text-sm text-muted-foreground">
-          This channel has no ignored videos.
+          {query
+            ? 'No ignored video found.'
+            : global
+              ? 'No ignored videos.'
+              : 'This channel has no ignored videos.'}
         </Card>
       ) : (
         IGNORE_GROUPS.filter(group => summary.reasons[group.reason] > 0).map(group => (
           <IgnoredGroup
             key={group.reason}
             channelId={channelId}
+            search={query}
             reason={group.reason}
             label={group.label}
             help={group.help}
@@ -112,6 +140,7 @@ export function ChannelIgnored({
 
 function IgnoredGroup({
   channelId,
+  search,
   reason,
   label,
   help,
@@ -119,7 +148,8 @@ function IgnoredGroup({
   revision,
   refresh,
 }: {
-  channelId: string;
+  channelId?: string;
+  search: string;
   reason: IgnoreReasonKey;
   label: string;
   help: string;
@@ -127,13 +157,15 @@ function IgnoredGroup({
   revision: number;
   refresh: () => void;
 }) {
-  // Ignores by hand are decisions to review one by one; the system's own reasons are listed on request.
-  const byHand = reason === 'none';
-  const [open, setOpen] = useState(byHand);
+  // On a channel, ignores by hand are decisions to review one by one, so their list is always there. The
+  // system's own reasons, and every group across all channels, are listed on request.
+  const always = reason === 'none' && channelId !== undefined;
+  const [open, setOpen] = useState(always);
   const headingId = useId();
   const list = (
     <IgnoredList
       channelId={channelId}
+      search={search}
       reason={reason}
       enabled={open}
       revision={revision}
@@ -145,11 +177,11 @@ function IgnoredGroup({
       <h3 id={headingId} className="flex items-center gap-2 text-sm font-medium">
         {label}
         <Badge variant="secondary" className="tabular-nums">
-          {count}
+          {number.format(count)}
         </Badge>
       </h3>
       <p className="text-sm text-muted-foreground">{help}</p>
-      {byHand ? (
+      {always ? (
         list
       ) : (
         <details onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}>
@@ -165,14 +197,15 @@ function IgnoredGroup({
 
 function IgnoredList({
   channelId,
+  search,
   reason,
   enabled,
   revision,
   refresh,
 }: {
-  channelId: string;
-  /** Without a reason, every ignored entry of the channel. */
-  reason?: IgnoreReasonKey;
+  channelId?: string;
+  search: string;
+  reason: IgnoreReasonKey;
   enabled: boolean;
   revision: number;
   refresh: () => void;
@@ -180,12 +213,18 @@ function IgnoredList({
   const list = usePagedList<DownloadRecord>({
     enabled,
     inline: true,
-    query: JSON.stringify([channelId, reason]),
+    query: JSON.stringify([channelId, reason, search]),
     revision: String(revision),
     failure: 'Could not load ignored videos',
     load: async page => {
       const data = assertDownloadResponse(
-        await loadDownloadQueue({ page, channelId, filter: 'ignore', ignoreReason: reason }),
+        await loadDownloadQueue({
+          page,
+          channelId,
+          filter: 'ignore',
+          ignoreReason: reason,
+          contains: search,
+        }),
       );
       return {
         items: data.data,
@@ -214,83 +253,5 @@ function IgnoredList({
       )}
       <CollectionFooter list={list} noun="videos" />
     </div>
-  );
-}
-
-/**
- * The channels with ignored entries and their counts. An indexed channel links to its Filter & Ignore tab;
- * a channel that is not indexed has no page, so its entries are listed here, loaded once its list is opened.
- * An action reloads that list and, through refresh, the counts.
- */
-export function IgnoredChannelList({
-  channels,
-  refresh,
-}: {
-  channels: IgnoredSummary['channels'];
-  refresh: () => void;
-}) {
-  const number = new Intl.NumberFormat();
-  return (
-    <ul className="text-sm">
-      {channels.map(channel => {
-        const count = (
-          <span className="tabular-nums text-muted-foreground">{number.format(channel.count)}</span>
-        );
-        return (
-          <li key={channel.channel_id}>
-            {channel.channel_indexed ? (
-              <div className="flex min-h-9 items-center justify-between gap-4">
-                <Link
-                  className="min-w-0 [overflow-wrap:anywhere] underline-offset-4 hover:underline"
-                  to={NewRoutes.ChannelFilter(channel.channel_id)}
-                >
-                  {channel.channel_name}
-                </Link>
-                {count}
-              </div>
-            ) : (
-              <UnindexedChannel channel={channel} count={count} refresh={refresh} />
-            )}
-          </li>
-        );
-      })}
-    </ul>
-  );
-}
-
-function UnindexedChannel({
-  channel,
-  count,
-  refresh,
-}: {
-  channel: IgnoredSummary['channels'][number];
-  count: ReactNode;
-  refresh: () => void;
-}) {
-  const [open, setOpen] = useState(false);
-  const [revision, setRevision] = useState(0);
-  return (
-    <details
-      className="py-1"
-      onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}
-    >
-      <summary className="flex min-h-9 cursor-pointer items-center justify-between gap-4">
-        <span className="min-w-0 [overflow-wrap:anywhere]">
-          {/* Rows without a channel ID come from lookups that found no channel. */}
-          {channel.channel_id ? channel.channel_name : 'Unknown channel'}{' '}
-          <span className="text-muted-foreground">· not indexed</span>
-        </span>
-        {count}
-      </summary>
-      <IgnoredList
-        channelId={channel.channel_id}
-        enabled={open}
-        revision={revision}
-        refresh={() => {
-          setRevision(value => value + 1);
-          refresh();
-        }}
-      />
-    </details>
   );
 }

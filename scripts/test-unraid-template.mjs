@@ -100,7 +100,7 @@ const SETUP_VALUES = [
 ];
 
 // Container folders and the folder mapping (or image folder) each names.
-const FOLDERS = { APP_MEDIA_DIR: '/youtube', APP_CACHE_DIR: '/cache', APP_APP_DIR: '/app' };
+const FOLDERS = { APP_MEDIA_DIR: '/videos', APP_CACHE_DIR: '/cache', APP_APP_DIR: '/app' };
 
 export function checkTemplate(xml, envSource) {
 	const template = readTemplate(xml);
@@ -112,7 +112,7 @@ export function checkTemplate(xml, envSource) {
 	const visible = template.configs.filter((config) => config.Display === 'always');
 	assert.deepEqual(
 		visible.map((config) => `${config.Type} ${config.Target}`).sort(),
-		['Path /cache', 'Path /youtube', 'Port 8000'],
+		['Path /cache', 'Path /videos', 'Port 8000'],
 		`${TEMPLATE}: only the two folders and the Web UI port show by default`,
 	);
 	for (const config of visible) {
@@ -221,7 +221,7 @@ const entry = (name) => new RegExp(`(<Config Name="${name}"[^\n]*)`);
 rejects('required variable', xml.replace(entry('APP_PORT'), (line) => line.replace('Required="false"', 'Required="true"')), envSource, /APP_PORT must be optional/);
 rejects('visible variable', xml.replace(entry('APP_HOST'), (line) => line.replace('Display="advanced"', 'Display="always"')), envSource, /only the two folders and the Web UI port/);
 rejects('setup value with a default', xml.replace(entry('POSTGRES_USER'), (line) => line.replace('Default=""', 'Default="app"')), envSource, /POSTGRES_USER must default to empty/);
-rejects('folder without a slash', xml.replaceAll('/mnt/user/youtube-archivar/media/', '/mnt/user/youtube-archivar/media'), envSource, /\/youtube default must end with \//);
+rejects('folder without a slash', xml.replaceAll('/mnt/user/youtube-archivar/media/', '/mnt/user/youtube-archivar/media'), envSource, /\/videos default must end with \//);
 for (const [name, path] of Object.entries(FOLDERS)) {
 	rejects(`${name} without a slash`, xml.replace(entry(name), (line) => line.replaceAll(`${path}/`, path)), envSource, new RegExp(`${name} default must be ${path}/`));
 	rejects(`${name} value without a slash`, xml.replace(entry(name), (line) => line.replace(`>${path}/<`, `>${path}<`)), envSource, new RegExp(`${name} value must equal its default`));

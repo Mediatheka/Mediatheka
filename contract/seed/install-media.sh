@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 # Writes the contract seed's media and artwork files.
 # Usage: contract/seed/install-media.sh <media-dir> <cache-dir>
-# Run it where the backend reads /youtube and /cache, for example through
-# docker exec -i <container> bash -s -- /youtube /cache < contract/seed/install-media.sh
+# Run it where the backend reads /videos and /cache, for example through
+# docker exec -i <container> bash -s -- /videos /cache < contract/seed/install-media.sh
 set -euo pipefail
 
 main() {

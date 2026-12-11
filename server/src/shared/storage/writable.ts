@@ -9,7 +9,7 @@ export type ProcessOwner = { uid: number; gid: number };
 
 /** One storage root as the server sees it, with the command that gives it to the server when it cannot write. */
 export type FolderState = {
-	/** The container path, /youtube or /cache. */
+	/** The container path, /videos or /cache. */
 	folder: string;
 	/** The host folder mapped to it, when the container's mount table names it (Unraid's user shares). */
 	hostFolder: string | null;
@@ -38,7 +38,7 @@ const SYSTEM_PROBE: HostProbe = {
 	hostname,
 };
 
-// Quotes only a path the shell would split or expand, so the usual /youtube and /cache read as typed.
+// Quotes only a path the shell would split or expand, so the usual /videos and /cache read as typed.
 export function shellWord(path: string): string {
 	return /^[\w/.,:@%+=-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
 }

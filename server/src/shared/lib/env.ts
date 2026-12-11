@@ -248,7 +248,7 @@ export function parseEnv(
 		APP_PORT: number("APP_PORT", "8000"),
 		APP_USERNAME: username,
 		APP_PASSWORD: secret("APP_PASSWORD", passwordRequired),
-		APP_MEDIA_DIR: folder(rooted(text("APP_MEDIA_DIR") || "/youtube")),
+		APP_MEDIA_DIR: folder(rooted(text("APP_MEDIA_DIR") || "/videos")),
 		APP_APP_DIR: folder(text("APP_APP_DIR") || "/app"),
 		APP_CACHE_DIR: cacheDir,
 		APP_START: text("APP_START") || randomUUID().replaceAll("-", ""),

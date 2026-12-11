@@ -101,7 +101,7 @@ const exempt = entry =>
   /^(Previous|Next|Last|\{(previous|next)Page\})/.test(entry.text) ||
   (entry.file === 'components/CollectionToolbar.tsx' && entry.text.startsWith('Filter and sort')) ||
   (entry.file === 'components/VideoDetails.tsx' && entry.attrs['aria-expanded'] === '{expanded}') ||
-  (entry.file === 'components/TaskNotifications.tsx' && entry.attrs['aria-label'] === '{label}') ||
+  (entry.file === 'components/ActivityIndicator.tsx' && entry.attrs['aria-label'] === '{label}') ||
   (entry.file === 'components/SearchSpotlight.tsx' && entry.attrs['aria-label'] === '"Search"');
 
 test('every text button uses primary, secondary or destructive and leads with an icon', () => {
@@ -160,14 +160,24 @@ test('toggles keep one variant in both states; primary actions stay primary', ()
     ['components/ChannelDiscover.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
     ['components/VideoDetails.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
     ['components/ChannelsList.tsx', "followed ? 'Unfollow' : 'Follow'"],
-    ['pages/Download.tsx', 'Check subscriptions now'],
-    ['pages/Download.tsx', 'Start download'],
-    ['pages/Download.tsx', 'Add to queue'],
+    ['pages/Activity.tsx', 'Check subscriptions now'],
+    ['pages/Activity.tsx', 'Start download'],
     ['pages/Login.tsx', "'Sign in'"],
     ['pages/Search.tsx', 'Search'],
     ['components/VideoActions.tsx', 'Download file'],
   ])
     assert.equal(button(file, text).attrs.variant, '"default"', file + ': ' + text);
+  // Add to queue opens its dialog with a secondary button; the dialog's submit is its main action.
+  const queue = all.filter(
+    entry => entry.file === 'pages/Activity.tsx' && entry.text === 'Add to queue',
+  );
+  assert.deepEqual(
+    queue.map(entry => [entry.attrs.variant, entry.attrs.type]),
+    [
+      ['"default"', '"submit"'],
+      ['"secondary"', undefined],
+    ],
+  );
   const autoplay = button('pages/Video.tsx', "'Turn off autoplay'");
   assert.equal(autoplay.attrs.variant, '"default"');
   assert.match(autoplay.attrs['aria-pressed'], /autoplayPlaylist ===/);
@@ -261,8 +271,11 @@ test('secondary and admin actions share the muted secondary variant', () => {
     ['components/DownloadItem.tsx', 'Ignore <span'],
     ['components/DownloadItem.tsx', 'Force ignore'],
     ['components/SettingsBackups.tsx', 'Download'],
-    ['pages/Download.tsx', 'Refresh'],
-    ['components/TaskNotifications.tsx', "'Stopping…' : 'Stop'"],
+    ['pages/Activity.tsx', 'Filter'],
+    ['pages/Activity.tsx', 'Show history'],
+    ['pages/Activity.tsx', 'Dismiss'],
+    ['components/ActivityIndicator.tsx', 'Open activity'],
+    ['components/TaskItem.tsx', "'Stopping…' : 'Stop'"],
   ])
     assert.equal(button(file, text).attrs.variant, '"secondary"', file + ': ' + text);
   // The admin dialog trigger is secondary; its submit is the dialog's main action, so primary.
@@ -293,7 +306,7 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
     ['components/SettingsBackups.tsx', "'Working…' : 'Delete'"],
     ['components/ApiTokenSetting.tsx', 'Revoke'],
     ['components/CookieSetting.tsx', 'Revoke'],
-    ['pages/Download.tsx', 'Confirm forget'],
+    ['pages/Activity.tsx', 'Confirm forget'],
   ])
     assert.equal(button(file, text).attrs.variant, '"destructive"', file + ': ' + text);
   assert.equal(

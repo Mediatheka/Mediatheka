@@ -251,8 +251,7 @@ describe("download queue api", () => {
 		expect(ignore.status).toBe(200);
 		expect(await (await h.request("/api/download/ignored/")).json()).toEqual({
 			total: 1,
-			reasons: { rolling_window: 0, members_only: 0, title_filter: 0, none: 1 },
-			channels: [{ channel_id: CH, channel_name: "Alpha", channel_indexed: false, count: 1 }],
+			reasons: { rolling_window: 0, members_only: 0, title_filter: 0, global_title_filter: 0, none: 1 },
 		});
 		const listed = (await (
 			await h.request(`/api/download/?filter=ignore&channel=${CH}&ignore_reason=none`)
@@ -299,36 +298,11 @@ describe("download queue api", () => {
 			expect((await h.request(`${path}channel=UCa&channel_unknown=true`)).status).toBe(400);
 		expect(await (await h.request("/api/download/ignored/?channel_unknown=true")).json()).toEqual({
 			total: 1,
-			reasons: { rolling_window: 0, members_only: 1, title_filter: 0, none: 0 },
-			channels: [{ channel_id: "", channel_name: "", channel_indexed: false, count: 1 }],
+			reasons: { rolling_window: 0, members_only: 1, title_filter: 0, global_title_filter: 0, none: 0 },
 		});
 	});
 
-	it("names a channel that is not indexed by any name its rows stored", async () => {
-		const other = `UC${"c".repeat(22)}`;
-		const values = (id: string, metadata: Record<string, unknown>) => ({
-			id,
-			channelId: other,
-			title: id,
-			status: "ignore",
-			videoType: "videos",
-			timestamp: 1,
-			metadata,
-		});
-		// The unnamed row's reason group sorts first; the name of the other row still wins.
-		await h.database.db
-			.insert(download)
-			.values([
-				values("aaaaaaaaaaa", { ignore_reason: "members_only" }),
-				values("bbbbbbbbbbb", { ignore_reason: "title_filter", channel_name: "Charlie" }),
-			]);
-		const summary = async () => ((await (await h.request("/api/download/ignored/")).json()) as IgnoredSummary).channels;
-		expect(await summary()).toEqual([{ channel_id: other, channel_name: "Charlie", channel_indexed: false, count: 2 }]);
-		await h.database.rows(sql`DELETE FROM download WHERE id = 'bbbbbbbbbbb'`);
-		expect(await summary()).toEqual([{ channel_id: other, channel_name: other, channel_indexed: false, count: 1 }]);
-	});
-
-	it("counts ignored rows by reason and by channel, for administrators only", async () => {
+	it("counts ignored rows by reason, of all channels or of one, for administrators only", async () => {
 		const other = `UC${"b".repeat(22)}`;
 		await h.database.db.insert(channel).values({
 			id: CH,
@@ -360,20 +334,171 @@ describe("download queue api", () => {
 			});
 			expect(await (await h.request("/api/download/ignored/")).json()).toEqual({
 				total: 4,
-				reasons: { rolling_window: 1, members_only: 1, title_filter: 1, none: 1 },
-				channels: [
-					{ channel_id: CH, channel_name: "Alpha renamed", channel_indexed: true, count: 3 },
-					{ channel_id: other, channel_name: "Bravo", channel_indexed: false, count: 1 },
-				],
+				reasons: { rolling_window: 1, members_only: 1, title_filter: 1, global_title_filter: 0, none: 1 },
 			});
 			expect(await (await h.request(`/api/download/ignored/?channel=${other}`)).json()).toEqual({
 				total: 1,
-				reasons: { rolling_window: 0, members_only: 0, title_filter: 1, none: 0 },
-				channels: [{ channel_id: other, channel_name: "Bravo", channel_indexed: false, count: 1 }],
+				reasons: { rolling_window: 0, members_only: 0, title_filter: 1, global_title_filter: 0, none: 0 },
 			});
 			expect((await h.request("/api/download/ignored/?filter=ignore")).status).toBe(400);
 			expect((await h.request("/api/download/ignored/", { as: "viewer" })).status).toBe(403);
 			expect((await h.request("/api/download/ignored/", { method: "POST" })).status).toBe(405);
+		} finally {
+			await h.database.db.delete(channel);
+		}
+	});
+
+	it("pages a reason's group past the result window to its last row, and keeps the window elsewhere", async () => {
+		await h.database.rows(sql`
+			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
+			SELECT 'w' || lpad(i::text, 5, '0'), ${CH}, 'Window ' || i, 'ignore', 'videos', i,
+				'{"channel_name":"Alpha","channel_indexed":true,"duration":"1:00","published":null,"vid_thumb_url":null,"ignore_reason":"rolling_window"}'::jsonb
+			FROM generate_series(1, 10001) AS i
+		`);
+		const group = "/api/download/?filter=ignore&ignore_reason=rolling_window";
+		const first = (await (await h.request(group)).json()) as List & {
+			paginate: { page_size: number; last_page: number; max_hits: boolean };
+		};
+		expect(first.paginate).toMatchObject({ total_hits: 10001, max_hits: false });
+		const size = first.paginate.page_size;
+		expect(size).toBeLessThanOrEqual(100);
+		const pages = Math.ceil(10001 / size);
+		expect(first.paginate.last_page).toBe(pages);
+		const last = (await (await h.request(`${group}&page=${pages}`)).json()) as List;
+		expect(last.data.at(-1)?.youtube_id).toBe("w10001");
+		expect(last.data).toHaveLength(10001 - (pages - 1) * size);
+		expect((await h.request(`${group}&page=${pages + 1}`)).status).toBe(200);
+		// Django's lists still end at 10000 results.
+		const whole = (await (await h.request("/api/download/?filter=ignore")).json()) as typeof first;
+		expect(whole.paginate).toMatchObject({ total_hits: 10000, max_hits: true });
+		expect((await h.request(`/api/download/?filter=ignore&page=${Math.floor(10000 / size) + 1}`)).status).toBe(400);
+		// A reason on another status is no reason's group: the pending queue keeps the window as well.
+		await h.database.rows(sql`UPDATE download SET status = 'pending', metadata = metadata - 'ignore_reason'`);
+		const pending = "/api/download/?filter=pending&ignore_reason=none";
+		expect(((await (await h.request(pending)).json()) as typeof first).paginate).toMatchObject({
+			total_hits: 10000,
+			max_hits: true,
+		});
+		expect((await h.request(`${pending}&page=${Math.floor(10000 / size) + 1}`)).status).toBe(400);
+		expect((await h.request(`/api/download/?ignore_reason=none&page=${Math.floor(10000 / size) + 1}`)).status).toBe(
+			400,
+		);
+	});
+
+	it("names and links a listed row by its channel as it is now, not as the row stored it", async () => {
+		// Ignored while the channel was not indexed, under the name of that time.
+		await addRow(h.database, "aaaaaaaaaaa", "ignore", { channel_indexed: false, channel_name: "Old name" });
+		const listed = async () =>
+			((await (await h.request("/api/download/?filter=ignore")).json()) as List).data.map((item) => [
+				item.channel_name,
+				item.channel_indexed,
+			]);
+		expect(await listed()).toEqual([["Old name", false]]);
+		await h.database.db.insert(channel).values({
+			id: CH,
+			name: "Indexed since",
+			description: "",
+			active: true,
+			subscribed: false,
+			lastRefresh: 0,
+			overrides: {},
+			metadata: {},
+			subscriptionSchedule: {},
+			checkGeneration: 0,
+			checkPolicy: "inherit",
+		});
+		try {
+			expect(await listed()).toEqual([["Indexed since", true]]);
+			// The stored row is left as it was.
+			expect((await row(h.database, "aaaaaaaaaaa"))?.metadata).toMatchObject({
+				channel_indexed: false,
+				channel_name: "Old name",
+			});
+		} finally {
+			await h.database.db.delete(channel);
+		}
+		// A row that says indexed while its channel is gone has no page to link to.
+		await h.database.rows(
+			sql`UPDATE download SET metadata = metadata || '{"channel_indexed": true}' WHERE id = 'aaaaaaaaaaa'`,
+		);
+		expect(await listed()).toEqual([["Old name", false]]);
+	});
+
+	it("searches ignored rows by title, and across channels by channel name, in the list and the counts alike", async () => {
+		const other = `UC${"b".repeat(22)}`;
+		await h.database.db.insert(channel).values({
+			id: CH,
+			name: "Indexed 100% name",
+			description: "",
+			active: true,
+			subscribed: false,
+			lastRefresh: 0,
+			overrides: {},
+			metadata: {},
+			subscriptionSchedule: {},
+			checkGeneration: 0,
+			checkPolicy: "inherit",
+		});
+		try {
+			await addRow(h.database, "aaaaaaaaaaa", "ignore", { ignore_reason: "global_title_filter" });
+			await addRow(h.database, "bbbbbbbbbbb", "ignore", { ignore_reason: "title_filter" });
+			await addRow(h.database, "ccccccccccc", "pending");
+			await h.database.db.insert(download).values({
+				id: "eeeeeeeeeee",
+				channelId: other,
+				title: "LIVE: 100_ percent",
+				status: "ignore",
+				videoType: "videos",
+				timestamp: 1,
+				metadata: {
+					channel_name: "Bravo",
+					channel_indexed: false,
+					duration: "1:00",
+					published: null,
+					vid_thumb_url: null,
+					ignore_reason: "global_title_filter",
+				},
+			});
+			const ids = async (query: string) =>
+				((await (await h.request(`/api/download/?filter=ignore&${query}`)).json()) as List).data.map(
+					(item) => item.youtube_id,
+				);
+			const counts = async (query: string) => {
+				const summary = (await (await h.request(`/api/download/ignored/?${query}`)).json()) as IgnoredSummary;
+				return [summary.total, summary.reasons.global_title_filter, summary.reasons.title_filter];
+			};
+			expect(await ids("ignore_reason=global_title_filter")).toEqual(["aaaaaaaaaaa", "eeeeeeeeeee"]);
+			expect(await counts("")).toEqual([3, 2, 1]);
+			// A title anywhere, case-insensitive.
+			expect(await ids("search=live")).toEqual(["eeeeeeeeeee"]);
+			expect(await ids("search=TITLE%20B")).toEqual(["bbbbbbbbbbb"]);
+			expect(await counts("search=live")).toEqual([1, 1, 0]);
+			// A channel's name: the indexed one, or the one the row stored.
+			expect(await ids("search=indexed")).toEqual(["aaaaaaaaaaa", "bbbbbbbbbbb"]);
+			expect(await ids("search=bravo&ignore_reason=global_title_filter")).toEqual(["eeeeeeeeeee"]);
+			expect(await counts("search=indexed")).toEqual([2, 1, 1]);
+			// The rows of the indexed channel stored "Alpha", its name before a rename: the list shows the current
+			// name, so the old one finds nothing, in the list and in the counts.
+			expect(await ids("search=alpha")).toEqual([]);
+			expect(await counts("search=alpha")).toEqual([0, 0, 0]);
+			await h.database.rows(sql`UPDATE channel SET name = 'Renamed 100% again' WHERE id = ${CH}`);
+			expect(await ids("search=indexed")).toEqual([]);
+			expect(await counts("search=indexed")).toEqual([0, 0, 0]);
+			expect(await ids("search=renamed")).toEqual(["aaaaaaaaaaa", "bbbbbbbbbbb"]);
+			expect(await counts("search=renamed")).toEqual([2, 1, 1]);
+			const shown = ((await (await h.request("/api/download/?filter=ignore&search=renamed")).json()) as List).data;
+			expect(shown.map((item) => item.channel_name)).toEqual(["Renamed 100% again", "Renamed 100% again"]);
+			await h.database.rows(sql`UPDATE channel SET name = 'Indexed 100% name' WHERE id = ${CH}`);
+			// Within one channel only titles count, so its name does not find all of it.
+			expect(await ids(`search=indexed&channel=${CH}`)).toEqual([]);
+			expect(await ids(`search=aaa&channel=${CH}`)).toEqual(["aaaaaaaaaaa"]);
+			expect(await counts(`search=indexed&channel=${CH}`)).toEqual([0, 0, 0]);
+			expect(await counts(`search=aaa&channel=${CH}`)).toEqual([1, 1, 0]);
+			// LIKE wildcards are literal.
+			expect(await ids("search=100%25")).toEqual(["aaaaaaaaaaa", "bbbbbbbbbbb"]);
+			expect(await ids("search=100_")).toEqual(["eeeeeeeeeee"]);
+			expect((await h.request("/api/download/?search=")).status).toBe(200);
+			expect((await h.request("/api/download/?search=%20")).status).toBe(400);
 		} finally {
 			await h.database.db.delete(channel);
 		}

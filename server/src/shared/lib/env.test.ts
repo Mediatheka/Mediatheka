@@ -44,7 +44,7 @@ describe("parseEnv", () => {
 			APP_PORT: 8000,
 			APP_USERNAME: "admin",
 			APP_PASSWORD: "app-secret",
-			APP_MEDIA_DIR: "/youtube",
+			APP_MEDIA_DIR: "/videos",
 			APP_APP_DIR: "/app",
 			APP_CACHE_DIR: "/cache",
 			APP_LOGIN_AUTH_MODE: "single",
@@ -107,14 +107,14 @@ describe("parseEnv", () => {
 	it("reads the folders with a trailing slash as the same folders", () => {
 		const read: string[] = [];
 		const { env } = parseEnv(
-			{ ...REQUIRED, APP_MEDIA_DIR: "/youtube/", APP_CACHE_DIR: "/cache//", APP_APP_DIR: "/app/" },
+			{ ...REQUIRED, APP_MEDIA_DIR: "/videos/", APP_CACHE_DIR: "/cache//", APP_APP_DIR: "/app/" },
 			noFiles,
 			(cacheDir) => {
 				read.push(cacheDir);
 				return null;
 			},
 		);
-		expect(env).toMatchObject({ APP_MEDIA_DIR: "/youtube", APP_CACHE_DIR: "/cache", APP_APP_DIR: "/app" });
+		expect(env).toMatchObject({ APP_MEDIA_DIR: "/videos", APP_CACHE_DIR: "/cache", APP_APP_DIR: "/app" });
 		expect(read).toEqual(["/cache"]);
 		expect(parseEnv({ ...REQUIRED, APP_MEDIA_DIR: "/" }, noFiles, () => null).env.APP_MEDIA_DIR).toBe("/");
 	});

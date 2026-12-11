@@ -3,7 +3,7 @@ import type { Database } from "../../shared/db/client.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { deleteVideo, findVideoRecord, videoData } from "../videos/index.ts";
-import { IGNORE_ROLLING_WINDOW, IGNORE_TITLE_FILTER } from "./schema.ts";
+import { type IGNORE_GLOBAL_TITLE_FILTER, IGNORE_ROLLING_WINDOW, type IGNORE_TITLE_FILTER } from "./schema.ts";
 import { COLUMNS, saveDownload, selectRows } from "./service.ts";
 
 // django:download/src/queue.py delete_and_ignore: the rolling window's prune. The ignore row is written before the
@@ -19,14 +19,17 @@ export class VideoNotIndexedError extends Error {
 
 /**
  * Ignores each archived video and deletes it with its files. An existing ignore keeps its reason,
- * except that title_filter replaces rolling_window. Stops at the first unindexed video.
+ * except that a title filter's reason replaces rolling_window. Stops at the first unindexed video.
  */
 export async function deleteAndIgnore(
 	database: Database,
 	mediaDir: string,
 	videoIds: readonly string[],
 	now: () => number = () => Date.now() / 1000,
-	reason: typeof IGNORE_ROLLING_WINDOW | typeof IGNORE_TITLE_FILTER = IGNORE_ROLLING_WINDOW,
+	reason:
+		| typeof IGNORE_ROLLING_WINDOW
+		| typeof IGNORE_TITLE_FILTER
+		| typeof IGNORE_GLOBAL_TITLE_FILTER = IGNORE_ROLLING_WINDOW,
 	remove?: (path: string) => Promise<void>,
 ): Promise<void> {
 	for (const videoId of videoIds) {
@@ -36,9 +39,9 @@ export async function deleteAndIgnore(
 				const [existing] = await selectRows(tx, sql`SELECT ${COLUMNS} FROM download WHERE id = ${videoId} FOR UPDATE`);
 				if (existing?.status === "ignore") {
 					// A rolling-window ignore may come back through a subscribed playlist; a title-filter one must not.
-					if (reason === IGNORE_TITLE_FILTER) {
+					if (reason !== IGNORE_ROLLING_WINDOW) {
 						await tx.rows(sql`
-							UPDATE download SET metadata = jsonb_set(metadata, '{ignore_reason}', to_jsonb(${IGNORE_TITLE_FILTER}::text))
+							UPDATE download SET metadata = jsonb_set(metadata, '{ignore_reason}', to_jsonb(${reason}::text))
 							WHERE id = ${videoId} AND status = 'ignore' AND metadata ->> 'ignore_reason' = ${IGNORE_ROLLING_WINDOW}
 						`);
 					}

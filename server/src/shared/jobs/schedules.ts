@@ -6,6 +6,7 @@ import { split } from "../lib/python.ts";
 import { isTaskName, type TaskName } from "./catalog.ts";
 import { type Crontab, CrontabError, matchesMinute, nextOccurrence, parseCrontab } from "./crontab.ts";
 import type { TaskQueue } from "./queue.ts";
+import { clearedBySuccess, OPEN_ERROR_IDS } from "./task-errors.ts";
 
 // The scheduler, ported from django:task/src/schedule.py dispatch_schedules and the periodic tasks of
 // django:config/management/commands/worker.py. It is no process of its own: the worker files one
@@ -163,15 +164,26 @@ export async function dispatchSchedules({
 	});
 }
 
-/** cleanup_task_history: removes finished task runs older than 30 days; returns how many. */
+/**
+ * cleanup_task_history: removes finished task runs older than 30 days; returns how many. An open error stays:
+ * it is the only row that tells administrators about it. A failure a later success cleared is recorded as such
+ * first, so it stays cleared when that success goes and the failure, newer or without a finish time, stays.
+ */
 export async function cleanupTaskHistory(database: Database, now: Date = new Date()): Promise<number> {
-	const removed = await database.rows(sql`
-		DELETE FROM task_run
-		WHERE status IN ('SUCCESS', 'FAILURE', 'REVOKED')
-			AND date_done < ${now.toISOString()}::timestamptz - make_interval(days => ${TASK_HISTORY_DAYS})
-		RETURNING task_id
-	`);
-	return removed.length;
+	return database.transaction(async (tx) => {
+		await tx.rows(sql`
+			UPDATE task_run f SET acknowledged_at = now()
+			WHERE f.status = 'FAILURE' AND f.acknowledged_at IS NULL AND ${clearedBySuccess("f")}
+		`);
+		const removed = await tx.rows(sql`
+			DELETE FROM task_run
+			WHERE status IN ('SUCCESS', 'FAILURE', 'REVOKED')
+				AND date_done < ${now.toISOString()}::timestamptz - make_interval(days => ${TASK_HISTORY_DAYS})
+				AND id NOT IN (${OPEN_ERROR_IDS})
+			RETURNING task_id
+		`);
+		return removed.length;
+	});
 }
 
 export type SchedulerOptions = {

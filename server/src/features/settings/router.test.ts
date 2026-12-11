@@ -82,6 +82,30 @@ describe("GET /api/appsettings/config/", () => {
 });
 
 describe("POST /api/appsettings/config/", () => {
+	it("stores a global title filter for administrators only, compiled first, and hides it from other accounts", async () => {
+		const save = (value: unknown, as = "admin") => post(as, JSON.stringify({ downloads: { title_filter: value } }));
+		const filterOf = async (as: string) =>
+			((await (await get(as)).json()) as typeof SETTINGS_DEFAULTS).downloads.title_filter;
+		expect((await save("(?i)^live", "viewer")).status).toBe(403);
+		const invalid = await save("(unclosed");
+		expect(invalid.status).toBe(400);
+		expect(await invalid.json()).toEqual({
+			downloads: { title_filter: [expect.stringMatching(/^Invalid regular expression: /)] },
+		});
+		expect((await save(7)).status).toBe(400);
+		// Settings stored before the filter existed answer without it.
+		expect(await filterOf("admin")).toBeUndefined();
+		// A pattern keeps its spaces: they are part of what it matches.
+		expect((await save(" (?i)^live ")).status).toBe(200);
+		expect(await filterOf("admin")).toBe(" (?i)^live ");
+		expect(await filterOf("viewer")).toBeUndefined();
+		for (const none of ["", null]) {
+			expect((await save("x")).status).toBe(200);
+			expect((await save(none)).status).toBe(200);
+			expect(await filterOf("admin")).toBeNull();
+		}
+	});
+
 	it("imports an installation theme once, serves it to viewers and clears it with Default", async () => {
 		themeFetch.mockResolvedValueOnce(
 			Response.json({

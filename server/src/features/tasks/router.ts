@@ -92,7 +92,7 @@ function scheduleData(
 
 /**
  * /api/task/by-name/, /by-name/<name>/, /by-id/<id>/, /schedule/, /schedule/<name>/ (django:task/views.py) and
- * /api/notification/ (common/views.py), plus the admin task list /api/task/runs/. timeZone is Django's TIME_ZONE, the TZ variable.
+ * /api/notification/ (common/views.py), plus the admin task list /api/task/runs/ and its open errors /api/task/errors/. timeZone is Django's TIME_ZONE, the TZ variable.
  */
 export function tasksRouter({
 	tasks,
@@ -110,6 +110,13 @@ export function tasksRouter({
 		.get("/api/task/runs/", ...admin, async (c) =>
 			c.json(c.req.query("grouped") === "1" ? await tasks.groupedRuns() : await tasks.runs()),
 		)
+		.get("/api/task/errors/", ...admin, async (c) => c.json(await tasks.openErrors()))
+		.post("/api/task/errors/:task_id{[-a-zA-Z0-9_]+}/dismiss/", ...admin, async (c) => {
+			const outcome = await tasks.dismissError(c.req.param("task_id"));
+			if (outcome === "not-found") return c.json(TASK_ID_NOT_FOUND, 404);
+			if (outcome === "not-failed") return c.json({ error: "task did not fail" }, 400);
+			return c.body(null, 204);
+		})
 		.get("/api/task/by-name/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
 			const name = c.req.param("task_name");
 			if (!tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);

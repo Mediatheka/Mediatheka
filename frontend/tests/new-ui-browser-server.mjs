@@ -38,8 +38,9 @@ const routes = [
   ['channel-extra', /^\/api\/channel\/([\w-]+)\/(nav|aggs)\/$/, ['GET']],
   ['channel-schedule', /^\/api\/channel\/([\w-]+)\/schedule\/$/, ['GET', 'POST']],
   ['channel-retention', /^\/api\/channel\/([\w-]+)\/retention\/$/, ['GET', 'POST']],
-  ['title-filter-titles', /^\/api\/channel\/([\w-]+)\/title-filter\/titles\/$/, ['POST']],
-  ['title-filter-apply', /^\/api\/channel\/([\w-]+)\/title-filter\/apply\/$/, ['POST']],
+  // Without the channel part: the global filter over every channel.
+  ['title-filter-titles', /^\/api\/(?:channel\/([\w-]+)\/)?title-filter\/titles\/$/, ['POST']],
+  ['title-filter-apply', /^\/api\/(?:channel\/([\w-]+)\/)?title-filter\/apply\/$/, ['POST']],
   ['playlist-list', /^\/api\/playlist\/$/, ['GET', 'POST']],
   ['custom-create', /^\/api\/playlist\/custom\/$/, ['POST']],
   ['custom', /^\/api\/playlist\/custom\/([\w-]+)\/$/, ['POST']],
@@ -139,6 +140,15 @@ function safePayload(body) {
   }
   return result;
 }
+// The search of the ignored lists: titles, and across channels also channel names.
+const ignoredSearch = url => {
+  const needle = (url.searchParams.get('search') ?? '').toLowerCase();
+  const oneChannel = url.searchParams.has('channel') || url.searchParams.has('channel_unknown');
+  return item =>
+    !needle ||
+    item.title.toLowerCase().includes(needle) ||
+    (!oneChannel && (item.channel_name ?? '').toLowerCase().includes(needle));
+};
 const merge = (target, patch) => {
   for (const key of Object.keys(target)) {
     if (!Object.hasOwn(patch, key)) continue;
@@ -669,6 +679,20 @@ export function createPreviewServer({
             }
             return send(200, write ? merge(data.user, body) : data.user);
           case 'config': {
+            if (write && body.downloads && Object.hasOwn(body.downloads, 'title_filter')) {
+              const pattern = body.downloads.title_filter;
+              if (pattern !== null && typeof pattern !== 'string')
+                return send(400, { downloads: { title_filter: ['Not a valid string.'] } });
+              try {
+                if (pattern) await matchChannelTitles(pattern, []);
+              } catch (error) {
+                return send(400, {
+                  downloads: { title_filter: [`Invalid regular expression: ${error.message}`] },
+                });
+              }
+              // No pattern at all is no filter.
+              if (pattern === '') body.downloads.title_filter = null;
+            }
             if (write && body.application && Object.hasOwn(body.application, 'theme_url')) {
               const { theme_url: themeUrl } = body.application;
               if (themeUrl === null) delete data.config.application.custom_theme;
@@ -799,45 +823,113 @@ export function createPreviewServer({
             }
             return send(200, write ? merge(data.channel, body) : data.channel);
           case 'title-filter-titles': {
-            const archived = data.videos.filter(video => video.channel.channel_id === match[1]);
+            const inScope = id => match[1] === undefined || id === match[1];
+            const archived = data.videos.filter(video => inScope(video.channel.channel_id));
             const archivedIds = new Set(archived.map(video => video.youtube_id));
+            const day = value =>
+              value == null
+                ? null
+                : /^\d{4}-\d{2}-\d{2}/.test(String(value))
+                  ? String(value).slice(0, 10)
+                  : new Date(Number(value) * 1000).toISOString().slice(0, 10);
             const rows = [
-              ...archived.map(video => ({ ...video, status: 'archived' })),
+              ...archived.map(video => ({
+                ...video,
+                status: 'archived',
+                channel_id: video.channel.channel_id,
+                channel_name: video.channel.channel_name,
+                channel_indexed: true,
+              })),
               ...data.queue.filter(
-                item => item.channel_id === match[1] && !archivedIds.has(item.youtube_id),
+                item => inScope(item.channel_id) && !archivedIds.has(item.youtube_id),
               ),
             ]
               .map(item => ({
                 id: item.youtube_id,
                 title: item.title,
-                published: item.published ?? null,
+                published: day(item.published),
                 status: item.status,
                 ignore_reason: item.ignore_reason ?? null,
+                channel_id: item.channel_id,
+                channel_name: item.channel_name || null,
+                channel_indexed: Boolean(item.channel_indexed),
               }))
-              .sort((a, b) => a.id.localeCompare(b.id));
-            const visible = rows.slice(0, 10000);
+              .sort(
+                (a, b) =>
+                  (b.published ?? '').localeCompare(a.published ?? '') || a.id.localeCompare(b.id),
+              );
+            if (
+              typeof body.pattern !== 'string' ||
+              (body.page !== undefined && !(Number.isSafeInteger(body.page) && body.page >= 1))
+            )
+              return send(400, { error: 'pattern must be a string' });
             try {
               const spans = body.pattern
                 ? await matchChannelTitles(
                     body.pattern,
-                    visible.map(row => row.title),
+                    rows.map(row => row.title),
                   )
                 : [];
+              const marked = rows.map((row, i) => ({ ...row, match: spans[i] ?? null }));
+              const matches = marked.filter(row => row.match);
+              const doomed = matches.filter(row => row.status === 'archived');
+              const needle = String(body.search ?? '')
+                .trim()
+                .toLowerCase();
+              const found = marked.filter(
+                row =>
+                  (!body.only_matching || row.match) &&
+                  (!needle ||
+                    row.title.toLowerCase().includes(needle) ||
+                    (match[1] === undefined &&
+                      (row.channel_name ?? '').toLowerCase().includes(needle))),
+              );
+              const size = 50;
+              const page = Math.min(body.page ?? 1, Math.max(1, Math.ceil(found.length / size)));
               return send(200, {
-                rows: visible.map((row, i) => ({ ...row, match: spans[i] ?? null })),
-                complete: rows.length <= 10000,
+                rows: found.slice((page - 1) * size, page * size),
+                page,
+                page_size: size,
+                found: found.length,
+                total: marked.length,
+                matches: matches.length,
+                archived_matches: doomed.length,
+                channels: new Set(marked.map(row => row.channel_id)).size,
+                matching_channels: new Set(matches.map(row => row.channel_id)).size,
+                ...(body.targets
+                  ? {
+                      targets: doomed
+                        .slice(0, 10000)
+                        .map(({ id, title, published, channel_name }) => ({
+                          id,
+                          title,
+                          published,
+                          channel_name,
+                        })),
+                    }
+                  : {}),
               });
             } catch (error) {
-              return send(400, { error: error.message });
+              return send(400, { error: `Invalid pattern: ${error.message}` });
             }
           }
           case 'title-filter-apply': {
+            const everywhere = match[1] === undefined;
             const channel = data.channel;
-            if (!channel || channel.channel_id !== match[1])
+            if (!everywhere && (!channel || channel.channel_id !== match[1]))
               return send(404, { error: 'channel not found' });
-            const pattern = channel.channel_overwrites?.auto_ignore_filter;
+            const storedPattern = () =>
+              everywhere
+                ? data.config.downloads.title_filter
+                : data.channel?.channel_overwrites?.auto_ignore_filter;
+            const reason = everywhere ? 'global_title_filter' : 'title_filter';
+            const pattern = storedPattern();
             if (typeof pattern !== 'string' || !pattern)
-              return send(400, { error: 'channel has no title filter' });
+              return send(400, {
+                error: everywhere
+                  ? 'there is no global title filter'
+                  : 'channel has no title filter',
+              });
             const { videos } = body;
             if (
               typeof body.pattern !== 'string' ||
@@ -861,7 +953,8 @@ export function createPreviewServer({
             if (pattern !== body.pattern) return send(200, { deleted: 0, skipped: ids });
             const targets = videos.map(({ id }) =>
               data.videos.find(
-                video => video.channel.channel_id === match[1] && video.youtube_id === id,
+                video =>
+                  (everywhere || video.channel.channel_id === match[1]) && video.youtube_id === id,
               ),
             );
             if (targets.some(video => !video))
@@ -873,10 +966,7 @@ export function createPreviewServer({
             } catch (error) {
               return send(error instanceof SyntaxError ? 400 : 500, { error: error.message });
             }
-            if (
-              data.channel !== channel ||
-              channel.channel_overwrites?.auto_ignore_filter !== pattern
-            )
+            if ((!everywhere && data.channel !== channel) || storedPattern() !== pattern)
               return send(200, { deleted: 0, skipped: ids });
             const eligible = targets.filter(
               (video, index) => data.videos.includes(video) && video.title === titles[index],
@@ -888,21 +978,20 @@ export function createPreviewServer({
             for (const video of eligible) {
               const existing = data.queue.find(item => item.youtube_id === video.youtube_id);
               if (existing?.status === 'ignore') {
-                if (existing.ignore_reason === 'rolling_window')
-                  existing.ignore_reason = 'title_filter';
+                if (existing.ignore_reason === 'rolling_window') existing.ignore_reason = reason;
                 continue;
               }
               data.queue = data.queue.filter(item => item.youtube_id !== video.youtube_id);
               data.queue.push({
                 youtube_id: video.youtube_id,
                 title: video.title,
-                channel_id: data.channel.channel_id,
-                channel_name: data.channel.channel_name,
+                channel_id: video.channel.channel_id,
+                channel_name: video.channel.channel_name,
                 channel_indexed: true,
                 duration: video.player.duration_str,
                 published: video.published,
                 status: 'ignore',
-                ignore_reason: 'title_filter',
+                ignore_reason: reason,
                 timestamp: 0,
                 auto_start: false,
                 vid_thumb_url: video.vid_thumb_url,
@@ -1067,6 +1156,7 @@ export function createPreviewServer({
             return send(200, p);
           }
           case 'queue': {
+            const found = ignoredSearch(url);
             const selected = data.queue.filter(
               v =>
                 (!url.searchParams.has('filter') || v.status === url.searchParams.get('filter')) &&
@@ -1079,7 +1169,8 @@ export function createPreviewServer({
                 (!url.searchParams.has('q') ||
                   v.title.toLowerCase().includes(url.searchParams.get('q').toLowerCase())) &&
                 (!url.searchParams.has('ignore_reason') ||
-                  (v.ignore_reason ?? 'none') === url.searchParams.get('ignore_reason')),
+                  (v.ignore_reason ?? 'none') === url.searchParams.get('ignore_reason')) &&
+                found(v),
             );
             if (!write) return send(200, list(selected));
             if (request.method === 'DELETE')
@@ -1130,22 +1221,18 @@ export function createPreviewServer({
                   item =>
                     item.status === 'ignore' &&
                     (!url.searchParams.has('channel') ||
-                      item.channel_id === url.searchParams.get('channel')),
+                      item.channel_id === url.searchParams.get('channel')) &&
+                    ignoredSearch(url)(item),
                 );
-            const reasons = { rolling_window: 0, members_only: 0, title_filter: 0, none: 0 };
-            const channels = new Map();
-            for (const item of ignored) {
-              reasons[item.ignore_reason ?? 'none'] += 1;
-              const entry = channels.get(item.channel_id) ?? {
-                channel_id: item.channel_id,
-                channel_name: item.channel_name,
-                channel_indexed: Boolean(item.channel_indexed),
-                count: 0,
-              };
-              entry.count += 1;
-              channels.set(item.channel_id, entry);
-            }
-            return send(200, { total: ignored.length, reasons, channels: [...channels.values()] });
+            const reasons = {
+              rolling_window: 0,
+              members_only: 0,
+              title_filter: 0,
+              global_title_filter: 0,
+              none: 0,
+            };
+            for (const item of ignored) reasons[item.ignore_reason ?? 'none'] += 1;
+            return send(200, { total: ignored.length, reasons });
           }
           case 'search':
             return send(200, {

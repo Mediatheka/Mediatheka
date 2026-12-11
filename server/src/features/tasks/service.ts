@@ -2,6 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { isTaskName, TASK_CONFIG, type TaskConfig, type TaskQueue } from "../../shared/jobs/index.ts";
+import { NEWEST_FIRST, OPEN_ERROR_IDS, runPosition } from "../../shared/jobs/task-errors.ts";
 import { listMessages } from "../../shared/runtime/messages.ts";
 import { createScheduleService } from "./schedules.ts";
 import type { FinishedRunGroup, GroupedTaskRuns, Notification, TaskResult, TaskRun, TaskRuns } from "./schema.ts";
@@ -110,6 +111,10 @@ async function selectRuns(database: Database, where: SQL): Promise<TaskRun[]> {
 		});
 }
 
+const OPEN_ERRORS = sql`WHERE id IN (${OPEN_ERROR_IDS}) ORDER BY ${NEWEST_FIRST}`;
+
+export type DismissOutcome = "dismissed" | "not-found" | "not-failed";
+
 export type TaskService = ReturnType<typeof createTaskService>;
 
 /** The task API (django:task/views.py, task_manager.py) and the in-app notifications (common/views.py). */
@@ -157,12 +162,59 @@ export function createTaskService({
 			const { finished, ...active } = await selectTaskRuns(FINISHED_RUN_LIMIT);
 			return { ...active, finished: groupFinished(finished) };
 		},
+		/** Failures still waiting for attention, newest first; shared by every account. */
+		openErrors: () => selectRuns(database, OPEN_ERRORS),
+		/**
+		 * Dismisses a failure for everyone, together with the earlier open failures of the same task, which the row
+		 * stood for. The runs stay in the history.
+		 */
+		async dismissError(taskId: string): Promise<DismissOutcome> {
+			const rows = await database.rows(sql`
+				WITH target AS (SELECT id, name, status, date_done FROM task_run WHERE task_id = ${taskId}),
+				-- PostgreSQL runs a data-modifying WITH query even when nothing reads it.
+				dismissed AS (
+					UPDATE task_run r SET acknowledged_at = now() FROM target t
+					WHERE t.status = 'FAILURE' AND r.name = t.name AND r.status = 'FAILURE' AND r.acknowledged_at IS NULL
+						AND ${runPosition("r")} <= ${runPosition("t")}
+					RETURNING r.id
+				)
+				SELECT status FROM target
+			`);
+			const [target] = z.array(z.object({ status: z.string() })).parse(rows);
+			if (!target) return "not-found";
+			return target.status === "FAILURE" ? "dismissed" : "not-failed";
+		},
 		/** RuntimeStore.list_items("message:") filtered by group prefix; only admins see task progress. */
 		async notifications(filter: string | undefined, isAdmin: boolean): Promise<Notification[]> {
 			const items = await listMessages(database, "message:");
 			if (!isAdmin) return [];
-			return items
-				.filter((item): item is Record<string, unknown> => typeof item === "object" && item !== null)
+			const messages = items.filter(
+				(item): item is Record<string, unknown> => typeof item === "object" && item !== null,
+			);
+			// The running tasks are the started task_run rows, with their current command. A run's message, the
+			// progress it wrote last, lives 60 seconds and only adds that progress; a started run without one still shows
+			// by its title. Messages of runs that finished, wait to resume or are queued go; messages of no run, such as
+			// the YouTube access warning, stay as they are.
+			const ids = messages.map((item) => String(item.id ?? ""));
+			const rows = z
+				.array(z.object({ task_id: z.string(), name: z.string(), status: z.string(), command: z.string().nullable() }))
+				.parse(
+					await database.rows(sql`
+						SELECT task_id, name, status, command FROM task_run
+						WHERE status = 'STARTED'${ids.length === 0 ? sql`` : sql` OR task_id IN ${ids}`}
+						ORDER BY id
+					`),
+				);
+			const runIds = new Set(rows.map((row) => row.task_id));
+			const byId = new Map(messages.map((item) => [String(item.id ?? ""), item]));
+			const running = rows
+				.filter((row) => row.status === "STARTED")
+				.map((row): Record<string, unknown> => {
+					const config = isTaskName(row.name) ? TASK_CONFIG[row.name] : { title: row.name, group: "" };
+					const message = byId.get(row.task_id) ?? { ...config, level: "info", id: row.task_id, messages: [] };
+					return { ...message, command: row.command };
+				});
+			return [...running, ...messages.filter((item) => !runIds.has(String(item.id ?? "")))]
 				.filter((item) => filter === undefined || String(item.group ?? "").startsWith(filter))
 				.map(serializeNotification);
 		},

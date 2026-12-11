@@ -17,9 +17,100 @@ test('the filter preview exposes PCRE2 match spans on the fixture channel', asyn
       },
     );
     assert.equal(response.status, 200);
-    const { rows, complete } = await response.json();
-    assert.equal(complete, true);
+    const { rows, total, found, matches, page, page_size } = await response.json();
+    assert.deepEqual([page, page_size], [1, 50]);
+    assert.equal(found, total);
+    assert.ok(matches > 0);
     assert.ok(rows.some(row => row.match?.[1] > row.match?.[0]));
+  } finally {
+    await preview.close();
+  }
+});
+
+test('the fixture pages and searches titles while its counts cover the whole scope', async () => {
+  const { previewData } = await import('./fixtures/preview-data.mjs');
+  const snapshot = previewData();
+  snapshot.videos = Array.from({ length: 120 }, (_, index) => ({
+    ...snapshot.videos[0],
+    youtube_id: 'video' + String(index).padStart(3, '0'),
+    title: (index % 2 ? 'Boat ' : 'Bike ') + index,
+  }));
+  snapshot.queue = [];
+  const preview = createPreviewServer({ snapshot });
+  try {
+    const { port } = await preview.listen(0);
+    const titles = async (body, channel = '') => {
+      const response = await fetch(
+        `http://127.0.0.1:${port}/api/${channel && `channel/${channel}/`}title-filter/titles/`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(body),
+        },
+      );
+      return { status: response.status, ...(await response.json()) };
+    };
+    const channel = snapshot.channel.channel_id;
+    for (const scope of ['', channel]) {
+      const second = await titles({ pattern: '^Boat', page: 2, search: ' bike ' }, scope);
+      assert.deepEqual(
+        [second.page, second.rows.length, second.found, second.total, second.matches],
+        [2, 10, 60, 120, 60],
+      );
+      assert.equal(second.archived_matches, 60);
+      assert.equal(second.targets, undefined);
+      const only = await titles({ pattern: '^Boat', only_matching: true, targets: true }, scope);
+      assert.deepEqual([only.found, only.rows.length, only.targets.length], [60, 50, 60]);
+      assert.ok(only.rows.every(row => row.match));
+      assert.equal((await titles({ pattern: '(' }, scope)).status, 400);
+    }
+    // A channel's name finds its titles across channels, never within the channel itself.
+    const name = snapshot.channel.channel_name;
+    assert.equal((await titles({ pattern: '', search: name })).found, 120);
+    assert.equal((await titles({ pattern: '', search: name }, channel)).found, 0);
+  } finally {
+    await preview.close();
+  }
+});
+
+test('the fixture applies the stored global filter with its own reason', async () => {
+  const { previewData } = await import('./fixtures/preview-data.mjs');
+  const snapshot = previewData();
+  const [first, second] = snapshot.videos;
+  first.title = 'LIVE: one';
+  second.title = 'Recorded';
+  const preview = createPreviewServer({ snapshot });
+  try {
+    const { port } = await preview.listen(0);
+    const origin = `http://127.0.0.1:${port}`;
+    const post = (path, body) =>
+      fetch(origin + path, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(body),
+      });
+    const apply = videos => post('/api/title-filter/apply/', { pattern: '^LIVE', videos });
+    const target = [{ id: first.youtube_id, title: first.title }];
+    assert.equal((await apply(target)).status, 400);
+    const invalid = await post('/api/appsettings/config/', { downloads: { title_filter: '(' } });
+    assert.equal(invalid.status, 400);
+    const saved = await post('/api/appsettings/config/', { downloads: { title_filter: '^LIVE' } });
+    assert.equal((await saved.json()).downloads.title_filter, '^LIVE');
+    assert.equal(
+      (await apply([...target, { id: second.youtube_id, title: second.title }])).status,
+      400,
+    );
+    assert.deepEqual(await (await apply(target)).json(), { deleted: 1 });
+    const ignored = await (await fetch(origin + '/api/download/ignored/?search=live')).json();
+    assert.equal(ignored.reasons.global_title_filter, 1);
+    assert.equal(ignored.total, 1);
+    const list = await (
+      await fetch(origin + '/api/download/?filter=ignore&ignore_reason=global_title_filter')
+    ).json();
+    assert.deepEqual(
+      list.data.map(item => item.youtube_id),
+      [first.youtube_id],
+    );
   } finally {
     await preview.close();
   }
@@ -81,7 +172,7 @@ test('apply keeps confirmed counts across batches and reports an interrupted req
   const { default: ts } = await import('typescript');
   const helpers = await import('../src/new/videoMetadata.ts');
   const source = ts.transpileModule(
-    readFileSync(new URL('../src/api/actions/applyChannelTitleFilter.ts', import.meta.url), 'utf8'),
+    readFileSync(new URL('../src/api/actions/applyTitleFilter.ts', import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS } },
   ).outputText;
   const videos = Array.from({ length: 1003 }, (_, i) => ({ id: String(i), title: 'Boat ' + i }));

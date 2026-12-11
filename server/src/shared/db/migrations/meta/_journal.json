@@ -50,6 +50,13 @@
       "when": 1796848418833,
       "tag": "0006_forget_ignored_of_deleted_channels",
       "breakpoints": true
+    },
+    {
+      "idx": 7,
+      "version": "7",
+      "when": 1796934859377,
+      "tag": "0007_task_error_acknowledgement",
+      "breakpoints": true
     }
   ]
 }

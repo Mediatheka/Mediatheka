@@ -74,23 +74,36 @@ test('download contract accepts fields omitted by backend serializer', () => {
   assert.equal(response.data[0].youtube_id, 'id');
 });
 
-test('ignored summary contract requires every reason count and channel field', async () => {
+test('ignored summary contract requires every reason count', async () => {
   const { assertIgnoredSummary, IGNORE_GROUPS } = await import('../src/new/lib/download.ts');
   const summary = {
     total: 3,
-    reasons: { rolling_window: 1, members_only: 0, title_filter: 1, none: 1 },
-    channels: [{ channel_id: 'c', channel_name: 'n', channel_indexed: true, count: 3 }],
+    reasons: {
+      rolling_window: 1,
+      members_only: 0,
+      title_filter: 1,
+      global_title_filter: 0,
+      none: 1,
+    },
   };
   assert.deepEqual(assertIgnoredSummary({ status: 200, data: summary }), summary);
   assert.deepEqual(
     IGNORE_GROUPS.map(group => group.reason),
-    ['none', 'rolling_window', 'members_only', 'title_filter'],
+    ['none', 'global_title_filter', 'title_filter', 'rolling_window', 'members_only'],
+  );
+  assert.deepEqual(
+    IGNORE_GROUPS.map(group => group.label),
+    ['By hand', 'Global filter', 'Channel filter', 'Rolling window', 'Members-only'],
+  );
+  assert.equal(
+    IGNORE_GROUPS.find(group => group.reason === 'global_title_filter').help,
+    'Their titles match the global title filter, so they are not downloaded.',
   );
   assert.throws(
     () =>
       assertIgnoredSummary({
         status: 200,
-        data: { ...summary, reasons: { rolling_window: 1, title_filter: 1, none: 1 } },
+        data: { ...summary, reasons: { ...summary.reasons, global_title_filter: undefined } },
       }),
     /Invalid ignored videos response/,
   );
@@ -110,7 +123,11 @@ test('ignored downloads name the reason, rows without one are user ignores', asy
   );
   assert.equal(
     downloadStatusLabel({ status: 'ignore', ignore_reason: 'title_filter' }),
-    'Ignored by title filter',
+    'Ignored by channel filter',
+  );
+  assert.equal(
+    downloadStatusLabel({ status: 'ignore', ignore_reason: 'global_title_filter' }),
+    'Ignored by global filter',
   );
   const item = {
     youtube_id: 'v',

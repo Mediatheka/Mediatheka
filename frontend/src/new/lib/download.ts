@@ -1,9 +1,10 @@
 // Why an ignored row is ignored; absent means the user ignored it.
-type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter';
+type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter' | 'global_title_filter';
 const IGNORE_LABELS: Record<IgnoreReason, string> = {
   rolling_window: 'Ignored by rolling window',
   members_only: 'Members-only',
-  title_filter: 'Ignored by title filter',
+  title_filter: 'Ignored by channel filter',
+  global_title_filter: 'Ignored by global filter',
 };
 
 /** A reason as the server filters and counts it: none is a person's decision or a row from before reasons. */
@@ -12,15 +13,24 @@ export type IgnoreReasonKey = IgnoreReason | 'none';
 export type IgnoredSummary = {
   total: number;
   reasons: Record<IgnoreReasonKey, number>;
-  channels: { channel_id: string; channel_name: string; channel_indexed: boolean; count: number }[];
 };
 
 /** The ignore reasons in the order lists and counts show them, with one sentence each. */
 export const IGNORE_GROUPS: readonly { reason: IgnoreReasonKey; label: string; help: string }[] = [
   {
     reason: 'none',
-    label: 'Ignored by hand',
+    label: 'By hand',
     help: 'Ignored by someone, or before reasons were recorded. Checks and playlists skip them until they go back to the queue.',
+  },
+  {
+    reason: 'global_title_filter',
+    label: 'Global filter',
+    help: 'Their titles match the global title filter, so they are not downloaded.',
+  },
+  {
+    reason: 'title_filter',
+    label: 'Channel filter',
+    help: 'Their titles match the channel’s title filter, so they are not downloaded.',
   },
   {
     reason: 'rolling_window',
@@ -31,11 +41,6 @@ export const IGNORE_GROUPS: readonly { reason: IgnoreReasonKey; label: string; h
     reason: 'members_only',
     label: 'Members-only',
     help: 'Only channel members can watch these. A later check with the YouTube cookie of a member can bring them back.',
-  },
-  {
-    reason: 'title_filter',
-    label: 'Title filter',
-    help: 'Their titles match the channel’s title filter, so they are not downloaded.',
   },
 ];
 
@@ -52,15 +57,7 @@ export function assertIgnoredSummary(response: {
     !payload ||
     !count(payload.total) ||
     !payload.reasons ||
-    IGNORE_GROUPS.some(group => !count(payload.reasons?.[group.reason])) ||
-    !Array.isArray(payload.channels) ||
-    payload.channels.some(
-      channel =>
-        typeof channel?.channel_id !== 'string' ||
-        typeof channel.channel_name !== 'string' ||
-        typeof channel.channel_indexed !== 'boolean' ||
-        !count(channel.count),
-    )
+    IGNORE_GROUPS.some(group => !count(payload.reasons?.[group.reason]))
   )
     throw new Error('Invalid ignored videos response');
   return payload as IgnoredSummary;
@@ -277,4 +274,34 @@ export function downloadPage(value: string | null): number {
   if (value === null) return 0;
   const page = Number(value);
   return Number.isSafeInteger(page) && page >= 0 ? page : 0;
+}
+
+/** The request Add to queue sends; fast add is gone, so the server always looks each link up. */
+export function queueRequest(text: string, force: boolean, autostart: boolean) {
+  return { youtubeIdStrings: text.trim(), flat: false, force, autostart };
+}
+
+/**
+ * The two queue counts of the Activity heading over one scope: every entry, and those with an error. The error
+ * filter of the list stays out, so both numbers count the same entries.
+ */
+export async function queueCounts(
+  load: (query: {
+    channelId: string | null;
+    vid_type: string | null;
+    search: string;
+    errorFilterFromUrl?: string;
+  }) => Promise<unknown>,
+  scope: { channelId: string | null; vid_type: string | null; search: string },
+): Promise<{ waiting: number; errors: number }> {
+  const [all, failed] = await Promise.all([
+    load(scope),
+    load({ ...scope, errorFilterFromUrl: 'true' }),
+  ]);
+  return {
+    waiting: assertDownloadResponse(all as Parameters<typeof assertDownloadResponse>[0]).paginate
+      .total_hits,
+    errors: assertDownloadResponse(failed as Parameters<typeof assertDownloadResponse>[0]).paginate
+      .total_hits,
+  };
 }

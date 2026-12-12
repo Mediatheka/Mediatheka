@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { pyStrip } from "../../shared/lib/drf-fields.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { parseYoutubeUrls, type ResolveChannel, type VideoType } from "../../shared/lib/url-parser.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
@@ -145,7 +146,7 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 			await deps.enqueue("download_pending", { auto_only: true });
 		}
 		const count = playlists.length;
-		const message = `Subscribed to ${count} playlist${count !== 1 ? "s" : ""}, queued ${added} video${added !== 1 ? "s" : ""}.`;
+		const message = `Subscribed to ${countOf(count, "playlist", "playlists")}, queued ${countOf(added, "video", "videos")}.`;
 		await task?.progress([message], { progress: 1 });
 		return message;
 	}

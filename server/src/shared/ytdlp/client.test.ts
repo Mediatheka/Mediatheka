@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createYtDlp } from "./client.ts";
+import { createYtDlp, progress } from "./client.ts";
 import { YtDlpAbortError, YtDlpProcessError } from "./errors.ts";
 import { fails, fixture, ok, replayedYtDlp } from "./testing/harness.ts";
 
@@ -176,7 +176,7 @@ describe("cookie jar", () => {
 });
 
 describe("download progress", () => {
-	it("turns yt-dlp's progress into Django's task line", async () => {
+	it("turns yt-dlp's progress into the task line in decimal SI units", async () => {
 		const { ytdlp, driver } = replayedYtDlp();
 		const progress = {
 			event: "progress",
@@ -186,10 +186,8 @@ describe("download progress", () => {
 			downloaded_bytes: 1024,
 			total_bytes: null,
 			total_bytes_estimate: 4096,
+			speed: 1024,
 			_percent_str: " 25.0%",
-			_total_bytes_str: "N/A",
-			_total_bytes_estimate_str: "  4.00KiB",
-			_speed_str: "  1.00KiB/s",
 			_eta_str: "00:03",
 		};
 		driver.answer([progress, ok({ id: "jNQXAC9IVRw" })]);
@@ -200,8 +198,30 @@ describe("download progress", () => {
 				videoId: "jNQXAC9IVRw",
 				title: "Me at the zoo",
 				fraction: 0.25,
-				message: " 25.0% of   4.00KiB at   1.00KiB/s - time left: 00:03",
+				message: "25.0% of ~4.1 kB at 1.0 kB/s - time left: 00:03",
 			},
 		]);
+	});
+
+	it("reads exact sizes, unknown parts as N/A, and nothing but processing without a percentage", () => {
+		const raw = {
+			event: "progress",
+			status: "downloading",
+			id: "a",
+			title: "A",
+			downloaded_bytes: 54_586_500,
+			total_bytes: 120_500_000,
+			total_bytes_estimate: null,
+			speed: 3_200_000,
+			_percent_str: "45.3%",
+			_eta_str: "00:30",
+		} as const;
+		expect(progress(raw).message).toBe("45.3% of 120.5 MB at 3.2 MB/s - time left: 00:30");
+		expect(progress({ ...raw, total_bytes: 2_500_000_000, speed: 950 }).message).toBe(
+			"45.3% of 2.5 GB at 950 B/s - time left: 00:30",
+		);
+		expect(progress({ ...raw, total_bytes: null, speed: null }).message).toBe("45.3% of N/A at N/A - time left: 00:30");
+		expect(progress({ ...raw, _eta_str: null })).toMatchObject({ message: "processing", fraction: null });
+		expect(progress({ ...raw, _percent_str: null }).message).toBe("processing");
 	});
 });

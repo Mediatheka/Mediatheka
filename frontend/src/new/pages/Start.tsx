@@ -42,6 +42,7 @@ import { Button } from '../ui/button';
 import { Progress } from '../ui/progress';
 import { assertResponse, duration as clockDuration, errorMessage, isoDate } from '../videoMetadata';
 import { ContinueListening } from './Audiobooks';
+import { countOf } from '../lib/plural';
 
 const number = new Intl.NumberFormat();
 
@@ -181,7 +182,7 @@ export function Arrivals({ days }: { days: Arrival[] }) {
             title={`${date}: ${count}`}
           >
             <span className="sr-only">
-              {date}: {count === 1 ? '1 video' : `${number.format(count)} videos`}
+              {date}: {countOf(count, 'video', 'videos')}
             </span>
             <span
               aria-hidden="true"
@@ -195,7 +196,7 @@ export function Arrivals({ days }: { days: Arrival[] }) {
         id="start-arrivals"
         className="flex justify-between gap-2 text-xs text-muted-foreground"
       >
-        <span>Added in the last {days.length} days</span>
+        <span>Added in the last {countOf(days.length, 'day', 'days')}</span>
         <span className="tabular-nums">{number.format(total)}</span>
       </figcaption>
     </figure>
@@ -247,7 +248,7 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
         <p className="flex justify-between gap-2 text-sm">
           <span>{Math.round(100 * stats.watched.share)} % of the playtime watched</span>
           <span className="text-muted-foreground tabular-nums">
-            {number.format(stats.watched.items)} of {number.format(stats.videos)} videos
+            {number.format(stats.watched.items)} of {countOf(stats.videos, 'video', 'videos')}
           </span>
         </p>
         <Progress value={100 * stats.watched.share} aria-label="Playtime watched" />
@@ -461,8 +462,7 @@ export function Start() {
                 {chosen && (
                   <p className="text-sm text-muted-foreground">
                     Published {isoDate(chosen.published)}
-                    {years > 0 && ` — ${years === 1 ? '1 year' : `${years} years`} ago`}, still
-                    unwatched.
+                    {years > 0 && ` — ${countOf(years, 'year', 'years')} ago`}, still unwatched.
                   </p>
                 )}
               </div>

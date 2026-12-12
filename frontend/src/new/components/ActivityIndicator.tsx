@@ -2,7 +2,12 @@ import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Activity, ArrowRight, CircleAlert, LoaderCircle, RotateCcw } from 'lucide-react';
 import loadDownloadQueue from '../../api/loader/loadDownloadQueue';
-import { assertDownloadResponse, type DownloadRecord } from '../lib/download';
+import {
+  assertDownloadResponse,
+  downloadStep,
+  isRunDownload,
+  type DownloadRecord,
+} from '../lib/download';
 import { useTaskStore, type Task } from '../lib/tasks';
 import { useTaskStop } from '../lib/useTaskStop';
 import NewRoutes from '../routes';
@@ -11,11 +16,15 @@ import { Button } from '../ui/button';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { CollectionImage } from './Collection';
 import { TaskItem } from './TaskItem';
+import { countOf } from '../lib/plural';
 
 const QUEUE_PREVIEW = 5;
 
-/** A running task of /api/notification/ as TaskItem shows it. */
-function NotificationItem({
+/**
+ * A running task of /api/notification/ as TaskItem shows it. A download run's video names its step as the queue
+ * does, not yt-dlp's raw transfer line; other tasks, audiobook downloads too, keep their own text. @public Rendered by new-activity.mjs.
+ */
+export function NotificationItem({
   task,
   stopping,
   stop,
@@ -30,7 +39,7 @@ function NotificationItem({
       title={task.title}
       state={task.command === 'STOP' ? 'stopping' : 'running'}
       progress={task.progress}
-      messages={task.messages}
+      messages={isRunDownload(task) ? [downloadStep(task.messages)] : task.messages}
       detail="compact"
       onStop={stoppable ? () => stop(task.id) : undefined}
       stopPending={stopping === task.id}
@@ -86,7 +95,7 @@ export function ActivityIndicator() {
   const label = youtubeWarning
     ? youtubeWarning.title
     : errors.length
-      ? `Activity: ${errors.length} ${errors.length === 1 ? 'error' : 'errors'}`
+      ? `Activity: ${countOf(errors.length, 'error', 'errors')}`
       : errorsError
         ? 'Activity: open errors could not be loaded'
         : loadError

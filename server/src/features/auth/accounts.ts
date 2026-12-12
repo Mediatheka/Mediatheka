@@ -3,6 +3,7 @@ import { hashPassword } from "better-auth/crypto";
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { AppDatabase, Database } from "../../shared/db/client.ts";
 import { appUser, authAccount, authSession, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
+import { plural } from "../../shared/lib/plural.ts";
 
 export type InitialAdminSettings = { APP_USERNAME: string | null; APP_PASSWORD: string; APP_OIDC_ISSUER: string };
 
@@ -203,7 +204,10 @@ export async function changePassword(database: Database, name: string, password:
 		if (!user) {
 			const names = await db.select({ username: appUser.username }).from(appUser).orderBy(asc(appUser.id));
 			throw new AccountError(
-				`Username '${name}' does not exist. Available username(s) are:\n${names.map((row) => row.username).join(", ")}`,
+				missingUserMessage(
+					name,
+					names.map((row) => row.username),
+				),
 			);
 		}
 		const credential = and(eq(authAccount.userId, user.id), eq(authAccount.providerId, "credential"));
@@ -219,4 +223,10 @@ export async function changePassword(database: Database, name: string, password:
 		}
 		await db.delete(authSession).where(eq(authSession.userId, user.id));
 	});
+}
+
+/** Why a password change found no account, naming the ones there are as Django's changepassword does. */
+export function missingUserMessage(name: string, usernames: readonly string[]): string {
+	if (usernames.length === 0) return `Username '${name}' does not exist. There are no usernames.`;
+	return `Username '${name}' does not exist. ${plural(usernames.length, "Available username is", "Available usernames are")}:\n${usernames.join(", ")}`;
 }

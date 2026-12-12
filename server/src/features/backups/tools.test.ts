@@ -106,9 +106,14 @@ describe("restore diagnostics", () => {
 			"psql:<stdin>:812: ERROR:  23514",
 			'psql: error: connection to server at "db.example.com" (10.0.0.1), port 5432 failed: FATAL:  too many connections',
 			"pg_restore: error: could not read from input file: end of file",
-			"(3 further line(s) of tool output withheld)",
+			"(3 further lines of tool output withheld)",
 		]);
 		expect(shown.join("\n")).not.toContain("tok-secret");
+		expect(restoreDiagnostics("pg_restore: error: x\nDETAIL:  y")).toEqual([
+			"pg_restore: error: x",
+			"(1 further line of tool output withheld)",
+		]);
+		expect(restoreDiagnostics("pg_restore: error: x")).toEqual(["pg_restore: error: x"]);
 		expect(restoreDiagnostics(Array(50).fill("pg_restore: error: x".padEnd(400, "y")).join("\n"))).toHaveLength(21);
 	});
 });

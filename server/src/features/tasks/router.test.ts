@@ -210,15 +210,18 @@ describe("notifications", () => {
 });
 
 describe("task runs list", () => {
-	it.each(["/api/task/runs/", "/api/task/runs/?grouped=1"])("refuses ordinary accounts at %s", async (path) => {
-		await database.rows(sql`
+	it.each(["/api/task/runs/", "/api/task/runs/?grouped=1", "/api/task/scheduled/channels/"])(
+		"refuses ordinary accounts at %s",
+		async (path) => {
+			await database.rows(sql`
 			INSERT INTO task_run (task_id, name, status, result, date_done, interruptions) VALUES
 				('1', 'rescan_filesystem', 'SUCCESS', 'secret result', '2026-12-01 10:00:00+00', 0)
 		`);
-		const response = await app(false).request(path);
-		expect(response.status).toBe(403);
-		expect(await response.json()).toEqual({ detail: "You do not have permission to perform this action." });
-	});
+			const response = await app(false).request(path);
+			expect(response.status).toBe(403);
+			expect(await response.json()).toEqual({ detail: "You do not have permission to perform this action." });
+		},
+	);
 
 	it("groups runs into waiting, running and finished with progress, result, error and finish time", async () => {
 		const progress = {
@@ -244,7 +247,7 @@ describe("task runs list", () => {
 		const response = await app().request("/api/task/runs/");
 		expect(response.status).toBe(200);
 		const body = (await response.json()) as TaskRuns;
-		expect(Object.keys(body)).toEqual(["waiting", "running", "finished"]);
+		expect(Object.keys(body)).toEqual(["waiting", "running", "finished", "scheduled"]);
 		expect(body.waiting?.map((run) => [run.task_id, run.status])).toEqual([
 			["1", "PENDING"],
 			["6", "RETRY"],
@@ -275,6 +278,7 @@ describe("task runs list", () => {
 				result: null,
 				traceback: null,
 				date_done: null,
+				videos: { total: 0, done: 0 },
 			},
 		]);
 		expect(body.finished.map((run) => [run.task_id, run.status, run.result, run.traceback, run.date_done])).toEqual([
@@ -289,7 +293,7 @@ describe("task runs list", () => {
 	it("follows a started run from waiting to finished", async () => {
 		const { task_id: taskId } = (await (await post("/api/task/by-name/run_backup/")).json()) as { task_id: string };
 		const sections = async () => {
-			const body = (await (await app().request("/api/task/runs/")).json()) as TaskRuns;
+			const { scheduled: _scheduled, ...body } = (await (await app().request("/api/task/runs/")).json()) as TaskRuns;
 			return Object.entries(body)
 				.filter(([, runs]) => runs.some((run) => run.task_id === taskId))
 				.map(([section]) => section);
@@ -322,7 +326,7 @@ describe("task runs list", () => {
 			return ((await response.json()) as { task_id: string }).task_id;
 		};
 		const find = async (taskId: string) => {
-			const body = (await (await settings.request("/api/task/runs/")).json()) as TaskRuns;
+			const { scheduled: _scheduled, ...body } = (await (await settings.request("/api/task/runs/")).json()) as TaskRuns;
 			return Object.entries(body).flatMap(([section, runs]) =>
 				runs.filter((run) => run.task_id === taskId).map((run): Record<string, unknown> => ({ section, ...run })),
 			);

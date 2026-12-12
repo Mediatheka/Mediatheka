@@ -9,6 +9,7 @@ import {
 } from '../lib/settingsValues';
 import { useApplicationSettings } from '../lib/useApplicationSettings';
 import { useSchedules } from '../lib/useSchedules';
+import { scheduleAnchor } from '../lib/settingsSchedule';
 import { CookieSetting } from '../components/CookieSetting';
 import { FormatSettings } from '../components/FormatSettings';
 import { ScheduleRow, TaskScheduleRow } from '../components/ScheduleRow';
@@ -135,6 +136,7 @@ export default function SettingsDownloads() {
             ) : (
               <>
                 <ScheduleRow
+                  id={scheduleAnchor('channel_checks')}
                   label="Channel checks"
                   help="Off stops automatic checks without unsubscribing. Manual checks stay available."
                   scope="global"

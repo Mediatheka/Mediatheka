@@ -6,7 +6,7 @@ import { migrateAtStartup } from "../db/startup.ts";
 import { createBoss, ensureQueues } from "./boss.ts";
 import { TASK_NAMES } from "./catalog.ts";
 import { createTaskQueue, registry, type TaskQueue } from "./queue.ts";
-import { cleanupTaskHistory, dispatchSchedules } from "./schedules.ts";
+import { cleanupTaskHistory, dispatchSchedules, nextChannelChecks, nextScheduledFire } from "./schedules.ts";
 import { readJobs, testJob } from "./testing.ts";
 
 // Ports of django:task/tests/test_src/test_schedule.py with the clock injected: each dispatch is handed the
@@ -55,6 +55,73 @@ async function runs() {
 function dispatch(minute: string, timeZone = "UTC") {
 	return dispatchSchedules({ database, queue, timeZone, minute: new Date(minute) });
 }
+
+describe("Activity's prediction follows the dispatcher", () => {
+	it("fires every stored schedule first when predicted, and never one predicted never to fire", async () => {
+		const zone = "Europe/Berlin";
+		const now = Date.parse("2026-01-05T10:00:30Z");
+		const cases: [string, string, string | null][] = [
+			// Literal "auto" is not three cron fields: the dispatcher never fires it.
+			["download_pending", "auto", "2026-01-05T09:00:00Z"],
+			["run_backup", "off", null],
+			["check_reindex", "0 16 *", null],
+			["thumbnail_check", "custom:30 9 *", "2026-01-05T09:00:00Z"],
+			// Its 10:00 (Berlin) passed since its last run: caught up at the next minute.
+			["check_video_availability", "0 10 *", "2026-01-05T08:00:00Z"],
+			["check_audiobooks", "61 99 *", null],
+		];
+		for (const [name, schedule, last] of cases) await addSchedule(name, schedule, last);
+		const predicted = new Map(
+			cases.map(([name, schedule, last]) => [
+				name,
+				nextScheduledFire(schedule, last === null ? null : new Date(last), now, zone),
+			]),
+		);
+		expect(Object.fromEntries([...predicted].map(([name, at]) => [name, at && new Date(at).toISOString()]))).toEqual({
+			download_pending: null,
+			run_backup: null,
+			check_reindex: "2026-01-05T15:00:00.000Z",
+			thumbnail_check: "2026-01-06T08:30:00.000Z",
+			check_video_availability: "2026-01-05T10:01:00.000Z",
+			check_audiobooks: null,
+		});
+		// Dispatch the next minute, the minute before each prediction, each prediction and every hour for two days.
+		const minutes = new Set<number>([now + 30_000]);
+		for (const at of predicted.values()) if (at !== null) minutes.add(at - 60_000).add(at);
+		for (let hour = 1; hour <= 48; hour++) minutes.add(Math.floor(now / 3_600_000) * 3_600_000 + hour * 3_600_000);
+		const fired = new Map<string, number>();
+		for (const minute of [...minutes].filter((at) => at > now).sort((a, b) => a - b)) {
+			for (const name of await dispatch(new Date(minute).toISOString(), zone)) {
+				if (!fired.has(name)) fired.set(name, minute);
+			}
+		}
+		for (const [name] of cases) expect([name, fired.get(name) ?? null]).toEqual([name, predicted.get(name)]);
+	});
+
+	it("predicts no channel pass while a scan waits or runs, as the dispatcher files none", async () => {
+		await database.rows(sql`
+			INSERT INTO channel (id, name, active, subscribed, last_refresh, overrides, metadata, next_subscription_check,
+				subscription_schedule, check_generation, check_policy) VALUES
+			('UC-due', 'due', true, true, 0, '{}', '{}', '2026-01-05T09:00:00Z', '{}', 0, 'inherit'),
+			('UC-later', 'later', true, true, 0, '{}', '{}', '2026-01-05T12:00:00Z', '{}', 0, 'inherit')
+		`);
+		await database.rows(sql`
+			INSERT INTO task_run (task_id, name, status, interruptions) VALUES ('scan', 'update_subscribed', 'PENDING', 0)
+		`);
+		const now = Date.parse("2026-01-05T10:00:30Z");
+		// The overdue channel waits for the scan; the next pass is the one at 12:00, for the later channel alone.
+		expect(await nextChannelChecks(database, now)).toEqual({ at: Date.parse("2026-01-05T12:00:00Z"), channels: 1 });
+		expect(await dispatch("2026-01-05T10:01:00Z")).toEqual([]);
+		for (const status of ["STARTED", "SUCCESS"]) {
+			await database.rows(sql`UPDATE task_run SET status = ${status} WHERE task_id = 'scan'`);
+			const next = await nextChannelChecks(database, now);
+			if (status === "STARTED") expect(next).toEqual({ at: Date.parse("2026-01-05T12:00:00Z"), channels: 1 });
+			// Once the scan finished, the overdue channel goes at the next minute, as the dispatcher files it.
+			else expect(next).toEqual({ at: Date.parse("2026-01-05T10:01:00Z"), channels: 1 });
+		}
+		expect(await dispatch("2026-01-05T10:01:00Z")).toEqual(["update_subscribed"]);
+	});
+});
 
 describe("dispatchSchedules", () => {
 	it("queues a due schedule once per minute and cleans expired runtime values", async () => {

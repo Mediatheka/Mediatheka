@@ -14,6 +14,7 @@ import { Textarea } from '../ui/textarea';
 import { useSettled } from '../lib/useSettled';
 import { PinnedSearch } from './PinnedSearch';
 import { useConfirm } from './useConfirm';
+import { countOf } from '../lib/plural';
 
 type Title = {
   id: string;
@@ -75,7 +76,7 @@ async function loadTitles(
 }
 
 const number = new Intl.NumberFormat();
-const videosText = (count: number) => `${number.format(count)} ${count === 1 ? 'video' : 'videos'}`;
+const videosText = (count: number) => countOf(count, 'video', 'videos');
 
 /**
  * A workbench for a title filter: the titles the server knows in its scope, archived, pending or ignored,
@@ -235,10 +236,8 @@ export function TitleFilter({
     }
   }
 
-  const titlesText = (count: number) =>
-    `${number.format(count)} ${count === 1 ? 'title' : 'titles'}`;
-  const channelsText = (count: number) =>
-    `${number.format(count)} ${count === 1 ? 'channel' : 'channels'}`;
+  const titlesText = (count: number) => countOf(count, 'title', 'titles');
+  const channelsText = (count: number) => countOf(count, 'channel', 'channels');
   return (
     <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,2fr)_minmax(0,3fr)]">
       {dialog}

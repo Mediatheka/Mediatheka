@@ -2,6 +2,7 @@ import { and, eq, inArray, notInArray, sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { video } from "../../shared/db/schema/index.ts";
 import type { JobContext, JobResult } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import {
 	diagnosticReason,
@@ -163,5 +164,10 @@ export async function refreshPodcasts(
 		await task.progress([`Checking channel ${index + 1}/${total} for podcasts.`], { progress: index / total });
 		if (await refreshChannel(channelId, config, task)) refreshed += 1;
 	}
-	return `Refreshed podcast labels for ${refreshed}/${total} channels.`;
+	return podcastSummary(refreshed, total);
+}
+
+/** The task result: how many of the subscribed channels got fresh labels, the noun counted by the total. */
+export function podcastSummary(refreshed: number, total: number): string {
+	return `Refreshed podcast labels for ${refreshed}/${countOf(total, "channel", "channels")}.`;
 }

@@ -110,7 +110,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           config={{
             key: 'rotate',
             label: 'Automatic backups to keep',
-            unit: 'kept',
+            unit: ['kept', 'kept'],
           }}
           zone={schedules.data.zone}
           reload={schedules.reload}
@@ -188,10 +188,22 @@ function Podcasts() {
   );
 }
 
-function Audiobooks() {
+function Audiobooks({ schedules }: { schedules: ReturnType<typeof useSchedules> }) {
   return (
     <SettingsGroup title="Audiobooks">
       <AudiobookSettings />
+      {schedules.error || !schedules.data ? (
+        <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
+      ) : (
+        <TaskScheduleRow
+          label="Check audiobook playlists"
+          help="Checks the playlists that audiobooks follow."
+          name="check_audiobooks"
+          tasks={schedules.data.tasks}
+          zone={schedules.data.zone}
+          reload={schedules.reload}
+        />
+      )}
     </SettingsGroup>
   );
 }
@@ -204,7 +216,7 @@ function ManagedSystem() {
       left={
         <>
           <Podcasts />
-          {admin && <Audiobooks />}
+          {admin && <Audiobooks schedules={schedules} />}
           <LibrarySettings schedules={schedules} />
         </>
       }

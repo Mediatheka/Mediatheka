@@ -444,7 +444,7 @@ export default function Playlist() {
         {playlist && entries.length === 0 && (
           <p>{custom ? 'Add videos from Videos.' : 'No videos in this playlist yet.'}</p>
         )}
-        <CollectionFooter list={videoList} noun="videos" />
+        <CollectionFooter list={videoList} noun={['video', 'videos']} />
       </section>
     </div>
   );

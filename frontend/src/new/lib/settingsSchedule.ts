@@ -88,3 +88,8 @@ export function scheduleConfig(key: 'days' | 'rotate', value?: string) {
     throw new Error('Enter a non-negative whole number.');
   return { config: { [key]: Number(value) } };
 }
+
+/** The ID of the settings row that edits a schedule, which the Activity page links to. */
+export function scheduleAnchor(name: string): string {
+  return `schedule-${name}`;
+}

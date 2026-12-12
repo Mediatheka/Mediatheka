@@ -57,11 +57,25 @@ test('setting drafts parse to stored values; rates keep kB precision', () => {
   assert.equal(values.megabytesText(1500), '1.5');
 });
 test('sizes always use SI units', () => {
-  const size = load('../src/functions/humanFileSize.ts').default;
+  const { default: size, humanRate, humanBitrate } = load('../src/functions/humanFileSize.ts');
+  assert.equal(size(0), '0 B');
   assert.equal(size(999), '999 B');
+  assert.equal(size(999.6), '1.0 kB');
   assert.equal(size(1000), '1.0 kB');
   assert.equal(size(1024 * 1024), '1.0 MB');
   assert.equal(size(2_500_000_000), '2.5 GB');
+  assert.equal(size(3_210_000_000_000), '3.2 TB');
+  assert.equal(size(999_960), '1.0 MB');
+  assert.equal(humanRate(512.4), '512 B/s');
+  assert.equal(humanRate(3_200_000), '3.2 MB/s');
+  assert.equal(humanRate(45_000), '45.0 kB/s');
+  assert.equal(humanRate(1_500_000_000), '1.5 GB/s');
+  // Media bitrates stay in bits per second.
+  assert.equal(humanBitrate(999), '999 bit/s');
+  assert.equal(humanBitrate(128_000), '128 kbit/s');
+  assert.equal(humanBitrate(2_000_000), '2 Mbit/s');
+  assert.equal(humanBitrate(2_456_789), '2.46 Mbit/s');
+  assert.equal(humanBitrate(1_200_000_000), '1.2 Gbit/s');
 });
 const { validateStats, statsProgress } = load('../src/new/lib/settingsStats.ts');
 test('watch progress ratio formats as percent', () => {

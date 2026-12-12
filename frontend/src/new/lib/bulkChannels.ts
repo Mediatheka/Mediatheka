@@ -1,8 +1,8 @@
 import { BellPlus, UserPlus } from 'lucide-react';
 import type { SubscribeAllSummary } from '../../api/actions/updateAllChannels';
+import { countOf, plural } from './plural';
 
-const channels = (count: number) =>
-  `${new Intl.NumberFormat().format(count)} ${count === 1 ? 'channel' : 'channels'}`;
+const channels = (count: number) => countOf(count, 'channel', 'channels');
 
 export function followAllConfirmation(count: number) {
   return {
@@ -24,7 +24,7 @@ export function subscribeAllConfirmation(summary: SubscribeAllSummary) {
   if (summary.with_window === 0) parts.push('Videos already in the library stay.');
   else
     parts.push(
-      `Of these, ${channels(summary.with_window)} still ${summary.with_window === 1 ? 'has' : 'have'} Keep latest set, so checks delete older regular videos there.`,
+      `Of these, ${channels(summary.with_window)} still ${plural(summary.with_window, 'has', 'have')} Keep latest set, so checks delete older regular videos there.`,
     );
   return {
     title: `Subscribe to ${channels(summary.count)}?`,

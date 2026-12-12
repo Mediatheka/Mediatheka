@@ -19,8 +19,9 @@ import { useUserConfigStore } from '../../stores/UserConfigStore';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateDownloadQueue from '../../api/actions/updateDownloadQueue';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
-import humanFileSize from '../../functions/humanFileSize';
+import humanFileSize, { humanBitrate } from '../../functions/humanFileSize';
 import VideoCard from './VideoCard';
+import { TypeBadge } from './TypeBadge';
 import { Collection, CollectionItem } from './Collection';
 import { togglePageSelection } from './BulkSelection';
 import { errorMessage, assertResponse, isoDate } from '../videoMetadata';
@@ -29,6 +30,7 @@ import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Skeleton } from '../ui/skeleton';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../ui/table';
+import { countOf, plural } from '../lib/plural';
 
 // One icon per playlist move, the same as on the video card.
 const playlistIcons = {
@@ -40,14 +42,9 @@ const playlistIcons = {
 };
 
 const number = new Intl.NumberFormat();
-const plurals = new Intl.PluralRules();
-const bitrateNumber = new Intl.NumberFormat(undefined, { maximumFractionDigits: 2 });
-
 function bitrate(bits?: number) {
   if (!bits || !Number.isFinite(bits) || bits < 0) return '—';
-  return bits >= 1_000_000
-    ? `${bitrateNumber.format(bits / 1_000_000)} Mbit/s`
-    : `${bitrateNumber.format(bits / 1_000)} kbit/s`;
+  return humanBitrate(bits);
 }
 
 function VideoDate({ value }: { value?: string | number | null }) {
@@ -159,7 +156,7 @@ export function VideoCollection({
   const apply = async () => {
     if (!selecting || pending || !selection.length) return;
     const ids = [...selection];
-    const single = plurals.select(ids.length) === 'one';
+    const single = plural(ids.length, true, false);
     setPending(true);
     setError('');
     setMessage('');
@@ -169,7 +166,7 @@ export function VideoCollection({
           title: single ? 'Redownload selected video?' : 'Redownload selected videos?',
           description: single
             ? 'The existing media file will be replaced when the new download completes.'
-            : `The existing media files for ${number.format(ids.length)} videos will be replaced when the new downloads complete.`,
+            : `The existing media files for ${countOf(ids.length, 'video', 'videos')} will be replaced when the new downloads complete.`,
           actionLabel: 'Redownload',
           variant: 'destructive',
           icon: HardDriveDownload,
@@ -322,7 +319,9 @@ export function VideoCollection({
                         {video.channel.channel_name}
                       </Link>
                     </TableCell>
-                    <TableCell>{videoTypeLabel(video.vid_type) ?? '—'}</TableCell>
+                    <TableCell>
+                      {videoTypeLabel(video.vid_type) ? <TypeBadge type={video.vid_type} /> : '—'}
+                    </TableCell>
                     <TableCell>
                       <VideoDate value={video.published} />
                     </TableCell>

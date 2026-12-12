@@ -21,6 +21,7 @@ import {
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { Label } from '../ui/label';
+import { countOf, plural } from '../lib/plural';
 
 // The setup screens without state of their own: pages/Setup.tsx holds it, tests render them directly.
 
@@ -169,9 +170,9 @@ export function FoldersStep({
       {count > 0 && (
         <div role="note" className="space-y-1 text-sm">
           <p>
-            {count} channel folder{count === 1 ? '' : 's'} in the video folder{' '}
-            {count === 1 ? 'is' : 'are'} not writable: {named.join(', ')}
-            {count > named.length ? ', …' : ''}. Downloads into {count === 1 ? 'it' : 'them'} fail
+            {countOf(count, 'channel folder', 'channel folders')} in the video folder{' '}
+            {plural(count, 'is', 'are')} not writable: {named.join(', ')}
+            {count > named.length ? ', …' : ''}. Downloads into {plural(count, 'it', 'them')} fail
             until you give the video folder to the server
             {folders.media.writable
               ? ': run this in the Unraid terminal.'

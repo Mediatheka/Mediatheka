@@ -3,6 +3,7 @@ import { constants } from "node:fs";
 import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { hostname } from "node:os";
 import { join } from "node:path";
+import { countOf, plural } from "../lib/plural.ts";
 
 /** The user and group the server runs as; folders it writes must belong to them. */
 export type ProcessOwner = { uid: number; gid: number };
@@ -171,7 +172,7 @@ export function storageWarnings(report: StorageReport): string[] {
 	if (count > 0) {
 		const list = named.join(", ") + (count > named.length ? ", …" : "");
 		lines.push(
-			`${count} channel folder${count === 1 ? "" : "s"} in ${report.media.folder} ${count === 1 ? "is" : "are"} not writable by the server (${ids}): ${list}; downloads into ${count === 1 ? "it" : "them"} fail until you ${chownHint(report.media, owner)}`,
+			`${countOf(count, "channel folder", "channel folders")} in ${report.media.folder} ${plural(count, "is", "are")} not writable by the server (${ids}): ${list}; downloads into ${plural(count, "it", "them")} fail until you ${chownHint(report.media, owner)}`,
 		);
 	}
 	return lines;

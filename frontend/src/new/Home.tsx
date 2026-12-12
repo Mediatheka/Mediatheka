@@ -322,7 +322,7 @@ export function Home() {
           sort={{ by: userConfig.sort_by, order: userConfig.sort_order }}
           empty={empty}
         />
-        <CollectionFooter list={library} noun="videos" />
+        <CollectionFooter list={library} noun={['video', 'videos']} />
       </section>
     </div>
   );

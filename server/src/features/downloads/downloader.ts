@@ -15,6 +15,7 @@ import type { ChannelData } from "../channels/index-channel.ts";
 import { indexVideo } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
 import { globalTitleFilter } from "./global-filter.ts";
+import { claimRunVideos, dueRetry, finishRunVideo, ownedBy } from "./runs.ts";
 import { IGNORE_GLOBAL_TITLE_FILTER, IGNORE_TITLE_FILTER } from "./schema.ts";
 import {
 	COLUMNS,
@@ -31,9 +32,7 @@ import type { VideoThumbs } from "./thumbnails.ts";
 // pending row, download it, build and store the video document, tag the MP4 and publish it as
 // <channel_id>/<video_id>.mp4. A failure stays on the pending row and the queue skips it until it is handled.
 
-/** A catch-up run retries a failure once a day, below 24 h so a failure some minutes into one run is due again. */
-export const RETRY_GAP_SECONDS = 20 * 60 * 60;
-export const RETRY_PERIOD_SECONDS = 7 * 24 * 60 * 60;
+export { RETRY_GAP_SECONDS, RETRY_PERIOD_SECONDS } from "./runs.ts";
 /** This many new failures in a row look like an outage, not broken videos. */
 export const MAX_CONSECUTIVE_FAILURES = 3;
 
@@ -137,6 +136,8 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 					sql`, `,
 				)})`,
 			);
+		// A run works on the videos it took on when it started; only a run without a task works the whole queue.
+		if (task) base.push(ownedBy(task.taskId));
 		if (autoOnly) base.push(sql`metadata -> 'auto_start' = 'true'::jsonb`);
 		const where = (extra: SQL) => sql`SELECT id FROM download WHERE ${sql.join([...base, extra], sql` AND `)}`;
 		const passes: [SQL, boolean][] = [[where(sql`NOT (metadata ? 'message')`), false]];
@@ -144,13 +145,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			passes.push([where(sql`metadata ? 'message' AND metadata ->> 'retry_task_id' = ${task.taskId}`), false]);
 		}
 		if (!autoOnly) {
-			const current = now();
-			passes.push([
-				where(sql`metadata ? 'message' AND (NOT (metadata ? 'first_failed_at') OR (
-					metadata -> 'first_failed_at' > ${String(current - RETRY_PERIOD_SECONDS)}::jsonb
-					AND metadata -> 'last_failed_at' <= ${String(current - RETRY_GAP_SECONDS)}::jsonb))`),
-				true,
-			]);
+			passes.push([where(dueRetry(now())), true]);
 		}
 		for (const [eligible, dailyRetry] of passes) {
 			const next = await pending.getNext(eligible);
@@ -379,8 +374,19 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 
 	return {
 		/** run_queue: downloads until nothing is left; returns [downloaded, failed]. */
-		async runQueue(autoOnly = false, { reconcileRetention = true } = {}): Promise<[number, number]> {
+		async runQueue(
+			autoOnly = false,
+			{ reconcileRetention = true, retryOf = null }: { reconcileRetention?: boolean; retryOf?: string | null } = {},
+		): Promise<[number, number]> {
 			settings = await deps.settings();
+			if (task) {
+				await claimRunVideos(
+					deps.database,
+					task.taskId,
+					{ autoOnly, retryOf },
+					{ now: now(), resumed: task.retryCount > 0 },
+				);
+			}
 			let downloaded = 0;
 			let failed = 0;
 			let consecutive = 0;
@@ -405,6 +411,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 					}
 					throw error;
 				}
+				if (task && outcome !== "stopped") await finishRunVideo(deps.database, task.taskId, item.youtube_id);
 				if (outcome === "downloaded" || outcome === "ignored") {
 					await pending.ack(item.youtube_id);
 					downloaded += outcome === "downloaded" ? 1 : 0;

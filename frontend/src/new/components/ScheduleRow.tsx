@@ -1,13 +1,20 @@
-import type { ReactNode } from 'react';
+import { useEffect, type ReactNode } from 'react';
 import type { ScheduleResponseType } from '../../api/loader/loadSchedule';
 import { requestJson } from '../lib/settings';
 import { useRowSave } from '../lib/settingsRow';
-import { scheduleConfig, schedulePayload, scheduleTimestamp } from '../lib/settingsSchedule';
+import {
+  scheduleAnchor,
+  scheduleConfig,
+  schedulePayload,
+  scheduleTimestamp,
+} from '../lib/settingsSchedule';
 import { ScheduleControl } from './ScheduleControl';
 import { SettingsRow, TextField } from './SettingsRows';
+import { plural } from '../lib/plural';
 
 /** A schedule edited in place; every change saves on its own. */
 export function ScheduleRow({
+  id,
   label,
   help,
   scope,
@@ -19,18 +26,25 @@ export function ScheduleRow({
   reload,
   children,
 }: {
+  /** The row's anchor, which the Activity page's Edit schedule links to. */
+  id?: string;
   label: string;
   help?: ReactNode;
   scope: 'fixed' | 'global';
   endpoint: string;
   schedule: string;
   task?: ScheduleResponseType[number];
-  config?: { key: 'days' | 'rotate'; label: string; unit: string };
+  /** unit: the word after the value, singular and plural ("1 day", "90 days"). */
+  config?: { key: 'days' | 'rotate'; label: string; unit: readonly [one: string, other: string] };
   zone: string;
   reload: () => void;
   children?: ReactNode;
 }) {
   const row = useRowSave(label);
+  // The row appears once the schedules load, after the browser looked for the anchor of a link.
+  useEffect(() => {
+    if (id && window.location.hash === `#${id}`) document.getElementById(id)?.scrollIntoView();
+  }, [id]);
   const configRow = useRowSave(config?.label ?? label);
   const stored = config ? task?.config[config.key] : undefined;
   const post = async (body: object) => {
@@ -39,6 +53,7 @@ export function ScheduleRow({
   };
   return (
     <SettingsRow
+      id={id}
       label={label}
       help={help}
       // last_run_at moves when a schedule is saved; last_done_at is the last run the task history knows.
@@ -74,7 +89,9 @@ export function ScheduleRow({
             parse={value => scheduleConfig(config.key, value)}
             onSave={post}
           />
-          <span className="text-sm text-muted-foreground">{config.unit}</span>
+          <span className="text-sm text-muted-foreground">
+            {plural(Number(stored ?? Number.NaN), ...config.unit)}
+          </span>
         </span>
       )}
     </SettingsRow>
@@ -94,6 +111,7 @@ export function TaskScheduleRow({
   return (
     <ScheduleRow
       {...props}
+      id={scheduleAnchor(name)}
       scope="fixed"
       endpoint={`/api/task/schedule/${name}/`}
       schedule={task?.schedule ?? 'off'}

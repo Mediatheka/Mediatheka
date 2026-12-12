@@ -54,6 +54,7 @@ function HelpTip({ label, children }: { label: string; children: ReactNode }) {
 
 /** One line: label and help on the left, controls on the right, result beside them. */
 export function SettingsRow({
+  id,
   label,
   htmlFor,
   help,
@@ -61,6 +62,8 @@ export function SettingsRow({
   states = [],
   children,
 }: {
+  /** An anchor other pages link to. */
+  id?: string;
   label: string;
   htmlFor?: string;
   help?: ReactNode;
@@ -72,7 +75,7 @@ export function SettingsRow({
   const shown = error ?? states.find(state => state.phase === 'saving');
   const saved = shown ? undefined : states.find(state => state.phase === 'saved');
   return (
-    <div className="px-4 py-2">
+    <div id={id} className="scroll-mt-20 px-4 py-2">
       <div className="flex min-h-9 flex-wrap items-center gap-x-4 gap-y-1">
         <div className="flex min-w-36 flex-1 flex-col items-start">
           <span className="inline-flex items-center gap-1">

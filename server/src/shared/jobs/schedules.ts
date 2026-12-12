@@ -57,6 +57,98 @@ export function isDue(cron: Crontab, lastRunAt: Date | null, minute: number, tim
 	return next !== null && next <= minute;
 }
 
+/**
+ * When the dispatcher next fires a schedule after now: its next occurrence after the last run, or at the next
+ * minute when that occurrence has passed (the catch-up rule of isDue); without a last run its next occurrence.
+ */
+function nextFire(cron: Crontab, lastRunAt: Date | null, now: number, timeZone: string): number | null {
+	if (lastRunAt === null) return nextOccurrence(cron, now, timeZone);
+	const next = nextOccurrence(cron, lastRunAt.getTime(), timeZone);
+	if (next === null) return null;
+	return next > now ? next : (Math.floor(now / 60_000) + 1) * 60_000;
+}
+
+/**
+ * When the dispatcher next fires a stored schedule, read as the dispatcher reads it (scheduleCrontab: "auto", "off"
+ * and anything but three cron fields never fire); null when it never does, including a schedule croniter refuses.
+ */
+export function nextScheduledFire(
+	schedule: string,
+	lastRunAt: Date | null,
+	now: number,
+	timeZone: string,
+): number | null {
+	let cron: Crontab | null;
+	try {
+		cron = scheduleCrontab(schedule);
+	} catch (error) {
+		if (error instanceof CrontabError) return null;
+		throw error;
+	}
+	return cron ? nextFire(cron, lastRunAt, now, timeZone) : null;
+}
+
+/** A channel pass or a playlist scan already waits or runs: the dispatcher files no further channel pass meanwhile. */
+const SCAN_OUTSTANDING = sql`
+	EXISTS (SELECT 1 FROM task_run WHERE name = 'update_subscribed' AND status IN ('PENDING', 'STARTED'))
+`;
+
+// When the dispatcher next files a pass for each subscribed channel it will check, in epoch seconds on a minute: a
+// channel already due, or never checked under "auto", goes at the next minute, unless a scan already waits or runs:
+// the dispatcher files no pass then, so only channels due later count.
+function channelFires(nextMinute: number) {
+	return sql`
+		SELECT d.id, d.name, d.checked_at, GREATEST(
+			ceil(extract(epoch FROM COALESCE(d.next_subscription_check, to_timestamp(${nextMinute}))) / 60) * 60,
+			${nextMinute}
+		) AS fire
+		FROM (
+			SELECT c.id, c.name, c.next_subscription_check, c.subscription_schedule ->> 'checked_at' AS checked_at,
+				CASE WHEN c.check_policy = 'inherit' THEN COALESCE(
+					(SELECT s.schedule FROM task_schedule s WHERE s.name = ${CHANNEL_CHECKS}), 'auto'
+				) ELSE c.check_policy END AS policy
+			FROM channel c WHERE c.subscribed
+		) d
+		WHERE d.policy <> 'off' AND (d.next_subscription_check IS NOT NULL OR d.policy = 'auto')
+			AND (NOT ${SCAN_OUTSTANDING} OR d.next_subscription_check >= to_timestamp(${nextMinute}))
+	`;
+}
+
+const nextMinuteOf = (now: number) => (Math.floor(now / 60_000) + 1) * 60;
+
+/**
+ * The next channel pass: the first minute the dispatcher finds a subscribed channel due, and how many channels are
+ * due by then (channelFires). Null when no channel will be checked.
+ */
+export async function nextChannelChecks(
+	executor: Executor,
+	now: number,
+): Promise<{ at: number; channels: number } | null> {
+	const [row] = await executor.rows(sql`
+		SELECT fire, count(*) AS channels FROM (${channelFires(nextMinuteOf(now))}) f
+		GROUP BY fire ORDER BY fire LIMIT 1
+	`);
+	return row ? { at: Number(row.fire) * 1000, channels: Number(row.channels) } : null;
+}
+
+/** One channel of the next channel pass; checkedAt is when it was last checked, in epoch ms, null when never. */
+export type DueChannel = { id: string; name: string; checkedAt: number | null };
+
+/** The channels the next channel pass checks, the ones nextChannelChecks counts, by name. */
+export async function nextDueChannels(executor: Executor, now: number): Promise<DueChannel[]> {
+	const rows = await executor.rows(sql`
+		WITH f AS (${channelFires(nextMinuteOf(now))})
+		SELECT id, name, checked_at FROM f WHERE fire = (SELECT min(fire) FROM f) ORDER BY lower(name), id
+	`);
+	return z
+		.array(z.object({ id: z.string(), name: z.string(), checked_at: z.string().nullable() }))
+		.parse(rows)
+		.map((row) => {
+			const seconds = row.checked_at === null ? Number.NaN : Number(row.checked_at);
+			return { id: row.id, name: row.name, checkedAt: Number.isFinite(seconds) ? seconds * 1000 : null };
+		});
+}
+
 const scheduleRow = z.object({
 	id: z.coerce.number(),
 	name: z.string(),
@@ -122,11 +214,7 @@ export async function dispatchSchedules({
 		if (await channelsDue(tx, at)) {
 			// A single outstanding channel pass; the exclusive queue also serializes it with manual scans.
 			await tx.rows(sql`SELECT pg_advisory_xact_lock(hashtext('youtube-archivar:due-channel-dispatch'))`);
-			const [pending] = await tx.rows(sql`
-				SELECT EXISTS (
-					SELECT 1 FROM task_run WHERE name = 'update_subscribed' AND status IN ('PENDING', 'STARTED')
-				) AS pending
-			`);
+			const [pending] = await tx.rows(sql`SELECT ${SCAN_OUTSTANDING} AS pending`);
 			if (pending?.pending !== true) {
 				await queue.enqueue("update_subscribed", { automatic: "channels" }, tx);
 				queued.push("update_subscribed");

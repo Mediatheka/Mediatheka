@@ -6,6 +6,34 @@ import { fileURLToPath } from 'node:url';
 import { createTitleMatcher } from '../../server/src/shared/lib/title-match.ts';
 import { previewData, ids } from './fixtures/preview-data.mjs';
 
+// PREVIEW_TASKS=all also gives the fixtures realistic, invented names and IDs, so a look at the page reads like real use.
+const realistic = process.env.PREVIEW_TASKS === 'all';
+const REAL_IDS = realistic
+  ? {
+      'local-second': 'r4TnB8vEc1Y',
+      'local-pending': 'Zp5Qw0JxK3a',
+      'local-error': 'mL8dV2sHq6E',
+      'local-ignored': 'Ty9cR1bNf7U',
+    }
+  : {};
+const rid = id => REAL_IDS[id] ?? id;
+if (realistic) Object.assign(ids, { channel: 'UCq3Fm8vR2kLtN0pWzYb5xHd', video: 'Hx7Kp2LmQ9w' });
+const REAL_TEXT = [
+  ['Local fixture channel', 'Northlight Workshop'],
+  ['Local fixture video', 'Restoring a 1962 medium format camera, part 3'],
+  ['Local second video', 'Building a darkroom in a closet'],
+  ['Local pending download', 'How film cameras meter light, explained'],
+  ['Local failed download', 'Live: lens questions and answers'],
+  ['Local ignored download', 'The lens cap trick nobody tells you'],
+  ...Object.entries(REAL_IDS),
+];
+const realText = value =>
+  realistic
+    ? JSON.parse(
+        REAL_TEXT.reduce((text, [from, to]) => text.replaceAll(from, to), JSON.stringify(value)),
+      )
+    : value;
+
 const matchChannelTitles = createTitleMatcher(() => import('pcre2-wasm'));
 const defaultDist = fileURLToPath(new URL('../dist/', import.meta.url));
 const mime = {
@@ -78,6 +106,12 @@ const routes = [
   ['audiobook-audio', /^\/api\/audiobooks\/(\d+)\/parts\/([\w-]{11})\/audio\/$/, ['GET']],
   ['schedule-item', /^\/api\/task\/schedule\/([\w-]+)\/$/, ['POST', 'DELETE']],
   ['task', /^\/api\/task\/(by-name|by-id)\/([\w-]+)\/$/, ['GET', 'POST']],
+  ['task-runs', /^\/api\/task\/runs\/$/, ['GET']],
+  ['task-run-videos', /^\/api\/task\/runs\/([\w-]+)\/videos\/$/, ['GET']],
+  ['task-run-retry', /^\/api\/task\/runs\/([\w-]+)\/retry\/$/, ['POST']],
+  ['task-scheduled-channels', /^\/api\/task\/scheduled\/channels\/$/, ['GET']],
+  ['task-errors', /^\/api\/task\/errors\/$/, ['GET']],
+  ['task-error-dismiss', /^\/api\/task\/errors\/([\w-]+)\/dismiss\/$/, ['POST']],
   ['cookie', /^\/api\/appsettings\/cookie\/$/, ['GET', 'POST', 'PUT', 'DELETE']],
   ['token', /^\/api\/appsettings\/token\/$/, ['GET', 'DELETE']],
   ['backup', /^\/api\/appsettings\/backup\/$/, ['GET', 'POST']],
@@ -212,6 +246,39 @@ function designVideo(data, index) {
 }
 
 /** Local fixtures only. Never fetches/proxies any request or loads application credentials. */
+// PREVIEW_TASKS=all: the current video walks through the steps downloader.ts reports, one every 3 seconds, with the
+// progress the server sends for each: a step without a fraction stores false, which the notification serializes as 0.
+export const PREVIEW_DOWNLOAD_STEPS = [
+  [['Processing Video: Local pending download', 'Validate download format'], 0],
+  [['Local pending download', 'processing'], 0],
+  [['Local pending download', '45.3% of 120.5 MB at 3.2 MB/s - time left: 00:30'], 0.453],
+  [['Processing Video: Local pending download', 'Add video metadata to index'], 1],
+  [['Processing Video: Local pending download', 'Move downloaded file to archive'], 0],
+  [['Processing Video: Local pending download', 'Auto-ignored by the title filter'], 0],
+  [
+    [
+      'Processing Video: Local pending download',
+      'Check the title filter, then retry this video. It matches "trailer".',
+    ],
+    0,
+  ],
+];
+
+/** The running download task as /api/notification/ answers while it is at a step. */
+export function previewDownloadNotification([messages, progress], youtubeId, level = 'info') {
+  return {
+    id: 'local-task',
+    title: 'Local fixture task',
+    group: 'download:run',
+    youtube_id: youtubeId,
+    progress,
+    messages,
+    api_stop: true,
+    level,
+    command: null,
+  };
+}
+
 export function createPreviewServer({
   dist = defaultDist,
   fixtureMedia,
@@ -224,7 +291,27 @@ export function createPreviewServer({
     throw new Error('Only approved local CC0 fixture media path allowed');
   let data, state, actions, apiReads;
   const reset = () => {
-    data = previewData();
+    data = realText(previewData());
+    if (realistic)
+      data.queue.push(
+        {
+          ...data.queue[0],
+          youtube_id: 'Wq2Lp7Rz4Ns',
+          title: 'Choosing a first enlarger',
+          published: '2026-11-30',
+          duration: '18:42',
+          vid_type: 'videos',
+        },
+        {
+          ...data.queue[0],
+          youtube_id: 'Bv6Yc1Tk8Jm',
+          title: 'Darkroom timer build in 60 seconds',
+          published: '2026-12-10',
+          duration: '0:58',
+          vid_type: 'shorts',
+          auto_start: true,
+        },
+      );
     // Design work needs a populated channel: synthetic videos with varied titles, lengths, types
     // and watch states. Off by default, so the checks keep their one-record pages.
     for (let index = 0; index < videoCount; index += 1) data.videos.push(designVideo(data, index));
@@ -258,13 +345,281 @@ export function createPreviewServer({
       mutationStatus: 200,
       failurePath: '',
       delayPath: '',
-      taskMode: 'idle',
+      taskMode: process.env.PREVIEW_TASKS === 'all' ? 'running' : 'idle',
       channelCount: 1,
     };
     actions = [];
     apiReads = [];
   };
   reset();
+  // Task runs: a running download run owns the first pending video while a task runs; every other pending
+  // video waits for the next scheduled run. A finished failure offers Retry.
+  const fixtureRun = overrides => ({
+    task_id: 'local-run',
+    name: 'download_pending',
+    title: 'Downloading',
+    status: 'PENDING',
+    command: null,
+    api_stop: true,
+    messages: [],
+    progress: null,
+    result: null,
+    traceback: null,
+    date_done: null,
+    ...overrides,
+  });
+  const failedRun = fixtureRun({
+    task_id: 'local-failed',
+    name: 'update_subscribed',
+    title: 'Check subscriptions',
+    status: 'FAILURE',
+    api_stop: false,
+    result: 'Synthetic subscription failure',
+    date_done: '2026-12-11T09:00:00.000Z',
+  });
+  const runOf = video =>
+    state.taskMode !== 'idle' && video.youtube_id === rid('local-pending')
+      ? 'local-task'
+      : 'scheduled';
+  // PREVIEW_TASKS=all: every state a task row can show, for a look at the Activity page.
+  /** The next time of day hour:minute UTC from now, as a schedule's next run. */
+  const nextAt = (hour, minute = 0) => {
+    const next = new Date();
+    next.setUTCHours(hour, minute, 0, 0);
+    if (next <= new Date()) next.setUTCDate(next.getUTCDate() + 1);
+    return next.toISOString();
+  };
+  // The channels of the next channel pass under PREVIEW_TASKS=all: the fixture channel, checked two days ago, and two
+  // more, one never checked; the Scheduled row counts the same list.
+  const dueChannels = () => {
+    if (process.env.PREVIEW_TASKS !== 'all' || !data.channel)
+      return { scheduled_at: null, channels: [] };
+    const checked = new Date(Date.parse(nextAt(9, 30)) - 2 * 86_400_000).toISOString();
+    return {
+      scheduled_at: nextAt(9, 30),
+      channels: [
+        {
+          channel_id: data.channel.channel_id,
+          channel_name: data.channel.channel_name,
+          last_checked: checked,
+        },
+        {
+          channel_id: `${ids.channel}-2`,
+          channel_name: 'Preview channel 3',
+          last_checked: checked,
+        },
+        {
+          channel_id: `${ids.channel}-1`,
+          channel_name: `Long channel ${'UnbrokenTitle'.repeat(20)}`,
+          last_checked: null,
+        },
+      ].sort((a, b) => a.channel_name.localeCompare(b.channel_name)),
+    };
+  };
+  const allTaskStates = base => ({
+    ...base,
+    running: [
+      ...base.running,
+      fixtureRun({
+        task_id: 'local-rescan-running',
+        name: 'rescan_filesystem',
+        title: 'Rescan filesystem',
+        status: 'STARTED',
+        api_stop: false,
+        messages: ['Index or repair video Hx7Kp2LmQ9w, 120/480'],
+        progress: 0.25,
+      }),
+      fixtureRun({
+        task_id: 'local-stopping',
+        name: 'update_subscribed',
+        title: 'Check subscriptions',
+        status: 'STARTED',
+        command: 'STOP',
+        messages: ['Extracting URL 3/9'],
+        progress: 0.33,
+      }),
+    ],
+    waiting: [
+      ...base.waiting,
+      fixtureRun({
+        task_id: 'local-retry-wait',
+        name: 'update_subscribed',
+        title: 'Check subscriptions',
+        status: 'RETRY',
+      }),
+      fixtureRun({
+        task_id: 'local-stop-wait',
+        name: 'thumbnail_check',
+        title: 'Check thumbnails',
+        command: 'STOP',
+      }),
+    ],
+    // Every task the server can schedule, titled as its task registry, soonest first like the server sorts them.
+    scheduled: [
+      ...base.scheduled,
+      ...[
+        ['check_audiobooks', 'Check audiobook playlists', 6],
+        ['update_subscribed', 'Check subscriptions', 8],
+        ['check_reindex', 'Refresh channels and playlists', 12],
+        ['check_video_availability', 'Check video availability', 13],
+        ['thumbnail_check', 'Check thumbnails', 17],
+        ['run_backup', 'Database backup', 18],
+      ].map(([name, title, hour]) => ({
+        task_id: `scheduled:${name}`,
+        name,
+        title,
+        scheduled_at: nextAt(hour),
+      })),
+      {
+        task_id: 'scheduled:channel_checks',
+        name: 'channel_checks',
+        title: 'Channel checks',
+        scheduled_at: nextAt(9, 30),
+        channels: dueChannels().channels.length,
+      },
+    ].sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at)),
+    finished: [
+      ...base.finished,
+      [
+        fixtureRun({
+          task_id: 'local-revoked',
+          name: 'resync_thumbs',
+          title: 'Sync thumbnails',
+          status: 'REVOKED',
+          result: 'stopped',
+          date_done: '2026-12-11T07:00:00.000Z',
+        }),
+      ],
+      [
+        fixtureRun({
+          task_id: 'local-dl-failed',
+          status: 'FAILURE',
+          result: `ERROR: [youtube] ${rid('local-error')}: Video unavailable`,
+          date_done: '2026-12-11T06:00:00.000Z',
+        }),
+      ],
+    ],
+  });
+  const downloadStepNow = () =>
+    realText(PREVIEW_DOWNLOAD_STEPS)[Math.floor(Date.now() / 3000) % PREVIEW_DOWNLOAD_STEPS.length];
+  // One membership per run: the counts on its row and the videos it expands to come from here.
+  const runMembers = taskId => {
+    const empty = state.mode === 'empty';
+    const finished = (rows, channelId) =>
+      rows.map(([youtube_id, title, outcome, message]) => ({
+        youtube_id,
+        title,
+        channel_id: channelId,
+        outcome,
+        message,
+        finished_at: '2026-12-11T14:58:00.000Z',
+      }));
+    const done =
+      taskId !== 'local-task' || empty
+        ? []
+        : realistic
+          ? // PREVIEW_TASKS=all: one finished row per outcome a run can record.
+            // The downloaded and failed rows are real fixture videos, so Finished opens one and Retry finds the other.
+            finished(
+              [
+                [data.videos[0], 'downloaded', null],
+                [
+                  data.queue.find(video => video.youtube_id === rid('local-error')),
+                  'failed',
+                  `ERROR: [youtube] ${rid('local-error')}: This live event has ended.`,
+                ],
+                [
+                  data.queue.find(video => video.youtube_id === rid('local-ignored')),
+                  'ignored',
+                  null,
+                ],
+                [
+                  { youtube_id: 'Fin3Ab3dE9x', title: 'Scanning negatives with a digital camera' },
+                  'waiting',
+                  null,
+                ],
+                [{ youtube_id: 'Fin4Ab3dE9x', title: 'Old channel trailer' }, 'removed', null],
+              ]
+                .filter(([video]) => video)
+                .map(([video, outcome, message]) => [
+                  video.youtube_id,
+                  video.title,
+                  outcome,
+                  message,
+                ]),
+              ids.channel,
+            )
+          : data.videos[0]
+            ? finished(
+                [[data.videos[0].youtube_id, data.videos[0].title, 'downloaded', null]],
+                data.videos[0].channel?.channel_id ?? '',
+              )
+            : [];
+    const pending = empty
+      ? []
+      : data.queue.filter(video => video.status === 'pending' && runOf(video) === taskId);
+    return { done, pending };
+  };
+  const taskRuns = () =>
+    process.env.PREVIEW_TASKS === 'all' ? allTaskStates(taskRunsBase()) : taskRunsBase();
+  const taskRunsBase = () => {
+    const running = runMembers('local-task');
+    const scheduled = runMembers('scheduled');
+    return {
+      running:
+        state.taskMode === 'idle'
+          ? []
+          : [
+              fixtureRun({
+                task_id: 'local-task',
+                status: 'STARTED',
+                messages: ['Processing Video: Local pending download', '50.0%'],
+                progress: 0.5,
+                videos: {
+                  total: running.done.length + running.pending.length,
+                  done: running.done.length,
+                },
+              }),
+            ],
+      waiting: [
+        fixtureRun({
+          task_id: 'local-rescan',
+          name: 'rescan_filesystem',
+          title: 'Rescan filesystem',
+          api_stop: false,
+        }),
+        ...(data.retried
+          ? [
+              fixtureRun({
+                task_id: 'local-retry',
+                name: 'update_subscribed',
+                title: 'Check subscriptions',
+              }),
+            ]
+          : []),
+      ],
+      finished: [
+        [failedRun],
+        [
+          fixtureRun({
+            task_id: 'local-done',
+            status: 'SUCCESS',
+            result: 'downloaded 3 videos.',
+            date_done: '2026-12-11T08:00:00.000Z',
+          }),
+        ],
+      ],
+      scheduled: [
+        {
+          task_id: 'scheduled',
+          name: 'download_pending',
+          title: 'Downloading',
+          scheduled_at: nextAt(16),
+          videos: { total: scheduled.pending.length, done: 0 },
+        },
+      ],
+    };
+  };
   const server = createServer(async (request, response) => {
     response.setHeader('X-Preview-Data', 'LOCAL FIXTURES ONLY');
     response.setHeader('Cache-Control', 'no-store');
@@ -503,6 +858,11 @@ export function createPreviewServer({
               'backup',
               'by-name',
               'by-id',
+              'runs',
+              'scheduled',
+              'channels',
+              'errors',
+              'videos',
               'profile',
               'sync',
               'watch',
@@ -512,10 +872,10 @@ export function createPreviewServer({
               ids.video,
               ids.playlist,
               ids.custom,
-              'local-second',
-              'local-pending',
-              'local-error',
-              'local-ignored',
+              rid('local-second'),
+              rid('local-pending'),
+              rid('local-error'),
+              rid('local-ignored'),
             ].includes(segment)
               ? segment
               : ':fixture-id',
@@ -541,6 +901,12 @@ export function createPreviewServer({
           'audiobookshelf',
           'audiobookshelf-test',
           'task',
+          'task-runs',
+          'task-run-videos',
+          'task-run-retry',
+          'task-scheduled-channels',
+          'task-errors',
+          'task-error-dismiss',
           'refresh',
           'cookie',
           'token',
@@ -790,7 +1156,9 @@ export function createPreviewServer({
                         playlist_channel: data.channel.channel_name,
                       },
                       playlist_previous:
-                        match[1] === 'local-second' ? data.playlists[0].playlist_entries[0] : null,
+                        match[1] === rid('local-second')
+                          ? data.playlists[0].playlist_entries[0]
+                          : null,
                       playlist_next:
                         match[1] === ids.video ? data.playlists[0].playlist_entries[1] : null,
                     },
@@ -1227,8 +1595,8 @@ export function createPreviewServer({
                 ? []
                 : [
                     {
-                      key: ['Local fixture channel', ids.channel],
-                      key_as_string: 'Local fixture channel',
+                      key: [realText('Local fixture channel'), ids.channel],
+                      key_as_string: realText('Local fixture channel'),
                       doc_count: data.queue.length,
                     },
                   ],
@@ -1271,8 +1639,8 @@ export function createPreviewServer({
                         subtitle_fragment_id: 'local-fragment',
                         subtitle_end: '00:00:08.000',
                         youtube_id: ids.video,
-                        title: 'Local fixture video',
-                        subtitle_channel: 'Local fixture channel',
+                        title: realText('Local fixture video'),
+                        subtitle_channel: realText('Local fixture channel'),
                         subtitle_channel_id: ids.channel,
                         subtitle_last_refresh: 1768212000,
                         subtitle_lang: 'en',
@@ -1347,21 +1715,20 @@ export function createPreviewServer({
               state.taskMode === 'idle'
                 ? []
                 : [
-                    {
-                      id: 'local-task',
-                      title: 'Local fixture task',
-                      group: 'download',
-                      youtube_id: 'local-pending',
-                      progress: 0.5,
-                      messages: [
-                        state.taskMode === 'error'
-                          ? 'Synthetic task error'
-                          : 'Synthetic task running',
-                      ],
-                      api_stop: true,
-                      level: state.taskMode === 'error' ? 'error' : 'info',
-                      command: null,
-                    },
+                    previewDownloadNotification(
+                      process.env.PREVIEW_TASKS === 'all'
+                        ? downloadStepNow()
+                        : [
+                            [
+                              state.taskMode === 'error'
+                                ? 'Synthetic task error'
+                                : 'Synthetic task running',
+                            ],
+                            0.5,
+                          ],
+                      rid('local-pending'),
+                      state.taskMode === 'error' ? 'error' : 'info',
+                    ),
                   ],
             );
           case 'refresh':
@@ -1480,6 +1847,27 @@ export function createPreviewServer({
                 last_done_at: null,
               });
             return ok();
+          case 'task-runs':
+            return send(200, taskRuns());
+          case 'task-run-videos':
+            return send(200, runMembers(match[1]));
+          case 'task-scheduled-channels':
+            return send(200, dueChannels());
+          case 'task-run-retry':
+            if (
+              !taskRuns()
+                .finished.flat()
+                .some(run => run.task_id === match[1])
+            )
+              return send(404, { error: 'task ID not found' });
+            data.retried = true;
+            return send(200, { task_id: 'local-retry', status: 'PENDING' });
+          case 'task-errors':
+            return send(200, data.dismissed ? [] : [failedRun]);
+          case 'task-error-dismiss':
+            data.dismissed = true;
+            response.writeHead(204);
+            return response.end();
           case 'task':
             if (write && match[1] === 'by-id') {
               if (match[2] !== 'local-task') return send(404, { error: 'No fixture task' });

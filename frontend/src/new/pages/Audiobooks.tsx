@@ -25,6 +25,7 @@ import { Input } from '../ui/input';
 import { NativeSelect } from '../ui/native-select';
 import { Progress } from '../ui/progress';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
+import { countOf } from '../lib/plural';
 
 /** @public Rendered by new-audiobooks.mjs. */
 export function BookCard({ book, onOpen }: { book: BookSummary; onOpen: () => void }) {
@@ -48,7 +49,7 @@ export function BookCard({ book, onOpen }: { book: BookSummary; onOpen: () => vo
           )}
           {book.part_count > 1 && (
             <Badge variant="secondary">
-              <ListVideo aria-hidden="true" /> {book.part_count} parts
+              <ListVideo aria-hidden="true" /> {countOf(book.part_count, 'part', 'parts')}
             </Badge>
           )}
         </span>
@@ -228,7 +229,7 @@ export default function Audiobooks() {
         <h1 className="text-xl font-semibold">Audiobooks</h1>
         {library && (
           <span className="text-sm text-muted-foreground">
-            {books.length === 1 ? '1 book' : `${books.length} books`} · {duration(total)}
+            {countOf(books.length, 'book', 'books')} · {duration(total)}
           </span>
         )}
         {admin && (

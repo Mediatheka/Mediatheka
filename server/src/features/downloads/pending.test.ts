@@ -8,7 +8,7 @@ import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { parseYoutubeUrls, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { buildChannel } from "../channels/index-channel.ts";
-import { createPendingList, extractPublished, type PendingDeps } from "./pending.ts";
+import { addedLines, bulkAddLines, createPendingList, extractPublished, type PendingDeps } from "./pending.ts";
 import { PENDING_QUEUE } from "./service.ts";
 import { FIXTURES, recordedYtDlp } from "./testing.ts";
 
@@ -137,5 +137,18 @@ describe("pending list", () => {
 		expect(extractPublished({ upload_date: "20171020" }, "Europe/Berlin")).toBe(Date.UTC(2017, 9, 19, 22) / 1000);
 		expect(extractPublished({ id: "x", upload_date: "2017-10-20" }, "UTC")).toBeNull();
 		expect(extractPublished({}, "UTC")).toBeNull();
+	});
+});
+
+describe("queue task lines", () => {
+	it("says when nothing was found, and counts what it adds in the right form", () => {
+		expect(bulkAddLines(0)).toEqual(["Extracting videos completed.", "No new videos found to add."]);
+		expect(bulkAddLines(1)).toEqual(["Adding new videos to download queue.", "Bulk adding 1 video"]);
+		expect(bulkAddLines(4)).toEqual(["Adding new videos to download queue.", "Bulk adding 4 videos"]);
+		expect([0, 1, 4].map((count) => addedLines(count)[1])).toEqual([
+			"Added 0 videos.",
+			"Added 1 video.",
+			"Added 4 videos.",
+		]);
 	});
 });

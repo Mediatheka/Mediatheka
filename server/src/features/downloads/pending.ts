@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { durationString } from "../../shared/lib/format.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import { getMessage } from "../../shared/runtime/messages.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
@@ -465,11 +466,8 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 
 	/** add_to_pending */
 	async function addToPending(status: string): Promise<number> {
-		if (missing.length === 0) {
-			await progress(["Extracting videos completed.", "No new videos found to add."]);
-			return 0;
-		}
-		await progress(["Adding new videos to download queue.", `Bulk adding ${missing.length} videos`]);
+		await progress(bulkAddLines(missing.length));
+		if (missing.length === 0) return 0;
 		let added = 0;
 		for (const entry of missing) {
 			const row = { ...entry, status, auto_start: autoStart };
@@ -487,7 +485,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			membersRechecks.delete(videoId);
 			added += 1;
 		}
-		await progress(["Adding new videos to the queue completed.", `Added ${added} videos.`]);
+		await progress(addedLines(added));
 		return added;
 	}
 
@@ -533,4 +531,16 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			return { added, entries: channelEntries, failure: channelFailure, discovered: channelDiscovered };
 		},
 	};
+}
+
+/** The task lines before adding found videos to the queue; none found says so instead. */
+export function bulkAddLines(count: number): string[] {
+	return count === 0
+		? ["Extracting videos completed.", "No new videos found to add."]
+		: ["Adding new videos to download queue.", `Bulk adding ${countOf(count, "video", "videos")}`];
+}
+
+/** The task lines once the found videos are in the queue. */
+export function addedLines(added: number): string[] {
+	return ["Adding new videos to the queue completed.", `Added ${countOf(added, "video", "videos")}.`];
 }

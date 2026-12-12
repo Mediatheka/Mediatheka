@@ -104,7 +104,11 @@ export async function startNext(
 			await endClaim(tx, claim, "failed", result);
 			return { delivery: undefined };
 		}
-		await tx.rows(sql`UPDATE task_run SET status = 'STARTED' WHERE task_id = ${taskId}`);
+		// A run queued before task_run kept its data gets it now, so a failure can be retried the same way.
+		await tx.rows(sql`
+			UPDATE task_run SET status = 'STARTED', data = coalesce(data, ${JSON.stringify(valid.data ?? {})}::jsonb)
+			WHERE task_id = ${taskId}
+		`);
 		log(`Task ${name} id=${taskId} started`);
 		return { definition, delivery: { claim, name, taskId, data: valid.data, attempt } };
 	});

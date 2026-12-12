@@ -269,9 +269,7 @@ test('secondary and admin actions share the muted secondary variant', () => {
     ['pages/Channels.tsx', 'Subscribe all'],
     ['components/ChannelRequests.tsx', 'Reject'],
     ['components/DownloadItem.tsx', 'Ignore <span'],
-    ['components/DownloadItem.tsx', 'Force ignore'],
     ['components/SettingsBackups.tsx', 'Download'],
-    ['pages/Activity.tsx', 'Filter'],
     ['pages/Activity.tsx', 'Show history'],
     ['pages/Activity.tsx', 'Dismiss'],
     ['components/ActivityIndicator.tsx', 'Open activity'],
@@ -306,7 +304,6 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
     ['components/SettingsBackups.tsx', "'Working…' : 'Delete'"],
     ['components/ApiTokenSetting.tsx', 'Revoke'],
     ['components/CookieSetting.tsx', 'Revoke'],
-    ['pages/Activity.tsx', 'Confirm forget'],
   ])
     assert.equal(button(file, text).attrs.variant, '"destructive"', file + ': ' + text);
   assert.equal(

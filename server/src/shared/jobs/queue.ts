@@ -64,7 +64,8 @@ export function createTaskQueue({ database, boss, jobs }: { database: Database; 
 			const taskId = randomUUID();
 			const work = async (tx: Executor) => {
 				await tx.rows(sql`
-					INSERT INTO task_run (task_id, name, status, interruptions) VALUES (${taskId}, ${name}, 'PENDING', 0)
+					INSERT INTO task_run (task_id, name, status, interruptions, data)
+					VALUES (${taskId}, ${name}, 'PENDING', 0, ${JSON.stringify(parsed ?? {})}::jsonb)
 				`);
 				await sendJob(boss, tx, name, { task_id: taskId, data: parsed }, { id: taskId });
 			};

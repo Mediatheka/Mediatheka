@@ -1,6 +1,7 @@
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { defineJob, type JobDefinition } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import type { PlaylistArt } from "../playlists/index.ts";
@@ -101,7 +102,7 @@ export function maintenanceJobs(deps: MaintenanceJobsDeps): JobDefinition[] {
 				},
 				task,
 			);
-			return checked ? `Checked availability for ${checked} videos.` : null;
+			return availabilitySummary(checked);
 		}),
 		defineJob("thumbnail_check", thumbnailCheckData, async (_data, task) => {
 			await validateThumbnails(thumbnailDeps);
@@ -128,4 +129,9 @@ export function filesystemJobs(deps: MaintenanceDeps): JobDefinition[] {
 			positional: ["ignore_error", "prefer_local"],
 		}),
 	];
+}
+
+/** The check_video_availability result: how many videos it checked, nothing when none. */
+export function availabilitySummary(checked: number): string | null {
+	return checked ? `Checked availability for ${countOf(checked, "video", "videos")}.` : null;
 }

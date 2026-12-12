@@ -1,15 +1,13 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  downloadPage,
   assertDownloadResponse,
   assertTaskNotifications,
   pollWhileActive,
   taskPercent,
+  downloadStep,
   taskTransition,
-  downloadPreviousPage,
-  downloadQueryKey,
-  downloadBulkScope,
+  runDownloadTask,
 } from '../src/new/lib/download.ts';
 
 import { readFileSync } from 'node:fs';
@@ -39,7 +37,6 @@ test('backend first/two-page/final navigation preserves false sentinel', () => {
   const single = assertDownloadResponse({ status: 200, data: { data: [], paginate: base } });
   assert.equal(single.paginate.last_page, false);
   assert.equal(nextPage(base), undefined);
-  assert.equal(downloadPreviousPage(0), undefined);
   const first = { ...base, total_hits: 20, last_page: 2 };
   assert.equal(nextPage(first), 2);
   const final = { ...base, total_hits: 20, current_page: 2, page_from: 12, prev_pages: [] };
@@ -47,30 +44,10 @@ test('backend first/two-page/final navigation preserves false sentinel', () => {
     assertDownloadResponse({ status: 200, data: { data: [], paginate: final } }).paginate.last_page,
     false,
   );
-  assert.equal(downloadPreviousPage(2), 1);
   assert.equal(nextPage(final), undefined);
   assert.equal(nextPage({ ...first, last_page: 4, next_pages: [2, 3] }), 2);
 });
-test('query identities include every filter and deletion scope excludes unsupported filters', () => {
-  const key = downloadQueryKey(0, 'A', null, null, 'title');
-  assert.notEqual(key, downloadQueryKey(0, 'B', null, null, 'title'));
-  assert.notEqual(key, downloadQueryKey(0, 'A', null, 'true', 'title'));
-  assert.equal(downloadBulkScope('A', 'videos'), 'status: pending; channel: A; type: videos');
-  assert.equal(
-    downloadBulkScope(null, null, 'true'),
-    'status: pending; channel: all; type: all; error: true',
-  );
-  assert.equal(
-    downloadBulkScope(null, 'streams'),
-    'status: pending; channel: all; type: live streams',
-  );
-});
-
 test('download API payload, pagination, and notification validation', () => {
-  assert.equal(downloadPage('3'), 3);
-  assert.equal(downloadPage('0'), 0);
-  assert.equal(downloadPage('3.2'), 0);
-  assert.equal(downloadPage(null), 0);
   const record = {
     youtube_id: 'video-id',
     title: 'Title',
@@ -184,11 +161,24 @@ test('polling continues while active and does not consume or reschedule after cl
 });
 
 test('task transitions report finished runs and advancing downloads; percent is clamped', () => {
-  const a = { youtube_id: 'a' };
+  const a = { group: 'download:run', youtube_id: 'a' };
   const plain = {};
   assert.deepEqual(taskTransition([], []), { finished: false, advanced: false });
   assert.deepEqual(taskTransition([a], [a]), { finished: false, advanced: false });
-  assert.deepEqual(taskTransition([a], [{ youtube_id: 'b' }]), { finished: false, advanced: true });
+  assert.deepEqual(taskTransition([a], [{ ...a, youtube_id: 'b' }]), {
+    finished: false,
+    advanced: true,
+  });
+  // An audiobook download names a video too; its next part does not advance a download run.
+  const book = { group: 'audiobook:download', youtube_id: 'p1' };
+  assert.deepEqual(taskTransition([book, a], [{ ...book, youtube_id: 'p2' }, a]), {
+    finished: false,
+    advanced: false,
+  });
+  assert.deepEqual(taskTransition([book, a], [book, { ...a, youtube_id: 'b' }]), {
+    finished: false,
+    advanced: true,
+  });
   assert.deepEqual(taskTransition([a], [plain]), { finished: false, advanced: true });
   assert.deepEqual(taskTransition([plain], []), { finished: true, advanced: true });
   assert.deepEqual(taskTransition([plain], [a]), { finished: false, advanced: false });
@@ -206,4 +196,43 @@ test('task transitions report finished runs and advancing downloads; percent is 
   };
   assert.deepEqual(assertTaskNotifications([task]), [task]);
   assert.throws(() => assertTaskNotifications([{ ...task, youtube_id: 1 }]), /Invalid task/);
+});
+
+test('a download names its step once, without the title or a repeated percentage', () => {
+  assert.equal(
+    downloadStep(['Processing Video: A title: with colons', 'Move downloaded file to archive']),
+    'Move downloaded file to archive',
+  );
+  assert.equal(
+    downloadStep(['A title', '45.3% of 120.5 MB at 3.2 MB/s - time left: 00:30']),
+    'Downloading 120.5 MB at 3.2 MB/s, 00:30 left',
+  );
+  assert.equal(
+    downloadStep(['A title', ' 45.3% of ~98.1 MB at 950 B/s - time left: 1:01:02']),
+    'Downloading ~98.1 MB at 950 B/s, 1:01:02 left',
+  );
+  assert.equal(
+    downloadStep(['A title', '0.1% of 4.0 kB at 1.5 GB/s - time left: 00:00']),
+    'Downloading 4.0 kB at 1.5 GB/s, 00:00 left',
+  );
+  // yt-dlp's own binary strings, as Django wrote them, read in SI units too.
+  assert.equal(
+    downloadStep(['A title', ' 45.3% of ~ 98.10MiB at  1.20MiB/s - time left: 01:02']),
+    'Downloading ~102.9 MB at 1.3 MB/s, 01:02 left',
+  );
+  assert.equal(downloadStep(['A title', '1.0% of N/A at N/A - time left: Unknown']), 'Downloading');
+  assert.equal(
+    downloadStep(['A title', '1.0% of 2.0 TB at N/A - time left: Unknown']),
+    'Downloading 2.0 TB',
+  );
+  assert.equal(downloadStep(['A title', 'processing']), 'Downloading');
+});
+
+test("an expanded run follows its own notification, not another task's video", () => {
+  const book = { id: 'b1', group: 'audiobook:download', youtube_id: 'part1' };
+  const run = { id: 'r1', group: 'download:run', youtube_id: 'vid1' };
+  const other = { id: 'r2', group: 'download:run', youtube_id: 'vid2' };
+  assert.equal(runDownloadTask([book, other, run], 'r1'), run);
+  assert.equal(runDownloadTask([book], 'b1'), undefined);
+  assert.equal(runDownloadTask([book, run], 'scheduled'), undefined);
 });

@@ -141,7 +141,7 @@ describe("a run", () => {
 			// The stop is visible at once, before the handler returns.
 			expect((await readTaskRun(database, "t5"))?.status).toBe("REVOKED");
 			checkpoints.push(await context.checkpoint());
-			return "downloaded 1 video(s).";
+			return "downloaded 1 video.";
 		});
 		await runNext(job);
 		expect(checkpoints).toEqual([false, true, true]);

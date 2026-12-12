@@ -5,8 +5,7 @@ import type { ChannelType } from '../../pages/Channels';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
-import humanFileSize from '../../functions/humanFileSize';
-import bitsToBytes from '../../functions/bitsToBytes';
+import humanFileSize, { humanBitrate } from '../../functions/humanFileSize';
 import capitalizeFirstLetter from '../../functions/capitalizeFirstLetter';
 import { PlayerText } from './PlayerText';
 import Routes from '../routes';
@@ -167,7 +166,7 @@ export default function VideoDetails({
                         {[
                           stream.codec,
                           stream.width ? `${stream.width}×${stream.height}` : undefined,
-                          `${humanFileSize(bitsToBytes(stream.bitrate))}/s`,
+                          stream.bitrate ? humanBitrate(stream.bitrate) : undefined,
                         ]
                           .filter(Boolean)
                           .join(' · ')}

@@ -20,11 +20,13 @@ function load(path, requireStub = () => ({})) {
 }
 
 const setup = load('../src/new/lib/setup.ts');
+const plural = load('../src/new/lib/plural.ts');
 const origins = load('../src/new/lib/origins.ts', () => ({ requestJson: () => {} }));
 const jsx = (type, props) => ({ type, props });
 const screens = load('../src/new/components/SetupSteps.tsx', name => {
   if (name === 'react/jsx-runtime') return { jsx, jsxs: jsx, Fragment: 'Fragment' };
   if (name === '../lib/setup') return setup;
+  if (name === '../lib/plural') return plural;
   // UI components and icons render as their names.
   return new Proxy({}, { get: (_, key) => key });
 });

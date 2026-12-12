@@ -57,10 +57,8 @@ PROGRESS_FIELDS = (
 	"downloaded_bytes",
 	"total_bytes",
 	"total_bytes_estimate",
+	"speed",
 	"_percent_str",
-	"_total_bytes_str",
-	"_total_bytes_estimate_str",
-	"_speed_str",
 	"_eta_str",
 )
 

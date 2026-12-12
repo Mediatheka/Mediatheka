@@ -8,6 +8,7 @@ import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
 import { pageSizeOf } from "../channels/service.ts";
+import { finishedVideos } from "./runs.ts";
 import {
 	type DownloadList,
 	type DownloadWire,
@@ -102,114 +103,128 @@ export function downloadsRouter({
 			.post(`/api/channel/${CHANNEL_ID}/title-filter/apply/`, auth, requireAdmin, apply(mediaDir))
 			.post("/api/title-filter/apply/", auth, requireAdmin, apply(mediaDir));
 	}
-	return router
-		.post(`/api/channel/${CHANNEL_ID}/title-filter/titles/`, auth, requireAdmin, titles)
-		.post("/api/title-filter/titles/", auth, requireAdmin, titles)
-		.get("/api/download/", auth, requireAdmin, async (c) => {
-			const query = QueryDict.fromUrl(c.req.url);
-			const parsed = parseListQuery(query);
-			if (!parsed.ok) return c.json(parsed.errors, 400);
-			let window: ReturnType<typeof pageWindow>;
-			try {
-				// A reason's group on the Ignored videos pages can hold more rows than Django's result window, and
-				// each of them must stay reachable; every other list, the pending queue too, keeps the window.
-				window = pageWindow(query, await pageSizeOf(database.db, c.get("userId")), {
-					unbounded: parsed.value.filter === "ignore" && parsed.value.ignore_reason !== undefined,
+	return (
+		router
+			.post(`/api/channel/${CHANNEL_ID}/title-filter/titles/`, auth, requireAdmin, titles)
+			.post("/api/title-filter/titles/", auth, requireAdmin, titles)
+			.get("/api/download/", auth, requireAdmin, async (c) => {
+				const query = QueryDict.fromUrl(c.req.url);
+				const parsed = parseListQuery(query);
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				let window: ReturnType<typeof pageWindow>;
+				try {
+					// A reason's group on the Ignored videos pages can hold more rows than Django's result window, and
+					// each of them must stay reachable; every other list, the pending queue too, keeps the window.
+					window = pageWindow(query, await pageSizeOf(database.db, c.get("userId")), {
+						unbounded: parsed.value.filter === "ignore" && parsed.value.ignore_reason !== undefined,
+					});
+				} catch (error) {
+					if (error instanceof PageWindowError) return c.json(error.body, 400);
+					throw error;
+				}
+				const { rows, count } = await listDownloads(database, parsed.value, window);
+				return c.json({ data: rows, paginate: window.finish(count) } satisfies DownloadList);
+			})
+			.post("/api/download/", auth, requireAdmin, async (c) => {
+				const body = await readBody(c.req.raw);
+				if ("status" in body) return c.json({ detail: body.detail }, body.status);
+				const items = parseAddList(body.data as Json);
+				if (!items.ok) return c.json(items.errors, 400);
+				const flags = parseAddQuery(QueryDict.fromUrl(c.req.url));
+				if (!flags.ok) return c.json(flags.errors, 400);
+				const pending = items.value.filter((item) => item.status === "pending").map((item) => item.youtube_id);
+				console.info(`Download queue addition requested: items=${pending.length}`);
+				const taskId = await enqueue("extract_download", {
+					youtube_ids: pending.join(" "),
+					auto_start: flags.value.autostart ?? null,
+					flat: flags.value.flat ?? false,
+					force: flags.value.force ?? false,
 				});
-			} catch (error) {
-				if (error instanceof PageWindowError) return c.json(error.body, 400);
-				throw error;
-			}
-			const { rows, count } = await listDownloads(database, parsed.value, window);
-			return c.json({ data: rows, paginate: window.finish(count) } satisfies DownloadList);
-		})
-		.post("/api/download/", auth, requireAdmin, async (c) => {
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			const items = parseAddList(body.data as Json);
-			if (!items.ok) return c.json(items.errors, 400);
-			const flags = parseAddQuery(QueryDict.fromUrl(c.req.url));
-			if (!flags.ok) return c.json(flags.errors, 400);
-			const pending = items.value.filter((item) => item.status === "pending").map((item) => item.youtube_id);
-			console.info(`Download queue addition requested: items=${pending.length}`);
-			const taskId = await enqueue("extract_download", {
-				youtube_ids: pending.join(" "),
-				auto_start: flags.value.autostart ?? null,
-				flat: flags.value.flat ?? false,
-				force: flags.value.force ?? false,
-			});
-			return c.json({ message: "add to queue task started", task_id: taskId, status: "PENDING" } satisfies StartedTask);
-		})
-		.patch("/api/download/", auth, requireAdmin, async (c) => {
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			const update = parseBulkUpdate(body.data as Json);
-			if (!update.ok) return c.json(update.errors, 400);
-			const query = parseBulkQuery(QueryDict.fromUrl(c.req.url));
-			if (!query.ok) return c.json(query.errors, 400);
-			const newStatus = update.value.status;
-			await updateBulk(
-				database,
-				{
-					status: query.value.filter,
-					channel: query.value.channel,
-					vid_type: query.value.vid_type,
-					error: query.value.error,
-				},
-				newStatus,
-			);
-			if (newStatus === "priority") await enqueue("download_pending", { auto_only: true });
-			return c.body(null, 204);
-		})
-		.delete("/api/download/", auth, requireAdmin, async (c) => {
-			const query = parseFilterQuery(QueryDict.fromUrl(c.req.url));
-			if (!query.ok) return c.json(query.errors, 400);
-			const { filter, channel, vid_type } = query.value;
-			await deleteBulk(database, { status: filter, channel, vid_type });
-			return c.body(null, 204);
-		})
-		.all("/api/download/", auth, requireAdmin, methodNotAllowed("GET, POST, PATCH, DELETE, HEAD, OPTIONS"))
-		.get("/api/download/aggs/", auth, requireAdmin, async (c) => {
-			const query = parseFilterQuery(QueryDict.fromUrl(c.req.url));
-			if (!query.ok) return c.json(query.errors, 400);
-			return c.json(await downloadAggs(database, query.value.filter));
-		})
-		.all("/api/download/aggs/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
-		.get("/api/download/ignored/", auth, requireAdmin, async (c) => {
-			// Not in Django: the counts behind Settings → Downloads and a channel's Filter & Ignore tab.
-			const query = parseIgnoredQuery(QueryDict.fromUrl(c.req.url));
-			if (!query.ok) return c.json(query.errors, 400);
-			const channel = query.value.channel_unknown ? "" : query.value.channel;
-			return c.json((await ignoredSummary(database, channel, query.value.search)) satisfies IgnoredSummary);
-		})
-		.all("/api/download/ignored/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
-		.get(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
-			const row = await findDownload(database, c.req.param("video_id"));
-			if (!row) return c.json(NOT_FOUND, 404);
-			return c.json(downloadWire(row) satisfies DownloadWire);
-		})
-		.post(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
-			const videoId = c.req.param("video_id");
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			const parsed = parseItemUpdate(body.data as Json);
-			if (!parsed.ok) return c.json(parsed.errors, 400);
-			const { status } = parsed.value;
-			if (status === "ignore-force") {
-				await enqueue("extract_download", { youtube_ids: videoId, status: "ignore" });
+				return c.json({
+					message: "add to queue task started",
+					task_id: taskId,
+					status: "PENDING",
+				} satisfies StartedTask);
+			})
+			.patch("/api/download/", auth, requireAdmin, async (c) => {
+				const body = await readBody(c.req.raw);
+				if ("status" in body) return c.json({ detail: body.detail }, body.status);
+				const update = parseBulkUpdate(body.data as Json);
+				if (!update.ok) return c.json(update.errors, 400);
+				const query = parseBulkQuery(QueryDict.fromUrl(c.req.url));
+				if (!query.ok) return c.json(query.errors, 400);
+				const newStatus = update.value.status;
+				await updateBulk(
+					database,
+					{
+						status: query.value.filter,
+						channel: query.value.channel,
+						vid_type: query.value.vid_type,
+						error: query.value.error,
+					},
+					newStatus,
+				);
+				if (newStatus === "priority") await enqueue("download_pending", { auto_only: true });
+				return c.body(null, 204);
+			})
+			.delete("/api/download/", auth, requireAdmin, async (c) => {
+				const query = parseFilterQuery(QueryDict.fromUrl(c.req.url));
+				if (!query.ok) return c.json(query.errors, 400);
+				const { filter, channel, vid_type } = query.value;
+				await deleteBulk(database, { status: filter, channel, vid_type });
+				return c.body(null, 204);
+			})
+			.all("/api/download/", auth, requireAdmin, methodNotAllowed("GET, POST, PATCH, DELETE, HEAD, OPTIONS"))
+			// Not in Django: every video of a download run in one answer, what it worked on in that order, then
+			// what is still to come in queue order. Here rather than in the task routes because it reads the download and
+			// video tables. "scheduled" names the next scheduled run.
+			.get("/api/task/runs/:task_id{[-a-zA-Z0-9_]+}/videos/", auth, requireAdmin, async (c) => {
+				const task = c.req.param("task_id");
+				const pending = await listDownloads(database, { filter: "pending", error: null, channel_unknown: false, task });
+				return c.json({ done: await finishedVideos(database, task), pending: pending.rows });
+			})
+			.get("/api/download/aggs/", auth, requireAdmin, async (c) => {
+				const query = parseFilterQuery(QueryDict.fromUrl(c.req.url));
+				if (!query.ok) return c.json(query.errors, 400);
+				return c.json(await downloadAggs(database, query.value.filter));
+			})
+			.all("/api/download/aggs/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
+			.get("/api/download/ignored/", auth, requireAdmin, async (c) => {
+				// Not in Django: the counts behind Settings → Downloads and a channel's Filter & Ignore tab.
+				const query = parseIgnoredQuery(QueryDict.fromUrl(c.req.url));
+				if (!query.ok) return c.json(query.errors, 400);
+				const channel = query.value.channel_unknown ? "" : query.value.channel;
+				return c.json((await ignoredSummary(database, channel, query.value.search)) satisfies IgnoredSummary);
+			})
+			.all("/api/download/ignored/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
+			.get(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
+				const row = await findDownload(database, c.req.param("video_id"));
+				if (!row) return c.json(NOT_FOUND, 404);
+				return c.json(downloadWire(row) satisfies DownloadWire);
+			})
+			.post(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
+				const videoId = c.req.param("video_id");
+				const body = await readBody(c.req.raw);
+				if ("status" in body) return c.json({ detail: body.detail }, body.status);
+				const parsed = parseItemUpdate(body.data as Json);
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				const { status } = parsed.value;
+				if (status === "ignore-force") {
+					await enqueue("extract_download", { youtube_ids: videoId, status: "ignore" });
+					return c.json({ status });
+				}
+				if (!(await findDownload(database, videoId))) return c.json(NOT_FOUND, 404);
+				console.info(`${videoId}: change status to ${status}`);
+				await updateStatus(database, videoId, status);
+				if (status === "priority") await enqueue("download_pending", { auto_only: true });
 				return c.json({ status });
-			}
-			if (!(await findDownload(database, videoId))) return c.json(NOT_FOUND, 404);
-			console.info(`${videoId}: change status to ${status}`);
-			await updateStatus(database, videoId, status);
-			if (status === "priority") await enqueue("download_pending", { auto_only: true });
-			return c.json({ status });
-		})
-		.delete(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
-			const videoId = c.req.param("video_id");
-			console.info(`${videoId}: delete from queue`);
-			await deleteDownload(database, videoId);
-			return c.body(null, 204);
-		})
-		.all(`/api/download/${ID}/`, auth, requireAdmin, methodNotAllowed("GET, POST, DELETE, HEAD, OPTIONS"));
+			})
+			.delete(`/api/download/${ID}/`, auth, requireAdmin, async (c) => {
+				const videoId = c.req.param("video_id");
+				console.info(`${videoId}: delete from queue`);
+				await deleteDownload(database, videoId);
+				return c.body(null, 204);
+			})
+			.all(`/api/download/${ID}/`, auth, requireAdmin, methodNotAllowed("GET, POST, DELETE, HEAD, OPTIONS"))
+	);
 }

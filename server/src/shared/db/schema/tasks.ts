@@ -1,5 +1,16 @@
 import { sql } from "drizzle-orm";
-import { bigint, check, index, jsonb, pgTable, smallint, text, timestamp, varchar } from "drizzle-orm/pg-core";
+import {
+	bigint,
+	check,
+	index,
+	jsonb,
+	pgTable,
+	primaryKey,
+	smallint,
+	text,
+	timestamp,
+	varchar,
+} from "drizzle-orm/pg-core";
 import { safeInteger } from "./safe-integer.ts";
 
 export const taskRun = pgTable(
@@ -21,11 +32,33 @@ export const taskRun = pgTable(
 		// Target-only: when this failure stopped counting as open: an administrator dismissed it for everyone, or
 		// the history cleanup recorded that a later success cleared it before removing that success. Null otherwise.
 		acknowledgedAt: timestamp("acknowledged_at", { withTimezone: true }),
+		// Target-only: the job data the run was queued with, so a failed run can start again the same way.
+		// Null for runs queued before it was kept.
+		data: jsonb("data"),
 	},
 	(t) => [
 		safeInteger("task_run", t.id),
 		check("task_run_interruptions_check", sql`${t.interruptions} >= 0`),
 		index("task_run_task_id_like_idx").on(t.taskId.op("varchar_pattern_ops")),
+	],
+);
+
+// Target-only: the videos a download run took on when it started. A run owns them until it ends; finished_at
+// marks the ones it worked on (downloaded, ignored or failed). Waiting runs own nothing yet: which pending videos they
+// will take follows from the queue (features/downloads/runs.ts). The video ID has no foreign key: a downloaded video
+// leaves the download table, a forgotten one leaves both.
+export const taskRunVideo = pgTable(
+	"task_run_video",
+	{
+		taskId: varchar("task_id", { length: 64 })
+			.notNull()
+			.references(() => taskRun.taskId, { onDelete: "cascade" }),
+		videoId: varchar("video_id", { length: 64 }).notNull(),
+		finishedAt: timestamp("finished_at", { withTimezone: true }),
+	},
+	(t) => [
+		primaryKey({ columns: [t.taskId, t.videoId], name: "task_run_video_pkey" }),
+		index("task_run_video_video_id_idx").on(t.videoId),
 	],
 );
 

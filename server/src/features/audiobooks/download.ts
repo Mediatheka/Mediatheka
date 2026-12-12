@@ -4,6 +4,7 @@ import { and, eq, ne } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { audiobook, audiobookPart } from "../../shared/db/schema/index.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { type YtDlp, YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
 import {
 	type AudioTools,
@@ -350,7 +351,7 @@ export function createAudiobookDownloader(deps: AudiobookJobDeps) {
 			return TURNED_OFF;
 		}
 		await finish(bookId, cover);
-		return downloaded ? `downloaded ${downloaded} part(s) of ${book.title}` : null;
+		return partsSummary(downloaded, book.title);
 	}
 
 	/** Appends the new videos of followed playlists as parts and queues their download. */
@@ -429,7 +430,7 @@ export function createAudiobookDownloader(deps: AudiobookJobDeps) {
 				console.warn(`audiobook ${listed.id}: playlist check failed: ${error instanceof Error ? error.name : "error"}`);
 			}
 		}
-		const summary = added ? `added ${added} part(s) to ${grown} audiobook(s)` : null;
+		const summary = playlistSummary(added, grown);
 		return stopped ? [summary, TURNED_OFF].filter(Boolean).join("; ") : summary;
 	}
 
@@ -545,4 +546,14 @@ export async function resetParts(executor: Executor, bookId: number): Promise<vo
 		.update(audiobookPart)
 		.set({ status: "pending", error: null })
 		.where(and(eq(audiobookPart.bookId, bookId), ne(audiobookPart.status, "ready")));
+}
+
+/** A book download's result: how many of its parts came down, nothing when none. */
+export function partsSummary(downloaded: number, title: string): string | null {
+	return downloaded ? `downloaded ${countOf(downloaded, "part", "parts")} of ${title}` : null;
+}
+
+/** The playlist check's result: the parts it appended and to how many books, nothing when none. */
+export function playlistSummary(added: number, grown: number): string | null {
+	return added ? `added ${countOf(added, "part", "parts")} to ${countOf(grown, "audiobook", "audiobooks")}` : null;
 }

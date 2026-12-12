@@ -663,7 +663,7 @@ describe("round 4", () => {
 		]);
 		const h2 = h as unknown as { youtube: { ytdlp: { listEntries: unknown } } };
 		h2.youtube.ytdlp.listEntries = async () => ({ ok: true, value: playlist });
-		expect(await h.downloader.checkPlaylists()).toBe("added 1 part(s) to 1 audiobook(s)");
+		expect(await h.downloader.checkPlaylists()).toBe("added 1 part to 1 audiobook");
 		expect((await detail(h, followed.id)).part_count).toBe(MAX_PARTS);
 
 		// A lookup of a longer playlist says so before anything is created.
@@ -832,7 +832,7 @@ describe("decisions under the lock", () => {
 			}
 		};
 		h.queued.length = 0;
-		expect(await h.downloader.checkPlaylists()).toBe("added 1 part(s) to 1 audiobook(s)");
+		expect(await h.downloader.checkPlaylists()).toBe("added 1 part to 1 audiobook");
 		expect((await detail(h, kept.id)).parts.map((part) => part.youtube_id)).toEqual([V2, V4]);
 		expect((await detail(h, unfollowed.id)).parts.map((part) => part.youtube_id)).toEqual([V2]);
 		expect(h.queued).toEqual([{ name: "download_audiobook", data: { book_id: kept.id } }]);

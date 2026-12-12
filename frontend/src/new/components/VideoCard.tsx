@@ -19,7 +19,7 @@ import useCanManageApp from '../../functions/useCanManageApp';
 import NewRoutes from '../routes';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Button } from '../ui/button';
-import { Badge } from '../ui/badge';
+import { TypeBadge } from './TypeBadge';
 import { Progress } from '../ui/progress';
 import { assertResponse, isoDate, progress } from '../videoMetadata';
 import { duration, videoTypeLabel } from '../lib/videoMetadata';
@@ -77,7 +77,6 @@ export default function VideoCard({
   const [failed, setFailed] = useState<CardAction>();
   const [pending, setPending] = useState(false);
   const hasProgress = video.player.position > 0;
-  const typeLabel = video.vid_type === 'videos' ? undefined : videoTypeLabel(video.vid_type);
   const href = NewRoutes.Video(video.youtube_id);
   const run = async (action: CardAction) => {
     if (pending) return;
@@ -157,7 +156,9 @@ export default function VideoCard({
           >
             {video.channel.channel_name}
           </Link>
-          {typeLabel && <Badge variant="secondary">{typeLabel}</Badge>}
+          {video.vid_type !== 'videos' && videoTypeLabel(video.vid_type) && (
+            <TypeBadge type={video.vid_type} />
+          )}
           <time dateTime={video.published}>{isoDate(video.published)}</time>
         </>
       }

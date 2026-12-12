@@ -66,6 +66,7 @@ import {
   useAudiobookPlayer,
   useBookPlaying,
 } from '../lib/audiobookPlayer';
+import { countOf } from '../lib/plural';
 
 /**
  * Play, Resume or Listen again for one book, or Pause while it plays in the bar: every play control for a book (its
@@ -738,7 +739,7 @@ export function BookSheet({
               <dt className="text-muted-foreground">Length</dt>
               <dd>
                 {duration(shown.duration)}
-                {shown.part_count > 1 && ` · ${shown.part_count} parts`}
+                {shown.part_count > 1 && ` · ${countOf(shown.part_count, 'part', 'parts')}`}
               </dd>
               {shown.series && (
                 <>

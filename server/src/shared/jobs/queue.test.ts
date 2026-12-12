@@ -144,7 +144,7 @@ describe.each(backends)("the job queue on $name", (backend) => {
 					checks++;
 					await sleep(20);
 				}
-				return "downloaded 0 video(s).";
+				return "downloaded 2 videos.";
 			}),
 		]);
 		const taskId = await queue.enqueue(DOWNLOAD_TASK, {});

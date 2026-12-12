@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { defineJob, type JobContext, type JobDefinition } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import type { ResolveChannel } from "../../shared/lib/url-parser.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { keepPlaylistArt, type PlaylistArt, refreshPlaylist } from "../playlists/index.ts";
@@ -102,7 +103,7 @@ export function subscriptionJobs(deps: SubscriptionJobsDeps): JobDefinition[] {
 					? await findDue(scanDeps, task)
 					: await scanSubscriptions(scanDeps, data.automatic, task);
 			if (added && autoStart) await deps.enqueue("download_pending", { auto_only: true });
-			return added ? `Found ${added} videos to add to the queue.` : null;
+			return added ? `Found ${countOf(added, "video", "videos")} to add to the queue.` : null;
 		}),
 		defineJob(
 			"subscribe_to",

@@ -23,7 +23,10 @@ function load(path, imports = {}) {
 }
 const plain = value => JSON.parse(JSON.stringify(value));
 const settingsStats = load('../src/new/lib/settingsStats.ts');
-const start = load('../src/new/lib/start.ts', { './settingsStats': settingsStats });
+const start = load('../src/new/lib/start.ts', {
+  './settingsStats': settingsStats,
+  './plural': load('../src/new/lib/plural.ts'),
+});
 const today = new Date(2026, 11, 11, 9, 30);
 const raw = {
   video: { doc_count: 1200, duration: 7200 * 100, media_size: 2.5e12, duration_str: '200h' },

@@ -551,6 +551,7 @@ if (role === "worker") {
 		search: { database, storage },
 		tasks: createTaskService({
 			database,
+			timeZone: env.TZ,
 			queue: {
 				enqueue,
 				requestStop: queue.requestStop,

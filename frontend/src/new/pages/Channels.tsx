@@ -170,7 +170,7 @@ export default function Channels() {
       ) : (
         <ChannelsList channels={filteredChannels} refresh={refresh} />
       )}
-      <CollectionFooter list={list} noun="channels" />
+      <CollectionFooter list={list} noun={['channel', 'channels']} />
     </main>
   );
 }

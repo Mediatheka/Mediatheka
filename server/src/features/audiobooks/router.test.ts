@@ -268,7 +268,7 @@ describe("download", () => {
 
 		// The playlist grows at its top (newest first); the check appends at the end of the book.
 		playlists[PL] = listing([V1, V4, V3, V2]);
-		expect(await h.downloader.checkPlaylists()).toBe("added 1 part(s) to 1 audiobook(s)");
+		expect(await h.downloader.checkPlaylists()).toBe("added 1 part to 1 audiobook");
 		expect(h.queued).toHaveLength(1);
 		await h.runQueued();
 		expect(await files(h.root, folder)).toEqual([
@@ -322,7 +322,7 @@ describe("download", () => {
 		const book = (await created.json()) as BookDetail;
 		await h.runQueued();
 		playlists[PL] = listing([V2, V3, V4]);
-		expect(await h.downloader.checkPlaylists()).toBe("added 1 part(s) to 1 audiobook(s)");
+		expect(await h.downloader.checkPlaylists()).toBe("added 1 part to 1 audiobook");
 		const grown = (await (await h.request(`/api/audiobooks/${book.id}/`)).json()) as BookDetail;
 		// Read at the end, filed in the playlist's middle.
 		expect(grown.parts.map((part) => [part.position, part.youtube_id, part.source_position])).toEqual([

@@ -27,6 +27,14 @@ runInNewContext(
   { exports: presets },
 );
 
+const plural = {};
+runInNewContext(
+  ts.transpileModule(readFileSync(new URL('../src/new/lib/plural.ts', import.meta.url), 'utf8'), {
+    compilerOptions: { module: ts.ModuleKind.CommonJS },
+  }).outputText,
+  { exports: plural },
+);
+
 const metadata = {};
 runInNewContext(
   ts.transpileModule(
@@ -99,6 +107,7 @@ function mount(saved) {
         };
       if (name === '../videoMetadata') return metadata;
       if (name === '../lib/channelPresets') return presets;
+      if (name === '../lib/plural') return plural;
       if (name === 'lucide-react') return new Proxy({}, { get: (_, icon) => icon });
       if (name === './useConfirm')
         return {

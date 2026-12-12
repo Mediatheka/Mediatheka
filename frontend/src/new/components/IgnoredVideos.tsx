@@ -20,9 +20,10 @@ import { Collection } from './Collection';
 import { DownloadItem } from './DownloadItem';
 import { useSettled } from '../lib/useSettled';
 import { PinnedSearch } from './PinnedSearch';
+import { countOf, plural } from '../lib/plural';
 
 const number = new Intl.NumberFormat();
-const videosText = (count: number) => `${number.format(count)} ${count === 1 ? 'video' : 'videos'}`;
+const videosText = (count: number) => countOf(count, 'video', 'videos');
 
 /**
  * The ignored download queue entries, grouped by why they are ignored: with a channel ID that channel's,
@@ -84,12 +85,12 @@ export function IgnoredVideos({
           all === undefined
             ? 'Search ignored videos'
             : global
-              ? `Search ${number.format(all)} ignored videos and their channels`
-              : `Search ${number.format(all)} ignored videos of this channel`
+              ? `Search ${countOf(all, 'ignored video', 'ignored videos')} and ${plural(all, 'its channel', 'their channels')}`
+              : `Search ${countOf(all, 'ignored video', 'ignored videos')} of this channel`
         }
         status={
           query && summary && result?.key === key
-            ? `${number.format(summary.total)} ignored ${summary.total === 1 ? 'video' : 'videos'} found.`
+            ? `${countOf(summary.total, 'ignored video', 'ignored videos')} found.`
             : ''
         }
       />
@@ -251,7 +252,7 @@ function IgnoredList({
           ))}
         </Collection>
       )}
-      <CollectionFooter list={list} noun="videos" />
+      <CollectionFooter list={list} noun={['video', 'videos']} />
     </div>
   );
 }

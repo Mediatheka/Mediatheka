@@ -5,33 +5,20 @@ import {
   ChevronUp,
   ChevronDown,
   ListPlus,
-  Eraser,
-  Trash2,
   X,
-  EyeOff,
   History as HistoryIcon,
+  CalendarCog,
 } from 'lucide-react';
-import { type Confirmation, useConfirm } from '../components/useConfirm';
+import NewRoutes from '../routes';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { useSearchParams } from 'react-router-dom';
-import loadDownloadQueue from '../../api/loader/loadDownloadQueue';
-import loadDownloadAggs from '../../api/loader/loadDownloadAggs';
+import { Link, useSearchParams } from 'react-router-dom';
 import updateDownloadQueue from '../../api/actions/updateDownloadQueue';
-import updateDownloadQueueByFilter, {
-  type DownloadQueueStatus,
-} from '../../api/actions/updateDownloadQueueByFilter';
 import updateTaskByName from '../../api/actions/updateTaskByName';
-import loadChannelById from '../../api/loader/loadChannelById';
-import updateChannelOverwrites from '../../api/actions/updateChannelOverwrite';
-import deleteDownloadQueueByFilter from '../../api/actions/deleteDownloadQueueByFilter';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
 import useCanManageApp from '../../functions/useCanManageApp';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
 import { Textarea } from '../ui/textarea';
 import { Checkbox } from '../ui/checkbox';
-import { NativeSelect } from '../ui/native-select';
 import { Card } from '../ui/card';
 import {
   Dialog,
@@ -50,38 +37,40 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '../ui/sheet';
-import { ViewStylesEnum } from '../../configuration/constants/ViewStyle';
-import {
-  assertDownloadResponse,
-  downloadPage,
-  downloadQueryKey,
-  downloadPreviousPage,
-  downloadBulkScope,
-  pollWhileActive,
-  queueCounts,
-  queueRequest,
-} from '../lib/download';
+import { pollWhileActive, queueRequest, runDownloadTask } from '../lib/download';
 import { requestJson, settingsError } from '../lib/settings';
 import {
+  isDownloadRun,
   keyFinishedGroups,
+  retryRunVideo,
+  retryTaskRun,
   runState,
   runStoppable,
+  runVideosKey,
+  runVideosLabel,
+  scheduledMessage,
+  lastCheckedLabel,
+  validateDueChannels,
+  type DueChannel,
+  scheduleSettingsPath,
+  validateRunVideos,
   validateTaskRuns,
   FINISHED_GROUP_LIMIT,
+  type FinishedVideo,
   type TaskRun,
   type TaskRuns,
 } from '../lib/taskRuns';
-import { nextPage } from '../pagination';
+import { Badge } from '../ui/badge';
 import { DownloadItem } from '../components/DownloadItem';
 import { Collection } from '../components/Collection';
 import { useTaskStop } from '../lib/useTaskStop';
 import { TaskItem } from '../components/TaskItem';
-import { dismissTaskError, useTaskStore } from '../lib/tasks';
-
-import type { DownloadResponseType } from '../lib/download';
+import { dismissTaskError, useTaskStore, type Task } from '../lib/tasks';
+import { countOf } from '../lib/plural';
 
 const number = new Intl.NumberFormat();
-const FILTER_PARAMS = ['channel', 'vid-type', 'error'];
+// Links into the old queue filter, such as a channel's pending downloads, open the first download run.
+const QUEUE_LINK_PARAMS = ['channel', 'vid-type', 'error'];
 
 function List({ children }: { children: ReactNode }) {
   return <Card className="gap-0 divide-y py-0">{children}</Card>;
@@ -121,7 +110,13 @@ function FinishedRun({
 }
 
 /** The full history in a sheet from the right: folded runs, newest first, with their error details. */
-function HistorySheet({ groups }: { groups: TaskRuns['finished'] }) {
+function HistorySheet({
+  groups,
+  retry,
+}: {
+  groups: TaskRuns['finished'];
+  retry: (run: TaskRun) => ReactNode;
+}) {
   const [history, setHistory] = useState(() => ({ groups, rows: keyFinishedGroups(groups) }));
   if (history.groups !== groups) {
     setHistory({ groups, rows: keyFinishedGroups(groups, history.rows) });
@@ -149,6 +144,7 @@ function HistorySheet({ groups }: { groups: TaskRuns['finished'] }) {
                 {earlier.length > 0 &&
                   earlier.map(run => <FinishedRun key={run.task_id} run={run} />)}
               </FinishedRun>
+              {retry(latest) && <div className="mt-2 ps-6">{retry(latest)}</div>}
             </li>
           ))}
         </ul>
@@ -168,14 +164,33 @@ export function HistorySection({
   runs,
   runsError,
   canDismiss,
+  onRetry,
+  retryPending = false,
 }: {
   errors: TaskRun[];
   errorsError?: string;
   runs?: TaskRuns;
   runsError?: string;
   canDismiss: boolean;
+  /** Starts a failed run's task again; administrators only, like dismissing. */
+  onRetry?: (taskId: string) => void;
+  retryPending?: boolean;
 }) {
   const [dismissing, setDismissing] = useState<string>();
+  const retry = (run: TaskRun) =>
+    canDismiss &&
+    onRetry &&
+    run.status === 'FAILURE' && (
+      <Button
+        variant="secondary"
+        disabled={retryPending}
+        aria-label={`Retry ${run.title}`}
+        onClick={() => onRetry(run.task_id)}
+      >
+        <RotateCcw aria-hidden="true" />
+        Retry
+      </Button>
+    );
   const [error, setError] = useState('');
   // The newest finished run that is not already listed above as an open error.
   const listed = new Set(errors.map(run => run.task_id));
@@ -197,10 +212,7 @@ export function HistorySection({
       <h2 id="activity-history" className="text-sm font-medium">
         History
         {errors.length > 0 && (
-          <span className="text-destructive">
-            {' '}
-            · {number.format(errors.length)} {errors.length === 1 ? 'error' : 'errors'}
-          </span>
+          <span className="text-destructive"> · {countOf(errors.length, 'error', 'errors')}</span>
         )}
       </h2>
       {(error || errorsError) && (
@@ -219,15 +231,18 @@ export function HistorySection({
               detail="line"
               action={
                 canDismiss && (
-                  <Button
-                    variant="secondary"
-                    disabled={dismissing !== undefined}
-                    aria-label={`Dismiss ${run.title} error`}
-                    onClick={() => void dismiss(run.task_id)}
-                  >
-                    <X aria-hidden="true" />
-                    Dismiss
-                  </Button>
+                  <>
+                    {retry(run)}
+                    <Button
+                      variant="secondary"
+                      disabled={dismissing !== undefined}
+                      aria-label={`Dismiss ${run.title} error`}
+                      onClick={() => void dismiss(run.task_id)}
+                    >
+                      <X aria-hidden="true" />
+                      Dismiss
+                    </Button>
+                  </>
                 )
               }
             />
@@ -246,10 +261,11 @@ export function HistorySection({
                     result={latest.result}
                     finishedAt={latest.date_done}
                     detail="line"
+                    action={retry(latest)}
                   />
                 )}
               </div>
-              <HistorySheet groups={runs.finished} />
+              <HistorySheet groups={runs.finished} retry={retry} />
             </div>
           </Row>
         ) : runs ? (
@@ -266,21 +282,282 @@ export function HistorySection({
   );
 }
 
-/** What runs and waits right now, in full, with Stop on running tasks that can stop. */
+const OUTCOMES: Record<FinishedVideo['outcome'], string> = {
+  downloaded: 'Finished',
+  ignored: 'Ignored',
+  failed: 'Failed',
+  waiting: 'Back in the queue',
+  removed: 'Removed',
+};
+
+/**
+ * Every video of one download run in one list: what it worked on, then the current one and those to come,
+ * which keep their video actions. task is a run ID or "scheduled".
+ */
 /** @public Loaded by new-activity.mjs through SSR. */
-export function NowSection({ runs, runsError }: { runs?: TaskRuns; runsError?: string }) {
+export function RunVideos({
+  task,
+  revision,
+  videos,
+}: {
+  task: string;
+  revision: number;
+  /** The run's counts on its row; the list reloads when they change. */
+  videos?: { total: number; done: number };
+}) {
+  const [refresh, setRefresh] = useState(0);
+  const [result, setResult] = useState<{
+    key: string;
+    data?: ReturnType<typeof validateRunVideos>;
+    error?: string;
+  }>();
+  const tasks = useTaskStore(state => state.tasks);
+  const taskAdvanced = useTaskStore(state => state.advanced);
+  // The notification of this run, not of another task that names a video, such as an audiobook download.
+  const activeTask = runDownloadTask(tasks, task);
+  const key = runVideosKey(task, revision, refresh, taskAdvanced, videos);
+  const refreshList = useCallback(() => setRefresh(value => value + 1), []);
+  useEffect(() => {
+    let active = true;
+    void requestJson<unknown>(`/api/task/runs/${encodeURIComponent(task)}/videos/`)
+      .then(raw => {
+        if (active) setResult({ key, data: validateRunVideos(raw) });
+      })
+      .catch(caught => {
+        if (active) setResult({ key, error: settingsError(caught) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [task, key]);
+  // A refresh keeps the list on screen until the new one arrives.
+  const data = result?.data;
+  if (!data && result?.error)
+    return (
+      <p role="alert" className="text-sm text-destructive">
+        {result.error}{' '}
+        <Button variant="default" onClick={refreshList}>
+          <RotateCcw aria-hidden="true" />
+          Retry loading videos
+        </Button>
+      </p>
+    );
+  if (!data)
+    return (
+      <p role="status" className="text-sm text-muted-foreground">
+        Loading videos…
+      </p>
+    );
+  return (
+    <div className="space-y-2">
+      {result?.key === key && result.error && (
+        <p role="alert" className="text-sm text-destructive">
+          {result.error}
+        </p>
+      )}
+      <RunVideoList {...data} task={activeTask} refresh={refreshList} />
+    </div>
+  );
+}
+
+/** Downloads a failed video again: it moves to the front of the queue and downloads now. */
+function RetryVideo({ id, title, refresh }: { id: string; title: string; refresh: () => void }) {
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  return (
+    <div className="flex shrink-0 flex-wrap items-center justify-end gap-2">
+      <Button
+        size="sm"
+        variant="default"
+        disabled={busy}
+        onClick={() => {
+          setBusy(true);
+          setError('');
+          void retryRunVideo(id)
+            .then(refresh)
+            .catch((caught: unknown) => setError(settingsError(caught)))
+            .finally(() => setBusy(false));
+        }}
+      >
+        <RotateCcw aria-hidden="true" />
+        Retry
+        <span className="sr-only">: {title || id}</span>
+      </Button>
+      {error && (
+        <p role="alert" className="text-xs text-destructive">
+          {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/** The one list of a download run's videos, without pages. */
+/** @public Loaded by new-activity.mjs through SSR. */
+export function RunVideoList({
+  done,
+  pending,
+  task,
+  refresh,
+}: ReturnType<typeof validateRunVideos> & { task?: Task; refresh: () => void }) {
+  return (
+    <>
+      {done.length + pending.length === 0 ? (
+        <p className="py-4 text-center text-sm text-muted-foreground">No videos.</p>
+      ) : (
+        <Collection grid={false}>
+          {done.map(video => (
+            <li
+              key={video.youtube_id}
+              // Ignored videos look like the matches in Filter & ignored.
+              className={`flex min-w-0 flex-wrap items-center gap-3 p-2 text-sm sm:flex-nowrap ${video.outcome === 'ignored' ? 'bg-destructive/10' : ''}`}
+            >
+              <div className="min-w-0 flex-1 space-y-1">
+                <span className="flex min-w-0 items-center gap-2">
+                  <span className="min-w-0 truncate font-semibold">
+                    {video.outcome === 'downloaded' ? (
+                      <Link to={NewRoutes.Video(video.youtube_id)}>
+                        {video.title || video.youtube_id}
+                      </Link>
+                    ) : (
+                      video.title || video.youtube_id
+                    )}
+                  </span>
+                  <Badge variant={video.outcome === 'failed' ? 'destructive' : 'secondary'}>
+                    {OUTCOMES[video.outcome]}
+                  </Badge>
+                </span>
+                {video.outcome === 'failed' && video.message && (
+                  <p className="text-xs text-destructive">{video.message}</p>
+                )}
+              </div>
+              {video.outcome === 'failed' && (
+                <RetryVideo id={video.youtube_id} title={video.title} refresh={refresh} />
+              )}
+            </li>
+          ))}
+          {/* The video being downloaded leads; the rest keep the queue's order. */}
+          {[
+            ...pending.filter(item => item.youtube_id === task?.youtube_id),
+            ...pending.filter(item => item.youtube_id !== task?.youtube_id),
+          ].map(item => (
+            <DownloadItem
+              key={item.youtube_id}
+              download={item}
+              task={task?.youtube_id === item.youtube_id ? task : undefined}
+              runState={task?.youtube_id === item.youtube_id ? 'Running' : 'Waiting'}
+              refresh={refresh}
+            />
+          ))}
+        </Collection>
+      )}
+    </>
+  );
+}
+
+/** Shows or hides a run's videos or the channels of the next channel pass; one list is open at a time. */
+function ListToggle({
+  id,
+  title,
+  open,
+  onToggle,
+  noun = 'videos',
+}: {
+  id: string;
+  title: string;
+  open: boolean;
+  onToggle?: (id: string) => void;
+  noun?: 'videos' | 'channels';
+}) {
+  if (!onToggle) return null;
+  return (
+    <Button
+      variant="secondary"
+      aria-expanded={open}
+      aria-controls={`run-${noun}-${id}`}
+      aria-label={`${open ? 'Hide' : 'Show'} ${noun} of ${title}`}
+      onClick={() => onToggle(id)}
+    >
+      {open ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
+      {open ? `Hide ${noun}` : `Show ${noun}`}
+    </Button>
+  );
+}
+
+/** The channels of the next channel pass, loaded when its row opens, by name with their last check. */
+/** @public Loaded by new-activity.mjs through SSR. */
+export function DueChannelList({ reload }: { reload: string }) {
+  const [result, setResult] = useState<{
+    key: string;
+    data?: DueChannel[];
+    error?: string;
+  }>();
+  useEffect(() => {
+    let active = true;
+    void requestJson<unknown>('/api/task/scheduled/channels/')
+      .then(raw => {
+        if (active) setResult({ key: reload, data: validateDueChannels(raw).channels });
+      })
+      .catch(caught => {
+        if (active) setResult({ key: reload, error: settingsError(caught) });
+      });
+    return () => {
+      active = false;
+    };
+  }, [reload]);
+  const current = result?.key === reload ? result : undefined;
+  if (current?.error)
+    return (
+      <p role="alert" className="py-2 text-sm text-destructive">
+        {current.error}
+      </p>
+    );
+  if (!current?.data)
+    return (
+      <p role="status" className="py-2 text-sm text-muted-foreground">
+        Loading channels…
+      </p>
+    );
+  if (current.data.length === 0)
+    return <p className="py-4 text-center text-sm text-muted-foreground">No channels are due.</p>;
+  return (
+    <ul className="divide-y rounded-md border">
+      {current.data.map(channel => (
+        <li
+          key={channel.channel_id}
+          className="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 p-2 text-sm"
+        >
+          <Link
+            className="min-w-0 truncate font-semibold hover:underline"
+            to={NewRoutes.Channel(channel.channel_id)}
+          >
+            {channel.channel_name || channel.channel_id}
+          </Link>
+          <span className="text-xs text-muted-foreground">{lastCheckedLabel(channel)}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+type RunListProps = {
+  runs?: TaskRuns;
+  runsError?: string;
+  /** The download run whose videos show; "scheduled" for the next scheduled one. */
+  open?: string;
+  onToggle?: (id: string) => void;
+  revision?: number;
+};
+
+/** What runs right now, in full, with Stop on tasks that can stop; a download run shows its videos. */
+/** @public Loaded by new-activity.mjs through SSR. */
+export function NowSection({ runs, runsError, open, onToggle, revision = 0 }: RunListProps) {
   const { error, stopping, stop } = useTaskStop();
-  const active = runs ? [...runs.running, ...runs.waiting] : [];
-  const counts = runs
-    ? [
-        runs.running.length > 0 && `${number.format(runs.running.length)} running`,
-        runs.waiting.length > 0 && `${number.format(runs.waiting.length)} waiting`,
-      ].filter(Boolean)
-    : [];
+  const running = runs?.running ?? [];
   return (
     <section aria-labelledby="activity-now" className="space-y-2">
       <h2 id="activity-now" className="text-sm font-medium">
-        Now{counts.length > 0 && ` · ${counts.join(', ')}`}
+        Now{running.length > 0 && ` · ${number.format(running.length)} running`}
       </h2>
       {(error || runsError) && (
         <p role="alert" className="text-sm text-destructive">
@@ -288,20 +565,40 @@ export function NowSection({ runs, runsError }: { runs?: TaskRuns; runsError?: s
         </p>
       )}
       <List>
-        {active.map(run => (
-          <div key={run.task_id} className="px-4 py-3">
-            <TaskItem
-              title={run.title}
-              state={runState(run)}
-              progress={run.progress}
-              messages={run.messages}
-              onStop={runStoppable(run) ? () => void stop(run.task_id) : undefined}
-              stopPending={stopping === run.task_id}
-              stopDisabled={stopping !== undefined}
-            />
-          </div>
-        ))}
-        {runs && active.length === 0 && <Empty>Nothing runs or waits.</Empty>}
+        {running.map(run => {
+          const expanded = open === run.task_id;
+          const videos = isDownloadRun(run) ? run.videos : undefined;
+          return (
+            <div key={run.task_id} className="space-y-2 px-4 py-3">
+              <TaskItem
+                title={run.title}
+                state={runState(run)}
+                // A download run shows how far the whole run is; its current video shows its own step in the list.
+                progress={videos ? (videos.total ? videos.done / videos.total : 0) : run.progress}
+                messages={videos ? [runVideosLabel(videos, true)] : run.messages}
+                onStop={runStoppable(run) ? () => void stop(run.task_id) : undefined}
+                stopPending={stopping === run.task_id}
+                stopDisabled={stopping !== undefined}
+                action={
+                  videos?.total ? (
+                    <ListToggle
+                      id={run.task_id}
+                      title={run.title}
+                      open={expanded}
+                      onToggle={onToggle}
+                    />
+                  ) : undefined
+                }
+              />
+              {!!videos?.total && expanded && (
+                <div id={`run-videos-${run.task_id}`} className="ps-6">
+                  <RunVideos task={run.task_id} revision={revision} videos={videos} />
+                </div>
+              )}
+            </div>
+          );
+        })}
+        {runs && running.length === 0 && <Empty>Nothing runs right now.</Empty>}
         {!runs && !runsError && (
           <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
             Loading tasks…
@@ -310,6 +607,147 @@ export function NowSection({ runs, runsError }: { runs?: TaskRuns; runsError?: s
       </List>
     </section>
   );
+}
+
+/** What waits to run, in the order the task system runs it. A download run shows its videos with their actions. */
+/** @public Loaded by new-activity.mjs through SSR. */
+export function QueueSection({ runs, runsError, open, onToggle, revision = 0 }: RunListProps) {
+  const waiting = runs?.waiting ?? [];
+  return (
+    <section aria-labelledby="activity-queue" className="space-y-2">
+      <h2 id="activity-queue" className="text-sm font-medium">
+        Queue{waiting.length > 0 && ` · ${number.format(waiting.length)} waiting`}
+      </h2>
+      <List>
+        {waiting.map(run => {
+          const videos = isDownloadRun(run) ? run.videos : undefined;
+          return (
+            <Row key={run.task_id}>
+              <TaskItem
+                title={run.title}
+                state={runState(run)}
+                messages={videos ? [...run.messages, runVideosLabel(videos)] : run.messages}
+                detail="line"
+                action={
+                  !!videos?.total && (
+                    <ListToggle
+                      id={run.task_id}
+                      title={run.title}
+                      open={open === run.task_id}
+                      onToggle={onToggle}
+                    />
+                  )
+                }
+              />
+              {!!videos?.total && <RunPanel id={run.task_id} open={open} revision={revision} />}
+            </Row>
+          );
+        })}
+        {runs && waiting.length === 0 && <Empty>Nothing waits.</Empty>}
+        {!runs && !runsError && (
+          <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+            Loading queue…
+          </p>
+        )}
+      </List>
+    </section>
+  );
+}
+
+function RunPanel({ id, open, revision }: { id: string; open?: string; revision: number }) {
+  return (
+    open === id && (
+      <div id={`run-videos-${id}`} className="mt-2">
+        <RunVideos task={id} revision={revision} />
+      </div>
+    )
+  );
+}
+
+/** Opens the settings row that edits a task's schedule; the same action and icon wherever a schedule is named. */
+function EditSchedule({ name, title }: { name: string; title: string }) {
+  const path = scheduleSettingsPath(name);
+  if (!path) return null;
+  return (
+    <Button variant="secondary" asChild>
+      <Link to={path}>
+        <CalendarCog aria-hidden="true" />
+        Edit schedule<span className="sr-only">: {title}</span>
+      </Link>
+    </Button>
+  );
+}
+
+/**
+ * The next run of every scheduled task, soonest first: the download run with the videos it takes, the channel
+ * pass with how many channels are due, and each task whose schedule is on, with a link to where it is set.
+ */
+/** @public Loaded by new-activity.mjs through SSR. */
+export function ScheduledSection({ runs, runsError, open, onToggle, revision = 0 }: RunListProps) {
+  const scheduled = runs?.scheduled ?? [];
+  return (
+    <section aria-labelledby="activity-scheduled" className="space-y-2">
+      <h2 id="activity-scheduled" className="text-sm font-medium">
+        Scheduled{scheduled.length > 0 && ` · ${number.format(scheduled.length)}`}
+      </h2>
+      <List>
+        {scheduled.map(run => (
+          <Row key={run.task_id}>
+            <TaskItem
+              title={run.title}
+              state="scheduled"
+              messages={[scheduledMessage(run)]}
+              detail="line"
+              action={
+                <>
+                  {!!run.videos?.total && (
+                    <ListToggle
+                      id={run.task_id}
+                      title={`the next ${run.title}`}
+                      open={open === run.task_id}
+                      onToggle={onToggle}
+                    />
+                  )}
+                  {!!run.channels && (
+                    <ListToggle
+                      id={run.task_id}
+                      title={run.title}
+                      noun="channels"
+                      open={open === run.task_id}
+                      onToggle={onToggle}
+                    />
+                  )}
+                  <EditSchedule name={run.name} title={run.title} />
+                </>
+              }
+            />
+            {!!run.videos?.total && <RunPanel id={run.task_id} open={open} revision={revision} />}
+            {!!run.channels && open === run.task_id && (
+              <div id={`run-channels-${run.task_id}`} className="mt-2">
+                <DueChannelList reload={`${revision}:${run.scheduled_at}:${run.channels}`} />
+              </div>
+            )}
+          </Row>
+        ))}
+        {runs && scheduled.length === 0 && <Empty>No task is scheduled.</Empty>}
+        {!runs && !runsError && (
+          <p role="status" className="px-4 py-2 text-sm text-muted-foreground">
+            Loading schedules…
+          </p>
+        )}
+      </List>
+    </section>
+  );
+}
+
+/** The first download run with videos, for a link that filters the queue: it opens with that run shown. */
+function firstDownloadRun(runs?: TaskRuns): string | undefined {
+  if (!runs) return undefined;
+  // Only a run with videos opens a list.
+  const run = [...runs.running, ...runs.waiting].find(
+    item => isDownloadRun(item) && item.videos?.total,
+  );
+  return run?.task_id ?? runs.scheduled?.find(item => item.videos?.total)?.task_id;
 }
 
 /** The Add to queue form inside its dialog. */
@@ -408,501 +846,6 @@ function AddToQueue({
   );
 }
 
-function Queue({ revision }: { revision: number }) {
-  const { confirm, dialog } = useConfirm();
-  const { userConfig } = useUserConfigStore();
-  const [params, setParams] = useSearchParams();
-  const [refresh, setRefresh] = useState(0);
-  const [result, setResult] = useState<{
-    key: string;
-    data?: DownloadResponseType;
-    error?: string;
-  }>();
-  const [counts, setCounts] = useState<{ key: string; waiting: number; errors: number }>();
-  const [channels, setChannels] = useState<{ key: string[]; doc_count: number }[]>([]);
-  const [error, setError] = useState('');
-  const [notice, setNotice] = useState('');
-  const [pending, setPending] = useState(false);
-  const [search, setSearch] = useState('');
-  // A link that filters the queue, such as a channel's pending downloads, opens with the filter shown.
-  const [advanced, setAdvanced] = useState(() => FILTER_PARAMS.some(key => params.has(key)));
-  const [confirmForget, setConfirmForget] = useState(false);
-  const [titleRegex, setTitleRegex] = useState('');
-  const [regexError, setRegexError] = useState('');
-  const [regexStatus, setRegexStatus] = useState('');
-  const [regexDirty, setRegexDirty] = useState(false);
-  const [regexLoad, setRegexLoad] = useState<{
-    channel: string;
-    error?: string;
-    loaded: boolean;
-  }>();
-  const [regexRetry, setRegexRetry] = useState(0);
-  const tasks = useTaskStore(state => state.tasks);
-  const taskAdvanced = useTaskStore(state => state.advanced);
-  const activeTask = tasks.find(task => task.youtube_id);
-  const channel = params.get('channel');
-  const type = params.get('vid-type');
-  const errorFilter = params.get('error');
-  const page = downloadPage(params.get('page'));
-  const apiPage = page === 1 ? 0 : page;
-  const queryKey = downloadQueryKey(apiPage, channel, type, errorFilter, search);
-  const countKey = `${downloadQueryKey(0, channel, type, null, search)}:${refresh}:${revision}:${taskAdvanced}`;
-  const response = result?.key === queryKey ? result.data : undefined;
-  const queueError = result?.key === queryKey ? result.error : undefined;
-  const queueReady = !!response;
-  const regexReady = !!channel && regexLoad?.channel === channel && regexLoad.loaded;
-  const deleteScope = downloadBulkScope(channel, type);
-  const patchScope = downloadBulkScope(channel, type, errorFilter);
-  const refreshList = useCallback(() => setRefresh(value => value + 1), []);
-  const setFilter = (key: string, value: string) => {
-    const next = new URLSearchParams(params);
-    if (value && value !== 'all') next.set(key, value);
-    else next.delete(key);
-    if (key === 'page') {
-      if (value === '0') next.delete('page');
-    } else next.set('page', '1');
-    setParams(next);
-  };
-  useEffect(() => {
-    let active = true;
-    void loadDownloadQueue({
-      page: apiPage,
-      channelId: channel || null,
-      vid_type: type,
-      errorFilterFromUrl: errorFilter,
-      search,
-    })
-      .then(raw => {
-        const data = assertDownloadResponse(raw);
-        if (active) {
-          setResult({ key: queryKey, data });
-        }
-      })
-      .catch(caught => {
-        if (active)
-          setResult({
-            key: queryKey,
-            error: caught instanceof Error ? caught.message : 'Could not load downloads',
-          });
-      });
-    return () => {
-      active = false;
-    };
-  }, [apiPage, channel, type, errorFilter, search, refresh, revision, taskAdvanced, queryKey]);
-  // Both heading counts cover one scope, the channel, type and title search, whatever the error filter.
-  useEffect(() => {
-    let active = true;
-    void queueCounts(loadDownloadQueue, { channelId: channel || null, vid_type: type, search })
-      .then(value => {
-        if (active) setCounts({ key: countKey, ...value });
-      })
-      .catch(() => {
-        // The counts only decorate the heading; the queue request reports failures.
-      });
-    return () => {
-      active = false;
-    };
-  }, [channel, type, search, countKey]);
-  useEffect(() => {
-    let active = true;
-    if (!channel) {
-      return () => {
-        active = false;
-      };
-    }
-    void loadChannelById(channel)
-      .then(raw => {
-        if (raw.error || raw.status < 200 || raw.status >= 300 || !raw.data)
-          throw new Error(raw.error?.error ?? `Request failed (${raw.status})`);
-        if (active) {
-          setTitleRegex(raw.data.channel_overwrites?.auto_ignore_filter ?? '');
-          setRegexLoad({ channel, loaded: true });
-          setRegexError('');
-          setRegexStatus('');
-        }
-      })
-      .catch(caught => {
-        if (active)
-          setRegexLoad({
-            channel,
-            loaded: false,
-            error: caught instanceof Error ? caught.message : 'Could not load channel filter',
-          });
-      });
-    return () => {
-      active = false;
-    };
-  }, [channel, regexRetry]);
-  useEffect(() => {
-    let active = true;
-    void loadDownloadAggs()
-      .then(raw => {
-        if (raw.error || raw.status < 200 || raw.status >= 300 || !Array.isArray(raw.data?.buckets))
-          throw new Error(raw.error?.error ?? `Request failed (${raw.status})`);
-        if (active) setChannels(raw.data.buckets);
-      })
-      .catch(caught => {
-        if (active) setError(caught instanceof Error ? caught.message : 'Could not load channels');
-      });
-    return () => {
-      active = false;
-    };
-  }, [refresh, revision]);
-  const action = async (
-    run: () => Promise<unknown>,
-    message: string,
-    consent?: Confirmation,
-  ): Promise<boolean> => {
-    if (pending) return false;
-    setPending(true);
-    setError('');
-    setNotice('');
-    try {
-      if (consent && !(await confirm(consent))) return false;
-      const result = (await run()) as { status?: number; error?: { error: string } };
-      if (
-        result?.error ||
-        (result?.status !== undefined && (result.status < 200 || result.status >= 300))
-      )
-        throw new Error(result.error?.error ?? `Request failed (${result.status})`);
-      setNotice(message);
-      refreshList();
-      return true;
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Request failed');
-      return false;
-    } finally {
-      setPending(false);
-    }
-  };
-  const list = response?.data ?? [];
-  const pagination = response?.paginate;
-  const currentPage = pagination?.current_page ?? apiPage;
-  const lastPage = pagination?.last_page || 0;
-  const previousPage = downloadPreviousPage(currentPage);
-  const followingPage = nextPage(
-    pagination
-      ? {
-          ...pagination,
-          last_page: pagination.last_page || undefined,
-          next_pages: pagination.next_pages as [] | undefined,
-          prev_pages: pagination.prev_pages || undefined,
-        }
-      : undefined,
-  );
-  const scope = counts?.key === countKey ? counts : undefined;
-  const errors = scope?.errors ?? 0;
-  return (
-    <section aria-labelledby="activity-queue" className="space-y-2">
-      {dialog}
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 id="activity-queue" className="text-sm font-medium">
-          Queue
-          {scope && ` · ${number.format(scope.waiting)} waiting`}
-          {channel && list[0] ? ` for ${list[0].channel_name}` : ''}
-          {errors > 0 && (
-            <span className="text-destructive">
-              , {number.format(errors)} with {errors === 1 ? 'an error' : 'errors'}
-            </span>
-          )}
-        </h2>
-        <Button
-          variant="secondary"
-          aria-expanded={advanced}
-          aria-controls="queue-filter"
-          onClick={() => setAdvanced(value => !value)}
-        >
-          {advanced ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-          Filter
-        </Button>
-      </div>
-      {error && (
-        <p role="alert" className="text-sm text-foreground">
-          {error}
-        </p>
-      )}
-      {queueError && (
-        <p role="alert" className="text-sm text-foreground">
-          {queueError}{' '}
-          <Button variant="default" onClick={refreshList}>
-            <RotateCcw aria-hidden="true" />
-            Retry loading queue
-          </Button>
-        </p>
-      )}
-      {!queueReady && !queueError && <p role="status">Loading queue…</p>}
-      {notice && (
-        <p role="status" className="text-sm">
-          {notice}
-        </p>
-      )}
-      {advanced && (
-        <div id="queue-filter" className="flex flex-wrap items-center gap-2 text-sm">
-          <NativeSelect
-            aria-label="Video type"
-            value={type ?? 'all'}
-            onChange={event => setFilter('vid-type', event.target.value)}
-          >
-            <option value="all">All types</option>
-            <option value="videos">Videos</option>
-            <option value="streams">Live streams</option>
-            <option value="shorts">Shorts</option>
-          </NativeSelect>
-          <NativeSelect
-            aria-label="Channel"
-            value={channel ?? 'all'}
-            onChange={event => setFilter('channel', event.target.value)}
-          >
-            <option value="all">All channels</option>
-            {channels.map(item => (
-              <option key={item.key[1]} value={item.key[1]}>
-                {item.key[0]} ({item.doc_count})
-              </option>
-            ))}
-          </NativeSelect>
-          <NativeSelect
-            aria-label="Error state"
-            value={errorFilter ?? 'all'}
-            onChange={event => setFilter('error', event.target.value)}
-          >
-            <option value="all">All errors</option>
-            <option value="true">Has error</option>
-            <option value="false">No error</option>
-          </NativeSelect>
-          <Input
-            aria-label="Search downloads"
-            placeholder="Search titles"
-            value={search}
-            onChange={event => setSearch(event.target.value)}
-          />
-          {channel && (
-            <Card className="w-full space-y-2 p-3">
-              <label htmlFor="download-title-regex" className="font-medium">
-                Channel title auto-ignore regex
-              </label>
-              <p className="text-xs text-muted-foreground">
-                PCRE2 regular expression. Matching titles are ignored before download; existing
-                downloads are unaffected. Leave it blank to turn the filter off.
-              </p>
-              <Textarea
-                id="download-title-regex"
-                className="min-h-20 font-mono"
-                value={regexReady ? titleRegex : ''}
-                disabled={!regexReady || pending}
-                onChange={event => {
-                  setTitleRegex(event.target.value);
-                  setRegexDirty(true);
-                  setRegexError('');
-                  setRegexStatus('');
-                }}
-                // Saves when focus leaves, like every other setting field.
-                onBlur={() => {
-                  if (!regexReady || !regexDirty || !channel) return;
-                  setRegexDirty(false);
-                  setPending(true);
-                  setRegexError('');
-                  setRegexStatus('');
-                  void updateChannelOverwrites(channel, 'auto_ignore_filter', titleRegex || null)
-                    .then(result => {
-                      if (result.error || result.status < 200 || result.status >= 300)
-                        throw new Error(result.error?.error ?? `Request failed (${result.status})`);
-                      setRegexStatus('Saved');
-                    })
-                    .catch(caught =>
-                      setRegexError(
-                        caught instanceof Error ? caught.message : 'Could not save filter',
-                      ),
-                    )
-                    .finally(() => setPending(false));
-                }}
-              />
-              {!regexReady &&
-                (regexLoad?.channel === channel && regexLoad.error ? (
-                  <p role="alert">
-                    {regexLoad.error}{' '}
-                    <Button
-                      variant="default"
-                      onClick={() => {
-                        setRegexLoad(undefined);
-                        setRegexRetry(value => value + 1);
-                      }}
-                    >
-                      <RotateCcw aria-hidden="true" />
-                      Retry channel filter
-                    </Button>
-                  </p>
-                ) : (
-                  <p role="status">Loading channel filter…</p>
-                ))}
-              {regexReady && regexStatus && <span role="status">{regexStatus}</span>}
-              {regexReady && regexError && (
-                <p role="alert" className="text-foreground">
-                  {regexError}
-                </p>
-              )}
-            </Card>
-          )}
-          {search && (
-            <Button variant="secondary" onClick={() => setSearch('')}>
-              <Eraser aria-hidden="true" />
-              Clear search
-            </Button>
-          )}
-          <p className="w-full text-xs text-muted-foreground">
-            Bulk updates affect all matches for {patchScope}. Title search is excluded; not limited
-            to visible page.
-          </p>
-          <div className="flex flex-wrap gap-1">
-            {(
-              [
-                ['ignore', 'Ignore', 'secondary', EyeOff],
-                ['priority', 'Download now', 'default', DownloadIcon],
-                ['clear_error', 'Clear errors', 'secondary', Eraser],
-              ] as const
-            ).map(([status, label, variant, Icon]) => (
-              <Button
-                key={status}
-                variant={variant}
-                disabled={pending || !queueReady}
-                onClick={() =>
-                  void action(
-                    () =>
-                      updateDownloadQueueByFilter(
-                        'pending',
-                        channel,
-                        type,
-                        errorFilter,
-                        status as DownloadQueueStatus,
-                      ),
-                    label,
-                  )
-                }
-              >
-                <Icon aria-hidden="true" />
-                {label}
-              </Button>
-            ))}
-          </div>
-          <p className="w-full text-xs text-muted-foreground">
-            Forget scope: {deleteScope}. The title search and the error filter are excluded; this
-            affects every entry matching the status, channel and type. Clear the title search and
-            the error filter before deleting.
-          </p>
-          {confirmForget ? (
-            <>
-              <Button
-                variant="destructive"
-                disabled={pending || !queueReady || !!search || !!errorFilter}
-                onClick={() => {
-                  const channelId = channel;
-                  const videoType = type;
-                  const scope = deleteScope;
-                  void action(
-                    () => deleteDownloadQueueByFilter('pending', channelId, videoType),
-                    'Filtered queue forgotten',
-                    {
-                      title: 'Forget filtered queue?',
-                      description: `Forget all queue entries matching ${scope}. Title search and error filters are excluded. This affects every entry matching the status, channel and type, not only the visible page.`,
-                      actionLabel: 'Forget',
-                      variant: 'destructive',
-                      icon: Trash2,
-                    },
-                  ).then(success => {
-                    if (success) setConfirmForget(false);
-                  });
-                }}
-              >
-                <Trash2 aria-hidden="true" />
-                Confirm forget
-              </Button>
-              <Button variant="secondary" onClick={() => setConfirmForget(false)}>
-                <X aria-hidden="true" />
-                Cancel
-              </Button>
-            </>
-          ) : (
-            <Button
-              variant="destructive"
-              disabled={pending || !queueReady || !!search || !!errorFilter}
-              onClick={() => setConfirmForget(true)}
-            >
-              <Trash2 aria-hidden="true" />
-              Forget filtered
-            </Button>
-          )}
-        </div>
-      )}
-      {queueReady && list.length === 0 && !queueError && (
-        <p className="py-8 text-center text-sm text-muted-foreground">No downloads found.</p>
-      )}
-      <Collection grid={userConfig.view_style_downloads === 'grid'}>
-        {list.map(item => (
-          <DownloadItem
-            key={`${item.channel_id}_${item.timestamp}_${item.youtube_id}`}
-            download={item}
-            task={activeTask?.youtube_id === item.youtube_id ? activeTask : undefined}
-            grid={userConfig.view_style_downloads === ViewStylesEnum.Grid}
-            refresh={refreshList}
-          />
-        ))}
-      </Collection>
-      {pagination && (
-        <nav
-          aria-label="Download pages"
-          className="flex flex-wrap items-center justify-center gap-2"
-        >
-          {pagination.prev_pages?.map(previousPage => (
-            <Button
-              key={previousPage}
-              variant="outline"
-              aria-label={`Go to page ${previousPage}`}
-              onClick={() => setFilter('page', String(previousPage))}
-            >
-              {previousPage}
-            </Button>
-          ))}
-          <Button
-            variant="outline"
-            disabled={previousPage === undefined}
-            onClick={() => previousPage !== undefined && setFilter('page', String(previousPage))}
-          >
-            Previous
-          </Button>
-          <span className="text-sm">
-            Page {currentPage === 0 ? 1 : currentPage}
-            {lastPage > 0 ? ` of ${lastPage}` : ''} · {pagination.total_hits} items
-          </span>
-          <Button
-            variant="outline"
-            disabled={followingPage === undefined}
-            onClick={() => followingPage !== undefined && setFilter('page', String(followingPage))}
-          >
-            Next
-          </Button>
-          {pagination.next_pages?.map(nextPage => (
-            <Button
-              key={nextPage}
-              variant="outline"
-              aria-label={`Go to page ${nextPage}`}
-              onClick={() => setFilter('page', String(nextPage))}
-            >
-              {nextPage}
-            </Button>
-          ))}
-          {pagination.last_page !== false && pagination.last_page > 0 && (
-            <Button
-              variant="outline"
-              onClick={() => setFilter('page', String(pagination.last_page))}
-            >
-              Last ({pagination.last_page})
-            </Button>
-          )}
-        </nav>
-      )}
-    </section>
-  );
-}
-
 function ActivityPage() {
   const canDismiss = Boolean(useIsAdmin());
   const errors = useTaskStore(state => state.errors);
@@ -913,6 +856,13 @@ function ActivityPage() {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [params] = useSearchParams();
+  // A link that filters the queue opens the first download run with its videos; '' is none.
+  const [open, setOpen] = useState<string | undefined>(() =>
+    QUEUE_LINK_PARAMS.some(key => params.has(key)) ? undefined : '',
+  );
+  const shown = open ?? firstDownloadRun(runs);
+  const toggle = (id: string) => setOpen(shown === id ? '' : id);
   useEffect(
     () =>
       pollWhileActive(
@@ -998,14 +948,35 @@ function ActivityPage() {
         runs={runs}
         runsError={runsError}
         canDismiss={canDismiss}
+        retryPending={pending}
+        onRetry={taskId => void action(() => retryTaskRun(taskId), 'Retry queued')}
       />
-      <NowSection runs={runs} runsError={runsError} />
-      <Queue revision={revision} />
+      <NowSection
+        runs={runs}
+        runsError={runsError}
+        open={shown}
+        onToggle={toggle}
+        revision={revision}
+      />
+      <QueueSection
+        runs={runs}
+        runsError={runsError}
+        open={shown}
+        onToggle={toggle}
+        revision={revision}
+      />
+      <ScheduledSection
+        runs={runs}
+        runsError={runsError}
+        open={shown}
+        onToggle={toggle}
+        revision={revision}
+      />
     </section>
   );
 }
 
-/** Activity: history and open errors, what runs now, and the download queue. */
+/** Activity: history and open errors, what runs now, what waits and what is scheduled. */
 export default function Activity() {
   const admin = useCanManageApp();
   if (!admin)

@@ -14,7 +14,14 @@ import { DISPOSABLE_COMMENT, postgresSettingsFromUrl } from "../../shared/db/tes
 import { createBoss, createTaskQueue, ensureQueues } from "../../shared/jobs/index.ts";
 import { waitFor } from "../../shared/jobs/testing.ts";
 import { TASK_JOBS } from "../tasks/index.ts";
-import { dumpGeneration, dumpTables, parseRestoreArgs, RestoreError, restoreBackup } from "./restore.ts";
+import {
+	clientsRefusal,
+	dumpGeneration,
+	dumpTables,
+	parseRestoreArgs,
+	RestoreError,
+	restoreBackup,
+} from "./restore.ts";
 import { createBackups } from "./service.ts";
 
 // Ported from django:appsettings/tests/test_postgres_backup_integration.py and the refusals of
@@ -319,7 +326,7 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 			await db.rows(sql`UPDATE task_schedule SET task_config = '{"rotate": 7}' WHERE name = 'run_backup'`);
 			const result = restore(names.source);
 			expect(result.code).toBe(1);
-			expect(result.stderr).toMatch(/Restore refused: 1 other database client\(s\) connected/);
+			expect(result.stderr).toMatch(/Restore refused: 1 other database client connected/);
 		});
 		expect(await rotateOf(names.source)).toBe("7");
 	});
@@ -680,3 +687,13 @@ async function stop(child: ChildProcess): Promise<void> {
 	child.kill("SIGTERM");
 	await once(child, "exit");
 }
+
+describe("clientsRefusal", () => {
+	it.each([
+		[0, "0 other database clients connected"],
+		[1, "1 other database client connected"],
+		[3, "3 other database clients connected"],
+	])("names %d clients in the right form", (count, text) => {
+		expect(clientsRefusal(count)).toBe(`Restore refused: ${text}; stop web, workers, and scheduler`);
+	});
+});

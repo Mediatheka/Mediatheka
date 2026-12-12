@@ -18,7 +18,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
             config={{
               key: 'days',
               label: 'Refresh after days (90 recommended)',
-              unit: 'days',
+              unit: ['day', 'days'],
             }}
             zone={schedules.data.zone}
             reload={schedules.reload}

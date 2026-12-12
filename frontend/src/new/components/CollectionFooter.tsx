@@ -4,10 +4,18 @@ import type { PagedList } from '../lib/usePagedList';
 import { Alert, AlertTitle } from '../ui/alert';
 import { Button } from '../ui/button';
 import PageNav from './PageNav';
+import { countOf } from '../lib/plural';
 
 // Below a collection: the pager when paging is on, otherwise loading the next batch as the
 // end of the list scrolls into view. The buttons support keyboard loading and retries.
-function CollectionFooter<T>({ list, noun }: { list: PagedList<T>; noun: string }) {
+function CollectionFooter<T>({
+  list,
+  noun,
+}: {
+  list: PagedList<T>;
+  /** The singular and plural word for what the collection lists. */
+  noun: readonly [one: string, other: string];
+}) {
   const sentinel = useRef<HTMLDivElement>(null);
   const { paging, hasMore, loadMore, loading, items } = list;
   useEffect(() => {
@@ -46,8 +54,8 @@ function CollectionFooter<T>({ list, noun }: { list: PagedList<T>; noun: string 
             {loading
               ? 'Loading more…'
               : list.total !== undefined
-                ? `${format.format(items.length)} of ${format.format(list.total)} ${noun}`
-                : `${format.format(items.length)} ${noun}`}
+                ? `${format.format(items.length)} of ${countOf(list.total, ...noun)}`
+                : countOf(items.length, ...noun)}
           </span>
           {hasMore && !loading && !list.error && (
             <Button variant="secondary" onClick={loadMore}>

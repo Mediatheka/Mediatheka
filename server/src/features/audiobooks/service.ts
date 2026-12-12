@@ -9,6 +9,7 @@ import {
 	audiobookProgress,
 	audiobookRemovedVideo,
 } from "../../shared/db/schema/index.ts";
+import { countOf, plural } from "../../shared/lib/plural.ts";
 import {
 	type AudioTools,
 	assertLibrary,
@@ -228,12 +229,12 @@ export function settledStatus(author: string | null, parts: readonly Pick<PartRo
 export function settledError(parts: readonly Pick<PartRow, "status" | "error">[]): string | null {
 	const failed = parts.filter((part) => part.status === "error");
 	if (failed.length > 0)
-		return `${failed.length} of ${parts.length} parts failed to download; download again to retry them.`;
+		return `${failed.length} of ${countOf(parts.length, "part", "parts")} failed to download; download again to retry ${plural(failed.length, "it", "them")}.`;
 	if (parts.every((part) => part.status === "skipped_unavailable"))
 		return "None of the videos is available on YouTube.";
 	const kept = parts.filter((part) => part.status === "ready" && part.error);
 	if (kept.length > 0)
-		return `${kept.length} of ${parts.length} parts could not be downloaded again; their earlier downloads stay.`;
+		return `${kept.length} of ${countOf(parts.length, "part", "parts")} could not be downloaded again; ${plural(kept.length, "its earlier download stays", "their earlier downloads stay")}.`;
 	return null;
 }
 

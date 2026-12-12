@@ -2,6 +2,7 @@ import { readdir, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import type { JobContext } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { compareStr } from "../../shared/lib/python.ts";
 import { deleteDownload } from "../downloads/service.ts";
 import { type SubtitleSettings, sidecarLanguage, type Track } from "../downloads/subtitles.ts";
@@ -305,7 +306,7 @@ export function createScanner(
 		buildMessage(): string {
 			if (failed.length === 0) return "All files indexed.";
 			return [
-				`${failed.length} files could not be indexed, untouched.`,
+				`${countOf(failed.length, "file", "files")} could not be indexed, untouched.`,
 				...failed.map(([path, reason]) => `${path}: ${reason}`),
 			].join("\n");
 		},

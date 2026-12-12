@@ -5,6 +5,7 @@ import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
 	type DownloadWire,
@@ -133,14 +134,16 @@ function listFilter(query: ListQuery): SQL {
 export async function listDownloads(
 	executor: Executor,
 	query: ListQuery,
-	window: PageWindow,
+	/** Without a window the answer holds every row, as a download run's video list does. */
+	window?: PageWindow,
 ): Promise<{ rows: DownloadWire[]; count: number }> {
-	const where = listFilter(query);
+	const where = await withRun(executor, listFilter(query), query.task);
 	const [counted] = await executor.rows(sql`SELECT count(*)::int AS n FROM download WHERE ${where}`);
 	const rows = await executor.rows(sql`
 		SELECT ${COLUMNS}, ${LIVE_NAME} AS live_name,
 			EXISTS (SELECT 1 FROM channel c WHERE c.id = download.channel_id) AS live
-		FROM download WHERE ${where} ORDER BY timestamp, id LIMIT ${window.limit} OFFSET ${window.offset}
+		FROM download WHERE ${where} ORDER BY timestamp, id
+		${window ? sql`LIMIT ${window.limit} OFFSET ${window.offset}` : sql``}
 	`);
 	return {
 		rows: rows.map((raw) => {
@@ -236,6 +239,7 @@ function applyStatus(row: Row, newStatus: string): { status: string; metadata: R
 
 async function saveStatus(tx: Executor, row: Row, newStatus: string): Promise<void> {
 	const { status, metadata } = applyStatus(row, newStatus);
+	if (newStatus === "priority") await releaseFinished(tx, row.id);
 	await tx.rows(sql`
 		UPDATE download SET status = ${status}, metadata = ${JSON.stringify(metadata)}::jsonb WHERE id = ${row.id}
 	`);
@@ -252,7 +256,18 @@ export async function updateStatus(database: Database, videoId: string, newStatu
 	});
 }
 
-export type BulkFilter = { status: string; channel?: string; vid_type?: VideoType; error?: boolean | null };
+export type BulkFilter = {
+	status: string;
+	channel?: string;
+	vid_type?: VideoType;
+	error?: boolean | null;
+};
+
+/** A filter narrowed to the pending videos of one download run (runs.ts). */
+async function withRun(executor: Executor, where: SQL, task: string | undefined): Promise<SQL> {
+	if (task === undefined) return where;
+	return sql`${where} AND ${await runScope(executor, task, Math.trunc(Date.now() / 1000))}`;
+}
 
 function bulkFilter({ status, channel, vid_type, error }: BulkFilter): SQL {
 	const parts: SQL[] = [sql`status = ${status}`];

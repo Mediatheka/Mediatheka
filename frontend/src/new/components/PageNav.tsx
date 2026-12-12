@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { PaginationType } from '../../components/Pagination';
 import { nextPage } from '../pagination';
 import { Button } from '../ui/button';
+import { countOf } from '../lib/plural';
 
 // Shared pager for collections; the page lives in the ?page= search parameter.
 function PageNav({
@@ -11,7 +12,8 @@ function PageNav({
 }: {
   pagination?: PaginationType;
   page: number;
-  noun?: string;
+  /** The singular and plural word for what the collection lists. */
+  noun?: readonly [one: string, other: string];
 }) {
   const [, setParams] = useSearchParams();
   const go = (target: number | undefined) => {
@@ -39,7 +41,7 @@ function PageNav({
         Page {current}
         {noun &&
           pagination?.total_hits !== undefined &&
-          ` · ${format.format(pagination.total_hits)} ${noun}`}
+          ` · ${countOf(pagination.total_hits, ...noun)}`}
       </span>
       <Button variant="outline" disabled={following === undefined} onClick={() => go(following)}>
         Next

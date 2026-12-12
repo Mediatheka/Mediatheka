@@ -2,10 +2,21 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { isTaskName, TASK_CONFIG, type TaskConfig, type TaskQueue } from "../../shared/jobs/index.ts";
+import { CHANNEL_CHECKS, nextChannelChecks, nextDueChannels, nextScheduledFire } from "../../shared/jobs/schedules.ts";
 import { NEWEST_FIRST, OPEN_ERROR_IDS, runPosition } from "../../shared/jobs/task-errors.ts";
 import { listMessages } from "../../shared/runtime/messages.ts";
+import { runVideoCounts, SCHEDULED_RUN } from "../downloads/runs.ts";
 import { createScheduleService } from "./schedules.ts";
-import type { FinishedRunGroup, GroupedTaskRuns, Notification, TaskResult, TaskRun, TaskRuns } from "./schema.ts";
+import type {
+	DueChannels,
+	FinishedRunGroup,
+	GroupedTaskRuns,
+	Notification,
+	ScheduledRun,
+	TaskResult,
+	TaskRun,
+	TaskRuns,
+} from "./schema.ts";
 import { runProgress, taskRow, taskRunRow } from "./schema.ts";
 
 // Python's datetime.isoformat() of the UTC value Django reads: microseconds only when there are any.
@@ -114,6 +125,9 @@ async function selectRuns(database: Database, where: SQL): Promise<TaskRun[]> {
 const OPEN_ERRORS = sql`WHERE id IN (${OPEN_ERROR_IDS}) ORDER BY ${NEWEST_FIRST}`;
 
 export type DismissOutcome = "dismissed" | "not-found" | "not-failed";
+export type RetryOutcome = { taskId: string } | "not-found" | "not-failed" | "invalid";
+
+const retryRow = z.object({ name: z.string(), status: z.string(), data: z.unknown(), owns: z.boolean() });
 
 export type TaskService = ReturnType<typeof createTaskService>;
 
@@ -121,10 +135,69 @@ export type TaskService = ReturnType<typeof createTaskService>;
 export function createTaskService({
 	database,
 	queue,
+	timeZone = "UTC",
+	now = () => Date.now(),
 }: {
 	database: Database;
 	queue: Pick<TaskQueue, "enqueue" | "requestStop">;
+	/** TZ: the zone the stored schedules are read in. */
+	timeZone?: string;
+	now?: () => number;
 }) {
+	/**
+	 * The next run of every scheduled task, as the dispatcher fires it, soonest first: the download run with the
+	 * videos no waiting run takes, every other task whose schedule fires, and the next channel pass with how many
+	 * channels it checks. A task that never fires does not show.
+	 */
+	async function scheduledRuns(videos: number): Promise<ScheduledRun[]> {
+		const rows = z
+			.array(z.object({ name: z.string(), schedule: z.string(), last_run_at: z.coerce.date().nullable() }))
+			.parse(
+				await database.rows(
+					sql`SELECT name, schedule, last_run_at FROM task_schedule WHERE name <> ${CHANNEL_CHECKS} ORDER BY id`,
+				),
+			);
+		const at = (next: number) => new Date(next).toISOString();
+		const scheduled: ScheduledRun[] = [];
+		let download: string | null = null;
+		for (const row of rows) {
+			if (!isTaskName(row.name)) continue;
+			const next = nextScheduledFire(row.schedule, row.last_run_at, now(), timeZone);
+			if (next === null) continue;
+			if (row.name === "download_pending") download = at(next);
+			else {
+				scheduled.push({
+					task_id: `${SCHEDULED_RUN}:${row.name}`,
+					name: row.name,
+					title: TASK_CONFIG[row.name].title,
+					scheduled_at: at(next),
+				});
+			}
+		}
+		// The download run shows only when it will run; videos without a schedule wait for a manual start.
+		if (download !== null) {
+			scheduled.push({
+				task_id: SCHEDULED_RUN,
+				name: "download_pending",
+				title: TASK_CONFIG.download_pending.title,
+				scheduled_at: download,
+				videos: { total: videos, done: 0 },
+			});
+		}
+		const channels = await nextChannelChecks(database, now());
+		if (channels) {
+			scheduled.push({
+				task_id: `${SCHEDULED_RUN}:${CHANNEL_CHECKS}`,
+				name: CHANNEL_CHECKS,
+				title: "Channel checks",
+				scheduled_at: at(channels.at),
+				channels: channels.channels,
+			});
+		}
+		// ISO instants in UTC sort as strings.
+		return scheduled.sort((a, b) => a.scheduled_at.localeCompare(b.scheduled_at));
+	}
+
 	async function selectTaskRuns(finishedLimit: number): Promise<TaskRuns> {
 		const [unfinished, finished] = await Promise.all([
 			selectRuns(database, sql`WHERE status IN ${UNFINISHED} ORDER BY id`),
@@ -133,10 +206,16 @@ export function createTaskService({
 				sql`WHERE status NOT IN ${UNFINISHED} ORDER BY date_done DESC NULLS LAST, id DESC LIMIT ${finishedLimit}`,
 			),
 		]);
+		const counts = await runVideoCounts(database, Math.trunc(now() / 1000));
+		const withVideos = (run: TaskRun): TaskRun => {
+			const videos = counts.runs.get(run.task_id);
+			return videos ? { ...run, videos } : run;
+		};
 		return {
-			waiting: unfinished.filter((run) => run.status !== "STARTED"),
-			running: unfinished.filter((run) => run.status === "STARTED"),
+			waiting: unfinished.filter((run) => run.status !== "STARTED").map(withVideos),
+			running: unfinished.filter((run) => run.status === "STARTED").map(withVideos),
 			finished,
+			scheduled: await scheduledRuns(counts.scheduled),
 		};
 	}
 
@@ -162,6 +241,22 @@ export function createTaskService({
 			const { finished, ...active } = await selectTaskRuns(FINISHED_RUN_LIMIT);
 			return { ...active, finished: groupFinished(finished) };
 		},
+		/** The channels the next channel pass checks, which its Scheduled row counts. */
+		async dueChannels(): Promise<DueChannels> {
+			const [next, channels] = await Promise.all([
+				nextChannelChecks(database, now()),
+				nextDueChannels(database, now()),
+			]);
+			const iso = (at: number | null) => (at === null ? null : new Date(at).toISOString());
+			return {
+				scheduled_at: iso(next?.at ?? null),
+				channels: channels.map((channel) => ({
+					channel_id: channel.id,
+					channel_name: channel.name,
+					last_checked: iso(channel.checkedAt),
+				})),
+			};
+		},
 		/** Failures still waiting for attention, newest first; shared by every account. */
 		openErrors: () => selectRuns(database, OPEN_ERRORS),
 		/**
@@ -183,6 +278,33 @@ export function createTaskService({
 			const [target] = z.array(z.object({ status: z.string() })).parse(rows);
 			if (!target) return "not-found";
 			return target.status === "FAILURE" ? "dismissed" : "not-failed";
+		},
+		/**
+		 * Starts a failed run's task again with the data it was queued with. A failed download run's retry
+		 * works on the videos the failed run left; one that owned none, queued before runs owned videos, is a plain run.
+		 */
+		async retry(taskId: string): Promise<RetryOutcome> {
+			const [found] = await database.rows(sql`
+				SELECT name, status, data,
+					EXISTS (SELECT 1 FROM task_run_video WHERE task_id = ${taskId}) AS owns
+				FROM task_run WHERE task_id = ${taskId}
+			`);
+			if (found === undefined) return "not-found";
+			const run = retryRow.parse(found);
+			if (!isTaskName(run.name)) return "not-found";
+			if (run.status !== "FAILURE") return "not-failed";
+			const stored = typeof run.data === "object" && run.data !== null && !Array.isArray(run.data) ? run.data : {};
+			const data: Record<string, unknown> = { ...stored };
+			if (run.name === "download_pending") {
+				delete data.retry_of;
+				if (run.owns) data.retry_of = taskId;
+			}
+			try {
+				return { taskId: await queue.enqueue(run.name, data) };
+			} catch (error) {
+				if (error instanceof z.ZodError) return "invalid";
+				throw error;
+			}
 		},
 		/** RuntimeStore.list_items("message:") filtered by group prefix; only admins see task progress. */
 		async notifications(filter: string | undefined, isAdmin: boolean): Promise<Notification[]> {

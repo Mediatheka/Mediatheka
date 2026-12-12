@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { formatBytes, formatRate } from "../lib/units.ts";
 import { COOKIE_EMPTY, type Cookies, createCookies, EXPIRED_TITLE, type SessionFailure } from "./cookies.ts";
 import {
 	diagnosticReason,
@@ -66,7 +67,7 @@ export type Progress = Readonly<{
 	status: string | null;
 	/** 0 to 1 when yt-dlp knows the size. */
 	fraction: number | null;
-	/** Django's task line, "12.3% of 1.00MiB at 2.00MiB/s - time left: 00:01", or "processing". */
+	/** The task line, "12.3% of 1.0 MB at 2.0 MB/s - time left: 00:01" in decimal SI units, or "processing". */
 	message: string;
 	raw: DriverProgress;
 }>;
@@ -391,17 +392,25 @@ function typed<T>(result: Result<unknown>, schema: z.ZodType<T>): Result<T> {
 	};
 }
 
-/** The task line of VideoDownloader._progress_hook. */
+/**
+ * The task line of VideoDownloader._progress_hook. Sizes and the rate come from yt-dlp's byte counts, not its binary
+ * MiB strings; an estimated size reads "~", one yt-dlp does not know "N/A", as in yt-dlp's own line.
+ */
 export function progress(raw: DriverProgress): Progress {
 	let fraction: number | null = null;
 	let message = "processing";
 	const percent = raw._percent_str;
-	if (percent !== null && raw._speed_str !== null && raw._eta_str !== null && raw._total_bytes_str !== null) {
-		let size = raw._total_bytes_str;
-		if (size.trim() === "N/A") size = raw._total_bytes_estimate_str ?? "N/A";
+	if (percent !== null && raw._eta_str !== null) {
+		const size =
+			raw.total_bytes != null
+				? formatBytes(raw.total_bytes)
+				: raw.total_bytes_estimate != null
+					? `~${formatBytes(raw.total_bytes_estimate)}`
+					: "N/A";
+		const speed = raw.speed != null ? formatRate(raw.speed) : "N/A";
 		const value = Number.parseFloat(percent.trim().replace(/%$/, ""));
 		fraction = Number.isFinite(value) ? value / 100 : null;
-		message = `${percent} of ${size} at ${raw._speed_str} - time left: ${raw._eta_str}`;
+		message = `${percent.trim()} of ${size} at ${speed} - time left: ${raw._eta_str.trim()}`;
 	}
 	return { videoId: raw.id, title: raw.title, status: raw.status, fraction, message, raw };
 }

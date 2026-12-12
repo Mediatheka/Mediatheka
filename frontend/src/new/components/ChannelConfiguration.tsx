@@ -9,6 +9,7 @@ import { SelectSetting, SettingsGroup } from './SettingsRows';
 import { errorMessage } from '../videoMetadata';
 import { DEFAULT_KEEP_LATEST } from '../lib/channelPresets';
 import type { RetentionPreview, RetentionResult } from '../../api/actions/channelRetention';
+import { countOf, plural } from '../lib/plural';
 
 export type ConfigValue = string | boolean | number | null;
 export type ConfigValues = {
@@ -30,16 +31,15 @@ const OVERRIDE_OPTIONS = [
   ['false', 'Off'],
 ] as const;
 
-const count = (value: number) => new Intl.NumberFormat().format(value);
-const videoFiles = (value: number) => `${count(value)} video ${value === 1 ? 'file' : 'files'}`;
-const videos = (value: number) => `${count(value)} ${value === 1 ? 'video' : 'videos'}`;
-const entries = (value: number) => `${count(value)} ${value === 1 ? 'entry' : 'entries'}`;
+const videoFiles = (value: number) => countOf(value, 'video file', 'video files');
+const videos = (value: number) => countOf(value, 'video', 'videos');
+const entries = (value: number) => countOf(value, 'entry', 'entries');
 
 /** The confirmation of a window that deletes files, naming entries whose files are already gone too. */
 function deletionRequest(files: number, missing: number) {
   const kept = 'Videos in subscribed playlists are kept.';
-  const outside = `This will delete ${videoFiles(files)} that ${files === 1 ? 'is' : 'are'} outside the rolling window`;
-  const gone = `${entries(missing)} whose ${missing === 1 ? 'file is' : 'files are'} already missing`;
+  const outside = `This will delete ${videoFiles(files)} that ${plural(files, 'is', 'are')} outside the rolling window`;
+  const gone = `${entries(missing)} whose ${plural(missing, 'file is', 'files are')} already missing`;
   return {
     description: missing ? `${outside} and remove ${gone}. ${kept}` : `${outside}. ${kept}`,
     actionLabel: `Delete ${videos(files)} and save`,
@@ -49,7 +49,7 @@ function deletionRequest(files: number, missing: number) {
 /** What a save reports: files that stayed behind are named, not hidden behind Saved. */
 function savedMessage(result: RetentionResult): string {
   if (result.failed > 0)
-    return `${count(result.failed)} ${result.failed === 1 ? 'file' : 'files'} could not be deleted; the filesystem rescan lists them.`;
+    return `${countOf(result.failed, 'file', 'files')} could not be deleted; the filesystem rescan lists them.`;
   return result.deleted > 0 ? `Saved. Deleted ${videoFiles(result.deleted)}.` : 'Saved';
 }
 
@@ -119,7 +119,7 @@ export function ChannelConfiguration({
         if (
           !(await confirm({
             title: 'Keep everything?',
-            description: `This queues ${count(queued)} missing ${queued === 1 ? 'video' : 'videos'} for download.`,
+            description: `This queues ${countOf(queued, 'missing video', 'missing videos')} for download.`,
             actionLabel: 'Queue and save',
             variant: 'default',
             icon: ListPlus,

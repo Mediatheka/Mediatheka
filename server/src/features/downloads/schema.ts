@@ -170,6 +170,8 @@ export type ListQuery = {
 	error: boolean | null;
 	ignore_reason?: IgnoreReasonKey;
 	channel_unknown: boolean;
+	/** Not a query parameter: the pending videos of one download run, as GET /api/task/runs/<task_id>/videos/ lists them. */
+	task?: string;
 };
 
 /** A channel ID and channel_unknown contradict each other; the list and the summary must not read them differently. */

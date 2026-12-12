@@ -107,111 +107,126 @@ export function tasksRouter({
 }) {
 	const admin = [requireAuth(authenticate), requireAdmin] as const;
 	// Django's slug path converter: other IDs and names never reach the task views.
-	return new Hono<AuthEnv>()
-		.get("/api/task/by-name/", ...admin, async (c) => c.json(await tasks.list()))
-		.get("/api/task/runs/", ...admin, async (c) =>
-			c.json(c.req.query("grouped") === "1" ? await tasks.groupedRuns() : await tasks.runs()),
-		)
-		.get("/api/task/errors/", ...admin, async (c) => c.json(await tasks.openErrors()))
-		.post("/api/task/errors/:task_id{[-a-zA-Z0-9_]+}/dismiss/", ...admin, async (c) => {
-			const outcome = await tasks.dismissError(c.req.param("task_id"));
-			if (outcome === "not-found") return c.json(TASK_ID_NOT_FOUND, 404);
-			if (outcome === "not-failed") return c.json({ error: "task did not fail" }, 400);
-			return c.body(null, 204);
-		})
-		.get("/api/task/by-name/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const name = c.req.param("task_name");
-			if (!tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);
-			return c.json(await tasks.listByName(name));
-		})
-		.post("/api/task/by-name/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const name = c.req.param("task_name");
-			const config = tasks.config(name);
-			if (!config) return c.json(TASK_NAME_NOT_FOUND, 404);
-			if (!config.api_start) return c.json({ error: "can not start task through this endpoint" }, 404);
-			const taskId = await tasks.start(name);
-			return c.json({ task_id: taskId, status: "PENDING" } satisfies StartedTask);
-		})
-		.get("/api/task/by-id/:task_id{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const task = await tasks.get(c.req.param("task_id"));
-			return task ? c.json(task) : c.json(TASK_ID_NOT_FOUND, 404);
-		})
-		.post("/api/task/by-id/:task_id{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			if (typeof body.data !== "object" || body.data === null || Array.isArray(body.data)) {
-				return c.json(
-					{ non_field_errors: [`Invalid data. Expected a dictionary, but got ${pythonType(body.data)}.`] },
-					400,
-				);
-			}
-			const data = body.data as Record<string, unknown>;
-			const command = choice(TASK_COMMANDS, Object.hasOwn(data, "command"), data.command, true);
-			if ("errors" in command) return c.json({ command: command.errors }, 400);
+	return (
+		new Hono<AuthEnv>()
+			.get("/api/task/by-name/", ...admin, async (c) => c.json(await tasks.list()))
+			.get("/api/task/runs/", ...admin, async (c) =>
+				c.json(c.req.query("grouped") === "1" ? await tasks.groupedRuns() : await tasks.runs()),
+			)
+			.get("/api/task/errors/", ...admin, async (c) => c.json(await tasks.openErrors()))
+			// Not Django's: the channels of the next channel pass, which Activity's Scheduled row lists.
+			.get("/api/task/scheduled/channels/", ...admin, async (c) => c.json(await tasks.dueChannels()))
+			.post("/api/task/errors/:task_id{[-a-zA-Z0-9_]+}/dismiss/", ...admin, async (c) => {
+				const outcome = await tasks.dismissError(c.req.param("task_id"));
+				if (outcome === "not-found") return c.json(TASK_ID_NOT_FOUND, 404);
+				if (outcome === "not-failed") return c.json({ error: "task did not fail" }, 400);
+				return c.body(null, 204);
+			})
+			// Not Django's: a failed run starts again with the same data.
+			.post("/api/task/runs/:task_id{[-a-zA-Z0-9_]+}/retry/", ...admin, async (c) => {
+				const outcome = await tasks.retry(c.req.param("task_id"));
+				if (outcome === "not-found") return c.json(TASK_ID_NOT_FOUND, 404);
+				if (outcome === "not-failed") return c.json({ error: "task did not fail" }, 400);
+				if (outcome === "invalid") return c.json({ error: "the task's data is no longer valid" }, 400);
+				return c.json({ task_id: outcome.taskId, status: "PENDING" } satisfies StartedTask);
+			})
+			.get("/api/task/by-name/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const name = c.req.param("task_name");
+				if (!tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);
+				return c.json(await tasks.listByName(name));
+			})
+			.post("/api/task/by-name/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const name = c.req.param("task_name");
+				const config = tasks.config(name);
+				if (!config) return c.json(TASK_NAME_NOT_FOUND, 404);
+				if (!config.api_start) return c.json({ error: "can not start task through this endpoint" }, 404);
+				const taskId = await tasks.start(name);
+				return c.json({ task_id: taskId, status: "PENDING" } satisfies StartedTask);
+			})
+			.get("/api/task/by-id/:task_id{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const task = await tasks.get(c.req.param("task_id"));
+				return task ? c.json(task) : c.json(TASK_ID_NOT_FOUND, 404);
+			})
+			.post("/api/task/by-id/:task_id{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const body = await readBody(c.req.raw);
+				if ("status" in body) return c.json({ detail: body.detail }, body.status);
+				if (typeof body.data !== "object" || body.data === null || Array.isArray(body.data)) {
+					return c.json(
+						{ non_field_errors: [`Invalid data. Expected a dictionary, but got ${pythonType(body.data)}.`] },
+						400,
+					);
+				}
+				const data = body.data as Record<string, unknown>;
+				const command = choice(TASK_COMMANDS, Object.hasOwn(data, "command"), data.command, true);
+				if ("errors" in command) return c.json({ command: command.errors }, 400);
 
-			const taskId = c.req.param("task_id");
-			const task = await tasks.get(taskId);
-			if (!task) return c.json(TASK_ID_NOT_FOUND, 404);
-			// A run of a task that is no longer allowlisted (Django answers these with a server error).
-			const stoppable = tasks.config(task.name)?.api_stop ?? false;
-			if (command.value === "stop") {
-				if (!stoppable) return c.json({ error: "task can not be stopped" }, 400);
-				await tasks.stop(taskId);
-			}
-			if (command.value === "kill") {
-				if (!stoppable) return c.json({ error: "task can not be killed" }, 400);
-				return c.json({ error: "running tasks cannot be forcibly killed; use stop for cooperative cancellation" }, 409);
-			}
-			return c.body(null, 204);
-		})
-		.get("/api/task/schedule/", ...admin, async (c) =>
-			c.json((await tasks.schedules.list()).map((row) => representSchedule(row, timeZone))),
-		)
-		.get("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const row = await tasks.schedules.get(c.req.param("task_name"));
-			return row ? c.json(representSchedule(row, timeZone)) : c.json(SCHEDULE_NOT_FOUND, 404);
-		})
-		.post("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const body = await readBody(c.req.raw);
-			if ("status" in body) return c.json({ detail: body.detail }, body.status);
-			if (!isDict(body.data)) {
-				return c.json(
-					{ non_field_errors: [`Invalid data. Expected a dictionary, but got ${pythonType(body.data)}.`] },
-					400,
-				);
-			}
-			const parsed = scheduleData(body.data);
-			if ("errors" in parsed) return c.json(parsed.errors, 400);
-			const { schedule, config } = parsed;
-			const hasConfig = config !== undefined && Object.keys(config).length > 0;
-			if (!schedule && !hasConfig) return c.json({ error: "expected schedule or config key" }, 400);
+				const taskId = c.req.param("task_id");
+				const task = await tasks.get(taskId);
+				if (!task) return c.json(TASK_ID_NOT_FOUND, 404);
+				// A run of a task that is no longer allowlisted (Django answers these with a server error).
+				const stoppable = tasks.config(task.name)?.api_stop ?? false;
+				if (command.value === "stop") {
+					if (!stoppable) return c.json({ error: "task can not be stopped" }, 400);
+					await tasks.stop(taskId);
+				}
+				if (command.value === "kill") {
+					if (!stoppable) return c.json({ error: "task can not be killed" }, 400);
+					return c.json(
+						{ error: "running tasks cannot be forcibly killed; use stop for cooperative cancellation" },
+						409,
+					);
+				}
+				return c.body(null, 204);
+			})
+			.get("/api/task/schedule/", ...admin, async (c) =>
+				c.json((await tasks.schedules.list()).map((row) => representSchedule(row, timeZone))),
+			)
+			.get("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const row = await tasks.schedules.get(c.req.param("task_name"));
+				return row ? c.json(representSchedule(row, timeZone)) : c.json(SCHEDULE_NOT_FOUND, 404);
+			})
+			.post("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const body = await readBody(c.req.raw);
+				if ("status" in body) return c.json({ detail: body.detail }, body.status);
+				if (!isDict(body.data)) {
+					return c.json(
+						{ non_field_errors: [`Invalid data. Expected a dictionary, but got ${pythonType(body.data)}.`] },
+						400,
+					);
+				}
+				const parsed = scheduleData(body.data);
+				if ("errors" in parsed) return c.json(parsed.errors, 400);
+				const { schedule, config } = parsed;
+				const hasConfig = config !== undefined && Object.keys(config).length > 0;
+				if (!schedule && !hasConfig) return c.json({ error: "expected schedule or config key" }, 400);
 
-			const name = c.req.param("task_name");
-			if (name === CHANNEL_CHECKS || !tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);
-			if (schedule === "auto" && !Object.hasOwn(DEFAULT_SCHEDULES, name)) {
-				return c.json({ error: "task has no default schedule" }, 400);
-			}
-			if (schedule === undefined && !(await tasks.schedules.exists(name))) {
-				return c.json({ error: "schedule not found" }, 404);
-			}
-			try {
-				validateCron(schedule);
-				validateConfig(name, config);
-			} catch (error) {
-				if (error instanceof ScheduleRuleError) return c.json({ error: error.message }, 400);
-				throw error;
-			}
-			const row = await tasks.schedules.update(name, schedule, config);
-			return c.json(representSchedule(row, timeZone));
-		})
-		.delete("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
-			const removed = await tasks.schedules.remove(c.req.param("task_name"));
-			return removed ? c.body(null, 204) : c.json(SCHEDULE_NOT_FOUND, 404);
-		})
-		.get("/api/notification/", requireAuth(authenticate), async (c) => {
-			const values = c.req.queries("filter");
-			const filter = choice(NOTIFICATION_FILTERS, values !== undefined, values?.at(-1), false);
-			if ("errors" in filter) return c.json({ filter: filter.errors }, 400);
-			return c.json(await tasks.notifications(filter.value, c.get("isAdmin")));
-		});
+				const name = c.req.param("task_name");
+				if (name === CHANNEL_CHECKS || !tasks.config(name)) return c.json(TASK_NAME_NOT_FOUND, 404);
+				if (schedule === "auto" && !Object.hasOwn(DEFAULT_SCHEDULES, name)) {
+					return c.json({ error: "task has no default schedule" }, 400);
+				}
+				if (schedule === undefined && !(await tasks.schedules.exists(name))) {
+					return c.json({ error: "schedule not found" }, 404);
+				}
+				try {
+					validateCron(schedule);
+					validateConfig(name, config);
+				} catch (error) {
+					if (error instanceof ScheduleRuleError) return c.json({ error: error.message }, 400);
+					throw error;
+				}
+				const row = await tasks.schedules.update(name, schedule, config);
+				return c.json(representSchedule(row, timeZone));
+			})
+			.delete("/api/task/schedule/:task_name{[-a-zA-Z0-9_]+}/", ...admin, async (c) => {
+				const removed = await tasks.schedules.remove(c.req.param("task_name"));
+				return removed ? c.body(null, 204) : c.json(SCHEDULE_NOT_FOUND, 404);
+			})
+			.get("/api/notification/", requireAuth(authenticate), async (c) => {
+				const values = c.req.queries("filter");
+				const filter = choice(NOTIFICATION_FILTERS, values !== undefined, values?.at(-1), false);
+				if ("errors" in filter) return c.json({ filter: filter.errors }, 400);
+				return c.json(await tasks.notifications(filter.value, c.get("isAdmin")));
+			})
+	);
 }

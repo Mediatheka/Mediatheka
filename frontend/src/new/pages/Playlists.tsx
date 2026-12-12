@@ -120,7 +120,7 @@ export default function Playlists() {
         !list.error && <p>No playlists found.</p>
       )}
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
-      <CollectionFooter list={list} noun="playlists" />
+      <CollectionFooter list={list} noun={['playlist', 'playlists']} />
     </div>
   );
 }

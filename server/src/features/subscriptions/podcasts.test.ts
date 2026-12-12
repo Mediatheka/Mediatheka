@@ -23,7 +23,7 @@ import { applyStartupDefaults, createSettingsService } from "../settings/index.t
 import { TASK_JOBS } from "../tasks/index.ts";
 import { createSponsorBlockLookup, indexVideo } from "../videos/index.ts";
 import { type SubscriptionJobsDeps, subscriptionJobs } from "./jobs.ts";
-import { refreshChannelPodcasts } from "./podcasts.ts";
+import { podcastSummary, refreshChannelPodcasts } from "./podcasts.ts";
 
 // django:channel/tests/test_podcasts.py on PGlite. Every yt-dlp request goes through the real adapter and is
 // answered with driver output in the shape of the recorded fixtures (shared/ytdlp/fixtures).
@@ -367,7 +367,7 @@ describe("switching podcast detection on", () => {
 		const done = await waitForStatus(database, taskId, stop ? "REVOKED" : "SUCCESS");
 		expect(calls).toEqual(stop ? [TAB] : [TAB, PLAYLIST]);
 		expect(await marked()).toEqual(stop ? [] : [...EPISODES].sort());
-		if (!stop) expect(done.result).toBe("Refreshed podcast labels for 1/1 channels.");
+		if (!stop) expect(done.result).toBe("Refreshed podcast labels for 1/1 channel.");
 	});
 
 	it("filters video lists and channel tabs only while it is on", async () => {
@@ -410,5 +410,16 @@ describe("switching podcast detection on", () => {
 			?.run({}, task);
 		expect(result).toBe("Refreshed podcast labels for 1/2 channels.");
 		expect(task.lines).toEqual([["Checking channel 1/2 for podcasts."]]);
+	});
+});
+
+describe("podcastSummary", () => {
+	it.each([
+		[0, 0, "Refreshed podcast labels for 0/0 channels."],
+		[1, 1, "Refreshed podcast labels for 1/1 channel."],
+		[0, 1, "Refreshed podcast labels for 0/1 channel."],
+		[2, 3, "Refreshed podcast labels for 2/3 channels."],
+	])("%d of %d channels read %s", (refreshed, total, text) => {
+		expect(podcastSummary(refreshed, total)).toBe(text);
 	});
 });

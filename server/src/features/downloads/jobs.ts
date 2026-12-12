@@ -1,5 +1,6 @@
 import type { Database } from "../../shared/db/client.ts";
 import { defineJob, type JobContext, type JobDefinition, RetryJob } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { type ParsedUrl, parseYoutubeUrls } from "../../shared/lib/url-parser.ts";
 import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
@@ -151,7 +152,7 @@ export function downloadJobs(deps: DownloadJobsDeps): JobDefinition[] {
 				context,
 			).parseUrlList(entries, data.status ?? "pending");
 			if (autoStart) await deps.enqueue("download_pending", { auto_only: true });
-			return added ? `added ${added} Videos to Queue` : null;
+			return queuedSummary(added);
 		},
 		{ positional: ["youtube_ids", "auto_start", "flat", "force", "status"] },
 	);
@@ -162,15 +163,26 @@ export function downloadJobs(deps: DownloadJobsDeps): JobDefinition[] {
 		async (data, context) => {
 			const [downloaded, failed] = await createDownloader(downloaderDeps, context).runQueue(data.auto_only ?? false, {
 				reconcileRetention: data.reconcile_retention ?? true,
+				retryOf: data.retry_of ?? null,
 			});
 			if (failed && !(await context.checkpoint())) {
 				await context.progress(["Videos failed; retrying job."]);
 				throw new RetryJob();
 			}
-			return downloaded ? `downloaded ${downloaded} video(s).` : null;
+			return downloadSummary(downloaded);
 		},
 		{ positional: ["auto_only"] },
 	);
 
 	return [extract, download];
+}
+
+/** The download_pending result: how many videos the run downloaded, nothing when none. */
+export function downloadSummary(downloaded: number): string | null {
+	return downloaded ? `downloaded ${countOf(downloaded, "video", "videos")}.` : null;
+}
+
+/** The extract_download result: how many videos it put in the queue, nothing when none. */
+export function queuedSummary(added: number): string | null {
+	return added ? `added ${countOf(added, "video", "videos")} to the queue` : null;
 }

@@ -1,4 +1,5 @@
 import { validateStats, type StatRecord } from './settingsStats';
+import { countOf } from './plural';
 
 /** A local calendar date as YYYY-MM-DD (the account's own day, not UTC's). */
 export function localDate(date: Date): string {
@@ -113,17 +114,14 @@ export function hoursText(seconds: number): string {
     : `${format.format(Math.round(Math.max(0, seconds) / 60))} min`;
 }
 
-const plural = (count: number, one: string, other: string) =>
-  `${new Intl.NumberFormat().format(count)} ${count === 1 ? one : other}`;
-
 /** The one line under the greeting: what arrived today, what waits, what is being listened to. */
 export function startSummary(stats: StartStats, listening: number): string {
   const arrived = arrivalDays(stats.history).at(-1)?.count ?? 0;
   return [
     arrived
-      ? `${plural(arrived, 'new video', 'new videos')} arrived today`
+      ? `${countOf(arrived, 'new video', 'new videos')} arrived today`
       : 'Nothing new arrived today',
     `${hoursText(stats.unwatched)} of video waiting`,
-    ...(listening ? [`${plural(listening, 'audiobook', 'audiobooks')} in progress`] : []),
+    ...(listening ? [`${countOf(listening, 'audiobook', 'audiobooks')} in progress`] : []),
   ].join(' · ');
 }

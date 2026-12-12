@@ -58,6 +58,7 @@ import { SettingsGroup, SettingsRow } from '../components/SettingsRows';
 import { ChannelConfiguration } from '../components/ChannelConfiguration';
 import { ChannelCheckSchedule } from '../components/ChannelCheckSchedule';
 import { PresetMenu } from '../components/PresetMenu';
+import { countOf } from '../lib/plural';
 
 type ChannelResponse = Awaited<ReturnType<typeof loadChannelById>>;
 const assertResponse = (r: { status: number; error?: { error: string } }) => {
@@ -277,7 +278,7 @@ export default function Channel() {
             </h1>
             {aggs?.id === channelId && aggs.data && (
               <p className="text-sm text-muted-foreground">
-                {aggs.data.total_items.value.toLocaleString()} videos ·{' '}
+                {countOf(aggs.data.total_items.value, 'video', 'videos')} ·{' '}
                 {aggs.data.total_duration.value_str} · {humanFileSize(aggs.data.total_size.value)}
               </p>
             )}
@@ -416,7 +417,7 @@ export default function Channel() {
               ) : (
                 <PlaylistList playlists={playlistList.items} refresh={refresh} />
               )}
-              <CollectionFooter list={playlistList} noun="playlists" />
+              <CollectionFooter list={playlistList} noun={['playlist', 'playlists']} />
             </>
           ) : (
             <>
@@ -427,7 +428,7 @@ export default function Channel() {
                 view={userConfig.view_style_home}
                 loading={videoList.loading && videoList.items.length === 0}
               />
-              <CollectionFooter list={videoList} noun="videos" />
+              <CollectionFooter list={videoList} noun={['video', 'videos']} />
             </>
           )}
         </>

@@ -149,6 +149,7 @@ const FOREIGN_KEYS = [
 	"channel_request_requester.user_id -> app_user c",
 	"playlist_entry.playlist_id -> playlist c",
 	"subtitle_fragment.video_id -> video c",
+	"task_run_video.task_id -> task_run c",
 	"user_group_member.group_id -> user_group c",
 	"user_group_member.user_id -> app_user c",
 	"user_settings.user_id -> app_user c",

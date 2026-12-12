@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import type { VideoType } from "../../shared/lib/url-parser.ts";
 import type { Config } from "./presets.ts";
@@ -153,7 +154,7 @@ async function findMissingChannels(deps: ScanDeps, config: Config, task?: JobCon
 	).map((row) => channelRow.parse(row));
 	if (!channels.length) return 0;
 	const urls = await channelUrls(deps, config, channels);
-	await task?.progress([`Checking ${channels.length} channels`]);
+	await task?.progress([`Checking ${countOf(channels.length, "channel", "channels")}`]);
 	const added = await deps.queueVideos(urls, { autoStart: truthy(subscriptionsOf(config).auto_start ?? false) }, task);
 	if (!task || !(await task.checkpoint())) await deps.reconcileWindows?.(config, task);
 	if (truthy(subscriptionsOf(config).podcast_detection ?? false)) {

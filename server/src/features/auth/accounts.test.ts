@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { appUser, authAccount, authSession } from "../../shared/db/schema/index.ts";
-import { AccountError, changePassword, ensureInitialAdmin, insertAccount } from "./accounts.ts";
+import { AccountError, changePassword, ensureInitialAdmin, insertAccount, missingUserMessage } from "./accounts.ts";
 import { CookieJar, createAuthHarness, DJANGO_HASHES, DJANGO_PASSWORD } from "./testing.ts";
 
 type Harness = Awaited<ReturnType<typeof createAuthHarness>>;
@@ -166,7 +166,17 @@ describe("offline password reset", () => {
 		await insertAccount(h.database.db, { username: "a", passwordHash: null, isStaff: false, isSuperuser: false });
 		await insertAccount(h.database.db, { username: "b", passwordHash: null, isStaff: false, isSuperuser: false });
 		await expect(changePassword(h.database, "c", "x")).rejects.toThrow(
-			"Username 'c' does not exist. Available username(s) are:\na, b",
+			"Username 'c' does not exist. Available usernames are:\na, b",
 		);
+	});
+});
+
+describe("missingUserMessage", () => {
+	it.each([
+		[[], "Username 'c' does not exist. There are no usernames."],
+		[["a"], "Username 'c' does not exist. Available username is:\na"],
+		[["a", "b"], "Username 'c' does not exist. Available usernames are:\na, b"],
+	])("names %j in the right form", (names, text) => {
+		expect(missingUserMessage("c", names)).toBe(text);
 	});
 });

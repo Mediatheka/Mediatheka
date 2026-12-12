@@ -2,6 +2,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import { connectPostgres, type Database, MIGRATIONS, type PostgresSettings } from "../../shared/db/client.ts";
 import { detectState } from "../../shared/db/startup.ts";
+import { countOf } from "../../shared/lib/plural.ts";
 import { BackupDirError, backupDir, type OpenedBackup, openBackup, reopenBackup } from "./files.ts";
 import { BACKUP_FILENAME, DUMP_SIGNATURE, POSTGRES_MAJOR } from "./schema.ts";
 import { clientMajor, lastLine, reportedStates, runPgTool, runRestorePipeline, toolVersion } from "./tools.ts";
@@ -208,11 +209,8 @@ async function checkTarget(
 			WHERE datname = current_database() AND backend_type = 'client backend' AND pid <> pg_backend_pid()
 		`),
 	);
-	if (clients?.count !== 0) {
-		throw new RestoreError(
-			`Restore refused: ${clients?.count} other database client(s) connected; stop web, workers, and scheduler`,
-		);
-	}
+	// No count at all refuses too: the restore never runs beside clients it could not count.
+	if (clients?.count !== 0) throw new RestoreError(clientsRefusal(clients?.count ?? 0));
 	const [catalog] = z.array(catalogRow).parse(
 		await database.rows(sql`
 			SELECT
@@ -389,4 +387,9 @@ async function withReopened<T>(
 	} finally {
 		await handle.close();
 	}
+}
+
+/** Why a restore refuses to start beside other clients of the database. */
+export function clientsRefusal(count: number): string {
+	return `Restore refused: ${countOf(count, "other database client", "other database clients")} connected; stop web, workers, and scheduler`;
 }

@@ -28,10 +28,9 @@ export type DriverProgress = Readonly<{
 	downloaded_bytes: number | null;
 	total_bytes: number | null;
 	total_bytes_estimate: number | null;
+	/** Bytes per second; null while yt-dlp does not know it yet. */
+	speed: number | null;
 	_percent_str: string | null;
-	_total_bytes_str: string | null;
-	_total_bytes_estimate_str: string | null;
-	_speed_str: string | null;
 	_eta_str: string | null;
 }>;
 

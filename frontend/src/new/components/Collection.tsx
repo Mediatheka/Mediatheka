@@ -123,6 +123,7 @@ export function CollectionImage({
 export function CollectionItem({
   compact = false,
   media,
+  top,
   title,
   metadata,
   actions,
@@ -130,7 +131,10 @@ export function CollectionItem({
   onVideoFocus,
 }: {
   compact?: boolean;
-  media: ReactNode;
+  /** Left out where a row is about progress, not the picture. */
+  media?: ReactNode;
+  /** Spans the whole row above everything else, e.g. a progress bar. */
+  top?: ReactNode;
   title: ReactNode;
   metadata?: ReactNode;
   actions?: ReactNode;
@@ -139,7 +143,7 @@ export function CollectionItem({
 }) {
   const identity = (
     <>
-      <div className="shrink-0">{media}</div>
+      {media && <div className="shrink-0">{media}</div>}
       <div className={compact ? 'min-w-0 flex-1 space-y-1' : collectionBody}>
         <div
           className={`${compact ? 'line-clamp-1' : 'line-clamp-2'} rounded-sm break-words text-sm font-semibold has-[a:focus-visible]:inset-ring-[3px] has-[a:focus-visible]:inset-ring-ring/50 [&_a]:focus-visible:outline-none [&_a]:hover:underline`}
@@ -156,11 +160,21 @@ export function CollectionItem({
       </div>
     </>
   );
-  return compact ? (
-    <li className="flex min-w-0 flex-wrap items-center gap-3 p-2 sm:flex-nowrap">
+  const row = (
+    <>
       <div className="flex min-w-0 flex-1 basis-40 items-center gap-3">{identity}</div>
       {actions && <div className="w-full sm:w-auto sm:max-w-1/2">{actions}</div>}
-    </li>
+    </>
+  );
+  return compact ? (
+    top ? (
+      <li className="min-w-0 space-y-2 p-2">
+        {top}
+        <div className="flex min-w-0 flex-wrap items-center gap-3 sm:flex-nowrap">{row}</div>
+      </li>
+    ) : (
+      <li className="flex min-w-0 flex-wrap items-center gap-3 p-2 sm:flex-nowrap">{row}</li>
+    )
   ) : (
     <Card
       className={collectionCard}

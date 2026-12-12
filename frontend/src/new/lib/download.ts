@@ -1,3 +1,5 @@
+import humanFileSize, { humanRate } from '../../functions/humanFileSize.ts';
+
 // Why an ignored row is ignored; absent means the user ignored it.
 type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter' | 'global_title_filter';
 const IGNORE_LABELS: Record<IgnoreReason, string> = {
@@ -100,6 +102,25 @@ export type DownloadResponseType = {
   };
 };
 
+/** One row of the download queue as the server sends it. */
+export function isDownloadRecord(item: unknown): item is DownloadRecord {
+  if (!item || typeof item !== 'object') return false;
+  const record = item as Record<string, unknown>;
+  return !(
+    typeof record.youtube_id !== 'string' ||
+    typeof record.title !== 'string' ||
+    typeof record.channel_id !== 'string' ||
+    typeof record.channel_name !== 'string' ||
+    (record.status !== undefined && record.status !== 'pending' && record.status !== 'ignore') ||
+    typeof record.vid_type !== 'string' ||
+    typeof record.duration !== 'string' ||
+    (record.published !== null && typeof record.published !== 'string') ||
+    (record.message !== undefined && typeof record.message !== 'string') ||
+    (record.ignore_reason !== undefined &&
+      !Object.hasOwn(IGNORE_LABELS, String(record.ignore_reason)))
+  );
+}
+
 export function assertDownloadResponse(response: {
   status: number;
   data?: unknown;
@@ -115,29 +136,7 @@ export function assertDownloadResponse(response: {
     !Array.isArray(payload.data)
   )
     throw new Error('Invalid download queue response');
-  const items: unknown[] = payload.data;
-  if (
-    items.some(item => {
-      if (!item || typeof item !== 'object') return true;
-      const record = item as Record<string, unknown>;
-      return (
-        typeof record.youtube_id !== 'string' ||
-        typeof record.title !== 'string' ||
-        typeof record.channel_id !== 'string' ||
-        typeof record.channel_name !== 'string' ||
-        (record.status !== undefined &&
-          record.status !== 'pending' &&
-          record.status !== 'ignore') ||
-        typeof record.vid_type !== 'string' ||
-        typeof record.duration !== 'string' ||
-        (record.published !== null && typeof record.published !== 'string') ||
-        (record.message !== undefined && typeof record.message !== 'string') ||
-        (record.ignore_reason !== undefined &&
-          !Object.hasOwn(IGNORE_LABELS, String(record.ignore_reason)))
-      );
-    })
-  )
-    throw new Error('Invalid download queue item');
+  if (!payload.data.every(isDownloadRecord)) throw new Error('Invalid download queue item');
   if (!('paginate' in payload)) throw new Error('Invalid download pagination response');
   const pagination: unknown = payload.paginate;
   if (!pagination || typeof pagination !== 'object')
@@ -196,15 +195,75 @@ export function assertTaskNotifications(
   return value as import('../../api/loader/loadNotifications').NotificationResponseType;
 }
 
-// finished: every task ended. advanced: finished, or the downloading video changed.
+type NotifiedTask = { group?: string; youtube_id?: string };
+
+/**
+ * A download run working on a video, as /api/notification/ lists it. Audiobook downloads name the video of
+ * their part too, so the group tells them apart.
+ */
+export function isRunDownload(task: NotifiedTask): boolean {
+  return task.group === 'download:run' && !!task.youtube_id;
+}
+
+/** The notification of one download run (its task ID) while it works on a video. */
+export function runDownloadTask<T extends NotifiedTask & { id: string }>(
+  tasks: T[],
+  runId: string,
+): T | undefined {
+  return tasks.find(item => item.id === runId && isRunDownload(item));
+}
+
+// finished: every task ended. advanced: finished, or the video a download run works on changed.
 export function taskTransition(
-  previous: { youtube_id?: string }[],
-  next: { youtube_id?: string }[],
+  previous: NotifiedTask[],
+  next: NotifiedTask[],
 ): { finished: boolean; advanced: boolean } {
   const finished = previous.length > 0 && next.length === 0;
-  const before = previous.find(task => task.youtube_id)?.youtube_id;
-  const after = next.find(task => task.youtube_id)?.youtube_id;
+  const before = previous.find(isRunDownload)?.youtube_id;
+  const after = next.find(isRunDownload)?.youtube_id;
   return { finished, advanced: finished || (before !== undefined && before !== after) };
+}
+
+const SIZE_PREFIXES = ['', 'k', 'm', 'g', 't'];
+
+/**
+ * The bytes a size names, from "120.5 MB" or yt-dlp's binary "120.5MiB", "~" marking an estimate; undefined for
+ * "N/A" and anything else that names no size.
+ */
+function sizeBytes(value: string): { bytes: number; estimate: string } | undefined {
+  const size = /^(~?)\s*(\d+(?:\.\d+)?)\s*([kKMGT]?)(i?)B$/.exec(value.trim());
+  if (!size) return undefined;
+  const base = size[4] ? 1024 : 1000;
+  return {
+    bytes: Number(size[2]) * base ** SIZE_PREFIXES.indexOf(size[3].toLowerCase()),
+    estimate: size[1],
+  };
+}
+
+/**
+ * What a download is doing, from downloader.ts's two task lines: "Processing Video: <title>" and a step, or, while
+ * yt-dlp downloads, the title and "45.3% of 120.5 MB at 3.2 MB/s - time left: 00:30" from client.ts progress(). The
+ * title is already on the row; sizes and rates read in decimal SI units, parts yt-dlp does not know stay out.
+ */
+export function downloadStep(messages: string[]): string {
+  const [first = '', second = ''] = messages;
+  if (/^Processing \w+: /.test(first)) return second;
+  const transfer = /^\s*[\d.]+%\s+of\s+(.+?)\s+at\s+(.+?)\s+-\s+time left:\s+(.+)$/.exec(second);
+  if (!transfer) return 'Downloading';
+  const total = sizeBytes(transfer[1]);
+  const size = total && `${total.estimate}${humanFileSize(total.bytes)}`;
+  const speed = transfer[2].trim().endsWith('/s')
+    ? sizeBytes(transfer[2].trim().slice(0, -2))
+    : undefined;
+  const rate = speed && humanRate(speed.bytes);
+  const left = /^[\d:]+$/.test(transfer[3].trim()) ? transfer[3].trim() : undefined;
+  return [
+    ['Downloading', size].filter(Boolean).join(' '),
+    rate && ` at ${rate}`,
+    left && `, ${left} left`,
+  ]
+    .filter(Boolean)
+    .join('');
 }
 
 export function taskPercent(progress: number | undefined): number {
@@ -240,68 +299,7 @@ export function pollWhileActive<T>(
   };
 }
 
-export function downloadQueryKey(
-  page: number,
-  channel: string | null,
-  type: string | null,
-  error: string | null,
-  search: string,
-): string {
-  return JSON.stringify([page, channel, type, error, search]);
-}
-
-export function downloadPreviousPage(current: number): number | undefined {
-  return current > 1 ? current - 1 : undefined;
-}
-
-// Display names of the vid_type filter values; the API values stay as they are.
-const BULK_TYPE_LABELS: Record<string, string> = {
-  videos: 'videos',
-  streams: 'live streams',
-  shorts: 'shorts',
-};
-
-export function downloadBulkScope(
-  channel: string | null,
-  type: string | null,
-  error?: string | null,
-): string {
-  const typeLabel = type ? (BULK_TYPE_LABELS[type] ?? type) : 'all';
-  return `status: pending; channel: ${channel || 'all'}; type: ${typeLabel}${error ? `; error: ${error}` : ''}`;
-}
-
-export function downloadPage(value: string | null): number {
-  if (value === null) return 0;
-  const page = Number(value);
-  return Number.isSafeInteger(page) && page >= 0 ? page : 0;
-}
-
 /** The request Add to queue sends; fast add is gone, so the server always looks each link up. */
 export function queueRequest(text: string, force: boolean, autostart: boolean) {
   return { youtubeIdStrings: text.trim(), flat: false, force, autostart };
-}
-
-/**
- * The two queue counts of the Activity heading over one scope: every entry, and those with an error. The error
- * filter of the list stays out, so both numbers count the same entries.
- */
-export async function queueCounts(
-  load: (query: {
-    channelId: string | null;
-    vid_type: string | null;
-    search: string;
-    errorFilterFromUrl?: string;
-  }) => Promise<unknown>,
-  scope: { channelId: string | null; vid_type: string | null; search: string },
-): Promise<{ waiting: number; errors: number }> {
-  const [all, failed] = await Promise.all([
-    load(scope),
-    load({ ...scope, errorFilterFromUrl: 'true' }),
-  ]);
-  return {
-    waiting: assertDownloadResponse(all as Parameters<typeof assertDownloadResponse>[0]).paginate
-      .total_hits,
-    errors: assertDownloadResponse(failed as Parameters<typeof assertDownloadResponse>[0]).paginate
-      .total_hits,
-  };
 }

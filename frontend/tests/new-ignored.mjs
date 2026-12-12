@@ -123,6 +123,28 @@ test('ignored entries of channels without a page stay actionable, and untitled e
       assert.match(unnamed, /<a[^>]*href="\/channel\/UC_INDEXED"[^>]*>UC_INDEXED<\/a>/);
     });
 
+    await t.test(
+      "a run's row truncates its channel and title so the type and state pills stay whole",
+      () => {
+        const html = wrap(
+          createElement(DownloadItem, {
+            download: { ...ignored, title: 'A long title', status: 'pending' },
+            refresh() {},
+            runState: 'Waiting',
+          }),
+        );
+        assert.match(
+          html,
+          /<span class="flex min-w-0 items-center gap-2"><span class="min-w-0 max-w-1\/2 truncate[^"]*">/,
+        );
+        assert.match(html, /<a class="min-w-0 truncate font-medium[^"]*"[^>]*>A long title<\/a>/);
+        // The pills are stock badges, which never shrink.
+        const pills = html.match(/<span[^>]*data-slot="badge"[^>]*>(Video|Waiting)<\/span>/g) ?? [];
+        assert.equal(pills.length, 2);
+        for (const pill of pills) assert.match(pill, /shrink-0/);
+      },
+    );
+
     await t.test('confirmations use the same name', () => {
       const source = readFileSync(
         new URL('../src/new/components/DownloadItem.tsx', import.meta.url),

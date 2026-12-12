@@ -32,7 +32,7 @@ await startWorker({
 				if (finishAfterMs !== undefined && Date.now() - began > finishAfterMs) return "downloaded by A";
 				if (await context.checkpoint()) {
 					if (hangWhenStopped) await new Promise(() => {});
-					return "downloaded 0 video(s).";
+					return "downloaded 2 videos.";
 				}
 				await sleep(100);
 			}

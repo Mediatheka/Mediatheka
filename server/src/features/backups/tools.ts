@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import type { FileHandle } from "node:fs/promises";
 import type { PostgresSettings } from "../../shared/db/client.ts";
+import { plural } from "../../shared/lib/plural.ts";
 import { runTool } from "../../shared/media-tools/process.ts";
 
 // pg_dump and pg_restore run as subprocesses with the minimal environment of env.ts plus PGPASSWORD: the password
@@ -104,7 +105,9 @@ export function restoreDiagnostics(stderr: string): string[] {
 		.slice(0, MAX_DIAGNOSTIC_LINES)
 		.map((line) => (line.length > MAX_DIAGNOSTIC_CHARS ? `${line.slice(0, MAX_DIAGNOSTIC_CHARS)}…` : line));
 	const withheld = lines.length - shown.length;
-	return withheld > 0 ? [...shown, `(${withheld} further line(s) of tool output withheld)`] : shown;
+	return withheld > 0
+		? [...shown, `(${withheld} further ${plural(withheld, "line", "lines")} of tool output withheld)`]
+		: shown;
 }
 
 /** The SQLSTATEs psql reported, in order. */

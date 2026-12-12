@@ -33,15 +33,9 @@ function page({
 } = {}) {
   const never = () => new Promise(() => {});
   const get = loader({
-    'api/loader/loadDownloadQueue': { default: never },
-    'api/loader/loadDownloadAggs': { default: never },
-    'api/loader/loadChannelById': { default: never },
     'api/loader/loadNotifications': { default: loadNotifications ?? never },
     'api/actions/updateDownloadQueue': { default: updateDownloadQueue ?? never },
-    'api/actions/updateDownloadQueueByFilter': { default: never },
     'api/actions/updateTaskByName': { default: never },
-    'api/actions/updateChannelOverwrite': { default: never },
-    'api/actions/deleteDownloadQueueByFilter': { default: never },
     'functions/APIClient': { default: apiClient ?? never },
     'functions/useCanManageApp': { default: () => true },
     'functions/useIsAdmin': { default: () => admin },

@@ -6,6 +6,7 @@ import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
 import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { download } from "../../shared/db/schema/index.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { parseYoutubeUrls } from "../../shared/lib/url-parser.ts";
@@ -18,6 +19,7 @@ import { DOWNLOAD_SETTINGS_DEFAULTS, type DownloadSettings } from "../../shared/
 import { type ChannelIndexDeps, indexChannel } from "../channels/index-channel.ts";
 import { CHANNEL_QUEUE, createDownloader, type DownloaderDeps, RETRY_GAP_SECONDS, VIDEO_QUEUE } from "./downloader.ts";
 import { createPendingList } from "./pending.ts";
+import { claimRunVideos } from "./runs.ts";
 import { PENDING_QUEUE } from "./service.ts";
 import { answers, recordedYtDlp } from "./testing.ts";
 import { videoThumbs } from "./thumbnails.ts";
@@ -89,16 +91,21 @@ beforeEach(async () => {
 		"runtime_queue_entry",
 		"runtime_value",
 		"app_settings",
+		"task_run",
 	]) {
 		await database.rows(sql.raw(`DELETE FROM ${table}`));
 	}
+	// The run of task(): a download run owns the videos it takes on.
+	await database.rows(sql`
+		INSERT INTO task_run (task_id, name, status, interruptions) VALUES ('task-1', 'download_pending', 'STARTED', 0)
+	`);
 });
 
 type Task = JobContext & { lines: string[][]; stop: boolean };
 
-function task(retryCount = 0): Task {
+function task(retryCount = 0, taskId = "task-1"): Task {
 	const state: Task = {
-		taskId: "task-1",
+		taskId,
 		name: "download_pending",
 		retryCount,
 		lines: [],
@@ -211,6 +218,29 @@ async function pendingRow(id = VIDEO) {
 }
 
 describe.runIf(available)("download pending", () => {
+	it("works only on the videos it took on when it started; a video added meanwhile waits for the next run", async () => {
+		await queueVideo();
+		const h = harness();
+		// What runQueue does first, done here so a video can arrive after the start.
+		await claimRunVideos(database, "task-1", { autoOnly: false }, { now: 0, resumed: false });
+		const late = "zzzzzzzzzzz";
+		await database.db.insert(download).values({
+			id: late,
+			channelId: CH,
+			title: "Added during the run",
+			status: "pending",
+			videoType: "videos",
+			timestamp: 2,
+			metadata: {},
+		});
+		await runtimeQueue(database, PENDING_QUEUE).add(late);
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([1, 0]);
+		expect((await pendingRow(late))?.status).toBe("pending");
+		expect(
+			await database.rows(sql`SELECT video_id, finished_at IS NOT NULL AS done FROM task_run_video ORDER BY video_id`),
+		).toEqual([{ video_id: VIDEO, done: true }]);
+	});
+
 	it("downloads, indexes, tags and publishes <channel_id>/<video_id>.mp4", async () => {
 		await queueVideo();
 		const h = harness();
@@ -292,9 +322,12 @@ describe.runIf(available)("download pending", () => {
 		// A retry of the same job takes it again.
 		expect(await createDownloader(h.deps, task(1)).runQueue()).toEqual([0, 1]);
 
-		// The daily retry: no new failure, no job id, first failure kept.
+		// The daily retry is a new run: no new failure, no job id, first failure kept.
 		clock.now += RETRY_GAP_SECONDS + 60;
-		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([0, 0]);
+		await database.rows(sql`
+			INSERT INTO task_run (task_id, name, status, interruptions) VALUES ('task-2', 'download_pending', 'STARTED', 0)
+		`);
+		expect(await createDownloader(h.deps, task(0, "task-2")).runQueue()).toEqual([0, 0]);
 		const retried = await pendingRow();
 		expect(retried?.metadata).toMatchObject({ first_failed_at: 2_000_000_000, last_failed_at: clock.now });
 		expect(retried?.metadata).not.toHaveProperty("retry_task_id");

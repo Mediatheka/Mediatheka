@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { and, asc, eq, exists, inArray, ne, or, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, ne, or, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase, Database } from "../../shared/db/client.ts";
 import { playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { isToolFailure } from "../../shared/media-tools/process.ts";
 import { followedChannels } from "../channels/index.ts";
 import { deleteVideo, findVideoRecord } from "../videos/index.ts";
-import type { CustomAction, SortOrder } from "./schema.ts";
+import type { CustomAction, ListQuery, SortOrder } from "./schema.ts";
 import { type EntryData, type PlaylistData, videoThumbPath } from "./wire.ts";
 
 // django:playlist/src/index.py (YoutubePlaylist) and common/src/domain.py (playlist_data, save_playlist) on the
@@ -155,7 +155,7 @@ export async function savePlaylist(db: AppDatabase, data: PlaylistData): Promise
 	}
 }
 
-export type ListFilter = {
+export type ListFilter = Pick<ListQuery, "sort" | "order"> & {
 	userId: number;
 	channel?: string;
 	subscribed?: boolean | null;
@@ -187,7 +187,7 @@ function libraryScope(db: AppDatabase, userId: number): SQL | undefined {
 	);
 }
 
-/** QueryBuilder plus the library scope: one page by name and ID, and how many match. */
+/** QueryBuilder plus the library scope: one page with ID as the tie-breaker, and how many match. */
 export async function listPlaylists(
 	db: AppDatabase,
 	filter: ListFilter,
@@ -201,11 +201,19 @@ export async function listPlaylists(
 	}
 	if (filter.type) conditions.push(eq(playlist.playlistType, filter.type));
 	const where = and(...conditions);
+	const key =
+		filter.sort === "videos"
+			? db.$count(playlistEntry, eq(playlistEntry.playlistId, playlist.id))
+			: filter.sort === "refreshed"
+				? playlist.lastRefresh
+				: filter.sort === "channel"
+					? playlist.channelName
+					: playlist.name;
 	const rows = await db
 		.select()
 		.from(playlist)
 		.where(where)
-		.orderBy(asc(playlist.name), asc(playlist.id))
+		.orderBy(filter.order === "desc" ? desc(key) : asc(key), asc(playlist.id))
 		.offset(page.offset)
 		.limit(page.limit);
 	return { data: await toData(db, rows), count: await db.$count(playlist, where) };

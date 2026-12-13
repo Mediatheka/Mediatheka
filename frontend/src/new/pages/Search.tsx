@@ -1,3 +1,6 @@
+import { SortControl } from '../components/CollectionToolbar';
+import { usePageSort, searchSorts } from '../lib/pageSort';
+import { ContentHeading } from '../components/ContentHeading';
 import { SearchIcon, Play } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import NewRoutes from '../routes';
@@ -34,6 +37,7 @@ const examples = [
 ];
 
 export default function Search() {
+  const sorting = usePageSort(searchSorts);
   const [params, setParams] = useSearchParams();
   const query = params.get('query') ?? '';
   const [revision, setRevision] = useState(0);
@@ -67,6 +71,12 @@ export default function Search() {
     };
   }, [query, key]);
   const data = current?.data;
+  function sorted<T>(items: T[], title: (item: T) => string) {
+    if (sorting.by === 'relevance') return items;
+    return [...items].sort(
+      (a, b) => title(a).localeCompare(title(b)) * (sorting.order === 'asc' ? 1 : -1),
+    );
+  }
   const refresh = () => setRevision(value => value + 1);
   const changeQuery = (value: string) =>
     setParams(
@@ -82,8 +92,101 @@ export default function Search() {
   return (
     <div className="space-y-4">
       <title>YouTube Archivar | Search</title>
-      <h1 className="sr-only">Search your archive</h1>
+      <ContentHeading title="Search">{data && <SortControl {...sorting} />}</ContentHeading>
       <VideoQueryRedirect />
+      <SearchControls query={query} changeQuery={changeQuery} refresh={refresh} />
+      {query.trim() && !current && <p role="status">Searching…</p>}
+      {current?.error && (
+        <p role="alert" className="text-foreground">
+          {current.error}
+        </p>
+      )}
+      {data && (
+        <>
+          {['simple', 'video'].includes(data.queryType) && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Video results</h2>
+              <VideoCollection
+                videos={sorted(data.results.video_results, item => item.title)}
+                refresh={refresh}
+              />
+            </section>
+          )}
+          {['simple', 'channel'].includes(data.queryType) && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Channel results</h2>
+              {!data.results.channel_results.length && <p>No channels found.</p>}
+              <ChannelsList
+                channels={sorted(data.results.channel_results, item => item.channel_name)}
+                refresh={refresh}
+              />
+            </section>
+          )}
+          {['simple', 'playlist'].includes(data.queryType) && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Playlist results</h2>
+              {!data.results.playlist_results.length && <p>No playlists found.</p>}
+              <PlaylistList
+                playlists={sorted(data.results.playlist_results, item => item.playlist_name)}
+                refresh={refresh}
+              />
+            </section>
+          )}
+          {['simple', 'full'].includes(data.queryType) && (
+            <section className="space-y-2">
+              <h2 className="text-lg font-semibold">Subtitle results</h2>
+              {!data.results.fulltext_results.length && <p>No subtitle matches found.</p>}
+              {sorted(data.results.fulltext_results as SubtitleResult[], item => item.title).map(
+                subtitle => (
+                  <Card key={subtitle.subtitle_fragment_id} className="gap-2 p-3">
+                    <Link
+                      className="font-semibold hover:underline"
+                      to={NewRoutes.VideoAtTimestamp(subtitle.youtube_id, subtitle.subtitle_start)}
+                    >
+                      {subtitle.title}
+                    </Link>
+                    <Link className="text-sm" to={NewRoutes.Channel(subtitle.subtitle_channel_id)}>
+                      {subtitle.subtitle_channel}
+                    </Link>
+                    <p className="text-xs text-muted-foreground">
+                      {subtitle.subtitle_start.split('.')[0]}–{subtitle.subtitle_end.split('.')[0]}{' '}
+                      · Score: {subtitle._score.toLocaleString()}
+                    </p>
+                    <SearchHighlight value={subtitle.subtitle_line} />
+                    <Button variant="default" asChild>
+                      <Link
+                        to={NewRoutes.VideoAtTimestamp(
+                          subtitle.youtube_id,
+                          subtitle.subtitle_start,
+                        )}
+                      >
+                        <Play aria-hidden="true" />
+                        Play excerpt
+                      </Link>
+                    </Button>
+                  </Card>
+                ),
+              )}
+            </section>
+          )}
+        </>
+      )}
+    </div>
+  );
+}
+
+export function SearchControls({
+  query,
+  changeQuery,
+  refresh,
+}: {
+  query: string;
+  changeQuery: (value: string) => void;
+  refresh: () => void;
+}) {
+  return (
+    <>
+      {' '}
       <form
         onSubmit={event => {
           event.preventDefault();
@@ -119,68 +222,6 @@ export default function Search() {
           ))}
         </div>
       </details>
-      {query.trim() && !current && <p role="status">Searching…</p>}
-      {current?.error && (
-        <p role="alert" className="text-foreground">
-          {current.error}
-        </p>
-      )}
-      {data && (
-        <>
-          {['simple', 'video'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Video results</h2>
-              <VideoCollection videos={data.results.video_results} refresh={refresh} />
-            </section>
-          )}
-          {['simple', 'channel'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Channel results</h2>
-              {!data.results.channel_results.length && <p>No channels found.</p>}
-              <ChannelsList channels={data.results.channel_results} refresh={refresh} />
-            </section>
-          )}
-          {['simple', 'playlist'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Playlist results</h2>
-              {!data.results.playlist_results.length && <p>No playlists found.</p>}
-              <PlaylistList playlists={data.results.playlist_results} refresh={refresh} />
-            </section>
-          )}
-          {['simple', 'full'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Subtitle results</h2>
-              {!data.results.fulltext_results.length && <p>No subtitle matches found.</p>}
-              {(data.results.fulltext_results as SubtitleResult[]).map(subtitle => (
-                <Card key={subtitle.subtitle_fragment_id} className="gap-2 p-3">
-                  <Link
-                    className="font-semibold hover:underline"
-                    to={NewRoutes.VideoAtTimestamp(subtitle.youtube_id, subtitle.subtitle_start)}
-                  >
-                    {subtitle.title}
-                  </Link>
-                  <Link className="text-sm" to={NewRoutes.Channel(subtitle.subtitle_channel_id)}>
-                    {subtitle.subtitle_channel}
-                  </Link>
-                  <p className="text-xs text-muted-foreground">
-                    {subtitle.subtitle_start.split('.')[0]}–{subtitle.subtitle_end.split('.')[0]} ·
-                    Score: {subtitle._score.toLocaleString()}
-                  </p>
-                  <SearchHighlight value={subtitle.subtitle_line} />
-                  <Button variant="default" asChild>
-                    <Link
-                      to={NewRoutes.VideoAtTimestamp(subtitle.youtube_id, subtitle.subtitle_start)}
-                    >
-                      <Play aria-hidden="true" />
-                      Play excerpt
-                    </Link>
-                  </Button>
-                </Card>
-              ))}
-            </section>
-          )}
-        </>
-      )}
-    </div>
+    </>
   );
 }

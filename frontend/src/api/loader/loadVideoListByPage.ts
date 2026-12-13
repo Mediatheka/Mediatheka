@@ -31,16 +31,18 @@ type FilterType = {
   channel?: string;
   watch?: WatchTypes;
   sort?: SortByType;
+  playlistSort?: SortByType | 'title';
   order?: SortOrderType;
   type?: VideoTypes | 'podcasts';
   height?: string;
 };
 
 const loadVideoListByFilter = async (filter: FilterType) => {
-  const searchParams = new URLSearchParams();
+  const searchParams = new URLSearchParams({ pagination: 'full' });
 
   if (filter.playlist) {
     searchParams.append('playlist', filter.playlist);
+    if (filter.playlistSort) searchParams.append('playlist_sort', filter.playlistSort);
   } else if (filter.channel) {
     searchParams.append('channel', filter.channel);
   }

@@ -167,7 +167,7 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     for (const label of ['Videos', 'Channels', 'Playtime', 'On disk'])
       assert.match(archive, new RegExp(`<dt[^>]*>${label}</dt>`), label);
     assert.match(archive, />200 h</);
-    assert.match(archive, /25 % of the playtime watched/);
+    assert.match(archive, /aria-valuenow="25"[\s\S]*25%[\s\S]*of the playtime watched/);
     assert.match(archive, /300 of 1,200 videos|300 of 1.200 videos|300 of 1 200 videos/);
     assert.match(archive, /the backlog lasts until 2027-01-10\./);
     assert.match(

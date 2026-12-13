@@ -32,7 +32,7 @@ export function SettingsGroup({
         <h2 className="text-sm font-semibold">{title}</h2>
         {help && <HelpTip label={title}>{help}</HelpTip>}
       </div>
-      <Card className="gap-0 divide-y py-0">{children}</Card>
+      <Card className="gap-0 divide-y overflow-clip py-0">{children}</Card>
     </section>
   );
 }

@@ -1,3 +1,5 @@
+import { usePageSort, channelSorts } from '../lib/pageSort';
+import { ContentHeading } from '../components/ContentHeading';
 import { useConfirm } from '../components/useConfirm';
 import humanFileSize from '../../functions/humanFileSize';
 import { useEffect, useState } from 'react';
@@ -67,8 +69,9 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
 };
 type Channel = NonNullable<ChannelResponse['data']>;
 
-export default function Channel() {
-  const { channelId = '' } = useParams();
+export default function Channel({ preview }: { preview?: { limit: number; id: string } } = {}) {
+  const paramsId = useParams().channelId;
+  const channelId = preview?.id ?? paramsId ?? '';
   const location = useLocation();
   const navigate = useNavigate();
   const [params] = useSearchParams();
@@ -112,6 +115,7 @@ export default function Channel() {
   const subscribedPlaylists = userConfig.show_subed_only_playlists;
   const listsTab = !['about', 'configuration', 'filter', 'ignored'].includes(tab ?? '');
   const videoList = usePagedList<VideoType>({
+    full: true,
     enabled: Boolean(channelId) && listsTab && tab !== 'playlists',
     query: JSON.stringify([
       channelId,
@@ -141,13 +145,15 @@ export default function Channel() {
       return { items: r.data.data, pagination: r.data.paginate };
     },
   });
+  const sorting = usePageSort(channelSorts);
   const playlistList = usePagedList<PlaylistType>({
     enabled: Boolean(channelId) && tab === 'playlists',
-    query: JSON.stringify([channelId, subscribedPlaylists]),
+    query: JSON.stringify([sorting.by, sorting.order, channelId, subscribedPlaylists]),
     revision: String(count),
     failure: 'Could not load channel content',
     load: async page => {
       const r = await loadPlaylistList({
+        sorting,
         channel: channelId,
         page,
         subscribed: subscribedPlaylists,
@@ -254,12 +260,12 @@ export default function Channel() {
     ...(admin ? ['filter', 'ignored', 'configuration'] : []),
     'about',
   ];
-  if (tab === 'videos' && !videoId && !tabs.includes('videos'))
+  if (!preview && tab === 'videos' && !videoId && !tabs.includes('videos'))
     return <Navigate to={tabPath(tabs[0])} replace />;
   return (
     <main className="space-y-4">
       {dialog}
-      <title>{`YouTube Archivar | ${channel.channel_name}`}</title>
+      {!preview && <title>{`YouTube Archivar | ${channel.channel_name}`}</title>}
       <header className="space-y-3">
         <img
           className="max-h-64 w-full rounded-lg object-cover"
@@ -273,9 +279,7 @@ export default function Channel() {
             alt=""
           />
           <div className="min-w-0 flex-1 basis-48">
-            <h1 className="text-xl font-semibold [overflow-wrap:anywhere]">
-              {channel.channel_name}
-            </h1>
+            <ContentHeading title={channel.channel_name} />
             {aggs?.id === channelId && aggs.data && (
               <p className="text-sm text-muted-foreground">
                 {countOf(aggs.data.total_items.value, 'video', 'videos')} ·{' '}
@@ -377,7 +381,13 @@ export default function Channel() {
       {listsTab && (
         <>
           {tab !== 'playlists' && (
-            <CollectionToolbar watched="hide_watched_channel" sort view="view_style_home">
+            <CollectionToolbar
+              scope={{ kind: 'channelVideos', items: videoList.items }}
+              watched="hide_watched_channel"
+              sort
+              view="view_style_home"
+              previewGrid={Boolean(preview)}
+            >
               {[true, false].map(watched => (
                 <Button
                   key={String(watched)}
@@ -407,9 +417,15 @@ export default function Channel() {
             </CollectionToolbar>
           )}
           {tab === 'playlists' && (
-            <CollectionToolbar subscribed="show_subed_only_playlists" view="view_style_playlist" />
+            <CollectionToolbar
+              pageSort={sorting}
+              scope={{ kind: 'channelPlaylists', items: playlistList.items }}
+              subscribed="show_subed_only_playlists"
+              view="view_style_playlist"
+              previewGrid={Boolean(preview)}
+            />
           )}
-          <VideoQueryRedirect />
+          {!preview && <VideoQueryRedirect />}
           {tab === 'playlists' ? (
             <>
               {playlistList.loading && playlistList.items.length === 0 ? (
@@ -417,18 +433,20 @@ export default function Channel() {
               ) : (
                 <PlaylistList playlists={playlistList.items} refresh={refresh} />
               )}
-              <CollectionFooter list={playlistList} noun={['playlist', 'playlists']} />
+              {!preview && (
+                <CollectionFooter list={playlistList} noun={['playlist', 'playlists']} />
+              )}
             </>
           ) : (
             <>
               <VideoCollection
                 key={JSON.stringify([channelId, type, userConfig.hide_watched_channel])}
-                videos={videoList.items}
+                videos={preview ? videoList.items.slice(0, preview.limit) : videoList.items}
                 refresh={refresh}
-                view={userConfig.view_style_home}
+                view={preview ? 'grid' : userConfig.view_style_home}
                 loading={videoList.loading && videoList.items.length === 0}
               />
-              <CollectionFooter list={videoList} noun={['video', 'videos']} />
+              {!preview && <CollectionFooter list={videoList} noun={['video', 'videos']} />}
             </>
           )}
         </>

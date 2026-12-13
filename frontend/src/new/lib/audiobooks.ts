@@ -293,8 +293,14 @@ export function listening(book: BookSummary): Listening {
   return book.progress && book.progress.listened > 0 ? 'progress' : 'new';
 }
 
+export function listenedPercent(book: BookSummary) {
+  if (book.progress?.finished) return 100;
+  if (!book.progress || book.duration <= 0) return 0;
+  return Math.min(100, Math.max(0, Math.round((100 * book.progress.listened) / book.duration)));
+}
+
 export type Filter = 'all' | Listening;
-export type Sort = 'recent' | 'title' | 'author' | 'length';
+export type Sort = 'recent' | 'title' | 'author' | 'length' | 'progress';
 
 /** @public Loaded by new-audiobooks.mjs through VM. */
 export function shownBooks(
@@ -312,6 +318,7 @@ export function shownBooks(
     title: (a: BookSummary, b: BookSummary) => a.title.localeCompare(b.title),
     author: (a: BookSummary, b: BookSummary) =>
       (a.author ?? '').localeCompare(b.author ?? '') || a.title.localeCompare(b.title),
+    progress: (a: BookSummary, b: BookSummary) => listenedPercent(b) - listenedPercent(a),
     length: (a: BookSummary, b: BookSummary) => b.duration - a.duration,
   }[sort];
   return books

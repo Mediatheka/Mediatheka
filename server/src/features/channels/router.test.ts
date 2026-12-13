@@ -24,6 +24,7 @@ import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { PENDING_QUEUE } from "../downloads/service.ts";
 import { followedChannelIds } from "./index.ts";
+import { listChannels } from "./service.ts";
 
 // Ported from django:channel/tests/test_follows.py: the channel routes and the follow scoping they own.
 // Video, playlist, stats, search and media cases of that file belong to those features' ports.
@@ -189,6 +190,25 @@ describe("channel follows", () => {
 		expect(await ids(await h.as("boss", "/api/channel/"))).toEqual(new Set([CH_A, CH_B]));
 	});
 
+	it("sorts channels without dropping the follow filter", async () => {
+		const ids = async (query: string) =>
+			((await json(await h.as("alice", `/api/channel/?${query}`))).data as Record<string, unknown>[]).map(
+				(row) => row.channel_id,
+			);
+		expect(await ids("sort=name&order=desc")).toEqual([CH_B, CH_A]);
+		const alice = h.users.get("alice");
+		if (!alice) throw new Error("Missing test user");
+		const second = await listChannels(
+			h.database.db,
+			{ userId: alice.id, followed: false, sort: "name", order: "desc" },
+			{ limit: 1, offset: 1 },
+		);
+		expect(second.rows.map((row) => row.id)).toEqual([CH_A]);
+		expect(second.count).toBe(2);
+		expect(await ids("sort=videos&order=desc")).toEqual([CH_A, CH_B]);
+		expect(await ids("sort=refreshed&followed=true")).toEqual([CH_A]);
+		expect((await h.as("alice", "/api/channel/?sort=invalid")).status).toBe(400);
+	});
 	it("shows every channel with the caller's own follow state", async () => {
 		for (const [name, mine, theirs] of [
 			["alice", CH_A, CH_B],

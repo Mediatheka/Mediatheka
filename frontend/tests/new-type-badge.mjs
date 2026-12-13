@@ -45,7 +45,7 @@ test('every place that names an item type uses TypeBadge', () => {
   const read = path => readFileSync(new URL(path, root), 'utf8');
   for (const path of [
     'components/VideoCard.tsx',
-    'components/VideoCollection.tsx',
+    'components/contentRows.tsx',
     'components/DownloadItem.tsx',
   ])
     assert.match(read(path), /<TypeBadge\b/, path);

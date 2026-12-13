@@ -13,6 +13,7 @@ const loadChannelList = async (
   page: number,
   showSubscribed: boolean | null,
   followedOnly = false,
+  sorting?: { by: 'name' | 'videos' | 'refreshed'; order: 'asc' | 'desc' },
 ) => {
   const searchParams = new URLSearchParams();
 
@@ -22,6 +23,10 @@ const loadChannelList = async (
   }
   if (followedOnly) searchParams.append('followed', 'true');
 
+  if (sorting && (sorting.by !== 'name' || sorting.order !== 'asc')) {
+    searchParams.set('sort', sorting.by);
+    searchParams.set('order', sorting.order);
+  }
   const endpoint = `/api/channel/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 
   return APIClient<ChannelsListResponse>(endpoint);

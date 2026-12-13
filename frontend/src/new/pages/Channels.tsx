@@ -1,3 +1,5 @@
+import { usePageSort, channelSorts } from '../lib/pageSort';
+import { ContentHeading } from '../components/ContentHeading';
 import { UserPlus, BellPlus } from 'lucide-react';
 import { useState } from 'react';
 import loadChannelList from '../../api/loader/loadChannelList';
@@ -17,7 +19,6 @@ import { ChannelsList } from '../components/ChannelsList';
 import { useConfirm } from '../components/useConfirm';
 import { followAllConfirmation, subscribeAllConfirmation } from '../lib/bulkChannels';
 import { useTaskStore } from '../lib/tasks';
-import { Input } from '../ui/input';
 import { AdminFormDialog } from '../components/AdminFormDialog';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
@@ -31,18 +32,23 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
     throw new Error(r.error?.error ?? `Request failed (${r.status})`);
 };
 
-export default function Channels() {
+export default function Channels({ preview }: { preview?: { limit: number } } = {}) {
   const { userConfig } = useUserConfigStore();
   const admin = useCanManageApp();
   const [manualCount, setCount] = useState(0);
   const count = manualCount + useTaskStore(state => state.finished);
-  const [nameFilter, setNameFilter] = useState('');
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const { confirm, dialog } = useConfirm();
+  const sorting = usePageSort(channelSorts);
   const list = usePagedList<ChannelRecord>({
-    query: JSON.stringify([userConfig.show_subed_only, userConfig.show_followed_only]),
+    query: JSON.stringify([
+      sorting.by,
+      sorting.order,
+      userConfig.show_subed_only,
+      userConfig.show_followed_only,
+    ]),
     revision: String(count),
     failure: 'Could not load channels',
     load: async page => {
@@ -50,15 +56,13 @@ export default function Channels() {
         page,
         userConfig.show_subed_only,
         userConfig.show_followed_only,
+        sorting,
       );
       assertResponse(r);
       if (!Array.isArray(r.data?.data)) throw new Error('Channel list response missing');
       return { items: r.data.data, pagination: r.data.paginate };
     },
   });
-  const filteredChannels = list.items.filter(c =>
-    c.channel_name.toLocaleLowerCase().includes(nameFilter.trim().toLocaleLowerCase()),
-  );
   const refresh = () => setCount(n => n + 1);
 
   const subscribeMany = async (ids: string) => {
@@ -108,28 +112,25 @@ export default function Channels() {
   return (
     <main className="space-y-4">
       {dialog}
-      <header className="flex flex-wrap items-center justify-between gap-3">
-        <title>YouTube Archivar | Channels</title>
-        <h1 className="sr-only">Channels</h1>
-        <div className="flex flex-wrap items-center gap-2">
-          <Button variant="secondary" disabled={pending} onClick={() => void followAll()}>
-            <UserPlus aria-hidden="true" />
-            Follow all
-          </Button>
-          {!admin && (
-            <details className="max-w-full">
-              <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-medium">
-                Find channels to follow
-              </summary>
-              <div className="mt-2 space-y-4">
-                <ChannelRequestForm onChange={refresh} />
-                <ChannelDiscover onChange={refresh} />
-              </div>
-            </details>
-          )}
-        </div>
+      {!preview && <title>YouTube Archivar | Channels</title>}
+      <ContentHeading title="Channels" count={list.total}>
+        <Button variant="secondary" disabled={pending} onClick={() => void followAll()}>
+          <UserPlus aria-hidden="true" />
+          Follow all
+        </Button>
+        {!admin && (
+          <details className="max-w-full">
+            <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-medium">
+              Find channels to follow
+            </summary>
+            <div className="mt-2 space-y-4">
+              <ChannelRequestForm onChange={refresh} />
+              <ChannelDiscover onChange={refresh} />
+            </div>
+          </details>
+        )}
         {admin && (
-          <div className="flex flex-wrap items-center gap-2">
+          <>
             <AdminFormDialog
               trigger="Add channels"
               icon={BellPlus}
@@ -147,30 +148,32 @@ export default function Channels() {
               <BellPlus aria-hidden="true" />
               Subscribe all
             </Button>
-          </div>
+          </>
         )}
-      </header>
+      </ContentHeading>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {admin && <PendingChannelRequests onChange={refresh} />}
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
-      <CollectionToolbar followed subscribed="show_subed_only" view="view_style_channel">
-        <Input
-          className="w-48"
-          aria-label="Filter by name"
-          placeholder="Filter by name"
-          value={nameFilter}
-          onChange={e => setNameFilter(e.target.value)}
-        />
-      </CollectionToolbar>
+      <CollectionToolbar
+        pageSort={sorting}
+        followed
+        subscribed="show_subed_only"
+        view="view_style_channel"
+        previewGrid={Boolean(preview)}
+      />
       {list.loading && list.items.length === 0 ? (
         <p role="status">Loading channels…</p>
-      ) : filteredChannels.length === 0 && !list.error ? (
+      ) : list.items.length === 0 && !list.error ? (
         <p>No channels found.</p>
       ) : (
-        <ChannelsList channels={filteredChannels} refresh={refresh} />
+        <ChannelsList
+          view={preview ? 'grid' : undefined}
+          channels={preview ? list.items.slice(0, preview.limit) : list.items}
+          refresh={refresh}
+        />
       )}
-      <CollectionFooter list={list} noun={['channel', 'channels']} />
+      {!preview && <CollectionFooter list={list} noun={['channel', 'channels']} />}
     </main>
   );
 }

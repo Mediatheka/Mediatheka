@@ -12,6 +12,7 @@ import {
   Pause,
   Pencil,
   Play,
+  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -27,6 +28,7 @@ import {
   draftOf,
   duration,
   listening,
+  listenedPercent,
   loadBook,
   orderBook,
   orderKind,
@@ -52,7 +54,7 @@ import { useRowSave, type RowSave } from '../lib/settingsRow';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { NativeSelect } from '../ui/native-select';
-import { Progress } from '../ui/progress';
+import { ProgressPie } from './ProgressPie';
 import { Sheet, SheetContent, SheetDescription, SheetHeader, SheetTitle } from '../ui/sheet';
 import { Switch } from '../ui/switch';
 import { Textarea } from '../ui/textarea';
@@ -77,12 +79,14 @@ export function PlayToggle({
   book,
   onPlay,
   round = false,
+  small = false,
   disabled = false,
 }: {
   book: BookSummary;
   onPlay: () => void;
   /** A round button over the cover, named with the title; otherwise a text button. */
   round?: boolean;
+  small?: boolean;
   disabled?: boolean;
 }) {
   const playing = useBookPlaying(book.id);
@@ -94,23 +98,32 @@ export function PlayToggle({
       : state === 'finished'
         ? 'Listen again'
         : 'Play';
-  const Icon = playing ? Pause : Play;
+  const Icon = playing ? Pause : state === 'finished' ? RotateCcw : Play;
   const press = () => (playing ? pauseBook() : onPlay());
   return round ? (
     <Button
       size="icon"
-      className="size-12 rounded-full shadow-md"
+      type="button"
+      className={
+        'relative rounded-full bg-secondary text-foreground shadow-lg transition-transform hover:bg-background active:scale-95 ' +
+        (small ? 'size-7 after:absolute after:-inset-2 after:rounded-full' : 'size-16')
+      }
       aria-label={`${action} ${book.title}`}
       aria-pressed={playing}
       disabled={disabled}
       onClick={press}
     >
-      {/* On the icon itself: the button's own rule sizes icons without a size class. */}
-      <Icon aria-hidden="true" className="size-6" />
+      <Icon
+        aria-hidden="true"
+        fill={Icon === RotateCcw ? 'none' : 'currentColor'}
+        strokeWidth={Icon === RotateCcw ? 2 : 1}
+        className={(small ? 'size-3.5' : 'size-7') + (Icon === Play ? ' translate-x-px' : '')}
+      />
     </Button>
   ) : (
     <Button aria-pressed={playing} disabled={disabled && !playing} onClick={press}>
-      <Icon aria-hidden="true" /> {action}
+      <Icon aria-hidden="true" />
+      {action}
     </Button>
   );
 }
@@ -442,7 +455,7 @@ export function Listening({
   const state = listening(book);
   const playable = resumeSpot(book) !== null;
   const listened = book.progress?.listened ?? 0;
-  const share = book.duration > 0 ? Math.min(100, (100 * listened) / book.duration) : 0;
+
   const mark = (finished: boolean) =>
     void row.run(async () => {
       await saveProgress(book.id, { finished });
@@ -451,10 +464,9 @@ export function Listening({
   return (
     <div className="space-y-2">
       {state === 'progress' && book.duration > 0 && (
-        <div className="space-y-1">
-          <Progress value={share} aria-label="Listened" />
+        <div className="flex flex-wrap items-center gap-2">
           <p className="text-sm text-muted-foreground tabular-nums">
-            {clock(listened)} of {clock(book.duration)} · {Math.round(share)} %
+            {clock(listened)} of {clock(book.duration)} · {listenedPercent(book)}%
           </p>
         </div>
       )}
@@ -789,10 +801,13 @@ export function BookSheet({
             </dl>
           </div>
           {status.ready && (
-            <Progress
-              value={(status.ready.done / Math.max(1, status.ready.total)) * 100}
-              aria-label="Downloaded"
-            />
+            <div className="flex items-center gap-2 text-xs">
+              <ProgressPie
+                value={(status.ready.done / Math.max(1, status.ready.total)) * 100}
+                aria-label="Downloaded"
+              />
+              <span>Downloaded</span>
+            </div>
           )}
           {shown.needs_details && (
             <p role="alert" className="text-sm">

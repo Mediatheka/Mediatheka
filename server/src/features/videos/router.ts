@@ -71,7 +71,8 @@ export function videosRouter({
 				const userId = c.get("userId");
 				let window: ReturnType<typeof pageWindow>;
 				try {
-					window = pageWindow(query, await pageSizeOf(db, userId));
+					// Full library browsing keeps the configured page size and the account's existing filters.
+					window = pageWindow(query, await pageSizeOf(db, userId), { unbounded: query.get("pagination") === "full" });
 				} catch (error) {
 					if (error instanceof PageWindowError) return c.json(error.body, 400);
 					throw error;

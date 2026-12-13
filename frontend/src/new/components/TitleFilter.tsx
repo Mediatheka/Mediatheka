@@ -408,7 +408,7 @@ export function TitleFilter({
                   : 'This channel has no videos yet.'}
           </Card>
         ) : (
-          <Card className="gap-0 py-0">
+          <Card className="gap-0 overflow-clip py-0">
             <ul className="divide-y">
               {data.rows.map(row => (
                 <li

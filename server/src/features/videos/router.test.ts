@@ -1,7 +1,7 @@
 import { mkdir, mkdtemp, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
@@ -340,6 +340,25 @@ describe("playback progress", () => {
 });
 
 describe("video list", () => {
+	it("counts and pages every matching video in the full library without changing legacy pagination", async () => {
+		await h.database.db.execute(sql`
+     INSERT INTO video (id,title,published,last_refresh,video_type,active,duration,media_url,media_size,tags,metadata,channel_id,podcast)
+     SELECT 'i'||lpad(n::text,10,'0'),'Sample','2025-01-03',0,'videos',true,1,'sample.mp4',1,'[]','{"streams":[]}',${CH_A},false
+     FROM generate_series(1,10000) AS n
+    `);
+		expect((await body(await h.as("boss", "/api/video/"))).paginate).toMatchObject({
+			total_hits: 10000,
+			max_hits: true,
+		});
+		expect((await h.as("boss", "/api/video/?page=101")).status).toBe(400);
+		const last = await body(await h.as("boss", "/api/video/?pagination=full&page=101"));
+		expect(last.paginate).toMatchObject({ total_hits: 10002, max_hits: false, current_page: 101, last_page: 0 });
+		expect((last.data as Json[]).map((item) => item.youtube_id)).toEqual([VID_A, VID_A2]);
+		expect((await body(await h.as("boss", "/api/video/?pagination=full&height=720"))).paginate).toMatchObject({
+			total_hits: 1,
+		});
+	}, 30000);
+
 	for (const sort of ["published", "downloaded", "duration", "mediasize", "width", "height"]) {
 		it(`accepts sort=${sort}`, async () => {
 			const response = await h.as("boss", `/api/video/?sort=${sort}&order=asc`);
@@ -383,6 +402,15 @@ describe("video list", () => {
 		expect(await listed(await h.as("carol", "/api/video/"))).toEqual(new Set([VID_B]));
 	});
 
+	it("sorts a playlist view without changing its saved order", async () => {
+		const ids = async (query: string) =>
+			((await body(await h.as("alice", `/api/video/?playlist=${PL_B}${query}`))).data as Json[]).map(
+				(row) => row.youtube_id,
+			);
+		expect(await ids("&playlist_sort=title&order=asc")).toEqual([VID_A, VID_B]);
+		expect(await ids("&playlist_sort=published&order=asc")).toEqual([VID_A, VID_B]);
+		expect(await ids("")).toEqual([VID_B, VID_A]);
+	});
 	it("lists a channel or playlist outside the library, in playlist order", async () => {
 		expect(await listed(await h.as("alice", `/api/video/?channel=${CH_B}`))).toEqual(new Set([VID_B]));
 		const data = (await body(await h.as("alice", `/api/video/?playlist=${PL_B}&sort=published`))).data as Json[];

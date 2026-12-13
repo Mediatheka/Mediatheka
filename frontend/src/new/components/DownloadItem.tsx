@@ -2,6 +2,7 @@ import { ListPlus, Trash2, EyeOff, Download } from 'lucide-react';
 import { type Confirmation, useConfirm } from './useConfirm';
 import { useState } from 'react';
 import { isoDate } from '../videoMetadata';
+import { videoTypeLabel } from '../lib/videoMetadata';
 import { Link } from 'react-router-dom';
 import deleteDownloadById from '../../api/actions/deleteDownloadById';
 import updateDownloadQueueStatusById from '../../api/actions/updateDownloadQueueStatusById';
@@ -16,8 +17,8 @@ import {
 } from '../lib/download';
 import type { Task } from '../lib/tasks';
 import { Badge } from '../ui/badge';
-import { TypeBadge } from './TypeBadge';
-import { Progress } from '../ui/progress';
+import { CoverTypeBadge, TypeBadge } from './TypeBadge';
+import { ProgressPie } from './ProgressPie';
 
 export function DownloadItem({
   download,
@@ -76,19 +77,17 @@ export function DownloadItem({
       media={
         runState ? undefined : (
           <a
-            className="shrink-0"
+            className="relative block shrink-0"
             href={`https://www.youtube.com/watch?v=${encodeURIComponent(download.youtube_id)}`}
             target="_blank"
             rel="noopener noreferrer"
             aria-label={`Open ${name} on YouTube`}
+            aria-description={grid ? videoTypeLabel(download.vid_type) : undefined}
           >
             <CollectionImage src={download.vid_thumb_url ?? ''} compact={!grid} />
+            {grid && <CoverTypeBadge type={download.vid_type} />}
           </a>
         )
-      }
-      top={
-        runState &&
-        task && <Progress value={taskPercent(task.progress)} aria-label={`${name} progress`} />
       }
       metadata={
         <>
@@ -96,44 +95,38 @@ export function DownloadItem({
             {!runState && channel}
             {/* The video being downloaded says so once, in its progress line below. */}
             {!task && !runState && <span>{downloadStatusLabel(download)}</span>}
-            {!runState && <TypeBadge type={download.vid_type} />}
             {download.auto_start && <span>Auto download</span>}
           </div>
         </>
       }
       title={
         // In a run's list the channel and title give way, truncated, so the type and state pills always show.
-        <span
-          className={
-            runState
-              ? 'flex min-w-0 items-center gap-2'
-              : 'inline-flex max-w-full items-center gap-2'
-          }
-        >
+        <span className="flex min-w-0 items-center gap-2">
           {runState && (
             <span className="min-w-0 max-w-1/2 truncate font-normal text-muted-foreground">
               {channel}
             </span>
           )}
           <a
-            className={
-              runState
-                ? 'min-w-0 truncate font-medium hover:underline'
-                : 'font-medium hover:underline'
-            }
+            className="min-w-0 truncate font-medium hover:underline"
+            title={name}
             href={`https://www.youtube.com/watch?v=${encodeURIComponent(download.youtube_id)}`}
             target="_blank"
             rel="noopener noreferrer"
           >
             {name}
           </a>
-          {runState && (
-            <>
-              <TypeBadge type={download.vid_type} />
-              <Badge variant={runState === 'Running' ? 'secondary' : 'outline'}>{runState}</Badge>
-            </>
-          )}
         </span>
+      }
+      titleBadge={
+        !grid && (
+          <>
+            <TypeBadge type={download.vid_type} />
+            {runState && (
+              <Badge variant={runState === 'Running' ? 'secondary' : 'outline'}>{runState}</Badge>
+            )}
+          </>
+        )
       }
       actions={
         <div className="flex flex-wrap gap-1">
@@ -233,21 +226,11 @@ export function DownloadItem({
         </p>
       )}
       {task && (
-        // The video's own download progress; the task itself shows under Now on the Activity page.
-        <div className="space-y-1">
-          {!runState && (
-            <Progress value={taskPercent(task.progress)} aria-label={`${name} progress`} />
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
+          {task.progress != null && (
+            <ProgressPie value={taskPercent(task.progress)} aria-label={name + ' progress'} />
           )}
-          <p className="text-xs text-muted-foreground">
-            {[
-              task.progress === undefined || task.progress === null
-                ? undefined
-                : `${taskPercent(task.progress)}%`,
-              downloadStep(task.messages),
-            ]
-              .filter(Boolean)
-              .join(' · ')}
-          </p>
+          <span>{downloadStep(task.messages)}</span>
         </div>
       )}
       {download.message && <p className="text-sm text-foreground">{download.message}</p>}

@@ -1,3 +1,4 @@
+import { ContentHeading } from './components/ContentHeading';
 import { RotateCcw, FilterX, Users, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
@@ -46,6 +47,7 @@ export function Home() {
   const libraryHeading = useRef<HTMLHeadingElement>(null);
   const filtersActive = userConfig.hide_watched != null || userConfig.vid_type_filter != null;
   const library = usePagedList<VideoType>({
+    full: true,
     query: JSON.stringify([
       userConfig.hide_watched,
       userConfig.vid_type_filter,
@@ -72,6 +74,7 @@ export function Home() {
   const checkLibrary =
     filtersActive && !library.loading && !library.error && !library.items.length && !library.total;
   const unfiltered = usePagedList<VideoType>({
+    full: true,
     query: 'unfiltered-library',
     revision: String(refreshCount),
     enabled: checkLibrary,
@@ -240,7 +243,7 @@ export function Home() {
   return (
     <div className="space-y-4">
       <title>YouTube Archivar | Videos</title>
-      <h1 className="sr-only">Videos</h1>
+      <ContentHeading title="Videos" count={library.total} />
       <VideoQueryRedirect />
       {library.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <div className={canUndo || restoredTitle ? 'space-y-2' : 'sr-only'}>
@@ -286,7 +289,7 @@ export function Home() {
       {continuingVideos.length > 0 && (
         <section aria-labelledby="continue-watching-heading" className="space-y-3">
           <h2 id="continue-watching-heading" className="text-xl font-semibold">
-            Continue Watching
+            Continue watching
           </h2>
           {/* Always cards: the Library view setting does not apply here. */}
           <Collection grid>
@@ -305,7 +308,9 @@ export function Home() {
           ref={libraryHeading}
           id="library-heading"
           tabIndex={-1}
-          className="text-xl font-semibold"
+          className={
+            continuingVideos.length ? 'text-xl font-semibold' : 'sr-only focus:not-sr-only'
+          }
         >
           Library
         </h2>

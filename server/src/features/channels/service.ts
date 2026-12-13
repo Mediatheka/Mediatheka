@@ -1,6 +1,6 @@
 import { readdir, rmdir, unlink } from "node:fs/promises";
 import { join } from "node:path";
-import { and, asc, count, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
+import { and, asc, count, desc, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
 import { channel, channelFollow, download, playlist, userSettings, video } from "../../shared/db/schema/index.ts";
 import { durationString } from "../../shared/lib/format.ts";
@@ -9,7 +9,7 @@ import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { PENDING_QUEUE } from "../downloads/service.ts";
 import { getSettings } from "../settings/index.ts";
 import { type ChannelTab, type SubscriptionSizes, tabQuery } from "./remote.ts";
-import type { ChannelAggs, ChannelNav } from "./schema.ts";
+import type { ChannelAggs, ChannelNav, ListQuery } from "./schema.ts";
 import { type ChannelRow, channelWire } from "./wire.ts";
 
 // Library scoping (django:common/src/visibility.py). channel_follow is the single source of truth;
@@ -52,9 +52,13 @@ async function channelExists(db: AppDatabase, channelId: string): Promise<boolea
 	return (await db.$count(channel, eq(channel.id, channelId))) > 0;
 }
 
-export type ChannelFilter = { userId: number; followed: boolean; subscribed?: boolean };
+export type ChannelFilter = Pick<ListQuery, "sort" | "order"> & {
+	userId: number;
+	followed: boolean;
+	subscribed?: boolean;
+};
 
-/** One page of channels by name, and how many match. */
+/** One page of channels, and how many match. */
 export async function listChannels(
 	db: AppDatabase,
 	filter: ChannelFilter,
@@ -64,11 +68,17 @@ export async function listChannels(
 	if (filter.followed) conditions.push(inArray(channel.id, followedChannels(db, filter.userId)));
 	if (filter.subscribed !== undefined) conditions.push(eq(channel.subscribed, filter.subscribed));
 	const where = conditions.length ? and(...conditions) : undefined;
+	const key =
+		filter.sort === "videos"
+			? db.$count(video, eq(video.channelId, channel.id))
+			: filter.sort === "refreshed"
+				? channel.lastRefresh
+				: channel.name;
 	const rows = await db
 		.select()
 		.from(channel)
 		.where(where)
-		.orderBy(asc(channel.name), asc(channel.id))
+		.orderBy(filter.order === "desc" ? desc(key) : asc(key), asc(channel.id))
 		.offset(page.offset)
 		.limit(page.limit);
 	return { rows, count: await db.$count(channel, where) };

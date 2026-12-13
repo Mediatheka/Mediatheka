@@ -44,6 +44,10 @@ test('pagination uses last-page metadata and respects 10000-result window', () =
   assert.equal(nextPage({ current_page: 0, next_pages: [2, 3], last_page: 4 }), 2);
   assert.equal(requestedPage('834', 12), 834);
   assert.equal(requestedPage('835', 12), null);
+  assert.equal(requestedPage('835', 12, true), 835);
+  assert.equal(requestedPage('122', 100, true), 122);
+  assert.equal(requestedPage(String(Number.MAX_SAFE_INTEGER), 100, true), null);
+  assert.equal(nextPage({ current_page: 100, next_pages: [101], last_page: 122 }), 101);
   assert.equal(requestedPage('10000', 12), null);
   assert.equal(requestedPage('1.5', 12), null);
   assert.equal(requestedPage(null, 12), 0);

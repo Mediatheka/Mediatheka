@@ -163,6 +163,10 @@ test('filters, sorts and searches the library', () => {
     'Fall of Civilizations',
   ]);
   assert.deepEqual(titles({ ...all, sort: 'length' })[0], 'Fall of Civilizations');
+  assert.deepEqual(titles({ ...all, sort: 'progress' }).slice(0, 2), [
+    'Hound',
+    'Fall of Civilizations',
+  ]);
   // An unknown author sorts first; equal authors by title.
   assert.deepEqual(titles({ ...all, sort: 'author' })[0], 'Gav and Bob');
   // Every word must match title, author, narrator or series.
@@ -376,19 +380,32 @@ test('the library grid shows cover, title, people, series and status', async () 
     const { useAudiobooksFeature } = await server.ssrLoadModule('/src/new/lib/audiobooks.ts');
     const { useUserAccountStore } = await server.ssrLoadModule('/src/stores/UserAccountStore.ts');
     const html = renderToStaticMarkup(
-      createElement(page.LibraryGrid, { books: library, onOpen: () => {} }),
+      createElement(page.LibraryGrid, { books: library, onResume: () => {}, onOpen: () => {} }),
     );
     const cards = html.split('<li>').slice(1);
     assert.equal(cards.length, 6);
+    assert.match(cards[0], /data-slot="card"/);
+    assert.match(cards[0], /aspect-video/);
     // A ready book carries no status badge.
     assert.match(cards[0], /src="\/api\/audiobooks\/1\/cover\/\?v=/);
-    assert.match(
-      cards[0],
-      /Blindsight[\s\S]*Peter Watts · read by Zachary Reed[\s\S]*9 h 58 min · EN/,
-    );
-    assert.doesNotMatch(cards[0], /Ready/);
+    assert.match(cards[0], /Blindsight[\s\S]*Peter Watts · read by Zachary Reed[\s\S]*9 h 58 min/);
+    assert.match(cards[0], /data-slot="badge"[^>]*>EN<\/span>[\s\S]*Blindsight/);
+    assert.doesNotMatch(cards[0], /Ready|9 h 58 min · EN/);
     assert.match(cards[1], /Downloading 3\/8[\s\S]*8 parts[\s\S]*24 h 50 min left/);
-    assert.match(cards[1], /aria-label="Listened"[\s\S]*aria-label="Downloaded"/);
+    assert.match(cards[1], /aria-label="Downloaded"/);
+    assert.match(cards[1], /aria-label="Resume Fall of Civilizations"/);
+    assert.match(cards[1], /aria-label="Listened"/);
+    assert.match(cards[1], /conic-gradient.* 1%, transparent 0/);
+    assert.match(cards[4], /aria-label="Listen again /);
+    assert.doesNotMatch(cards[4], /aria-label="Listened"/);
+    const unavailable = renderToStaticMarkup(
+      createElement(page.BookCard, {
+        book: book(7, { ready_parts: 0 }),
+        onOpen: () => {},
+        onResume: () => {},
+      }),
+    );
+    assert.doesNotMatch(unavailable, /aria-pressed/);
     assert.match(cards[2], /Needs details[\s\S]*Unknown author/);
     assert.match(cards[3], /Error[\s\S]*Classics/);
     assert.match(cards[4], /Finished/);
@@ -1363,7 +1380,9 @@ test('the book panel plays, resumes or plays again, and marks the book finished 
   const label = node => text(node).trim();
   let shown = panel(detail);
   assert.deepEqual(buttons(shown).map(label), ['Resume', 'Mark finished']);
-  assert.match(text(shown), /0:04:10 of 0:16:40 · 25 %/);
+  assert.match(text(shown), /0:04:10 of 0:16:40/);
+  assert.match(text(shown), /25%/);
+  assert.equal(buttons(shown)[0].props['aria-description'], undefined);
   buttons(shown)[0].props.onClick();
   assert.deepEqual(played, [2]);
   assert.equal(buttons(shown)[0].props['aria-pressed'], false);
@@ -1403,6 +1422,11 @@ test('continue listening shows library cards with a play button on the cover', (
     react: runtime.react,
     'react/jsx-runtime': jsxRuntime,
     '../lib/audiobooks': audiobooks,
+    '../components/collectionLayout': loadTsx('../src/new/components/collectionLayout.ts', {
+      react: { createContext: () => ({}) },
+    }),
+    '../components/Collection': { CollectionItem: 'CollectionItem' },
+    '../components/ProgressPie': { ProgressPie: 'ProgressPie' },
     '../components/AudiobookSheet': {
       Cover: 'Cover',
       StatusBadge: 'StatusBadge',
@@ -1431,21 +1455,19 @@ test('continue listening shows library cards with a play button on the cover', (
   // The same heading as the Library's, and the same grid and card as the library.
   assert.equal(heading.props.className, 'text-xl font-semibold');
   const grid = elements(row).find(node => node.type === 'ul');
-  const library = page.LibraryGrid({ books: [started], onOpen: () => {} });
+  const library = page.LibraryGrid({ books: [started], onResume: () => {}, onOpen: () => {} });
   assert.equal(grid.props.className, library.props.className);
   assert.match(text(row), /1 h 30 min left/);
-  const toggle = elements(row).find(node => node.type === 'PlayToggle');
+  const pie = elements(row).find(node => node.type === 'ProgressPie');
+  assert.equal(pie.props.value, 25);
+  assert.equal(pie.props['aria-label'], 'Listened');
+  const card = elements(row).find(node => node.type === 'CollectionItem');
+  const toggle = elements(card.props.media).find(node => node.type === 'PlayToggle');
   assert.equal(toggle.props.round, true);
   assert.equal(toggle.props.book, started);
   toggle.props.onPlay();
-  elements(row)
-    .find(node => node.type === 'button')
-    .props.onClick();
+  card.props.title.props.onClick();
   assert.deepEqual([opened, resumed], [[2], [2]]);
-  assert.equal(
-    elements(row).find(node => node.props?.['aria-label'] === 'Listened').props.value,
-    25,
-  );
   // The start page ends the row with a card of its own.
   const withMore = page.ContinueListening({
     books: [started],
@@ -1501,13 +1523,20 @@ test('a round play button names the book and follows the bar', () => {
   const button = () =>
     sheet.PlayToggle({ book: started, round: true, onPlay: () => played.push(2) });
   assert.equal(button().props['aria-label'], 'Resume Blindsight');
+  assert.doesNotMatch(button().props.className, /\bdark\b/);
+  assert.match(button().props.className, /size-16/);
+  const compact = sheet.PlayToggle({ book: started, round: true, small: true, onPlay: () => {} });
+  assert.match(compact.props.className, /size-7/);
+  assert.equal(compact.props.children.type, 'Play');
   assert.equal(button().props['aria-pressed'], false);
   assert.equal(button().props.children.type, 'Play');
+  assert.equal(button().props.children.props.fill, 'currentColor');
   button().props.onClick();
   playing = 2;
   assert.equal(button().props['aria-label'], 'Pause Blindsight');
   assert.equal(button().props['aria-pressed'], true);
   assert.equal(button().props.children.type, 'Pause');
+  assert.equal(button().props.children.props.fill, 'currentColor');
   button().props.onClick();
   assert.deepEqual([played, paused], [[2], [2]]);
   const fresh = book(3, { title: 'Dune', duration: 100, progress: null });

@@ -1,5 +1,7 @@
 import { BellOff, BellPlus, UserMinus, UserPlus } from 'lucide-react';
-import { useState } from 'react';
+import { channelRow, type Stats } from './contentRows';
+import loadChannelAggs from '../../api/loader/loadChannelAggs';
+import { useEffect, useEffectEvent, useState } from 'react';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
 import { Link } from 'react-router-dom';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
@@ -11,18 +13,21 @@ import NewRoutes from '../routes';
 import { PresetMenu } from './PresetMenu';
 import type { PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import { ContentTable } from './ContentTable';
 import { assertResponse, errorMessage, isoDate } from '../videoMetadata';
 
 export function ChannelsList({
   channels,
   refresh,
+  view: override,
 }: {
   channels: ChannelType[];
   refresh: () => void;
+  view?: 'grid' | 'list' | 'table';
 }) {
   const admin = Boolean(useCanManageApp());
-  const { view_style_channel: view } = useUserConfigStore(state => state.userConfig);
+  const preference = useUserConfigStore(state => state.userConfig.view_style_channel);
+  const view = override ?? preference;
   const rows = channels.map(channel => (
     <ChannelCard
       key={channel.channel_id}
@@ -32,23 +37,56 @@ export function ChannelsList({
       view={view}
     />
   ));
-  if (view === 'table') {
-    return (
-      <Table className="table-fixed" aria-label="Channels">
-        <TableHeader>
-          <TableRow>
-            <TableHead>Channel</TableHead>
-            <TableHead className="hidden w-36 sm:table-cell">Last refreshed</TableHead>
-            <TableHead className={admin ? 'w-56' : 'w-28'}>
-              <span className="sr-only">{admin ? 'Follow and subscription' : 'Follow'}</span>
-            </TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>{rows}</TableBody>
-      </Table>
-    );
-  }
+  if (view === 'table') return <ChannelTable channels={channels} refresh={refresh} admin={admin} />;
   return <Collection grid={view === 'grid'}>{rows}</Collection>;
+}
+
+function ChannelTable({
+  channels,
+  admin,
+  refresh,
+}: {
+  channels: ChannelType[];
+  admin: boolean;
+  refresh: () => void;
+}) {
+  const [stats, setStats] = useState<Record<string, Stats>>({});
+  const ids = channels.map(c => c.channel_id).join(',');
+  const missing = useEffectEvent((keys: string) =>
+    keys.split(',').filter(id => id && !(id in stats)),
+  );
+  useEffect(() => {
+    let active = true;
+    const queue = missing(ids);
+    async function load() {
+      while (active && queue.length) {
+        const id = queue.shift();
+        if (!id) return;
+        const data = await loadChannelAggs(id)
+          .then(r => r.data ?? null)
+          .catch(() => null);
+        if (active) setStats(prev => ({ ...prev, [id]: data }));
+      }
+    }
+    for (let i = 0; i < 4; i++) void load();
+    return () => {
+      active = false;
+    };
+  }, [ids]);
+  return (
+    <ContentTable
+      kind="Channel"
+      actionLabel="follow and subscription status"
+      rows={channels.map(channel => ({
+        ...channelRow(
+          channel,
+          stats[channel.channel_id],
+          <ChannelCard view="table" channel={channel} admin={admin} refresh={refresh} />,
+        ),
+        link: <Link to={NewRoutes.Channel(channel.channel_id)}>{channel.channel_name}</Link>,
+      }))}
+    />
+  );
 }
 
 function ChannelCard({
@@ -78,26 +116,7 @@ function ChannelCard({
     }
   };
   const refreshed = isoDate(channel.channel_last_refresh);
-  const identity = (
-    <Link
-      className="flex min-h-10 min-w-0 items-center gap-3 rounded-sm hover:underline"
-      to={NewRoutes.Channel(channel.channel_id)}
-      title={channel.channel_name}
-    >
-      <img
-        className="size-10 shrink-0 rounded-full object-cover"
-        src={channel.channel_thumb_url}
-        alt=""
-        loading="lazy"
-      />
-      <div className="min-w-0 flex-1">
-        <h2 className="truncate text-sm font-semibold">{channel.channel_name}</h2>
-        <p className={`text-xs text-muted-foreground ${view === 'table' ? 'sm:hidden' : ''}`}>
-          Last refreshed: {refreshed}
-        </p>
-      </div>
-    </Link>
-  );
+  const compact = view === 'table';
   const followed = channel.channel_followed === true;
   const subscribe = (choice: PresetChoice) =>
     run(
@@ -105,9 +124,17 @@ function ChannelCard({
       'Subscription update failed',
     );
   const action = (
-    <div className="flex w-full flex-wrap items-start justify-between gap-2">
+    <div
+      className={
+        compact
+          ? 'flex flex-wrap justify-end gap-1 pointer-coarse:[&_button]:size-10'
+          : 'flex w-full flex-wrap items-start justify-between gap-2'
+      }
+    >
       <Button
         variant="default"
+        size={compact ? 'icon-sm' : 'default'}
+        title={followed ? 'Unfollow' : 'Follow'}
         disabled={pending}
         onClick={() =>
           void run(() => updateChannelFollow(channel.channel_id, !followed), 'Follow update failed')
@@ -115,12 +142,14 @@ function ChannelCard({
         aria-label={`${followed ? 'Unfollow' : 'Follow'} ${channel.channel_name}`}
       >
         {followed ? <UserMinus aria-hidden="true" /> : <UserPlus aria-hidden="true" />}
-        {pending ? 'Saving…' : followed ? 'Unfollow' : 'Follow'}
+        {!compact && (pending ? 'Saving…' : followed ? 'Unfollow' : 'Follow')}
       </Button>
       {admin &&
         (channel.channel_subscribed ? (
           <Button
             variant="secondary"
+            size={compact ? 'icon-sm' : 'default'}
+            title="Unsubscribe"
             disabled={pending}
             onClick={() =>
               void run(
@@ -131,10 +160,11 @@ function ChannelCard({
             aria-label={`Unsubscribe from ${channel.channel_name}`}
           >
             <BellOff aria-hidden="true" />
-            {pending ? 'Saving…' : 'Unsubscribe'}
+            {!compact && (pending ? 'Saving…' : 'Unsubscribe')}
           </Button>
         ) : (
           <PresetMenu
+            compact={compact}
             label={pending ? 'Saving…' : 'Subscribe'}
             icon={BellPlus}
             ariaLabel={`Subscribe to ${channel.channel_name}`}
@@ -150,15 +180,7 @@ function ChannelCard({
       )}
     </div>
   );
-  if (view === 'table') {
-    return (
-      <TableRow>
-        <TableCell className="whitespace-normal">{identity}</TableCell>
-        <TableCell className="hidden sm:table-cell">{refreshed}</TableCell>
-        <TableCell className="text-right">{action}</TableCell>
-      </TableRow>
-    );
-  }
+  if (compact) return action;
   return (
     <CollectionItem
       compact={view !== 'grid'}

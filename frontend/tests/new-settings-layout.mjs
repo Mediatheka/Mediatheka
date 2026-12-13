@@ -201,8 +201,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   );
   let router;
   const jsx = (type, props) => ({ type, props });
-  runInNewContext(source, {
-    exports: {},
+  const context = {
     document: { getElementById() {} },
     require: path => {
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
@@ -232,8 +231,21 @@ test('actual router redirects legacy sections, removes product About, keeps chan
         return { legacySettingsPath: section => `legacy:${section}` };
       return new Proxy({}, { get: () => () => null });
     },
-  });
-  const app = router[0].children.find(route => route.path === '/');
+  };
+  // This CommonJS harness runs outside Vite, which replaces the development flag at build time.
+  const loadApp = dev => {
+    runInNewContext(source.replaceAll('import.meta.env.DEV', String(dev)), {
+      ...context,
+      exports: {},
+    });
+    return router[0].children.find(route => route.path === '/');
+  };
+  const dev = loadApp(true);
+  const app = loadApp(false);
+  for (const path of ['dummy', 'dummy/audiobooks', 'dummy/headers']) {
+    assert.ok(dev.children.some(route => route.path === path));
+    assert.ok(!app.children.some(route => route.path === path));
+  }
   const shell = app.element.type();
   const nodes = [];
   const walk = node => {

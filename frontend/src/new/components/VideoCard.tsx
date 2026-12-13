@@ -19,10 +19,10 @@ import useCanManageApp from '../../functions/useCanManageApp';
 import NewRoutes from '../routes';
 import { Alert, AlertDescription } from '../ui/alert';
 import { Button } from '../ui/button';
-import { TypeBadge } from './TypeBadge';
-import { Progress } from '../ui/progress';
-import { assertResponse, isoDate, progress } from '../videoMetadata';
-import { duration, videoTypeLabel } from '../lib/videoMetadata';
+import { CoverTypeBadge, TypeBadge } from './TypeBadge';
+import { ProgressPie } from './ProgressPie';
+import { assertResponse, progress } from '../videoMetadata';
+import { duration, publishedAt, videoTypeLabel } from '../lib/videoMetadata';
 import { useConfirm } from './useConfirm';
 import { CollectionImage, CollectionItem } from './Collection';
 import { CollectionCardFocus } from './collectionLayout';
@@ -64,7 +64,7 @@ export default function VideoCard({
   refresh: () => void;
   compact?: boolean;
   playlistId?: string;
-  reorder?: boolean;
+  reorder?: boolean | 'remove-only';
   selection?: React.ReactNode;
 }) {
   const { confirm, dialog } = useConfirm();
@@ -77,6 +77,7 @@ export default function VideoCard({
   const [failed, setFailed] = useState<CardAction>();
   const [pending, setPending] = useState(false);
   const hasProgress = video.player.position > 0;
+  const typeLabel = video.vid_type !== 'videos' ? videoTypeLabel(video.vid_type) : undefined;
   const href = NewRoutes.Video(video.youtube_id);
   const run = async (action: CardAction) => {
     if (pending) return;
@@ -105,6 +106,7 @@ export default function VideoCard({
           to={href}
           tabIndex={tabIndex}
           aria-label={`Play ${video.title}`}
+          aria-description={compact ? undefined : typeLabel}
           aria-describedby={cardFocus ? instructionsId : undefined}
           aria-keyshortcuts={
             cardFocus ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Home End' : undefined
@@ -114,6 +116,7 @@ export default function VideoCard({
           <div className={video.player.watched ? 'opacity-55' : undefined}>
             <CollectionImage src={video.vid_thumb_url} compact={compact} />
           </div>
+          {!compact && typeLabel && <CoverTypeBadge type={video.vid_type} />}
           <span
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
@@ -127,14 +130,6 @@ export default function VideoCard({
           >
             {duration(video.player.duration)}
           </span>
-          {hasProgress && (
-            <Progress
-              aria-label={`Watch progress for ${video.title}`}
-              aria-valuetext={`${duration(video.player.position)} / ${duration(video.player.duration)}`}
-              value={progress(video.player.position, video.player.duration)}
-              className="pointer-events-none absolute inset-x-0 bottom-0 h-1 rounded-none bg-background/75"
-            />
-          )}
         </Link>
       }
       title={
@@ -147,6 +142,7 @@ export default function VideoCard({
           {video.title}
         </Link>
       }
+      titleBadge={compact && typeLabel && <TypeBadge type={video.vid_type} />}
       metadata={
         <>
           <Link
@@ -156,10 +152,10 @@ export default function VideoCard({
           >
             {video.channel.channel_name}
           </Link>
-          {video.vid_type !== 'videos' && videoTypeLabel(video.vid_type) && (
-            <TypeBadge type={video.vid_type} />
-          )}
-          <time dateTime={video.published}>{isoDate(video.published)}</time>
+          <span className="inline-flex items-center gap-2">
+            {video.channel.channel_name && <span aria-hidden="true">·</span>}
+            <time dateTime={video.published}>{publishedAt(video.published)}</time>
+          </span>
         </>
       }
       actions={
@@ -193,36 +189,38 @@ export default function VideoCard({
           {isAdmin &&
             reorder &&
             playlistId &&
-            (['top', 'up', 'down', 'bottom', 'remove'] as const).map(action => (
-              <Button
-                key={action}
-                type="button"
-                variant={action === 'remove' ? 'destructive' : 'secondary'}
-                tabIndex={tabIndex}
-                aria-disabled={pending}
-                onClick={async () => {
-                  if (pending) return;
-                  if (
-                    action === 'remove' &&
-                    !(await confirm({
-                      title: 'Remove video?',
-                      description: `Remove ${video.title} from playlist?`,
-                      actionLabel: 'Remove',
-                      variant: 'destructive',
-                      icon: ListX,
-                    }))
-                  )
-                    return;
-                  await run({
-                    run: () => updateCustomPlaylist(action, playlistId, video.youtube_id),
-                    failure: playlistActions[action].failure,
-                  });
-                }}
-              >
-                {playlistIcons[action]}
-                {playlistActions[action].label}
-              </Button>
-            ))}
+            (['top', 'up', 'down', 'bottom', 'remove'] as const)
+              .filter(action => reorder !== 'remove-only' || action === 'remove')
+              .map(action => (
+                <Button
+                  key={action}
+                  type="button"
+                  variant={action === 'remove' ? 'destructive' : 'secondary'}
+                  tabIndex={tabIndex}
+                  aria-disabled={pending}
+                  onClick={async () => {
+                    if (pending) return;
+                    if (
+                      action === 'remove' &&
+                      !(await confirm({
+                        title: 'Remove video?',
+                        description: `Remove ${video.title} from playlist?`,
+                        actionLabel: 'Remove',
+                        variant: 'destructive',
+                        icon: ListX,
+                      }))
+                    )
+                      return;
+                    await run({
+                      run: () => updateCustomPlaylist(action, playlistId, video.youtube_id),
+                      failure: playlistActions[action].failure,
+                    });
+                  }}
+                >
+                  {playlistIcons[action]}
+                  {playlistActions[action].label}
+                </Button>
+              ))}
         </div>
       }
     >
@@ -235,9 +233,18 @@ export default function VideoCard({
       {dialog}
       {selection}
       {hasProgress && (
-        <p className="text-xs text-muted-foreground tabular-nums">
-          {duration(video.player.position)} / {duration(video.player.duration)}
-        </p>
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+          {video.player.duration > 0 && (
+            <ProgressPie
+              aria-label={`Watch progress for ${video.title}`}
+              aria-valuetext={`${duration(video.player.position)} / ${duration(video.player.duration)}`}
+              value={progress(video.player.position, video.player.duration)}
+            />
+          )}
+          <span>
+            {duration(video.player.position)} / {duration(video.player.duration)}
+          </span>
+        </div>
       )}
       {pending && (
         <p role="status" className="sr-only">

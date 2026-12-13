@@ -53,11 +53,20 @@ function queryData(query: QueryDict, names: readonly string[]): { [key: string]:
 	return data;
 }
 
-export type ListQuery = { channel?: string; subscribed?: boolean | null; type?: "regular" | "custom" };
+const LIST_SORTS = ["name", "channel", "refreshed", "videos"] as const;
+export type ListQuery = {
+	sort?: (typeof LIST_SORTS)[number];
+	order?: "asc" | "desc";
+	channel?: string;
+	subscribed?: boolean | null;
+	type?: "regular" | "custom";
+};
 
 /** PlaylistListQuerySerializer: channel, subscribed, type, page. */
 export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 	const specs: Record<string, Spec> = {
+		sort: { field: choiceField(LIST_SORTS, { allowNull: false }), required: false },
+		order: { field: choiceField(["asc", "desc"] as const, { allowNull: false }), required: false },
 		channel: { field: charField({ allowNull: false }), required: false },
 		// BooleanField(allow_null=True) reads a missing value as None.
 		subscribed: { field: booleanField({ allowNull: true }), required: false, emptyHtml: null },

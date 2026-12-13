@@ -1,3 +1,5 @@
+import { ContentHeading } from '../components/ContentHeading';
+import { publishedAt } from '../lib/videoMetadata';
 import {
   ArrowRight,
   BookHeadphones,
@@ -39,8 +41,8 @@ import { loadVideos } from '../lib/videoList';
 import NewRoutes from '../routes';
 import { Alert, AlertTitle } from '../ui/alert';
 import { Button } from '../ui/button';
-import { Progress } from '../ui/progress';
-import { assertResponse, duration as clockDuration, errorMessage, isoDate } from '../videoMetadata';
+import { ProgressPie } from '../components/ProgressPie';
+import { assertResponse, duration as clockDuration, errorMessage } from '../videoMetadata';
 import { ContinueListening } from './Audiobooks';
 import { countOf } from '../lib/plural';
 
@@ -131,7 +133,7 @@ export function MoreCard({
 }
 
 /** A new download as a small hero card: its thumbnail, blurred, is the backdrop. */
-function ArrivalCard({ video }: { video: VideoType }) {
+export function ArrivalCard({ video }: { video: VideoType }) {
   return (
     <Link
       to={NewRoutes.Video(video.youtube_id)}
@@ -160,7 +162,7 @@ function ArrivalCard({ video }: { video: VideoType }) {
           </span>
           <span className="line-clamp-2 leading-snug font-semibold">{video.title}</span>
           <span className="block text-sm text-muted-foreground tabular-nums">
-            {isoDate(video.published)}
+            {publishedAt(video.published)}
           </span>
         </span>
       </span>
@@ -245,13 +247,15 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
         />
       </dl>
       <div className="space-y-2">
-        <p className="flex justify-between gap-2 text-sm">
-          <span>{Math.round(100 * stats.watched.share)} % of the playtime watched</span>
+        <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
+          <div className="flex items-center gap-2">
+            <ProgressPie value={100 * stats.watched.share} aria-label="Playtime watched" /> of the
+            playtime watched
+          </div>
           <span className="text-muted-foreground tabular-nums">
             {number.format(stats.watched.items)} of {countOf(stats.videos, 'video', 'videos')}
           </span>
-        </p>
-        <Progress value={100 * stats.watched.share} aria-label="Playtime watched" />
+        </div>
         <p className="text-sm text-muted-foreground">
           {stats.unwatched > 0
             ? `At an hour a day, the backlog lasts until ${backlogEnd(stats.unwatched, today)}.`
@@ -263,7 +267,7 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
 }
 
 /** The start page: what is new, what is in progress, and the archive at a glance. */
-export function Start() {
+export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
   const navigate = useNavigate();
   const audiobooks = useAudiobooksFeature(state => state.enabled) === true;
   const [today] = useState(() => new Date());
@@ -288,6 +292,7 @@ export function Start() {
   const watching = useLoad(
     async () => (await loadVideos({ watch: 'continue' })).items,
     'Could not load Continue watching',
+    !introOnly,
   );
   // Listening saves progress as it goes: the cards, the time left and the summary follow it.
   const listened = useAudiobookPlayer(state => state.saved);
@@ -297,22 +302,30 @@ export function Start() {
     audiobooks,
     listened,
   );
-  const channels = useLoad(async () => {
-    const response = await loadChannelList(1, null, true);
-    assertResponse(response);
-    if (!Array.isArray(response.data?.data)) throw new Error('Channel list response missing');
-    return response.data.data as ChannelType[];
-  }, 'Could not load your channels');
+  const channels = useLoad(
+    async () => {
+      const response = await loadChannelList(1, null, true);
+      assertResponse(response);
+      if (!Array.isArray(response.data?.data)) throw new Error('Channel list response missing');
+      return response.data.data as ChannelType[];
+    },
+    'Could not load your channels',
+    !introOnly,
+  );
   // The oldest unwatched videos; one of them, at random, is the pick from the vault.
-  const vault = useLoad(async () => {
-    const { items } = await loadVideos({
-      watch: 'unwatched',
-      sort: 'published',
-      order: 'asc',
-      type: 'videos',
-    });
-    return { items, first: Math.floor(Math.random() * items.length) };
-  }, 'Could not load a video from the vault');
+  const vault = useLoad(
+    async () => {
+      const { items } = await loadVideos({
+        watch: 'unwatched',
+        sort: 'published',
+        order: 'asc',
+        type: 'videos',
+      });
+      return { items, first: Math.floor(Math.random() * items.length) };
+    },
+    'Could not load a video from the vault',
+    !introOnly,
+  );
   const pool = vault.data?.items ?? [];
   const shownPick = pick ?? vault.data?.first ?? 0;
   const chosen = pool[shownPick % Math.max(1, pool.length)];
@@ -332,16 +345,16 @@ export function Start() {
     }
   };
 
-  return (
-    <div className="space-y-10">
-      <title>YouTube Archivar</title>
+  const intro = (
+    <>
+      {' '}
       <div className="flex flex-wrap items-end justify-between gap-6">
         <div className="space-y-1">
           <p className="text-sm text-muted-foreground tabular-nums">
             {new Intl.DateTimeFormat(undefined, { weekday: 'long' }).format(today)}{' '}
             {localDate(today)}
           </p>
-          <h1 className="text-3xl font-semibold tracking-tight">{greeting(today.getHours())}</h1>
+          <ContentHeading title={greeting(today.getHours())} />
           {stats.data ? (
             <p className="text-muted-foreground">{startSummary(stats.data, listening.length)}</p>
           ) : (
@@ -355,7 +368,6 @@ export function Start() {
         {stats.data && <Arrivals days={arrivalDays(stats.data.history)} />}
       </div>
       {stats.error && <Failed error={stats.error} retry={stats.retry} />}
-
       {(fresh.error || (fresh.data?.length ?? 0) > 0) && (
         <Section id="start-fresh" title="Fresh arrivals">
           {fresh.error && <Failed error={fresh.error} retry={fresh.retry} />}
@@ -372,7 +384,13 @@ export function Start() {
           </ul>
         </Section>
       )}
-
+    </>
+  );
+  if (introOnly) return <div className="space-y-10">{intro}</div>;
+  return (
+    <div className="space-y-10">
+      <title>YouTube Archivar</title>
+      {intro}
       {!watching.data && !watching.error && (
         <VideoCollectionSkeleton view="grid" count={2} label="Loading Continue watching…" />
       )}
@@ -429,18 +447,7 @@ export function Start() {
           <ul className="flex gap-5 overflow-x-auto pb-2">
             {channels.data?.map(channel => (
               <li key={channel.channel_id} className="shrink-0">
-                <Link
-                  to={NewRoutes.Channel(channel.channel_id)}
-                  className="group flex w-24 flex-col items-center gap-2 text-center focus-visible:outline-2 focus-visible:outline-ring"
-                >
-                  <img
-                    src={channel.channel_thumb_url}
-                    alt=""
-                    loading="lazy"
-                    className="size-20 rounded-full object-cover ring-2 ring-transparent ring-offset-2 ring-offset-background transition group-hover:ring-primary motion-reduce:transition-none"
-                  />
-                  <span className="line-clamp-2 text-sm">{channel.channel_name}</span>
-                </Link>
+                <HomeChannel channel={channel} />
               </li>
             ))}
           </ul>
@@ -461,7 +468,7 @@ export function Start() {
                 </h2>
                 {chosen && (
                   <p className="text-sm text-muted-foreground">
-                    Published {isoDate(chosen.published)}
+                    Published {publishedAt(chosen.published)}
                     {years > 0 && ` — ${countOf(years, 'year', 'years')} ago`}, still unwatched.
                   </p>
                 )}
@@ -497,5 +504,22 @@ export function Start() {
         )}
       </div>
     </div>
+  );
+}
+
+export function HomeChannel({ channel }: { channel: ChannelType }) {
+  return (
+    <Link
+      to={NewRoutes.Channel(channel.channel_id)}
+      className="group flex w-24 flex-col items-center gap-2 text-center focus-visible:outline-2 focus-visible:outline-ring"
+    >
+      <img
+        src={channel.channel_thumb_url}
+        alt=""
+        loading="lazy"
+        className="size-20 rounded-full object-cover ring-2 ring-transparent ring-offset-2 ring-offset-background transition group-hover:ring-primary motion-reduce:transition-none"
+      />
+      <span className="line-clamp-2 text-sm">{channel.channel_name}</span>
+    </Link>
   );
 }

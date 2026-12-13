@@ -1,3 +1,4 @@
+import { videoSorts, type usePageSort } from '../lib/pageSort';
 import { type ReactNode, useId, useLayoutEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
@@ -19,6 +20,8 @@ import { Alert, AlertTitle } from '../ui/alert';
 import { NativeSelect } from '../ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Switch } from '../ui/switch';
+import { CollectionSearch } from './CollectionSearch';
+import type { SearchScope } from '../lib/collectionSearch';
 import { Button } from '../ui/button';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '../ui/tooltip';
@@ -31,13 +34,6 @@ type ViewKey =
   | 'view_style_playlist'
   | 'view_style_downloads';
 
-const sortOptions: [SortByType, string][] = [
-  ['published', 'Published'],
-  ['downloaded', 'Downloaded'],
-  ['duration', 'Duration'],
-  ['mediasize', 'File size'],
-  ['height', 'Resolution'],
-];
 const typeOptions = {
   all: { label: 'All', help: 'Show all video types' },
   videos: { label: 'Videos', help: 'Show standard YouTube uploads' },
@@ -64,24 +60,29 @@ const settingNames: Partial<Record<ConfigKey, string>> = {
   sort_order: 'Sort direction',
 };
 
-// One filter, sort and view bar for every collection. Each control is opt-in and writes the
-// user config key it is given; filter and sort changes go back to the first page.
+// Video preferences are shared. Other collections keep their sort in the page URL.
 function CollectionToolbar({
   watched,
   type = false,
   sort = false,
+  pageSort,
   subscribed,
   followed = false,
   view,
+  scope,
+  previewGrid = false,
   views = ['grid', 'list', 'table'],
   children,
 }: {
   watched?: WatchedKey;
   type?: boolean;
   sort?: boolean;
+  pageSort?: ReturnType<typeof usePageSort>;
   subscribed?: SubscribedKey;
   followed?: boolean;
   view: ViewKey;
+  scope?: SearchScope;
+  previewGrid?: boolean;
   views?: ViewStylesType[];
   children?: ReactNode;
 }) {
@@ -132,33 +133,50 @@ function CollectionToolbar({
     }
     if (firstPage) resetPage.current?.();
   };
-  const currentView = userConfig[view];
+  const currentView = previewGrid ? 'grid' : userConfig[view];
   // Width sorting was retired in favour of resolution; show its closest replacement.
   const sortBy = userConfig.sort_by === 'width' ? 'height' : userConfig.sort_by;
   const ascending = userConfig.sort_order === 'asc';
 
   const videoType = userConfig.vid_type_filter ?? 'all';
-  const globalHint =
-    sort && type
-      ? 'Sort and video type apply across collections.'
-      : sort
-        ? 'Sort applies across collections.'
-        : 'Video type applies across collections.';
   const summary = [
     type && (videoType === 'all' ? 'All types' : typeOptions[videoType].label),
     watched && (userConfig[watched] === false ? 'Unwatched only' : 'Watched included'),
     followed && userConfig.show_followed_only && 'Following only',
     subscribed && userConfig[subscribed] === true && 'Subscribed only',
-    sort && sortOptions.find(([value]) => value === sortBy)?.[1],
+    sort && videoSorts.find(([value]) => value === sortBy)?.[1],
+    pageSort?.label,
+    pageSort?.toggle && (pageSort.order === 'asc' ? 'Ascending' : 'Descending'),
     sort && (ascending ? 'Ascending' : 'Descending'),
   ]
     .filter(Boolean)
     .join(' · ');
-  const hasFilters = watched || followed || subscribed || type || sort;
+  const hasFilters = watched || followed || subscribed || type || sort || pageSort;
   const switchLabel = 'flex w-fit items-center gap-2 pointer-coarse:min-h-11';
 
   const filters = (
     <>
+      {type && (
+        <ToggleGroup
+          type="single"
+          aria-label="Video type"
+          disabled={pending.has('vid_type_filter')}
+          value={videoType}
+          onValueChange={value => {
+            if (value)
+              void save({ vid_type_filter: value === 'all' ? null : (value as VideoTypes) });
+          }}
+        >
+          {Object.entries(typeOptions).map(([value, { label, help }]) => (
+            <Tooltip key={value}>
+              <TooltipTrigger asChild>
+                <ToggleGroupItem value={value}>{label}</ToggleGroupItem>
+              </TooltipTrigger>
+              <TooltipContent>{help}</TooltipContent>
+            </Tooltip>
+          ))}
+        </ToggleGroup>
+      )}
       {watched && (
         <label className={switchLabel}>
           <Switch
@@ -189,59 +207,23 @@ function CollectionToolbar({
           Subscribed only
         </label>
       )}
-      {type && (
-        <ToggleGroup
-          type="single"
-          aria-label="Video type"
-          disabled={pending.has('vid_type_filter')}
-          value={videoType}
-          onValueChange={value => {
-            if (value)
-              void save({ vid_type_filter: value === 'all' ? null : (value as VideoTypes) });
-          }}
-        >
-          {Object.entries(typeOptions).map(([value, { label, help }]) => (
-            <Tooltip key={value}>
-              <TooltipTrigger asChild>
-                <ToggleGroupItem value={value}>{label}</ToggleGroupItem>
-              </TooltipTrigger>
-              <TooltipContent>{help}</TooltipContent>
-            </Tooltip>
-          ))}
-        </ToggleGroup>
-      )}
     </>
   );
 
-  const sorting = sort && (
-    <div className="flex items-center gap-2">
-      <NativeSelect
-        aria-label="Sort by"
-        className="pointer-coarse:min-h-11"
-        value={sortBy}
-        disabled={pending.has('sort_by')}
-        onChange={e => void save({ sort_by: e.target.value as SortByType })}
-      >
-        {sortOptions.map(([value, label]) => (
-          <option key={value} value={value}>
-            {label}
-          </option>
-        ))}
-      </NativeSelect>
-      <Button
-        variant="outline"
-        size="icon"
-        className="pointer-coarse:size-11"
-        aria-label={
-          ascending ? 'Ascending, switch to descending' : 'Descending, switch to ascending'
-        }
-        title={ascending ? 'Ascending' : 'Descending'}
-        disabled={pending.has('sort_order')}
-        onClick={() => void save({ sort_order: ascending ? 'desc' : 'asc' })}
-      >
-        {ascending ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
-      </Button>
-    </div>
+  const sorting = pageSort ? (
+    <SortControl {...pageSort} />
+  ) : (
+    sort && (
+      <SortControl
+        options={videoSorts}
+        by={sortBy}
+        order={ascending ? 'asc' : 'desc'}
+        pendingBy={pending.has('sort_by')}
+        pendingOrder={pending.has('sort_order')}
+        setBy={value => void save({ sort_by: value as SortByType })}
+        toggle={() => void save({ sort_order: ascending ? 'desc' : 'asc' })}
+      />
+    )
   );
 
   return (
@@ -280,42 +262,31 @@ function CollectionToolbar({
               >
                 {filters}
                 {sorting}
-                {(sort || type) && <p className="text-xs text-muted-foreground">{globalHint}</p>}
               </PopoverContent>
             </Popover>
           )}
           <div className="ml-auto flex flex-wrap items-center gap-2">
-            {sort && <div className="hidden md:block">{sorting}</div>}
+            {sorting && <div className="hidden md:block">{sorting}</div>}
             {views.length > 1 && (
-              <ToggleGroup
-                type="single"
-                aria-label="View"
+              <ViewSwitcher
+                views={views}
                 value={currentView}
                 disabled={pending.has(view)}
-                onValueChange={value => {
-                  if (value) void save({ [view]: value as ViewStylesType }, false);
-                }}
-              >
-                {views.map(option => {
-                  const { label, help, Icon } = viewOptions[option];
-                  return (
-                    <Tooltip key={option}>
-                      <TooltipTrigger asChild>
-                        <ToggleGroupItem value={option} aria-label={label}>
-                          <Icon />
-                        </ToggleGroupItem>
-                      </TooltipTrigger>
-                      <TooltipContent>{help}</TooltipContent>
-                    </Tooltip>
-                  );
-                })}
-              </ToggleGroup>
+                onChange={value => void save({ [view]: value }, false)}
+              />
             )}
+            <CollectionSearch
+              scope={
+                scope ??
+                (view === 'view_style_channel'
+                  ? 'channel'
+                  : view === 'view_style_playlist'
+                    ? 'playlist'
+                    : 'video')
+              }
+            />
           </div>
         </fieldset>
-        {(sort || type) && (
-          <p className="hidden text-xs text-muted-foreground md:block">{globalHint}</p>
-        )}
         {failures.map(({ key, retry }) => {
           const label = settingNames[key] ?? 'View';
           return (
@@ -344,3 +315,88 @@ function CollectionToolbar({
 }
 
 export default CollectionToolbar;
+
+export function ViewSwitcher({
+  views = ['grid', 'list', 'table'],
+  value,
+  disabled,
+  onChange,
+}: {
+  views?: ViewStylesType[];
+  value: ViewStylesType;
+  disabled?: boolean;
+  onChange: (value: ViewStylesType) => void;
+}) {
+  return (
+    <ToggleGroup
+      type="single"
+      aria-label="View"
+      value={value}
+      disabled={disabled}
+      onValueChange={value => {
+        if (value) onChange(value as ViewStylesType);
+      }}
+    >
+      {views.map(option => {
+        const { label, help, Icon } = viewOptions[option];
+        return (
+          <Tooltip key={option}>
+            <TooltipTrigger asChild>
+              <ToggleGroupItem value={option} aria-label={label}>
+                <Icon />
+              </ToggleGroupItem>
+            </TooltipTrigger>
+            <TooltipContent>{help}</TooltipContent>
+          </Tooltip>
+        );
+      })}
+    </ToggleGroup>
+  );
+}
+
+export function SortControl({
+  options,
+  by,
+  order,
+  setBy,
+  toggle,
+  pendingBy,
+  pendingOrder,
+}: Pick<ReturnType<typeof usePageSort>, 'options' | 'by' | 'order' | 'setBy' | 'toggle'> & {
+  pendingBy?: boolean;
+  pendingOrder?: boolean;
+}) {
+  const ascending = order === 'asc';
+  return (
+    <div className="flex items-center gap-2">
+      <NativeSelect
+        aria-label="Sort by"
+        className="pointer-coarse:min-h-11"
+        value={by}
+        disabled={pendingBy}
+        onChange={e => setBy(e.target.value)}
+      >
+        {options.map(([value, label]) => (
+          <option key={value} value={value}>
+            {label}
+          </option>
+        ))}
+      </NativeSelect>
+      {toggle && (
+        <Button
+          variant="outline"
+          size="icon"
+          className="pointer-coarse:size-11"
+          aria-label={
+            ascending ? 'Ascending, switch to descending' : 'Descending, switch to ascending'
+          }
+          title={ascending ? 'Ascending' : 'Descending'}
+          disabled={pendingOrder}
+          onClick={toggle}
+        >
+          {ascending ? <ArrowUpNarrowWide /> : <ArrowDownWideNarrow />}
+        </Button>
+      )}
+    </div>
+  );
+}

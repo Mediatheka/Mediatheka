@@ -20,3 +20,11 @@ export function TypeBadge({ type }: { type: string }) {
     </Badge>
   );
 }
+
+export function CoverTypeBadge({ type }: { type: string }) {
+  return (
+    <span className="pointer-events-none absolute top-2 left-2 flex rounded-full bg-background shadow-sm">
+      <TypeBadge type={type} />
+    </span>
+  );
+}

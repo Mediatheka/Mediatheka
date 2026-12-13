@@ -1,8 +1,14 @@
 import { useEffect, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { FileText, ListVideo, Search as SearchIcon, Tv, Video } from 'lucide-react';
+import { BookHeadphones, FileText, ListVideo, Search as SearchIcon, Tv, Video } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import loadSearch, { type SearchResultsType } from '../../api/loader/loadSearch';
+import {
+  scopeLabel,
+  useCollectionSearch,
+  localMatches,
+  archiveQuery,
+} from '../lib/collectionSearch';
 import NewRoutes from '../routes';
 import { assertResponse, errorMessage } from '../videoMetadata';
 import { duration } from '../lib/videoMetadata';
@@ -41,7 +47,10 @@ function typing(target: EventTarget | null) {
 // Spotlight-style search over the whole archive; the Search page stays for full result lists.
 export function SearchSpotlight() {
   const navigate = useNavigate();
-  const [open, setOpen] = useState(false);
+  const [globalOpen, setGlobalOpen] = useState(false);
+  const { scope, trigger } = useCollectionSearch();
+  const open = globalOpen || !!scope;
+  const label = scope ? scopeLabel(scope) : 'Search archive';
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<{
     query: string;
@@ -49,62 +58,83 @@ export function SearchSpotlight() {
     error?: string;
   }>();
 
+  const [selected, setSelected] = useState({ for: '', value: '' });
+  const reset = () => {
+    setGlobalOpen(false);
+    setQuery('');
+    setResult(undefined);
+    setSelected({ for: '', value: '' });
+    useCollectionSearch.setState({ scope: undefined });
+  };
   useEffect(() => {
     const onKey = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'k' && (event.metaKey || event.ctrlKey) && !event.altKey) {
         event.preventDefault();
-        setOpen(value => !value);
+        if (open) reset();
+        else setGlobalOpen(true);
       } else if (event.key === '/' && !typing(event.target) && !event.metaKey && !event.ctrlKey) {
         event.preventDefault();
-        setOpen(true);
+        if (!open) setGlobalOpen(true);
       }
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, []);
+  }, [open]);
 
   const trimmed = query.trim();
+  const local = typeof scope === 'object' ? scope : undefined;
+  const searchQuery = archiveQuery(scope, trimmed);
+  const matches = local ? localMatches(local, trimmed) : [];
+  const LocalIcon =
+    local?.kind === 'books'
+      ? BookHeadphones
+      : local?.kind === 'channelPlaylists'
+        ? ListVideo
+        : Video;
   useEffect(() => {
-    if (!trimmed) return;
+    if (!searchQuery) return;
     let active = true;
     const timeout = setTimeout(() => {
-      void loadSearch(encodeURIComponent(trimmed))
+      void loadSearch(encodeURIComponent(searchQuery))
         .then(response => {
           assertResponse(response);
           if (!response.data?.results) throw new Error('Invalid search response');
-          if (active) setResult({ query: trimmed, data: response.data });
+          if (active) setResult({ query: searchQuery, data: response.data });
         })
         .catch(caught => {
-          if (active) setResult({ query: trimmed, error: errorMessage(caught, 'Search failed') });
+          if (active)
+            setResult({ query: searchQuery, error: errorMessage(caught, 'Search failed') });
         });
     }, 250);
     return () => {
       active = false;
       clearTimeout(timeout);
     };
-  }, [trimmed]);
+  }, [searchQuery]);
 
-  const current = trimmed && result?.query === trimmed ? result : undefined;
+  const current = searchQuery && result?.query === searchQuery ? result : undefined;
   const results = current?.data?.results;
   const videos = results?.video_results.slice(0, LIMIT) ?? [];
   const channels = results?.channel_results.slice(0, LIMIT) ?? [];
   const playlists = results?.playlist_results.slice(0, LIMIT) ?? [];
   const subtitles = ((results?.fulltext_results ?? []) as Subtitle[]).slice(0, LIMIT);
-  const found = videos.length + channels.length + playlists.length + subtitles.length;
-  const first = videos[0]
-    ? `video-${videos[0].youtube_id}`
-    : channels[0]
-      ? `channel-${channels[0].channel_id}`
-      : playlists[0]
-        ? `playlist-${playlists[0].playlist_id}`
-        : subtitles[0]
-          ? `subtitle-${subtitles[0].subtitle_fragment_id}`
-          : 'all-results';
+  const found =
+    matches.length + videos.length + channels.length + playlists.length + subtitles.length;
+  const first =
+    matches[0]?.href ??
+    (videos[0]
+      ? `video-${videos[0].youtube_id}`
+      : channels[0]
+        ? `channel-${channels[0].channel_id}`
+        : playlists[0]
+          ? `playlist-${playlists[0].playlist_id}`
+          : subtitles[0]
+            ? `subtitle-${subtitles[0].subtitle_fragment_id}`
+            : 'all-results');
   // Highlight the top hit whenever new results arrive, so Enter opens it.
-  const [selected, setSelected] = useState({ for: '', value: '' });
   const highlighted = selected.for === first ? selected.value : first;
   const go = (href: string) => {
-    setOpen(false);
+    reset();
     navigate(href);
   };
 
@@ -114,7 +144,7 @@ export function SearchSpotlight() {
         variant="ghost"
         aria-label="Search"
         aria-keyshortcuts={mac ? 'Meta+K /' : 'Control+K /'}
-        onClick={() => setOpen(true)}
+        onClick={() => setGlobalOpen(true)}
         className="text-muted-foreground"
       >
         <SearchIcon aria-hidden="true" />
@@ -126,18 +156,24 @@ export function SearchSpotlight() {
       <Dialog
         open={open}
         onOpenChange={next => {
-          setOpen(next);
-          if (!next) setQuery('');
+          if (!next) reset();
         }}
       >
         <DialogContent
+          onCloseAutoFocus={event => {
+            useCollectionSearch.setState({ trigger: undefined });
+            if (trigger?.isConnected) {
+              event.preventDefault();
+              trigger.focus();
+            }
+          }}
           showCloseButton={false}
           className="top-[12%] translate-y-0 overflow-hidden p-0 sm:max-w-2xl"
         >
           <DialogHeader className="sr-only">
-            <DialogTitle>Search</DialogTitle>
+            <DialogTitle>{label}</DialogTitle>
             <DialogDescription>
-              Search titles, channels, playlists and subtitles in your archive.
+              {scope ? label : 'Search titles, channels, playlists and subtitles in your archive.'}
             </DialogDescription>
           </DialogHeader>
           <Command
@@ -147,19 +183,22 @@ export function SearchSpotlight() {
             className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2"
           >
             <CommandInput
-              aria-label="Search archive"
-              placeholder="Search titles, channels, playlists or subtitles"
+              aria-label={label}
+              placeholder={scope ? label : 'Search titles, channels, playlists or subtitles'}
               value={query}
               onValueChange={setQuery}
             />
             <CommandList className="max-h-[min(60vh,32rem)]">
-              {!trimmed && (
+              {scope && (
+                <p className="px-4 py-2 text-xs font-medium text-muted-foreground">{label}</p>
+              )}
+              {!trimmed && !scope && (
                 <p className="px-4 py-6 text-sm text-muted-foreground">
                   Narrow with video:, channel:, playlist: or full:, and filters such as
                   subscribed:yes or lang:en.
                 </p>
               )}
-              {trimmed && !current && (
+              {searchQuery && !current && (
                 <CommandPrimitive.Loading>
                   <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
                     Searching…
@@ -171,64 +210,27 @@ export function SearchSpotlight() {
                   {current.error}
                 </p>
               )}
-              {current?.data && !found && (
+              {trimmed && (local || current?.data) && !found && (
                 <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
                   Nothing found for “{trimmed}”.
                 </p>
               )}
-              {videos.length > 0 && (
-                <CommandGroup heading="Videos">
-                  {videos.map(video => (
-                    <CommandItem
-                      key={video.youtube_id}
-                      value={`video-${video.youtube_id}`}
-                      onSelect={() => go(NewRoutes.Video(video.youtube_id))}
-                    >
-                      <img
-                        src={video.vid_thumb_url}
-                        alt=""
-                        className="h-9 w-16 shrink-0 rounded object-cover"
-                        loading="lazy"
-                      />
+              {matches.length > 0 && (
+                <CommandGroup>
+                  {matches.map(item => (
+                    <CommandItem key={item.href} value={item.href} onSelect={() => go(item.href)}>
+                      <LocalIcon aria-hidden="true" />
                       <span className="min-w-0 flex-1">
-                        <span className="block truncate font-medium">{video.title}</span>
+                        <span className="block truncate font-medium">{item.title}</span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {video.channel.channel_name}
+                          {item.detail}
                         </span>
                       </span>
-                      <CommandShortcut>{duration(video.player.duration)}</CommandShortcut>
                     </CommandItem>
                   ))}
                 </CommandGroup>
               )}
-              {channels.length > 0 && (
-                <CommandGroup heading="Channels">
-                  {channels.map(channel => (
-                    <CommandItem
-                      key={channel.channel_id}
-                      value={`channel-${channel.channel_id}`}
-                      onSelect={() => go(NewRoutes.Channel(channel.channel_id))}
-                    >
-                      <Tv aria-hidden="true" />
-                      <span className="truncate">{channel.channel_name}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
-              {playlists.length > 0 && (
-                <CommandGroup heading="Playlists">
-                  {playlists.map(playlist => (
-                    <CommandItem
-                      key={playlist.playlist_id}
-                      value={`playlist-${playlist.playlist_id}`}
-                      onSelect={() => go(NewRoutes.Playlist(playlist.playlist_id))}
-                    >
-                      <ListVideo aria-hidden="true" />
-                      <span className="truncate">{playlist.playlist_name}</span>
-                    </CommandItem>
-                  ))}
-                </CommandGroup>
-              )}
+              <SpotlightItems videos={videos} channels={channels} playlists={playlists} go={go} />
               {subtitles.length > 0 && (
                 <CommandGroup heading="Subtitles">
                   {subtitles.map(subtitle => (
@@ -251,14 +253,14 @@ export function SearchSpotlight() {
                   ))}
                 </CommandGroup>
               )}
-              {trimmed && (
+              {searchQuery && (
                 <>
                   <CommandSeparator />
                   <CommandGroup>
                     <CommandItem
                       value="all-results"
                       onSelect={() =>
-                        go(`${NewRoutes.Search}?query=${encodeURIComponent(trimmed)}`)
+                        go(`${NewRoutes.Search}?query=${encodeURIComponent(searchQuery)}`)
                       }
                     >
                       <Video aria-hidden="true" />
@@ -271,6 +273,77 @@ export function SearchSpotlight() {
           </Command>
         </DialogContent>
       </Dialog>
+    </>
+  );
+}
+
+type Results = SearchResultsType['results'];
+export function SpotlightItems({
+  videos,
+  channels,
+  playlists,
+  go,
+}: {
+  videos: Results['video_results'];
+  channels: Results['channel_results'];
+  playlists: Results['playlist_results'];
+  go: (path: string) => void;
+}) {
+  return (
+    <>
+      {videos.length > 0 && (
+        <CommandGroup heading="Videos">
+          {videos.map(video => (
+            <CommandItem
+              key={video.youtube_id}
+              value={`video-${video.youtube_id}`}
+              onSelect={() => go(NewRoutes.Video(video.youtube_id))}
+            >
+              <img
+                src={video.vid_thumb_url}
+                alt=""
+                className="h-9 w-16 shrink-0 rounded object-cover"
+                loading="lazy"
+              />
+              <span className="min-w-0 flex-1">
+                <span className="block truncate font-medium">{video.title}</span>
+                <span className="block truncate text-xs text-muted-foreground">
+                  {video.channel.channel_name}
+                </span>
+              </span>
+              <CommandShortcut>{duration(video.player.duration)}</CommandShortcut>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      )}
+      {channels.length > 0 && (
+        <CommandGroup heading="Channels">
+          {channels.map(channel => (
+            <CommandItem
+              key={channel.channel_id}
+              value={`channel-${channel.channel_id}`}
+              onSelect={() => go(NewRoutes.Channel(channel.channel_id))}
+            >
+              <Tv aria-hidden="true" />
+              <span className="truncate">{channel.channel_name}</span>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      )}
+      {playlists.length > 0 && (
+        <CommandGroup heading="Playlists">
+          {playlists.map(playlist => (
+            <CommandItem
+              key={playlist.playlist_id}
+              value={`playlist-${playlist.playlist_id}`}
+              onSelect={() => go(NewRoutes.Playlist(playlist.playlist_id))}
+            >
+              <ListVideo aria-hidden="true" />
+              <span className="truncate">{playlist.playlist_name}</span>
+            </CommandItem>
+          ))}
+        </CommandGroup>
+      )}
     </>
   );
 }

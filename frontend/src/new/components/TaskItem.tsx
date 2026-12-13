@@ -14,7 +14,7 @@ import { runFinishedAt, type TaskItemState } from '../lib/taskRuns';
 import { taskPercent } from '../lib/download';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { Progress } from '../ui/progress';
+import { ProgressPie } from './ProgressPie';
 import { countOf } from '../lib/plural';
 
 const STATES: Record<
@@ -82,17 +82,24 @@ export function TaskItem({
   children?: ReactNode;
 }) {
   const { label, icon: Icon, badge, spin } = STATES[state];
+  const active = ACTIVE.includes(state);
+  const percent = progress === null || progress === undefined ? undefined : taskPercent(progress);
+  // A bare percentage message repeats the progress the row already shows.
+  const lines =
+    percent === undefined
+      ? messages
+      : messages.filter(message => !/^\s*\d+(\.\d+)?\s*%\s*$/.test(message));
+  const indicator = active && percent !== undefined && (
+    <ProgressPie value={percent} aria-label={title + ' progress'} />
+  );
   if (detail === 'line') {
-    const finished = !ACTIVE.includes(state);
+    const finished = !active;
     const summary = finished
       ? [
           runFinishedAt({ date_done: finishedAt ?? null }),
           result && (state === 'failed' ? `Error: ${result}` : result),
         ]
-      : [
-          progress === null || progress === undefined ? undefined : `${taskPercent(progress)}%`,
-          messages.at(-1),
-        ];
+      : [lines.at(-1)];
     const text = summary.filter(Boolean).join(' · ');
     // Wraps on narrow screens: the summary takes its own line before the actions leave the row.
     return (
@@ -107,6 +114,7 @@ export function TaskItem({
         />
         <span className="shrink-0 text-sm font-medium">{title}</span>
         <Badge variant={badge}>{label}</Badge>
+        {indicator}
         {text && (
           <span
             className={cn(
@@ -122,16 +130,9 @@ export function TaskItem({
     );
   }
   const compact = detail === 'compact';
-  const active = ACTIVE.includes(state);
-  const percent = progress === null || progress === undefined ? undefined : taskPercent(progress);
-  // A bare percentage message repeats the progress the row already shows.
-  const lines = messages.filter(message => !/^\s*\d+(\.\d+)?\s*%\s*$/.test(message));
   const failed = state === 'failed';
   return (
     <div className="space-y-1.5">
-      {active && percent !== undefined && (
-        <Progress value={percent} aria-label={`${title} progress`} />
-      )}
       <div className="flex items-start gap-2">
         <Icon
           aria-hidden="true"
@@ -145,6 +146,7 @@ export function TaskItem({
           <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
             <span className={cn('text-sm font-medium', compact && 'line-clamp-1')}>{title}</span>
             <Badge variant={badge}>{label}</Badge>
+            {indicator}
             {note && <span className="text-sm text-muted-foreground">{note}</span>}
             {runs !== undefined && runs > 1 && (
               <span className="text-xs text-muted-foreground">{countOf(runs, 'run', 'runs')}</span>
@@ -169,15 +171,13 @@ export function TaskItem({
         )}
       </div>
       <div className="space-y-1 ps-6">
-        {active && (lines.length > 0 || percent !== undefined) && (
+        {active && lines.length > 0 && (
           <p
             className={cn(
               'text-sm text-muted-foreground',
               compact ? 'line-clamp-1 text-xs' : 'whitespace-pre-wrap',
             )}
           >
-            {percent !== undefined && <span className="tabular-nums">{percent}%</span>}
-            {percent !== undefined && lines.length > 0 && ' · '}
             {(compact ? lines.slice(-1) : lines).join('\n')}
           </p>
         )}

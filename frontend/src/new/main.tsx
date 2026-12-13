@@ -289,6 +289,13 @@ const router = createBrowserRouter([
             loader: ({ request }) => indexRedirect(request.url),
             element: <Start />,
           },
+          ...(import.meta.env.DEV
+            ? [
+                { path: 'dummy', lazy: () => import('./pages/Dummy') },
+                { path: 'dummy/headers', lazy: () => import('./pages/DummyHeaders') },
+                { path: 'dummy/audiobooks', lazy: () => import('./pages/DummyAudiobooks') },
+              ]
+            : []),
           { path: 'videos', element: <Home /> },
           { path: 'video/:videoId', element: <Video /> },
           { path: 'channel', element: <Channels /> },

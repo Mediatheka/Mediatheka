@@ -1,4 +1,8 @@
-import { CircleCheck, ListVideo, Plus, RotateCcw, Search } from 'lucide-react';
+import { BookRows } from '../components/BookRows';
+import type { ViewStylesType } from '../../configuration/constants/ViewStyle';
+import { usePageSort, bookSorts } from '../lib/pageSort';
+import { ContentHeading } from '../components/ContentHeading';
+import { CircleCheck, ListVideo, Plus, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import useIsAdmin from '../../functions/useIsAdmin';
@@ -10,98 +14,129 @@ import { BookSheet, Cover, PlayToggle, StatusBadge } from '../components/Audiobo
 import {
   duration,
   listening,
+  listenedPercent,
   loadAudiobooksFeature,
   shownBooks,
   statusView,
   useAudiobooksFeature,
   type BookSummary,
   type Filter,
-  type Sort,
 } from '../lib/audiobooks';
 import NewRoutes from '../routes';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
-import { NativeSelect } from '../ui/native-select';
-import { Progress } from '../ui/progress';
+import { SortControl, ViewSwitcher } from '../components/CollectionToolbar';
+import { TooltipProvider } from '../ui/tooltip';
+import { CollectionSearch } from '../components/CollectionSearch';
+import { CollectionItem } from '../components/Collection';
+import { collectionGrid } from '../components/collectionLayout';
+import { ProgressPie } from '../components/ProgressPie';
 import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { countOf } from '../lib/plural';
 
 /** @public Rendered by new-audiobooks.mjs. */
-export function BookCard({ book, onOpen }: { book: BookSummary; onOpen: () => void }) {
+export function BookCard({
+  book,
+  revealOnHover = false,
+  onOpen,
+  onResume,
+}: {
+  book: BookSummary;
+  revealOnHover?: boolean;
+  onOpen: () => void;
+  onResume: (book: BookSummary) => void;
+}) {
   const state = listening(book);
   const status = statusView(book);
+  const percent = state === 'progress' && book.duration > 0 ? listenedPercent(book) : undefined;
   const left = book.progress ? Math.max(0, book.duration - book.progress.listened) : book.duration;
   return (
-    <button
-      type="button"
-      onClick={onOpen}
-      className="group w-full space-y-2 rounded-lg p-1 text-left focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      <div className="relative">
-        <Cover book={book} className="aspect-square w-full" />
-        <span className="absolute top-2 left-2 flex flex-wrap gap-1">
-          {status.label !== 'Ready' && <StatusBadge book={book} />}
-          {state === 'finished' && (
-            <Badge variant="secondary">
-              <CircleCheck aria-hidden="true" /> Finished
-            </Badge>
-          )}
-          {book.part_count > 1 && (
-            <Badge variant="secondary">
-              <ListVideo aria-hidden="true" /> {countOf(book.part_count, 'part', 'parts')}
-            </Badge>
-          )}
-        </span>
-      </div>
-      <div>
-        <p className="line-clamp-2 font-medium group-hover:underline">{book.title}</p>
-        <p className="line-clamp-1 text-sm text-muted-foreground">
-          {book.author || 'Unknown author'}
-          {book.narrator && ` · read by ${book.narrator}`}
-        </p>
-        {book.series && (
-          <p className="line-clamp-1 text-sm text-muted-foreground">
-            {book.series}
-            {book.volume && ` ${book.volume}`}
-          </p>
+    <div className="group/book relative h-full [&>[data-slot=card]]:h-full">
+      <CollectionItem
+        media={
+          <div className="relative aspect-video overflow-hidden rounded-sm">
+            <Cover book={book} className="size-full" />
+            <span className="absolute inset-x-2 top-2 flex items-start justify-between gap-1">
+              <span className="flex min-w-0 flex-wrap gap-1 [&>[data-slot=badge]]:max-w-full [&>[data-slot=badge]]:whitespace-normal">
+                {status.label !== 'Ready' && <StatusBadge book={book} />}
+                {state === 'finished' && (
+                  <Badge variant="secondary">
+                    <CircleCheck aria-hidden="true" /> Finished
+                  </Badge>
+                )}
+                {book.part_count > 1 && (
+                  <Badge variant="secondary">
+                    <ListVideo aria-hidden="true" /> {countOf(book.part_count, 'part', 'parts')}
+                  </Badge>
+                )}
+              </span>
+              {book.language && <Badge variant="secondary">{book.language.toUpperCase()}</Badge>}
+            </span>
+            {book.ready_parts > 0 && (
+              <div
+                className={
+                  'pointer-events-none absolute inset-0 z-10 grid place-items-center [&>*]:pointer-events-auto ' +
+                  (revealOnHover
+                    ? 'motion-safe:transition-opacity [@media(hover:hover)]:opacity-0 group-hover/book:opacity-100 group-has-[:focus-visible]/book:opacity-100'
+                    : '')
+                }
+              >
+                <PlayToggle book={book} round onPlay={() => onResume(book)} />
+              </div>
+            )}
+          </div>
+        }
+        title={
+          <button
+            type="button"
+            title={book.title}
+            onClick={onOpen}
+            className="block max-w-full truncate after:absolute after:inset-0 after:rounded-xl hover:underline focus-visible:outline-none focus-visible:after:inset-ring-2 focus-visible:after:inset-ring-ring"
+          >
+            {book.title}
+          </button>
+        }
+        metadata={
+          <span className="truncate">
+            {book.author || 'Unknown author'}
+            {book.narrator && ` · read by ${book.narrator}`}
+            {book.series && ` · ${book.series}${book.volume ? ' ' + book.volume : ''}`}
+          </span>
+        }
+      >
+        <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
+          {percent !== undefined && <ProgressPie value={percent} aria-label="Listened" />}
+          <span>{state === 'progress' ? `${duration(left)} left` : duration(book.duration)}</span>
+        </div>
+        {status.ready && (
+          <div className="flex flex-wrap items-center gap-2 text-xs">
+            <ProgressPie
+              value={(100 * status.ready.done) / Math.max(1, status.ready.total)}
+              aria-label="Downloaded"
+            />
+            <span>Downloaded</span>
+          </div>
         )}
-        <p className="text-sm text-muted-foreground">
-          {state === 'progress' ? `${duration(left)} left` : duration(book.duration)}
-          {book.language && ` · ${book.language.toUpperCase()}`}
-        </p>
-      </div>
-      {state === 'progress' && book.duration > 0 && (
-        <Progress
-          value={(100 * (book.progress?.listened ?? 0)) / book.duration}
-          aria-label="Listened"
-        />
-      )}
-      {status.ready && (
-        <Progress
-          value={(100 * status.ready.done) / Math.max(1, status.ready.total)}
-          aria-label="Downloaded"
-        />
-      )}
-    </button>
+      </CollectionItem>
+    </div>
   );
 }
-
-const bookGrid = 'grid grid-cols-2 gap-4 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6';
 
 /** @public Rendered by new-audiobooks.mjs. */
 export function LibraryGrid({
   books,
+  onResume,
   onOpen,
 }: {
   books: BookSummary[];
   onOpen: (book: BookSummary) => void;
+  onResume: (book: BookSummary) => void;
 }) {
   return (
-    <ul className={bookGrid}>
+    <ul className={collectionGrid}>
       {books.map(book => (
         <li key={book.id}>
-          <BookCard book={book} onOpen={() => onOpen(book)} />
+          <BookCard revealOnHover book={book} onResume={onResume} onOpen={() => onOpen(book)} />
         </li>
       ))}
     </ul>
@@ -135,14 +170,10 @@ export function ContinueListening({
       </h2>
       {failure}
       {books.length > 0 && (
-        <ul className={bookGrid}>
+        <ul className={collectionGrid}>
           {books.map(book => (
-            <li key={book.id} className="relative">
-              <BookCard book={book} onOpen={() => onOpen(book)} />
-              {/* Over the cover art; beside the card's own button, since buttons cannot nest. */}
-              <div className="pointer-events-none absolute inset-x-1 top-1 flex aspect-square items-center justify-center [&>*]:pointer-events-auto">
-                <PlayToggle book={book} round onPlay={() => onResume(book)} />
-              </div>
+            <li key={book.id}>
+              <BookCard book={book} onResume={onResume} onOpen={() => onOpen(book)} />
             </li>
           ))}
           {more && <li>{more}</li>}
@@ -157,7 +188,7 @@ function FeatureUnknown({ error }: { error: string }) {
   return (
     <div className="space-y-2">
       <title>YouTube Archivar | Audiobooks</title>
-      <h1 className="text-xl font-semibold">Audiobooks</h1>
+      <ContentHeading title="Audiobooks" />
       {error ? (
         <p role="alert" className="text-sm text-destructive">
           Could not check whether audiobooks are turned on: {error}{' '}
@@ -178,7 +209,7 @@ function TurnedOff({ admin }: { admin: boolean }) {
   return (
     <div className="space-y-2">
       <title>YouTube Archivar | Audiobooks</title>
-      <h1 className="text-xl font-semibold">Audiobooks</h1>
+      <ContentHeading title="Audiobooks" />
       <p>
         Audiobooks are turned off.
         {admin && (
@@ -192,7 +223,7 @@ function TurnedOff({ admin }: { admin: boolean }) {
   );
 }
 
-export default function Audiobooks() {
+export default function Audiobooks({ preview }: { preview?: { limit: number } } = {}) {
   const admin = Boolean(useIsAdmin());
   const enabled = useAudiobooksFeature(state => state.enabled);
   const featureError = useAudiobooksFeature(state => state.error);
@@ -200,11 +231,20 @@ export default function Audiobooks() {
   const { library, continuing, error, reload } = useLibrary(enabled, listened);
   // The open book is in the address, so the player bar can link back to it.
   const [params, setParams] = useSearchParams();
-  const openId = Number(params.get('book')) || undefined;
+  const openId = preview ? undefined : Number(params.get('book')) || undefined;
   const setOpenId = (id: number | undefined) =>
-    setParams(id ? { book: String(id) } : {}, { replace: true });
+    setParams(
+      previous => {
+        const next = new URLSearchParams(previous);
+        next.delete('add');
+        if (id) next.set('book', String(id));
+        else next.delete('book');
+        return next;
+      },
+      { replace: true },
+    );
   // Links handed over in the address (the extension's "Add audiobook") open the add sheet, looked up.
-  const handedLinks = admin ? (params.get('add') ?? '') : '';
+  const handedLinks = admin && !preview ? (params.get('add') ?? '') : '';
   const [playError, setPlayError] = useState('');
   const resume = (book: BookSummary) => {
     setPlayError('');
@@ -213,33 +253,25 @@ export default function Audiobooks() {
       .catch(caught => setPlayError(settingsError(caught)));
   };
   const [filter, setFilter] = useState<Filter>('all');
-  const [sort, setSort] = useState<Sort>('recent');
-  const [query, setQuery] = useState('');
+  const sorting = usePageSort(bookSorts);
+  const [view, setView] = useState<ViewStylesType>('grid');
   const [adding, setAdding] = useState(false);
   if (enabled === false) return <TurnedOff admin={admin} />;
   if (enabled !== true) return <FeatureUnknown error={featureError} />;
   const books = library?.books ?? [];
-  const shown = shownBooks(books, { filter, sort, query });
+  const shown = shownBooks(books, { filter, sort: sorting.by, query: '' });
+  if (sorting.order !== sorting.defaultOrder) shown.reverse();
   const open = books.find(book => book.id === openId);
-  const total = books.reduce((sum, book) => sum + book.duration, 0);
   return (
-    <div className="space-y-6">
-      <title>YouTube Archivar | Audiobooks</title>
-      <header className="flex flex-wrap items-center gap-2">
-        <h1 className="text-xl font-semibold">Audiobooks</h1>
-        {library && (
-          <span className="text-sm text-muted-foreground">
-            {countOf(books.length, 'book', 'books')} · {duration(total)}
-          </span>
-        )}
+    <div className="space-y-4">
+      {!preview && <title>YouTube Archivar | Audiobooks</title>}
+      <ContentHeading title="Audiobooks" count={library ? shown.length : undefined}>
         {admin && (
-          <div className="ml-auto">
-            <Button onClick={() => setAdding(true)}>
-              <Plus aria-hidden="true" /> Add audiobook
-            </Button>
-          </div>
+          <Button onClick={() => setAdding(true)}>
+            <Plus aria-hidden="true" /> Add audiobook
+          </Button>
         )}
-      </header>
+      </ContentHeading>
       {library && !library.available && (
         <p role="alert" className="text-sm text-destructive">
           The audiobooks folder cannot be used{library.reason && `: ${library.reason}`}. Books can
@@ -264,7 +296,7 @@ export default function Audiobooks() {
           {playError}
         </p>
       )}
-      {library && (
+      {library && !preview && (
         <ContinueListening
           books={continuing}
           onOpen={book => setOpenId(book.id)}
@@ -274,7 +306,10 @@ export default function Audiobooks() {
       {library && (
         <section className="space-y-4" aria-labelledby="audiobook-library">
           {/* Laid out as the Videos page's Library: heading, then filters on the left and sort on the right. */}
-          <h2 id="audiobook-library" className="text-xl font-semibold">
+          <h2
+            id="audiobook-library"
+            className={!preview && continuing.length ? 'text-xl font-semibold' : 'sr-only'}
+          >
             Library
           </h2>
           <fieldset
@@ -292,32 +327,12 @@ export default function Audiobooks() {
               <ToggleGroupItem value="progress">In progress</ToggleGroupItem>
               <ToggleGroupItem value="finished">Finished</ToggleGroupItem>
             </ToggleGroup>
-            <div className="ml-auto flex w-full items-center gap-2 sm:w-auto">
-              <NativeSelect
-                aria-label="Sort by"
-                className="pointer-coarse:min-h-11"
-                value={sort}
-                onChange={event => setSort(event.target.value as Sort)}
-              >
-                <option value="recent">Recently added</option>
-                <option value="title">Title</option>
-                <option value="author">Author</option>
-                <option value="length">Length</option>
-              </NativeSelect>
-              <div className="relative min-w-0 flex-1 sm:flex-none">
-                <Search
-                  className="pointer-events-none absolute top-1/2 left-2 size-4 -translate-y-1/2 text-muted-foreground"
-                  aria-hidden="true"
-                />
-                <Input
-                  className="w-full pl-8 pointer-coarse:min-h-11 sm:w-60"
-                  type="search"
-                  aria-label="Search audiobooks"
-                  placeholder="Title, author, narrator, series"
-                  value={query}
-                  onChange={event => setQuery(event.target.value)}
-                />
-              </div>
+            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+              <SortControl {...sorting} />
+              <TooltipProvider>
+                <ViewSwitcher value={view} onChange={setView} />
+              </TooltipProvider>
+              <CollectionSearch scope={{ kind: 'books', books }} />
             </div>
           </fieldset>
           {books.length === 0 ? (
@@ -326,8 +341,20 @@ export default function Audiobooks() {
             </p>
           ) : shown.length === 0 ? (
             <p className="text-sm text-muted-foreground">No audiobooks match.</p>
+          ) : view !== 'grid' ? (
+            <BookRows
+              key={sorting.by + sorting.order}
+              view={view}
+              books={shown}
+              onOpen={book => setOpenId(book.id)}
+              onResume={resume}
+            />
           ) : (
-            <LibraryGrid books={shown} onOpen={book => setOpenId(book.id)} />
+            <LibraryGrid
+              onResume={resume}
+              books={preview ? shown.slice(0, preview.limit) : shown}
+              onOpen={book => setOpenId(book.id)}
+            />
           )}
         </section>
       )}

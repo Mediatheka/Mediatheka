@@ -1,3 +1,4 @@
+import { playlistRow } from './contentRows';
 import { BellOff, BellPlus } from 'lucide-react';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -9,17 +10,19 @@ import useCanManageApp from '../../functions/useCanManageApp';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Button } from '../ui/button';
 import { Collection, CollectionImage, CollectionItem } from './Collection';
-import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '../ui/table';
+import { ContentTable } from './ContentTable';
 
 export function PlaylistList({
   playlists,
   refresh,
+  view: override,
 }: {
   playlists: PlaylistType[];
   refresh: () => void;
+  view?: 'grid' | 'list' | 'table';
 }) {
-  const { userConfig } = useUserConfigStore();
-  const view = userConfig.view_style_playlist;
+  const preference = useUserConfigStore(state => state.userConfig.view_style_playlist);
+  const view = override ?? preference;
   const rows = playlists.map(playlist => (
     <PlaylistListItem
       key={playlist.playlist_id}
@@ -28,22 +31,21 @@ export function PlaylistList({
       view={view}
     />
   ));
-  return view === 'table' ? (
-    <Table className="table-fixed" aria-label="Playlists">
-      <TableHeader>
-        <TableRow>
-          <TableHead>Playlist</TableHead>
-          <TableHead className="hidden w-36 sm:table-cell">Last refreshed</TableHead>
-          <TableHead className="w-36">
-            <span className="sr-only">Subscription</span>
-          </TableHead>
-        </TableRow>
-      </TableHeader>
-      <TableBody>{rows}</TableBody>
-    </Table>
-  ) : (
-    <Collection grid={view === 'grid'}>{rows}</Collection>
-  );
+  if (view === 'table')
+    return (
+      <ContentTable
+        kind="Playlist"
+        actionLabel="subscription status"
+        rows={playlists.map(playlist => ({
+          ...playlistRow(
+            playlist,
+            <PlaylistListItem playlist={playlist} view="table" refresh={refresh} />,
+          ),
+          link: <Link to={NewRoutes.Playlist(playlist.playlist_id)}>{playlist.playlist_name}</Link>,
+        }))}
+      />
+    );
+  return <Collection grid={view === 'grid'}>{rows}</Collection>;
 }
 
 function PlaylistListItem({
@@ -77,6 +79,8 @@ function PlaylistListItem({
     <div className="flex w-full justify-end">
       <Button
         variant="secondary"
+        size={view === 'table' ? 'icon-sm' : 'default'}
+        title={playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'}
         disabled={pending}
         aria-label={`${playlist.playlist_subscribed ? 'Unsubscribe from' : 'Subscribe to'} ${playlist.playlist_name}`}
         onClick={() => void subscribed(!playlist.playlist_subscribed)}
@@ -86,32 +90,21 @@ function PlaylistListItem({
         ) : (
           <BellPlus aria-hidden="true" />
         )}
-        {pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'}
+        {view !== 'table' &&
+          (pending ? 'Saving…' : playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe')}
       </Button>
     </div>
   );
   if (view === 'table')
     return (
-      <TableRow>
-        <TableCell className="whitespace-normal">
-          <Link
-            className="flex min-h-10 min-w-0 items-center gap-3 text-sm font-semibold hover:underline"
-            to={playlistHref}
-            title={playlist.playlist_name}
-          >
-            <CollectionImage
-              src={playlist.playlist_thumbnail || '/img/default-playlist-thumb.jpg'}
-              compact
-            />
-            <span className="truncate">{playlist.playlist_name}</span>
-          </Link>
-          {error && <p role="alert">{error}</p>}
-        </TableCell>
-        <TableCell className="hidden sm:table-cell">
-          {isoDate(playlist.playlist_last_refresh)}
-        </TableCell>
-        <TableCell>{action}</TableCell>
-      </TableRow>
+      <div>
+        {action}
+        {error && (
+          <p role="alert" className="whitespace-normal text-destructive">
+            {error}
+          </p>
+        )}
+      </div>
     );
   return (
     <CollectionItem
@@ -136,7 +129,12 @@ function PlaylistListItem({
               {playlist.playlist_channel}
             </Link>
           )}
-          <span>Last refreshed: {isoDate(playlist.playlist_last_refresh)}</span>
+          <span className="inline-flex items-center gap-2">
+            {playlist.playlist_type !== 'custom' && playlist.playlist_channel && (
+              <span aria-hidden="true">·</span>
+            )}
+            Last refreshed: {isoDate(playlist.playlist_last_refresh)}
+          </span>
         </>
       }
       actions={action}

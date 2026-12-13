@@ -11,7 +11,7 @@ import { PlayerText } from './PlayerText';
 import Routes from '../routes';
 import getApiUrl from '../../configuration/getApiUrl';
 import { playerMediaUrl } from '../lib/player';
-import { isoDate } from '../videoMetadata';
+import { publishedAt } from '../lib/videoMetadata';
 import {
   Info,
   UserMinus,
@@ -59,7 +59,7 @@ export default function VideoDetails({
   };
   const resolution = video.streams?.find(stream => stream.width);
   const meta = [
-    `Published ${isoDate(video.published)}`,
+    `Published ${publishedAt(video.published)}`,
     video.media_size != null ? humanFileSize(video.media_size) : undefined,
     resolution ? `${resolution.width}×${resolution.height}` : undefined,
   ].filter(Boolean);

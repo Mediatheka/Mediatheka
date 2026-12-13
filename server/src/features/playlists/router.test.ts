@@ -208,6 +208,26 @@ afterEach(async () => {
 	await rm(cacheDir, { recursive: true, force: true });
 });
 
+it("sorts visible playlists by entry count with stable ties", async () => {
+	await addPlaylist("first", { name: "Alpha", owner: CH_A, entries: [[OLD, 0]] });
+	await addPlaylist("second", {
+		name: "Beta",
+		owner: CH_A,
+		entries: [
+			[NEW, 0],
+			[THIRD, 1],
+		],
+	});
+	await addPlaylist("hidden", { name: "Hidden", owner: CH_B, entries: [[OTHER, 0]] });
+	const ids = async (query: string) =>
+		(await json<PlaylistList>(await request("admin", "GET", `/api/playlist/?${query}`))).data.map(
+			(row) => row.playlist_id,
+		);
+	expect(await ids("sort=videos&order=desc")).toEqual(["second", "first"]);
+	expect(await ids("sort=refreshed&order=desc")).toEqual(["first", "second"]);
+	expect(await ids("sort=name&order=desc")).toEqual(["second", "first"]);
+	expect((await request("admin", "GET", "/api/playlist/?order=bad")).status).toBe(400);
+});
 describe("custom playlists", () => {
 	it("create and add accept an ownerless playlist and keep the order (test_custom_create_and_add_api…)", async () => {
 		const created = await json<PlaylistWire>(

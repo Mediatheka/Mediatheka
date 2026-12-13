@@ -43,7 +43,24 @@ export function ScheduleRow({
   const row = useRowSave(label);
   // The row appears once the schedules load, after the browser looked for the anchor of a link.
   useEffect(() => {
-    if (id && window.location.hash === `#${id}`) document.getElementById(id)?.scrollIntoView();
+    if (!id || window.location.hash !== `#${id}`) return;
+    const target = document.getElementById(id);
+    if (!target) return;
+    target.scrollIntoView();
+    const highlight = {
+      backgroundColor: 'color-mix(in srgb, var(--primary) 18%, transparent)',
+      boxShadow: 'inset 3px 0 var(--primary)',
+    };
+    const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+    const flash = target.animate(
+      [
+        highlight,
+        { ...highlight, offset: reduced ? 1 : 0.3 },
+        { backgroundColor: 'transparent', boxShadow: 'none' },
+      ],
+      1600,
+    );
+    return () => flash.cancel();
   }, [id]);
   const configRow = useRowSave(config?.label ?? label);
   const stored = config ? task?.config[config.key] : undefined;

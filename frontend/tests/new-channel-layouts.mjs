@@ -87,7 +87,7 @@ test('channel directory renders distinct compact saved views', async t => {
       const html = render('table');
       assert.match(html, /<table/);
       assert.doesNotMatch(html, /Subscribers/);
-      assert.match(html, /<th[^>]*>Last refreshed<\/th>/);
+      assert.match(html, /<button[^>]*title="Sort by Last refreshed"[^>]*>Last refreshed</);
       assert.equal((html.match(/<tr\b/g) ?? []).length, 13);
     });
     await t.test('every channel shows Follow or Unfollow from its own follow state', () => {
@@ -195,6 +195,20 @@ test('channel directory renders distinct compact saved views', async t => {
         for (const view of ['grid', 'list', 'table']) {
           setAccount({ is_staff: false, is_superuser: false, can_manage_app: false });
           const followHtml = render(view);
+          if (view === 'table') {
+            assert.equal((followHtml.match(/aria-label="(?:Unfollow|Follow) /g) ?? []).length, 12);
+            assert.doesNotMatch(followHtml, /aria-label="(?:Unsubscribe from|Subscribe to) /);
+            setAccount({ is_staff: true, can_manage_app: true });
+            const table = render(view);
+            assert.equal((table.match(/aria-label="(?:Unfollow|Follow) /g) ?? []).length, 12);
+            assert.equal(
+              (table.match(/aria-label="(?:Unsubscribe from|Subscribe to) /g) ?? []).length,
+              12,
+            );
+            assert.match(table, /aria-haspopup="menu"/);
+            assert.equal((table.match(/title="Sort by /g) ?? []).length, 6);
+            continue;
+          }
           assert.equal((followHtml.match(/<button/g) ?? []).length, 12);
           assert.match(followHtml, />Follow<\/button>/);
           assert.doesNotMatch(followHtml, />(Un)?[Ss]ubscribe</);
@@ -231,14 +245,14 @@ test('channels page persists the Following filter in user config and sends it to
   const { readFileSync } = await import('node:fs');
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const page = read('../src/new/pages/Channels.tsx');
-  assert.match(page, /<CollectionToolbar followed/);
+  assert.match(page, /<CollectionToolbar\s+pageSort=\{sorting\}\s+followed\b/);
   assert.match(
     read('../src/new/components/CollectionToolbar.tsx'),
     /save\(\{ show_followed_only: checked \}\)/,
   );
   assert.match(
     page,
-    /loadChannelList\(\s*page,\s*userConfig\.show_subed_only,\s*userConfig\.show_followed_only,?\s*\)/,
+    /loadChannelList\(\s*page,\s*userConfig\.show_subed_only,\s*userConfig\.show_followed_only,\s*sorting,?\s*\)/,
   );
   assert.match(read('../src/api/loader/loadChannelList.ts'), /append\('followed', 'true'\)/);
 });

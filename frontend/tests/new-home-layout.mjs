@@ -30,10 +30,67 @@ test('Home renders its loading state and Library table without backend writes', 
     );
 
     await t.test(
+      'collection search keeps archive selectors and local results separate',
+      async () => {
+        const { archiveQuery, localMatches } = await server.ssrLoadModule(
+          '/src/new/lib/collectionSearch.ts',
+        );
+        for (const kind of ['video', 'channel', 'playlist']) {
+          assert.equal(archiveQuery(kind, 'example'), kind + ': example');
+          assert.equal(archiveQuery(kind, ''), '');
+        }
+        assert.equal(archiveQuery(undefined, 'example'), 'example');
+        const books = {
+          kind: 'books',
+          books: [
+            { id: 7, title: 'The Journey', author: 'Alex', series: 'Travels', narrator: 'Sam' },
+          ],
+        };
+        assert.equal(archiveQuery(books, 'Sam'), '');
+        assert.deepEqual(
+          localMatches(books, 'sam TRAVELS').map(item => item.href),
+          ['/audiobooks/?book=7'],
+        );
+        assert.deepEqual(localMatches(books, 'missing'), []);
+        const entries = {
+          kind: 'playlistVideos',
+          items: [
+            { youtube_id: 'saved', title: 'Example', downloaded: true },
+            { youtube_id: 'missing', title: 'Example', downloaded: false },
+          ],
+        };
+        assert.equal(archiveQuery(entries, 'Example'), '');
+        assert.deepEqual(
+          localMatches(entries, 'example').map(item => item.href),
+          ['/video/saved'],
+        );
+        const video = previewData().videos[0];
+        assert.deepEqual(
+          localMatches({ kind: 'channelVideos', items: [video] }, video.title).map(
+            item => item.title,
+          ),
+          [video.title],
+        );
+      },
+    );
+
+    await t.test('publication times use local minutes and preserve date-only uploads', async () => {
+      const { publishedAt } = await server.ssrLoadModule('/src/new/lib/videoMetadata.ts');
+      const instant = new Date(2026, 0, 12, 9, 5, 37);
+      assert.equal(publishedAt(instant.toISOString()), '2026-01-12 09:05');
+      assert.equal(publishedAt(instant.getTime() / 1000), '2026-01-12 09:05');
+      assert.equal(publishedAt('2026-01-12'), '2026-01-12');
+      assert.equal(publishedAt('2026-01-12T00:00:00+00:00'), '2026-01-12');
+      assert.equal(publishedAt(null), 'Unknown date');
+      assert.equal(publishedAt('invalid'), 'Unknown date');
+    });
+
+    await t.test(
       'renders skeleton cards, withholds the shelf heading and hides bulk controls',
       () => {
         const html = render(Home);
         assert.match(html, /<h2[^>]*>Library<\/h2>/);
+        assert.match(html, /aria-label="View"[\s\S]*aria-label="Search videos"/);
         assert.match(html, /data-slot="skeleton"[^>]*aspect-video/);
         assert.doesNotMatch(html, />Continue Watching<|Select videos|Your library is empty/);
       },
@@ -61,12 +118,14 @@ test('Home renders its loading state and Library table without backend writes', 
         refresh() {},
       });
       assert.equal((html.match(/aria-sort=/g) ?? []).length, 1);
-      assert.match(html, /aria-sort="descending"[^>]*><span[^>]*>Published<svg/);
+      assert.match(html, /aria-sort="descending"[^>]*><button[^>]*>Published<svg/);
       assert.match(html, /<time dateTime="2026-01-12">2026-01-12<\/time>/i);
       assert.match(html, />Duration<|>Watched</);
-      assert.match(html, />1:01:01<\/td><td[^>]*>Watched<\/td>/);
-      assert.match(html, />2 Mbit\/s<\/td>/);
-      assert.match(html, />128 kbit\/s<\/td>/);
+      assert.match(html, />1:01:01<\/div>/);
+      assert.match(html, /h264 · 2 Mbit\/s<\/div>/);
+      assert.match(html, />128 kbit\/s<\/div>/);
+      assert.match(html, /aria-label="Watched: [^"]+" aria-pressed="true"/);
+      assert.equal((html.match(/title="Sort by /g) ?? []).length, 6);
       assert.doesNotMatch(html, /1970-01-01/);
     });
   } finally {

@@ -245,15 +245,17 @@ export async function listVideos(
 	if (query.height) {
 		conditions.push(sql`(${video.metadata} -> 'streams') @> ${JSON.stringify([{ height: query.height }])}::jsonb`);
 	}
-	if (query.sort && !query.playlist) {
+	// Legacy clients send the library sort on playlist requests. Only an explicit playlist sort overrides saved order.
+	const sort = query.playlist ? query.playlist_sort : query.sort;
+	if (sort) {
 		const ascending = (query.order ?? "desc") === "asc";
-		if (query.sort === "width" || query.sort === "height") {
-			const dimension = query.sort;
+		if (sort === "width" || sort === "height") {
+			const dimension = sort;
 			const aggregate = ascending ? sql.raw("MIN") : sql.raw("MAX");
 			const value = sql`(select ${aggregate}((stream ->> ${dimension})::numeric) from jsonb_array_elements(${video.metadata} -> 'streams') as stream where stream ->> ${dimension} ~ '^[0-9]+$')`;
 			order = [ascending ? sql`${value} asc nulls last` : sql`${value} desc nulls last`, asc(video.id)];
 		} else {
-			const column = SORT_COLUMNS[query.sort];
+			const column = sort === "title" ? video.title : SORT_COLUMNS[sort];
 			order = [ascending ? asc(column) : desc(column), asc(video.id)];
 		}
 	}

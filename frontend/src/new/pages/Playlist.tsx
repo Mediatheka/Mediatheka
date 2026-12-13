@@ -1,3 +1,5 @@
+import { usePageSort, playlistVideoSorts } from '../lib/pageSort';
+import { ContentHeading } from '../components/ContentHeading';
 import {
   BellOff,
   BellPlus,
@@ -39,9 +41,10 @@ import { NativeSelect } from '../ui/native-select';
 import { VideoCollection } from '../components/VideoCollection';
 import VideoQueryRedirect from '../components/VideoQueryRedirect';
 
-export default function Playlist() {
+export default function Playlist({ preview }: { preview?: { limit: number; id: string } } = {}) {
   const { confirm, dialog } = useConfirm();
-  const { playlistId = '' } = useParams();
+  const paramsId = useParams().playlistId;
+  const playlistId = preview?.id ?? paramsId ?? '';
   const navigate = useNavigate();
   const { userConfig } = useUserConfigStore();
   const isAdmin = useCanManageApp();
@@ -49,8 +52,12 @@ export default function Playlist() {
   const [playlist, setPlaylist] = useState<Awaited<ReturnType<typeof loadPlaylistById>>['data']>();
   const [revision, setRevision] = useState(0);
   const requestKey = JSON.stringify([playlistId, revision]);
+  const sorting = usePageSort(playlistVideoSorts);
   const videoList = usePagedList<VideoType>({
+    full: true,
     query: JSON.stringify([
+      sorting.by,
+      sorting.order,
       playlistId,
       userConfig.hide_watched_playlist,
       userConfig.vid_type_filter,
@@ -60,6 +67,7 @@ export default function Playlist() {
     load: async page => {
       const v = await loadVideoListByFilter({
         playlist: playlistId,
+        ...(sorting.by === 'position' ? {} : { playlistSort: sorting.by, order: sorting.order }),
         page,
         watch:
           userConfig.hide_watched_playlist == null
@@ -187,9 +195,9 @@ export default function Playlist() {
   return (
     <div className="space-y-4">
       {dialog}
-      <title>{`YouTube Archivar | ${playlist.playlist_name}`}</title>
+      {!preview && <title>{`YouTube Archivar | ${playlist.playlist_name}`}</title>}
       <header className="space-y-2">
-        <h1 className="text-xl font-semibold">{playlist.playlist_name}</h1>
+        <ContentHeading title={playlist.playlist_name} count={entries.length} />
         <p className="text-sm text-muted-foreground">
           Last refreshed: {isoDate(playlist.playlist_last_refresh)}
         </p>
@@ -427,24 +435,32 @@ export default function Playlist() {
         <div className="flex flex-wrap items-center justify-between gap-2">
           <h2 className="font-semibold">Videos ({entries.length})</h2>
         </div>
-        <VideoQueryRedirect />
-        <CollectionToolbar watched="hide_watched_playlist" type view="view_style_home" />
+        {!preview && <VideoQueryRedirect />}
+        <CollectionToolbar
+          pageSort={sorting}
+          scope={{ kind: 'playlistVideos', items: entries }}
+          watched="hide_watched_playlist"
+          type
+          view="view_style_home"
+          previewGrid={Boolean(preview)}
+        />
         <VideoCollection
           key={JSON.stringify([
             playlistId,
             userConfig.hide_watched_playlist,
             userConfig.vid_type_filter,
           ])}
-          videos={videoList.items}
+          view={preview ? 'grid' : undefined}
+          videos={preview ? videoList.items.slice(0, preview.limit) : videoList.items}
           refresh={refresh}
           playlistId={playlistId}
-          reorder={custom}
+          reorder={custom && (sorting.by === 'position' || 'remove-only')}
           loading={videoList.loading && videoList.items.length === 0}
         />
         {playlist && entries.length === 0 && (
           <p>{custom ? 'Add videos from Videos.' : 'No videos in this playlist yet.'}</p>
         )}
-        <CollectionFooter list={videoList} noun={['video', 'videos']} />
+        {!preview && <CollectionFooter list={videoList} noun={['video', 'videos']} />}
       </section>
     </div>
   );

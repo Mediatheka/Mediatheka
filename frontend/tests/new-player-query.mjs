@@ -136,10 +136,24 @@ test('same-video subtitle query changes seek without remounting media or resetti
     subtitle_channel_id: 'channel',
     _score: 1,
   }));
+  const pageSort = {};
+  runInNewContext(compile('../src/new/lib/pageSort.ts'), {
+    exports: pageSort,
+    URLSearchParams,
+    require: () => ({
+      useSearchParams: () => [
+        query,
+        next => {
+          query = next;
+        },
+      ],
+    }),
+  });
   runInNewContext(compile('../src/new/pages/Search.tsx'), {
     exports: search,
     URLSearchParams,
     require: path => {
+      if (path === '../lib/pageSort') return pageSort;
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (path === 'react')
         return {
@@ -205,4 +219,33 @@ test('same-video subtitle query changes seek without remounting media or resetti
   resolveSponsor(lateResult);
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(state.includes(lateResult), false);
+});
+
+test('page sorting resets paging, preserves filters and restores playlist sequence', () => {
+  let params = new URLSearchParams('page=3&type=custom');
+  const sorts = {};
+  runInNewContext(compile('../src/new/lib/pageSort.ts'), {
+    exports: sorts,
+    URLSearchParams,
+    require: () => ({
+      useSearchParams: () => [
+        params,
+        next => {
+          params = next;
+        },
+      ],
+    }),
+  });
+  const control = () => sorts.usePageSort(sorts.playlistVideoSorts);
+  assert.equal(control().toggle, undefined);
+  control().setBy('duration');
+  assert.equal(control().order, 'desc');
+  assert.equal(params.toString(), 'type=custom&sort=duration');
+  control().toggle();
+  assert.equal(control().order, 'asc');
+  control().setBy('title');
+  assert.equal(control().order, 'asc');
+  control().setBy('position');
+  assert.equal(params.toString(), 'type=custom');
+  assert.equal(control().by, 'position');
 });

@@ -21,9 +21,11 @@ export function usePagedList<T>({
   load,
   failure = 'Could not load items',
   enabled = true,
+  full = false,
   inline = false,
 }: {
   enabled?: boolean;
+  full?: boolean;
   inline?: boolean;
   query: string;
   revision?: string;
@@ -35,7 +37,7 @@ export function usePagedList<T>({
   );
   const paging = pagingSetting && !inline;
   const [params] = useSearchParams();
-  const requested = requestedPage(params.get('page'), pageSize);
+  const requested = requestedPage(params.get('page'), pageSize, full);
   const urlPage = Math.max(1, requested ?? 1);
   const key = JSON.stringify([query, pageSize, paging, paging ? urlPage : 0]);
   const [state, setState] = useState<State<T>>({ query: '', revision: '', pages: [], error: '' });

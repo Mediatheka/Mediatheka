@@ -16,6 +16,7 @@ export function PresetMenu({
   ariaLabel,
   disabled,
   onSelect,
+  compact = false,
   admin = false,
 }: {
   label: string;
@@ -24,6 +25,7 @@ export function PresetMenu({
   disabled?: boolean;
   onSelect: (choice: PresetChoice) => void;
   /** Marks the trigger as an administrator-only action, which uses the secondary look. */
+  compact?: boolean;
   admin?: boolean;
 }) {
   return (
@@ -31,12 +33,18 @@ export function PresetMenu({
       <DropdownMenuTrigger asChild>
         <Button
           variant={admin ? 'secondary' : 'default'}
+          size={compact ? 'icon-sm' : 'default'}
+          title={compact ? label : undefined}
           disabled={disabled}
           aria-label={ariaLabel}
         >
           <Icon aria-hidden="true" />
-          {label}
-          <ChevronDownIcon aria-hidden="true" />
+          {!compact && (
+            <>
+              {label}
+              <ChevronDownIcon aria-hidden="true" />
+            </>
+          )}
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">

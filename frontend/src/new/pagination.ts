@@ -1,8 +1,11 @@
 import type { PaginationType } from '../components/Pagination';
 
-export function requestedPage(value: string | null, pageSize: number): number | null {
+export function requestedPage(value: string | null, pageSize: number, full = false): number | null {
   const page = Number(value);
-  return Number.isSafeInteger(page) && page >= 0 && page <= Math.ceil(10000 / Math.max(1, pageSize))
+  return Number.isSafeInteger(page) &&
+    page >= 0 &&
+    Number.isSafeInteger(page * pageSize) &&
+    (full || page <= Math.ceil(10000 / Math.max(1, pageSize)))
     ? page
     : null;
 }

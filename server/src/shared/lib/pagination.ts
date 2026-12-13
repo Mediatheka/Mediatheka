@@ -46,6 +46,7 @@ export function pageWindow(query: QueryDict, pageSize: number, { unbounded = fal
 	let pageFrom = 0;
 	let prevPages: number[] | null = null;
 	if (page > 1) {
+		if (!Number.isSafeInteger(page * pageSize)) throw new PageWindowError();
 		pageFrom = (page - 1) * pageSize;
 		prevPages = [];
 		for (let i = page - 1; i > page - 6; i -= 1) if (i > 1) prevPages.push(i);

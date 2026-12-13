@@ -143,8 +143,9 @@ test('TaskItem shows every state by icon and text in the line, compact and full 
         const active = ['scheduled', 'waiting', 'running', 'stopping'].includes(state);
         if (active) {
           assert.match(html, /Last step/, where);
-          if (detail !== 'line')
-            assert.match(html, /aria-label="Rescan filesystem progress"/, where);
+          assert.match(html, /aria-label="Rescan filesystem progress"/, where);
+          assert.match(html, /aria-valuenow="25"/, where);
+          assert.equal(html.split('>25%<').length, 2, where);
           assert.doesNotMatch(html, /Result text/, where);
         } else {
           assert.match(html, /2026-12-07 08:05/, where);
@@ -356,7 +357,7 @@ test('Now lists only running tasks with Stop; a download run shows its videos', 
     assert.match(html, /Now · 1 running</);
     assert.match(
       html,
-      /Downloading[\s\S]*Running[\s\S]*Stop Downloading[\s\S]*40%[\s\S]*Downloading 2\/5/,
+      /Downloading[\s\S]*Running[\s\S]*40%[\s\S]*Stop Downloading[\s\S]*Downloading 2\/5/,
     );
     assert.doesNotMatch(html, /Rescan filesystem|Waits for the download/);
     // A run already asked to stop, or one that cannot stop, offers no second Stop.
@@ -690,6 +691,7 @@ test('the video being downloaded leads its run, the rest keep their order', asyn
         refresh: () => {},
       }),
     );
+    assert.match(html, /aria-valuenow="0"/);
     assert.match(html, /Title vidC[\s\S]*Running[\s\S]*Title vidA[\s\S]*Waiting[\s\S]*Title vidB/);
   });
 });
@@ -745,7 +747,10 @@ test('the activity popover names a download by its step, not the raw transfer li
       youtube_id: 'vid1',
     };
     const html = renderToStaticMarkup(createElement(NotificationItem, { task, stop: () => {} }));
-    assert.match(html, /45%<\/span> · Downloading 120.5 MB at 3.2 MB\/s, 00:30 left/);
+    assert.match(
+      html,
+      /aria-valuenow="45"[\s\S]*45%<\/span>[\s\S]*Downloading 120.5 MB at 3.2 MB\/s, 00:30 left/,
+    );
     assert.doesNotMatch(html, /45\.3% of/);
     // Other tasks keep their own last message.
     const rescan = renderToStaticMarkup(

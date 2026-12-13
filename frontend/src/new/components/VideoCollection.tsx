@@ -19,17 +19,17 @@ import { useUserConfigStore } from '../../stores/UserConfigStore';
 import useCanManageApp from '../../functions/useCanManageApp';
 import updateDownloadQueue from '../../api/actions/updateDownloadQueue';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
-import humanFileSize, { humanBitrate } from '../../functions/humanFileSize';
+import { ContentTable } from './ContentTable';
+import { videoRow } from './contentRows';
+import updateWatchedState from '../../api/actions/updateWatchedState';
+import { Circle, CircleCheck } from 'lucide-react';
 import VideoCard from './VideoCard';
-import { TypeBadge } from './TypeBadge';
 import { Collection, CollectionItem } from './Collection';
 import { togglePageSelection } from './BulkSelection';
-import { errorMessage, assertResponse, isoDate } from '../videoMetadata';
-import { duration, videoTypeLabel } from '../lib/videoMetadata';
+import { errorMessage, assertResponse } from '../videoMetadata';
 import { Button } from '../ui/button';
 import { Checkbox } from '../ui/checkbox';
 import { Skeleton } from '../ui/skeleton';
-import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../ui/table';
 import { countOf, plural } from '../lib/plural';
 
 // One icon per playlist move, the same as on the video card.
@@ -42,16 +42,6 @@ const playlistIcons = {
 };
 
 const number = new Intl.NumberFormat();
-function bitrate(bits?: number) {
-  if (!bits || !Number.isFinite(bits) || bits < 0) return '—';
-  return humanBitrate(bits);
-}
-
-function VideoDate({ value }: { value?: string | number | null }) {
-  const date = value == null || value === '' ? undefined : isoDate(value);
-  return date && date !== 'Unknown date' ? <time dateTime={date}>{date}</time> : '—';
-}
-
 export function VideoCollectionSkeleton({
   view,
   count,
@@ -102,7 +92,7 @@ export function VideoCollection({
   videos: VideoType[];
   refresh: () => void;
   playlistId?: string;
-  reorder?: boolean;
+  reorder?: boolean | 'remove-only';
   view?: string;
   bulk?: boolean;
   loading?: boolean;
@@ -122,23 +112,27 @@ export function VideoCollection({
   const loadedIds = videos.map(video => video.youtube_id);
   const allLoadedSelected = loadedIds.every(id => selection.includes(id));
   const selecting = bulk && isAdmin && showSelection;
-  const columns: { title: string; sortBy?: SortByType }[] = [
-    ...(selecting ? [{ title: 'Select' }] : []),
-    { title: 'Title' },
-    { title: 'Channel' },
-    { title: 'Type' },
-    { title: 'Published', sortBy: 'published' },
-    { title: 'Downloaded', sortBy: 'downloaded' },
-    { title: 'Duration', sortBy: 'duration' },
-    { title: 'Watched' },
-    { title: 'Resolution', sortBy: sort?.by === 'width' ? 'width' : 'height' },
-    { title: 'Media size', sortBy: 'mediasize' },
-    { title: 'Video codec' },
-    { title: 'Video bitrate' },
-    { title: 'Audio codec' },
-    { title: 'Audio bitrate' },
-    ...(isAdmin && reorder && playlistId ? [{ title: 'Playlist order' }] : []),
-  ];
+  const sortIndex =
+    sort &&
+    { published: 1, duration: 2, height: 3, width: 3, mediasize: undefined, downloaded: undefined }[
+      sort.by
+    ];
+  const toggleWatched = async (video: VideoType) => {
+    if (pending) return;
+    setPending(true);
+    setError('');
+    try {
+      assertResponse(
+        await updateWatchedState({ id: video.youtube_id, is_watched: !video.player.watched }),
+      );
+      if (onVideoRefresh) onVideoRefresh(video);
+      else refresh();
+    } catch (caught) {
+      setError(errorMessage(caught, 'Could not update watched status'));
+    } finally {
+      setPending(false);
+    }
+  };
   const toggle = (id: string) =>
     setSelection(ids => (ids.includes(id) ? ids.filter(value => value !== id) : [...ids, id]));
   const checkbox = (video: VideoType) =>
@@ -276,95 +270,61 @@ export function VideoCollection({
           empty
         )
       ) : style === 'table' ? (
-        <div className="overflow-x-auto rounded-xl border">
-          <Table className="w-full text-left text-xs">
-            <TableHeader className="bg-muted">
-              <TableRow>
-                {columns.map(({ title, sortBy }) => {
-                  const direction =
-                    sort && sort.by === sortBy
-                      ? sort.order === 'asc'
-                        ? 'ascending'
-                        : 'descending'
-                      : undefined;
-                  return (
-                    <TableHead key={title} scope="col" aria-sort={direction}>
-                      <span className="inline-flex items-center gap-1">
-                        {title}
-                        {direction === 'ascending' && <ArrowUp aria-hidden="true" size={14} />}
-                        {direction === 'descending' && <ArrowDown aria-hidden="true" size={14} />}
-                      </span>
-                    </TableHead>
-                  );
-                })}
-              </TableRow>
-            </TableHeader>
-            <TableBody>
-              {videos.map(video => {
-                const videoStream = video.streams?.find(stream => stream.type === 'video');
-                const audioStream = video.streams?.find(stream => stream.type === 'audio');
-                return (
-                  <TableRow key={video.youtube_id} className="border-t align-top">
-                    {selecting && <TableCell className="p-2">{checkbox(video)}</TableCell>}
-                    <TableCell className="min-w-48 max-w-md p-2">
-                      <Link
-                        className="line-clamp-3 hover:underline"
-                        to={NewRoutes.Video(video.youtube_id)}
-                      >
-                        {video.title}
-                      </Link>
-                    </TableCell>
-                    <TableCell className="min-w-28 p-2">
-                      <Link to={NewRoutes.Channel(video.channel.channel_id)}>
-                        {video.channel.channel_name}
-                      </Link>
-                    </TableCell>
-                    <TableCell>
-                      {videoTypeLabel(video.vid_type) ? <TypeBadge type={video.vid_type} /> : '—'}
-                    </TableCell>
-                    <TableCell>
-                      <VideoDate value={video.published} />
-                    </TableCell>
-                    <TableCell>
-                      <VideoDate value={video.date_downloaded} />
-                    </TableCell>
-                    <TableCell>{duration(video.player.duration)}</TableCell>
-                    <TableCell>{video.player.watched ? 'Watched' : 'Unwatched'}</TableCell>
-                    {[
-                      `${videoStream?.width || '-'}×${videoStream?.height || '-'}`,
-                      humanFileSize(video.media_size),
-                      videoStream?.codec || '-',
-                      bitrate(videoStream?.bitrate),
-                      audioStream?.codec || '-',
-                      bitrate(audioStream?.bitrate),
-                    ].map((value, index) => (
-                      <TableCell key={index} className="whitespace-nowrap p-2">
-                        {value}
-                      </TableCell>
-                    ))}
-                    {isAdmin && reorder && playlistId && (
-                      <TableCell>
-                        <div className="flex flex-wrap gap-1">
-                          {(['top', 'up', 'down', 'bottom', 'remove'] as const).map(direction => (
-                            <Button
-                              key={direction}
-                              variant={direction === 'remove' ? 'destructive' : 'secondary'}
-                              disabled={pending}
-                              onClick={() => void reorderVideo(video, direction)}
-                            >
-                              {playlistIcons[direction]}
-                              {direction === 'remove' ? 'Remove' : `Move ${direction}`}
-                            </Button>
-                          ))}
-                        </div>
-                      </TableCell>
-                    )}
-                  </TableRow>
-                );
-              })}
-            </TableBody>
-          </Table>
-        </div>
+        <ContentTable
+          key={JSON.stringify(sort)}
+          kind="Video"
+          actionLabel="watched status"
+          activeSort={
+            sort && sortIndex ? { index: sortIndex, desc: sort.order === 'desc' } : undefined
+          }
+          rows={videos.map(video => ({
+            ...videoRow(
+              video,
+              <Button
+                size="icon-sm"
+                className="pointer-coarse:size-10"
+                variant="secondary"
+                disabled={pending}
+                title="Watched"
+                aria-label={'Watched: ' + video.title}
+                aria-pressed={video.player.watched}
+                onClick={() => void toggleWatched(video)}
+              >
+                {video.player.watched ? (
+                  <CircleCheck aria-hidden="true" />
+                ) : (
+                  <Circle aria-hidden="true" />
+                )}
+              </Button>,
+            ),
+            link: <Link to={NewRoutes.Video(video.youtube_id)}>{video.title}</Link>,
+            subtitle: (
+              <Link to={NewRoutes.Channel(video.channel.channel_id)}>
+                {video.channel.channel_name}
+              </Link>
+            ),
+            selection: checkbox(video),
+            extra: isAdmin && reorder && playlistId && (
+              <div className="flex flex-wrap gap-1">
+                {(['top', 'up', 'down', 'bottom', 'remove'] as const)
+                  .filter(direction => reorder !== 'remove-only' || direction === 'remove')
+                  .map(direction => (
+                    <Button
+                      key={direction}
+                      variant={direction === 'remove' ? 'destructive' : 'secondary'}
+                      size="icon-sm"
+                      disabled={pending}
+                      aria-label={direction === 'remove' ? 'Remove' : 'Move ' + direction}
+                      title={direction === 'remove' ? 'Remove' : 'Move ' + direction}
+                      onClick={() => void reorderVideo(video, direction)}
+                    >
+                      {playlistIcons[direction]}
+                    </Button>
+                  ))}
+              </div>
+            ),
+          }))}
+        />
       ) : (
         <Collection grid={style === 'grid'}>
           {videos.map(video => (

@@ -1,3 +1,5 @@
+import { usePageSort, playlistSorts } from '../lib/pageSort';
+import { ContentHeading } from '../components/ContentHeading';
 import { BellPlus, Plus } from 'lucide-react';
 import { useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -16,7 +18,7 @@ import { usePagedList } from '../lib/usePagedList';
 import { PlaylistList } from '../components/PlaylistList';
 import { useTaskStore } from '../lib/tasks';
 
-export default function Playlists() {
+export default function Playlists({ preview }: { preview?: { limit: number } } = {}) {
   const { userConfig } = useUserConfigStore();
   const isAdmin = useCanManageApp();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -30,12 +32,19 @@ export default function Playlists() {
       : searchParams.get('type') === 'regular'
         ? 'regular'
         : undefined;
+  const sorting = usePageSort(playlistSorts);
   const list = usePagedList<PlaylistType>({
-    query: JSON.stringify([userConfig.show_subed_only_playlists, category]),
+    query: JSON.stringify([
+      sorting.by,
+      sorting.order,
+      userConfig.show_subed_only_playlists,
+      category,
+    ]),
     revision: String(revision),
     failure: 'Could not load playlists',
     load: async page => {
       const response = await loadPlaylistList({
+        sorting,
         page,
         subscribed: userConfig.show_subed_only_playlists,
         type: category,
@@ -48,11 +57,10 @@ export default function Playlists() {
 
   return (
     <div className="space-y-4">
-      <header className="flex flex-wrap items-center justify-between gap-2">
-        <title>YouTube Archivar | Playlists</title>
-        <h1 className="sr-only">Playlists</h1>
+      {!preview && <title>YouTube Archivar | Playlists</title>}
+      <ContentHeading title="Playlists" count={list.total}>
         {isAdmin && (
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+          <>
             <AdminFormDialog
               trigger="Add playlists"
               icon={BellPlus}
@@ -87,11 +95,16 @@ export default function Playlists() {
                 refresh();
               }}
             />
-          </div>
+          </>
         )}
-      </header>
+      </ContentHeading>
       {notice && <p role="status">{notice}</p>}
-      <CollectionToolbar subscribed="show_subed_only_playlists" view="view_style_playlist">
+      <CollectionToolbar
+        pageSort={sorting}
+        subscribed="show_subed_only_playlists"
+        view="view_style_playlist"
+        previewGrid={Boolean(preview)}
+      >
         <ToggleGroup
           type="single"
           aria-label="Playlist type"
@@ -115,12 +128,16 @@ export default function Playlists() {
       {list.loading && list.items.length === 0 ? (
         <p role="status">Loading playlists…</p>
       ) : list.items.length ? (
-        <PlaylistList playlists={list.items} refresh={refresh} />
+        <PlaylistList
+          view={preview ? 'grid' : undefined}
+          playlists={preview ? list.items.slice(0, preview.limit) : list.items}
+          refresh={refresh}
+        />
       ) : (
         !list.error && <p>No playlists found.</p>
       )}
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
-      <CollectionFooter list={list} noun={['playlist', 'playlists']} />
+      {!preview && <CollectionFooter list={list} noun={['playlist', 'playlists']} />}
     </div>
   );
 }

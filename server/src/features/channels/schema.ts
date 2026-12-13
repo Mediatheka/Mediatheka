@@ -88,12 +88,23 @@ function optional(query: QueryDict, name: string): string | undefined {
 	return value === "" ? undefined : value;
 }
 
-export type ListQuery = { filter?: "subscribed" | "unsubscribed"; followed: boolean };
+export type ListQuery = {
+	sort?: "name" | "refreshed" | "videos";
+	order?: "asc" | "desc";
+	filter?: "subscribed" | "unsubscribed";
+	followed: boolean;
+};
 
 /** ChannelListQuerySerializer: filter, followed, page. */
 export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 	const errors: FieldErrors = {};
 	const value: ListQuery = { followed: false };
+	const sort = optional(query, "sort");
+	if (sort === "name" || sort === "refreshed" || sort === "videos") value.sort = sort;
+	else if (sort !== undefined) errors.sort = [`"${sort}" is not a valid choice.`];
+	const order = optional(query, "order");
+	if (order === "asc" || order === "desc") value.order = order;
+	else if (order !== undefined) errors.order = [`"${order}" is not a valid choice.`];
 
 	const filter = optional(query, "filter");
 	if (filter === "subscribed" || filter === "unsubscribed") value.filter = filter;

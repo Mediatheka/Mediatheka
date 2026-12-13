@@ -1,3 +1,4 @@
+import { PlayOverlay } from './PlaybackControl';
 import { useContext, useId, useState } from 'react';
 import {
   AlertCircle,
@@ -8,7 +9,6 @@ import {
   Circle,
   CircleCheck,
   ListX,
-  Play,
   RotateCcw,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
@@ -121,9 +121,7 @@ export default function VideoCard({
             aria-hidden="true"
             className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
           >
-            <span className="rounded-full bg-background/90 p-1.5 text-foreground">
-              <Play className={compact ? 'size-3' : 'size-6'} />
-            </span>
+            <PlayOverlay compact={compact} />
           </span>
           <span
             className={`pointer-events-none absolute right-0.5 bottom-1 rounded bg-background/95 px-1 font-medium text-foreground tabular-nums ${compact ? 'text-[10px]' : 'text-xs'}`}

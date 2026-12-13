@@ -1504,7 +1504,19 @@ test('a round play button names the book and follows the bar', () => {
   const runtime = hookRuntime();
   let playing = null;
   const paused = [];
+  const playback = loadTsx('../src/new/components/PlaybackControl.tsx', {
+    'react/jsx-runtime': jsxRuntime,
+    'lucide-react': new Proxy({}, { get: (_, name) => name }),
+    '../ui/button': { Button: 'Button' },
+  });
+  const render = element => {
+    const control = element.type(element.props);
+    const icon = control.props.children;
+    control.props.children = icon.type(icon.props);
+    return control;
+  };
   const sheet = loadTsx('../src/new/components/AudiobookSheet.tsx', {
+    './PlaybackControl': playback,
     react: runtime.react,
     'react/jsx-runtime': jsxRuntime,
     '../lib/audiobooks': audiobooks,
@@ -1521,11 +1533,13 @@ test('a round play button names the book and follows the bar', () => {
   });
   const played = [];
   const button = () =>
-    sheet.PlayToggle({ book: started, round: true, onPlay: () => played.push(2) });
+    render(sheet.PlayToggle({ book: started, round: true, onPlay: () => played.push(2) }));
   assert.equal(button().props['aria-label'], 'Resume Blindsight');
   assert.doesNotMatch(button().props.className, /\bdark\b/);
-  assert.match(button().props.className, /size-14/);
-  const compact = sheet.PlayToggle({ book: started, round: true, small: true, onPlay: () => {} });
+  assert.ok(button().props.className.includes('size-[2.875rem]'));
+  const compact = render(
+    sheet.PlayToggle({ book: started, round: true, small: true, onPlay: () => {} }),
+  );
   assert.match(compact.props.className, /size-6/);
   assert.equal(compact.props.children.type, 'Play');
   assert.equal(button().props['aria-pressed'], false);

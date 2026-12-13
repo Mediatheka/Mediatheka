@@ -1,3 +1,4 @@
+import { PlayOverlay } from '../components/PlaybackControl';
 import { BookRows } from '../components/BookRows';
 import { resumeBook } from '../lib/audiobookPlayer';
 import type { BookSummary } from '../lib/audiobooks';
@@ -293,15 +294,14 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
             .split(':')
             .reduce((seconds, part) => seconds * 60 + Number(part), 0),
           actions: (
-            <Button variant="default" size="icon-sm" className="pointer-coarse:size-10" asChild>
-              <Link
-                to={href}
-                title="Play excerpt"
-                aria-label={'Play excerpt from ' + item.title + ' at ' + item.subtitle_start}
-              >
-                <Play aria-hidden="true" />
-              </Link>
-            </Button>
+            <Link
+              className="inline-flex items-center justify-center size-10 rounded-full focus-visible:ring-2"
+              to={href}
+              title="Play excerpt"
+              aria-label={'Play excerpt from ' + item.title + ' at ' + item.subtitle_start}
+            >
+              <PlayOverlay compact />
+            </Link>
           ),
           columns: [
             ['Time', time, '', item.subtitle_start],
@@ -335,7 +335,7 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
           actions={
             <Button variant="default" asChild>
               <Link to={href}>
-                <Play aria-hidden="true" />
+                <Play aria-hidden="true" fill="currentColor" strokeWidth={1} />
                 Play excerpt
               </Link>
             </Button>

@@ -1,3 +1,4 @@
+import { PlaybackControl } from './PlaybackControl';
 import { type ReactNode, useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
@@ -11,7 +12,6 @@ import {
   Captions,
   Maximize,
   Minimize,
-  Pause,
   PictureInPicture2,
   Play,
   RotateCcw,
@@ -643,17 +643,13 @@ function Player({
             </Hint>
             <div className="flex items-center gap-1">
               <Hint show={help} keys="Space">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  className="text-white hover:bg-white/20 hover:text-white"
+                <PlaybackControl
+                  playing={playing}
                   aria-label={playing ? 'Pause' : 'Play'}
                   aria-keyshortcuts="Space"
                   title={playing ? 'Pause (Space)' : 'Play (Space)'}
                   onClick={togglePlay}
-                >
-                  {playing ? <Pause /> : <Play />}
-                </Button>
+                />
               </Hint>
               <Hint show={help} keys="m">
                 <Button
@@ -821,7 +817,7 @@ function Player({
               void play();
             }}
           >
-            <Play aria-hidden="true" />
+            <Play aria-hidden="true" fill="currentColor" strokeWidth={1} />
             Play / Retry
           </Button>
         </div>

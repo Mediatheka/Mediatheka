@@ -1,3 +1,4 @@
+import { PlaybackControl, PlaybackIcon } from './PlaybackControl';
 import {
   AlertTriangle,
   ArrowUpDown,
@@ -9,10 +10,7 @@ import {
   ExternalLink,
   GripVertical,
   ListPlus,
-  Pause,
   Pencil,
-  Play,
-  RotateCcw,
   Save,
   Search,
   Trash2,
@@ -98,31 +96,21 @@ export function PlayToggle({
       : state === 'finished'
         ? 'Listen again'
         : 'Play';
-  const Icon = playing ? Pause : state === 'finished' ? RotateCcw : Play;
+  const replay = state === 'finished';
   const press = () => (playing ? pauseBook() : onPlay());
   return round ? (
-    <Button
-      size="icon"
-      type="button"
-      className={
-        'relative rounded-full bg-secondary/85 text-foreground shadow-lg transition-transform hover:bg-background/90 active:scale-95 ' +
-        (small ? 'size-6 after:absolute after:-inset-2.5 after:rounded-full' : 'size-14')
-      }
+    <PlaybackControl
+      size={small ? 'compact' : 'cover'}
+      playing={playing}
+      replay={replay}
       aria-label={`${action} ${book.title}`}
       aria-pressed={playing}
       disabled={disabled}
       onClick={press}
-    >
-      <Icon
-        aria-hidden="true"
-        fill={Icon === RotateCcw ? 'none' : 'currentColor'}
-        strokeWidth={Icon === RotateCcw ? 2 : 1}
-        className={(small ? 'size-3' : 'size-6') + (Icon === Play ? ' translate-x-px' : '')}
-      />
-    </Button>
+    />
   ) : (
     <Button aria-pressed={playing} disabled={disabled && !playing} onClick={press}>
-      <Icon aria-hidden="true" />
+      <PlaybackIcon aria-hidden="true" playing={playing} replay={replay} />
       {action}
     </Button>
   );

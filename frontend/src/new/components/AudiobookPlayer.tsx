@@ -1,4 +1,5 @@
-import { Pause, Play, RotateCcw, RotateCw, SkipBack, SkipForward, X } from 'lucide-react';
+import { PlaybackControl } from './PlaybackControl';
+import { RotateCcw, RotateCw, SkipBack, SkipForward, X } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { clock, saveProgress, type BookDetail, type Part } from '../lib/audiobooks';
@@ -291,9 +292,11 @@ export function PlayerBar({ book, start }: { book: BookDetail; start: Spot }) {
           >
             <RotateCcw aria-hidden="true" />
           </Button>
-          <Button size="icon" aria-label={playing ? 'Pause' : 'Play'} onClick={toggle}>
-            {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
-          </Button>
+          <PlaybackControl
+            playing={playing}
+            aria-label={playing ? 'Pause' : 'Play'}
+            onClick={toggle}
+          />
           <Button
             variant="ghost"
             size="icon"

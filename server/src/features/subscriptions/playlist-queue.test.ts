@@ -5,8 +5,7 @@ import { sql } from "drizzle-orm";
 import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, expect, it } from "vitest";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { createBoss, createTaskQueue, ensureQueues, type JobContext } from "../../shared/jobs/index.ts";
 import { indexChannel } from "../channels/index-channel.ts";
 import { createPendingList, type PendingDeps } from "../downloads/pending.ts";
@@ -101,8 +100,7 @@ async function ignored(id: string, reason: string | null) {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();

@@ -7,7 +7,7 @@ import postgres from "postgres";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import { type AppDatabase, connectPostgres, type Database, schema } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, playlist, playlistEntry, subtitleFragment, video, videoWatch } from "../../shared/db/schema/index.ts";
 import { icontains, iexact, rankedMatch, searchQuery, searchRank, searchVector } from "../../shared/db/search.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
@@ -34,13 +34,14 @@ beforeAll(
 );
 
 type Backend = { name: string; open(): Promise<Database> };
-const backends: Backend[] = [{ name: "PGlite", open: () => createPgliteDatabase() }];
+const backends: Backend[] = [{ name: "PGlite", open: createMigratedPgliteDatabase }];
 if (postgresUrl) {
 	backends.push({
 		name: "PostgreSQL",
 		async open() {
 			const database = connectPostgres(postgresSettingsFromUrl(postgresUrl));
 			await resetDatabase(database);
+			await migrateAtStartup(database);
 			return database;
 		},
 	});
@@ -83,7 +84,6 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 
 	beforeEach(async () => {
 		database = await backend.open();
-		await migrateAtStartup(database);
 		await applyStartupDefaults(database);
 		cacheDir = await mkdtemp(join(tmpdir(), "search-cache-"));
 		const authenticate: Authenticate = async (c) => {

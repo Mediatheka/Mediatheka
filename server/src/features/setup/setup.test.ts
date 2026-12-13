@@ -5,9 +5,8 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { appUser } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import {
 	readStoredSetup,
 	type StoredDatabase,
@@ -77,8 +76,7 @@ beforeEach(async () => {
 	await mkdir(cacheDir);
 	await mkdir(join(appDir, "static"), { recursive: true });
 	await writeFile(join(appDir, "static", "index.html"), "<!doctype html><title>YouTube Archivar</title>");
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	logs = [];
 	provisioned = [];
 	targets = [];

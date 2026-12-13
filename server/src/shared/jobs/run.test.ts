@@ -3,8 +3,7 @@ import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { z } from "zod";
 import type { PgliteDatabase } from "../db/pglite.ts";
-import { createPgliteDatabase } from "../db/pglite.ts";
-import { migrateAtStartup } from "../db/startup.ts";
+import { createMigratedPgliteDatabase } from "../db/pglite.ts";
 import { listMessages } from "../runtime/messages.ts";
 import { createBoss, ensureQueues } from "./boss.ts";
 import { DOWNLOAD_TASK, TASK_NAMES, type TaskName } from "./catalog.ts";
@@ -22,8 +21,7 @@ let boss: PgBoss;
 let transact: Transact;
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();
 	await ensureQueues(boss, TASK_NAMES);

@@ -3,8 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { BackupDirError } from "./files.ts";
 import { backupStamp, createBackups } from "./service.ts";
 
@@ -42,8 +41,7 @@ let backupDir: string;
 
 // One migrated database for the file: only the run_backup schedule changes, and each test sets it.
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	return () => database.close();
 });
 

@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { parseYoutubeUrls, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { buildChannel } from "../channels/index-channel.ts";
@@ -30,8 +29,7 @@ const expected: Record<string, unknown> = JSON.parse(readFileSync(join(FIXTURES,
 
 let database: Database;
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 });
 
 function deps(ytdlp = recordedYtDlp()): PendingDeps & { thumbs: string[] } {

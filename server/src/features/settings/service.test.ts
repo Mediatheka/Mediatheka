@@ -1,9 +1,8 @@
 import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { appSettings, runtimeValue, taskSchedule } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { SETTINGS_DEFAULTS } from "./schema.ts";
 import { getSettings, updateSettings } from "./service.ts";
 import { applyStartupDefaults } from "./startup.ts";
@@ -13,8 +12,7 @@ const NOW = new Date("2026-12-06T21:02:25.481Z");
 let database: Database;
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 });
 
 afterEach(() => database.close());

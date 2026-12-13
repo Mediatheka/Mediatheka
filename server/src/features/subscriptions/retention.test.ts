@@ -7,7 +7,7 @@ import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.ts";
 import { connectPostgres, type Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, download, playlist, playlistEntry, video } from "../../shared/db/schema/index.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { holdTestDatabase, postgresSettingsFromUrl, resetDatabase } from "../../shared/db/testing.ts";
@@ -62,8 +62,7 @@ const backends: Backend[] = [
 	{
 		name: "PGlite",
 		async open() {
-			const database = await createPgliteDatabase();
-			await migrateAtStartup(database);
+			const database = await createMigratedPgliteDatabase();
 			return { database, connection: { db: fromPglite(database.client), backend: "pglite" } };
 		},
 	},

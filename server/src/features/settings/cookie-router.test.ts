@@ -2,8 +2,7 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { postgresCookieStore } from "../../shared/runtime/cookie-store.ts";
 import { createYtDlp } from "../../shared/ytdlp/index.ts";
@@ -41,8 +40,7 @@ let logLines: string[];
 let app: ReturnType<typeof createApp>;
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	// The startup step creates the settings row whose cookie_import switch the routes flip.
 	await applyStartupDefaults(database);
 	driver = replay();

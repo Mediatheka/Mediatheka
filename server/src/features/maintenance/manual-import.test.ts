@@ -3,8 +3,7 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { readArchiveTags } from "../../shared/media-tools/archive-tags.ts";
 import { mediaTools } from "../../shared/media-tools/testing.ts";
 import { detectBaseName, idFromFilename, manualImport, matchFiles, splitext } from "./manual-import.ts";
@@ -50,8 +49,7 @@ let database: Database;
 let samples: Samples;
 
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	if (available) samples = mediaSamples();
 }, 120_000);
 

@@ -6,9 +6,8 @@ import { fileURLToPath } from "node:url";
 import { asc, eq, sql } from "drizzle-orm";
 import { afterEach, beforeAll, beforeEach, describe, expect, it, type MockInstance, vi } from "vitest";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, download, playlist, playlistEntry, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import {
@@ -167,8 +166,7 @@ async function mediaFiles(dir = mediaDir): Promise<string[]> {
 
 // One migrated database for the file, gone with its worker; each test starts from empty library tables.
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 });
 
 beforeEach(async () => {

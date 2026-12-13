@@ -70,14 +70,6 @@ RUN python ffmpeg_download.py $TARGETPLATFORM
 # build final image
 FROM ${PYTHON_IMAGE} AS runtime
 
-ARG APP_BUILD_VERSION="local"
-ARG APP_BUILD_REVISION="unknown"
-LABEL org.opencontainers.image.title="YouTube Archivar" \
-    org.opencontainers.image.description="Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and watch them in the browser." \
-    org.opencontainers.image.licenses="GPL-3.0-only" \
-    org.opencontainers.image.version="$APP_BUILD_VERSION" \
-    org.opencontainers.image.revision="$APP_BUILD_REVISION"
-RUN python -c 'import json,os; os.makedirs("/app",exist_ok=True); json.dump({"version": os.environ["APP_BUILD_VERSION"], "revision": os.environ["APP_BUILD_REVISION"]}, open("/app/build-identity.json", "w"))'
 ARG YT_DLP_VERSION=""
 LABEL yt-dlp.requested-version="$YT_DLP_VERSION"
 
@@ -122,6 +114,16 @@ RUN --mount=type=bind,source=docker_assets/apt-install.sh,target=/usr/local/sbin
 COPY --from=node-builder ./frontend/dist /app/static
 COPY --from=server-builder /app/server /app/server
 COPY --chmod=755 ./docker_assets/server-run.sh /app/run.sh
+
+# Only this layer changes on every revision.
+ARG APP_BUILD_VERSION="local"
+ARG APP_BUILD_REVISION="unknown"
+LABEL org.opencontainers.image.title="YouTube Archivar" \
+    org.opencontainers.image.description="Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and watch them in the browser." \
+    org.opencontainers.image.licenses="GPL-3.0-only" \
+    org.opencontainers.image.version="$APP_BUILD_VERSION" \
+    org.opencontainers.image.revision="$APP_BUILD_REVISION"
+RUN python -c 'import json,os; os.makedirs("/app",exist_ok=True); json.dump({"version": os.environ["APP_BUILD_VERSION"], "revision": os.environ["APP_BUILD_REVISION"]}, open("/app/build-identity.json", "w"))'
 
 # volumes
 VOLUME ["/cache", "/videos", "/audiobooks"]

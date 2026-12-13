@@ -1,8 +1,7 @@
 import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { createBoss, createTaskQueue, ensureQueues, type TaskQueue } from "../../shared/jobs/index.ts";
 import { readJobs } from "../../shared/jobs/testing.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
@@ -56,8 +55,7 @@ const queuedData = async () =>
 	(await readJobs(database, "check_reindex")).map((job) => (job.data as { data: unknown }).data);
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();
 	await ensureQueues(boss, TASK_JOBS.keys());

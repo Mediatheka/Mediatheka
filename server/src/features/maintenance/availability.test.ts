@@ -1,8 +1,7 @@
 import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { fails, fixture, ok, replayedYtDlp } from "../../shared/ytdlp/testing/harness.ts";
 import { keepPlaylistArt } from "../playlists/index.ts";
@@ -55,8 +54,7 @@ async function row(id: string) {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	lookups = [];
 	events = [];

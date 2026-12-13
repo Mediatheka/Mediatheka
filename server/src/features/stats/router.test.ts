@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import {
 	channel,
 	channelFollow,
@@ -11,7 +11,6 @@ import {
 	video,
 	videoWatch,
 } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { downloadHistory } from "./service.ts";
@@ -71,8 +70,7 @@ async function addVideo(
 }
 
 async function createHarness(): Promise<Harness> {
-	const database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	const database = await createMigratedPgliteDatabase();
 	const users = new Map<string, { id: number; isAdmin: boolean }>();
 	const authenticate: Authenticate = async (c) => {
 		const name = c.req.header("x-user");

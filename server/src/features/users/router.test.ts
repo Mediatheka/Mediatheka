@@ -2,9 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { appUser, userGroup, userGroupMember, userSettings } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { USER_CONFIG_DEFAULTS } from "./schema.ts";
@@ -22,8 +21,7 @@ const authenticate: Authenticate = async (c) => {
 };
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	const account = (username: string, isStaff: boolean) =>
 		insertAccount(database.db, { username, passwordHash: null, isStaff, isSuperuser: isStaff });
 	ids = {

@@ -2,9 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.ts";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import {
 	createBoss,
 	createTaskQueue,
@@ -158,8 +157,7 @@ async function podcastsOf(channelId = CHANNEL_ID): Promise<unknown> {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "worker" });
 	await boss.start();

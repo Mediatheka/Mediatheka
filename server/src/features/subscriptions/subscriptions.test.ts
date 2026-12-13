@@ -6,9 +6,8 @@ import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { appUser, channel, channelFollow, channelRequest, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { createBoss, createTaskQueue, ensureQueues, type TaskQueue } from "../../shared/jobs/index.ts";
 import { readJobs } from "../../shared/jobs/testing.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
@@ -183,8 +182,7 @@ async function requestRow() {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();

@@ -2,9 +2,8 @@ import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { dispatchSchedules, type JobContext } from "../../shared/jobs/index.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { listMessages } from "../../shared/runtime/messages.ts";
@@ -181,8 +180,7 @@ async function api(method: string, path: string, body?: unknown) {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	await createSettingsService(database).update({ subscriptions: { auto_start: true } } as never);
 	clock = NOW;

@@ -2,8 +2,7 @@ import { sql } from "drizzle-orm";
 import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { createBoss, createTaskQueue, dispatchSchedules, ensureQueues } from "../../shared/jobs/index.ts";
 import recorded from "../../shared/jobs/schedule-fixtures.json" with { type: "json" };
 import { TASK_JOBS } from "./jobs/index.ts";
@@ -56,8 +55,7 @@ let database: PgliteDatabase;
 let boss: PgBoss;
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();
 	await ensureQueues(boss, TASK_JOBS.keys());

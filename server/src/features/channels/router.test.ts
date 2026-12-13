@@ -5,7 +5,7 @@ import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import {
 	appSettings,
 	appUser,
@@ -19,7 +19,6 @@ import {
 	video,
 	videoWatch,
 } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { insertAccount } from "../auth/accounts.ts";
@@ -50,8 +49,7 @@ type Harness = {
 };
 
 async function createHarness(): Promise<Harness> {
-	const database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	const database = await createMigratedPgliteDatabase();
 	const mediaDir = await mkdtemp(join(tmpdir(), "channels-media-"));
 	const users = new Map<string, { id: number; isAdmin: boolean }>();
 	// Stands in for the session and token resolver: x-user names the signed-in account.

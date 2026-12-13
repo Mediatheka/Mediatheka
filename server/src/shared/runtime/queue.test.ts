@@ -1,15 +1,13 @@
 import { beforeAll, describe, expect, it } from "vitest";
 import type { Database } from "../db/client.ts";
-import { createPgliteDatabase } from "../db/pglite.ts";
-import { migrateAtStartup } from "../db/startup.ts";
+import { createMigratedPgliteDatabase } from "../db/pglite.ts";
 import { runtimeQueue } from "./queue.ts";
 
 // Ported from django:common/tests of RuntimeQueue: order, deduplication and fenced claims.
 
 let database: Database;
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 });
 
 describe("runtime queue", () => {

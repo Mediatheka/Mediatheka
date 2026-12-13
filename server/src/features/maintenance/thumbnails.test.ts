@@ -2,8 +2,7 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { createStorage, type Storage } from "../../shared/storage/index.ts";
 import { videoThumbs } from "../downloads/thumbnails.ts";
 import { addChannel, addDownload, addPlaylist, addVideo, CH, taskContext, VID } from "./testing.ts";
@@ -51,8 +50,7 @@ async function touch(...parts: string[]) {
 const list = async (...parts: string[]) => (await readdir(join(cache, ...parts))).sort();
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	cache = await mkdtemp(join(tmpdir(), "thumbnail-check-"));
 	storage = createStorage({ mediaDir: join(cache, "media"), cacheDir: cache });
 	await storage.ensureCacheFolders();

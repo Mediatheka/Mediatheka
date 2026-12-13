@@ -3,8 +3,7 @@ import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { transactor } from "../../shared/jobs/claim.ts";
 import { createBoss, createTaskQueue, ensureQueues } from "../../shared/jobs/index.ts";
 import { registry } from "../../shared/jobs/queue.ts";
@@ -32,8 +31,7 @@ function post(path: string, body?: unknown, isAdmin = true) {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	// The web process's pg-boss: it sends jobs, nobody works them here.
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();

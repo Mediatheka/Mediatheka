@@ -5,9 +5,8 @@ import { sql } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { recoverTitleFilterFiles } from "./title-filter-files.ts";
 
@@ -98,8 +97,7 @@ const ignored = async () =>
 	);
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	mediaDir = await mkdtemp(join(tmpdir(), "title-filter-"));
 	const authenticate: Authenticate = async (c) => {
 		const who = c.req.header("x-user");

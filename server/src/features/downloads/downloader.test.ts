@@ -5,9 +5,8 @@ import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { download } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { parseYoutubeUrls } from "../../shared/lib/url-parser.ts";
 import { readArchiveTags } from "../../shared/media-tools/archive-tags.ts";
@@ -39,8 +38,7 @@ let png: Uint8Array;
 let appDir: string;
 
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	const dir = mkdtempSync(join(tmpdir(), "downloader-fixtures-"));
 	sample = join(dir, "sample.mp4");
 	png = new Uint8Array();

@@ -4,8 +4,7 @@ import { join, relative } from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { mediaTools } from "../../shared/media-tools/testing.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { createScanner, RescanError, rescanFilesystem } from "./rescan.ts";
@@ -32,8 +31,7 @@ let samples: Samples;
 let fixture: string;
 
 beforeAll(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	if (!available) return;
 	samples = mediaSamples();
 	fixture = join(samples.dir, "media");

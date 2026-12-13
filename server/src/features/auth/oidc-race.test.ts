@@ -2,7 +2,7 @@ import { sql } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
 import { connectPostgres, type Database } from "../../shared/db/client.ts";
 import { oidcProviderId } from "../../shared/db/django.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { holdTestDatabase, postgresSettingsFromUrl, resetDatabase } from "../../shared/db/testing.ts";
 import { resolveOidcAccount } from "./accounts.ts";
@@ -19,14 +19,7 @@ beforeAll(
 );
 
 const backends: { name: string; open(): Promise<Database> }[] = [
-	{
-		name: "PGlite",
-		async open() {
-			const database = await createPgliteDatabase();
-			await migrateAtStartup(database);
-			return database;
-		},
-	},
+	{ name: "PGlite", open: createMigratedPgliteDatabase },
 ];
 if (postgresUrl) {
 	backends.push({

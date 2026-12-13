@@ -4,8 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import type { M4aTags } from "../../shared/media-tools/m4a.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { failure } from "../../shared/ytdlp/errors.ts";
@@ -149,8 +148,7 @@ export async function createAudiobooksHarness({
 	/** fetch for the Audiobookshelf connection test. */
 	audiobookshelf?: typeof fetch;
 } = {}) {
-	const database: Database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	const database: Database = await createMigratedPgliteDatabase();
 	const root = givenRoot ?? (await tempRoot());
 	const ids = {
 		admin: await insertAccount(database.db, {

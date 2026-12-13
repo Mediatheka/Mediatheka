@@ -1,8 +1,7 @@
 import { Hono } from "hono";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { type AuthEnv, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import type { AuthSettings } from "./auth.ts";
 import type { OidcTransport } from "./oidc.ts";
@@ -31,8 +30,7 @@ export const SETTINGS: AuthSettings = {
 
 /** A migrated in-memory database, the auth service and the app, plus an admin-only probe route. */
 export async function createAuthHarness(settings: Partial<AuthSettings> = {}, oidcTransport?: OidcTransport) {
-	const database: Database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	const database: Database = await createMigratedPgliteDatabase();
 	const service = createAuthService(database, { ...SETTINGS, ...settings }, { oidcTransport });
 	const app = createApp({ build: { version: "local", revision: "unknown" }, start: "s1", auth: service });
 	// No admin-only route is ported yet; this one stands in for DRF's AdminOnly views.

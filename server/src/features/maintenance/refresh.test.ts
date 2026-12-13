@@ -1,8 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { createPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, playlist, playlistEntry, video } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { recordedYtDlp } from "../downloads/testing.ts";
@@ -88,8 +87,7 @@ async function playlistRow() {
 }
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	art = [];
 	playlistArt = [];

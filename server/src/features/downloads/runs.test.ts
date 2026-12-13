@@ -3,9 +3,8 @@ import { fromPglite, type PgBoss } from "pg-boss";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { PgliteDatabase } from "../../shared/db/pglite.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { download } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import { createBoss, createTaskQueue, ensureQueues } from "../../shared/jobs/index.ts";
 import { readTaskRun } from "../../shared/jobs/testing.ts";
 import { TASK_JOBS } from "../tasks/jobs/index.ts";
@@ -82,8 +81,7 @@ async function videosOf(taskId: string): Promise<string[]> {
 const runs = () => json<TaskRuns>("/api/task/runs/");
 
 beforeEach(async () => {
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	boss = createBoss({ db: fromPglite(database.client), backend: "pglite" }, { role: "web" });
 	await boss.start();
 	await ensureQueues(boss, TASK_JOBS.keys());

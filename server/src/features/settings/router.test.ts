@@ -2,9 +2,8 @@ import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
-import { createPgliteDatabase } from "../../shared/db/pglite.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { appSettings } from "../../shared/db/schema/index.ts";
-import { migrateAtStartup } from "../../shared/db/startup.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { SETTINGS_DEFAULTS } from "./schema.ts";
 import { createSettingsService } from "./service.ts";
@@ -27,8 +26,7 @@ const themeUrl = "https://tweakcn.com/themes/example-theme";
 
 beforeEach(async () => {
 	themeFetch.mockReset();
-	database = await createPgliteDatabase();
-	await migrateAtStartup(database);
+	database = await createMigratedPgliteDatabase();
 	app = createApp({
 		build: { version: "local", revision: "unknown" },
 		start: "s1",

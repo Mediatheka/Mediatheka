@@ -1,6 +1,6 @@
-import { desc, eq } from "drizzle-orm";
+import { desc, eq, like } from "drizzle-orm";
 import { beforeAll, describe, expect, it } from "vitest";
-import { appUser, authSession, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
+import { appUser, authSession, runtimeValue, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
 import { changePassword, insertAccount } from "./accounts.ts";
 import { CookieJar, createAuthHarness, DJANGO_HASHES, DJANGO_PASSWORD } from "./testing.ts";
 
@@ -545,5 +545,71 @@ describe("with OIDC configured", () => {
 			oidc_login_url: "/api/user/oidc/login/",
 			local_login_enabled: false,
 		});
+	});
+});
+
+describe("Firefox writes", () => {
+	it("requires an exact origin, operation, live session and single-use grant", async () => {
+		const h = await createAuthHarness();
+		const id = await insertAccount(h.database.db, {
+			username: "reader",
+			passwordHash: DJANGO_HASHES.scrypt,
+			isStaff: false,
+			isSuperuser: false,
+		});
+		const jar = await signedIn(h, "reader");
+		const other = await signedIn(h, "reader");
+		const origin = "moz-extension://11111111-2222-4333-a444-555555555555";
+		const logout = "/api/user/logout/";
+		const headers = {
+			origin,
+			Cookie: jar.header(),
+			"X-YTA-Account": String(id),
+			"X-YTA-Operation": "POST /api/user/logout/",
+		};
+		const issue = (extra: Record<string, string> = {}) =>
+			h.app.request("/api/user/firefox-proof/", { method: "POST", headers: { ...headers, ...extra } });
+		const mint = async (operation = headers["X-YTA-Operation"]) => {
+			const response = await issue({ "X-YTA-Operation": operation });
+			expect(response.status).toBe(200);
+			expect(response.headers.get("cache-control")).toContain("no-store");
+			const { proof } = (await response.json()) as { proof: string };
+			expect(proof).toMatch(/^[a-f0-9]{64}$/);
+			return proof;
+		};
+		const write = (proof: string, extra: Record<string, string> = {}) =>
+			h.app.request(logout, {
+				method: "POST",
+				headers: { origin, Cookie: jar.header(), "X-YTA-Proof": proof, ...extra },
+			});
+		const denied: Record<string, string>[] = [
+			{ origin: "https://example.com" },
+			{ origin: "null" },
+			{ origin: `${origin}.example.com` },
+			{ Cookie: "" },
+			{ "X-YTA-Account": String(id + 1) },
+			{ "X-YTA-Operation": "POST /api/download/" },
+			{ "X-YTA-Operation": "DELETE /api/appsettings/token/" },
+		];
+		for (const extra of denied) {
+			expect((await issue(extra)).status).toBe(403);
+		}
+		expect((await h.app.request(logout, { method: "POST", headers })).status).toBe(403);
+		const expired = await mint();
+		await h.database.db
+			.update(runtimeValue)
+			.set({ expiresAt: new Date(0) })
+			.where(like(runtimeValue.key, "firefox-write:%"));
+		expect((await write(expired)).status).toBe(403);
+		expect((await write(await mint("POST /api/channel/request/"))).status).toBe(403);
+		const valid = await mint();
+		expect((await write(valid, { Cookie: other.header() })).status).toBe(403);
+		expect((await write(valid, { origin: origin.replace("1111", "abcd") })).status).toBe(403);
+		expect((await write(valid, { origin: "https://example.com" })).status).toBe(403);
+		const unused = await mint();
+		const results = await Promise.all([write(valid), write(valid)]);
+		expect(results.map((r) => r.status).sort()).toEqual([204, 403]);
+		expect((await write(unused)).status).toBe(403);
+		expect((await issue()).status).toBe(403);
 	});
 });

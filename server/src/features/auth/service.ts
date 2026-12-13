@@ -26,6 +26,7 @@ import {
 	sessionLifetime,
 } from "./auth.ts";
 import { spendDjangoKdf } from "./django-password.ts";
+import { firefoxWrites } from "./firefox.ts";
 import { createOidc, type Oidc, type OidcTransport } from "./oidc.ts";
 import { createOidcTransactions, type OidcTransactions } from "./oidc-transactions.ts";
 import type { LoginBody } from "./schema.ts";
@@ -39,6 +40,7 @@ export type AuthService = {
 	/** Better Auth, built on first use once the signing secret is read from the database. */
 	auth(): Promise<Auth>;
 	readonly csrf: CsrfPolicy;
+	issueFirefoxProof(c: Context): Promise<string | null>;
 	readonly oidcEnabled: boolean;
 	readonly oidc: Oidc;
 	readonly oidcTransactions: OidcTransactions;
@@ -165,11 +167,18 @@ export function createAuthService(
 		if (!attempt.authKdf) await hashPassword(password);
 	}
 
+	const firefox = firefoxWrites(database);
 	async function sessionPrincipal(c: Context): Promise<AuthResult | null> {
 		const found = await currentSession(c);
 		if (!found) return null;
 		// SessionAuthentication enforces CSRF only once the session resolved to an account.
-		const problem = await csrfProblem(c, csrf);
+		const proof = c.req.header("X-YTA-Proof");
+		const problem =
+			proof === undefined
+				? await csrfProblem(c, csrf)
+				: (await firefox.consume(c, found.session, proof))
+					? null
+					: "Invalid Firefox proof.";
 		if (problem) return { failure: "csrf", reason: problem };
 		const userId = Number(found.user.id);
 		const principal: Principal = { userId, isAdmin: await isAdmin(userId, found.user.isStaff === true) };
@@ -207,8 +216,15 @@ export function createAuthService(
 				.limit(1);
 			return rows.length > 0;
 		},
+		async issueFirefoxProof(c) {
+			const found = await currentSession(c);
+			if (!found) return null;
+			return firefox.issue(c, found.session, await isAdmin(Number(found.user.id), found.user.isStaff === true));
+		},
 		sessionPrincipal,
-		authenticate: async (c) => (await sessionPrincipal(c)) ?? tokenPrincipal(c),
+		authenticate: async (c) =>
+			(await sessionPrincipal(c)) ??
+			(c.req.header("X-YTA-Proof") === undefined ? tokenPrincipal(c) : { failure: "missing" }),
 		readToken: (userId) => readOrCreateToken(database.db, userId),
 		revokeToken: (userId) => revokeToken(database.db, userId),
 		async signIn(c, body) {

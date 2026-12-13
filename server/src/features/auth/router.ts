@@ -54,6 +54,11 @@ export function authRouter(service: AuthService) {
 				local_login_enabled: service.passwordLogin.kind !== "nobody",
 			}),
 		)
+		.post("/api/user/firefox-proof/", async (c) => {
+			c.header("Cache-Control", NEVER_CACHE);
+			const proof = await service.issueFirefoxProof(c);
+			return proof ? c.json({ proof }) : c.json({ detail: "Firefox write denied." }, 403);
+		})
 		.post("/api/user/login/", async (c) => {
 			// The view is csrf_exempt, but DRF still checks CSRF for a request that already has a session.
 			const session = await service.sessionPrincipal(c);

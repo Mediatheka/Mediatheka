@@ -19,6 +19,7 @@ export function usersRouter(deps: { service: UsersService; authenticate: Authent
 			const { lastLogin, ...account } = await service.account(c.get("userId"));
 			return c.json({
 				id: account.id,
+				...(c.req.query("extension") === "firefox" ? { firefox_writes: 1 } : {}),
 				name: account.name,
 				is_superuser: account.is_superuser,
 				is_staff: account.is_staff,

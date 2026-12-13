@@ -1,6 +1,7 @@
-import type { Executor } from "../../shared/db/client.ts";
+import type { Database } from "../../shared/db/client.ts";
 import { casefold, compareStr, round } from "../../shared/lib/python.ts";
 import type { Storage } from "../../shared/storage/index.ts";
+import { searchBooks } from "../audiobooks/index.ts";
 import { searchChannels } from "../channels/index.ts";
 import { channelDocument, findVideoRecords, searchSubtitles, searchVideos, videoDocuments } from "../videos/index.ts";
 import { parseSearch, type SearchKind } from "./parser.ts";
@@ -17,6 +18,7 @@ export type SearchAnswer = {
 		channel_results: Doc[];
 		playlist_results: Doc[];
 		fulltext_results: Doc[];
+		audiobook_results?: Awaited<ReturnType<typeof searchBooks>>;
 	};
 	queryType: SearchKind;
 };
@@ -47,19 +49,21 @@ function compareHits(a: Hit, b: Hit): number {
 }
 
 export async function multiSearch(
-	executor: Executor,
+	executor: Database,
 	storage: Storage,
 	userId: number,
 	query: string,
+	web: boolean,
+	booksEnabled: () => Promise<boolean>,
 ): Promise<SearchAnswer> {
 	const { db } = executor;
-	const { kind, terms, filters } = parseSearch(query);
+	const { kind, terms, filters } = parseSearch(query, web);
 	const fuzzy = (filters.fuzzy ?? "auto") !== "no";
 	const hits: Hit[] = [];
 	if (kind === "simple" || kind === "video") {
 		const ranked = await searchVideos(db, {
 			terms,
-			filters: kind === "video" ? { active: filters.active, channel: filters.channel } : {},
+			filters,
 			fuzzy,
 		});
 		const documents = await videoDocuments(
@@ -79,7 +83,7 @@ export async function multiSearch(
 	if (kind === "simple" || kind === "channel") {
 		const ranked = await searchChannels(db, {
 			terms,
-			filters: kind === "channel" ? { active: filters.active, subscribed: filters.subscribed } : {},
+			filters,
 			fuzzy,
 		});
 		for (const entry of ranked)
@@ -88,7 +92,7 @@ export async function multiSearch(
 	if (kind === "simple" || kind === "playlist") {
 		const ranked = await searchPlaylists(db, {
 			terms,
-			filters: kind === "playlist" ? { active: filters.active, subscribed: filters.subscribed } : {},
+			filters,
 			fuzzy,
 		});
 		const documents = await playlistDocuments(
@@ -118,6 +122,8 @@ export async function multiSearch(
 		playlist_results: [],
 		fulltext_results: [],
 	};
+	if (kind === "audiobook")
+		results.audiobook_results = (await booksEnabled()) ? await searchBooks(executor, userId, terms, !!filters.web) : [];
 	const groups = { video: results.video_results, channel: results.channel_results, playlist: results.playlist_results };
 	for (const { document, index, score } of hits) {
 		const processed = { ...document, _index: index, _score: round(score, 2) };

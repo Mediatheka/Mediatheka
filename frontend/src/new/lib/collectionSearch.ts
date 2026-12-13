@@ -43,11 +43,7 @@ export function localMatches(scope: Exclude<SearchScope, string>, query: string)
   const matches = (value: string) => words.every(word => value.toLocaleLowerCase().includes(word));
   switch (scope.kind) {
     case 'books':
-      return shownBooks(scope.books, { filter: 'all', sort: 'title', query }).map(book => ({
-        title: book.title,
-        detail: [book.author, book.narrator, book.series].filter(Boolean).join(' · '),
-        href: NewRoutes.Audiobooks + '?book=' + book.id,
-      }));
+      return shownBooks(scope.books, { filter: 'all', sort: 'title', query }).map(bookMatch);
     case 'channelPlaylists':
       return scope.items
         .filter(p => matches(p.playlist_name))
@@ -69,4 +65,12 @@ export function localMatches(scope: Exclude<SearchScope, string>, query: string)
         .filter(v => v.downloaded && matches(v.title))
         .map(v => ({ title: v.title, detail: v.uploader, href: NewRoutes.Video(v.youtube_id) }));
   }
+}
+
+export function bookMatch(book: BookSummary) {
+  return {
+    title: book.title,
+    detail: [book.author, book.narrator, book.series].filter(Boolean).join(' · '),
+    href: NewRoutes.Audiobooks + '?book=' + book.id,
+  };
 }

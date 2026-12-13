@@ -1,10 +1,19 @@
 import { useEffect, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
-import { BookHeadphones, FileText, ListVideo, Search as SearchIcon, Tv, Video } from 'lucide-react';
+import {
+  ArrowUpRight,
+  BookHeadphones,
+  FileText,
+  ListVideo,
+  Search as SearchIcon,
+  Tv,
+  Video,
+} from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import loadSearch, { type SearchResultsType } from '../../api/loader/loadSearch';
 import {
   scopeLabel,
+  bookMatch,
   useCollectionSearch,
   localMatches,
   archiveQuery,
@@ -23,15 +32,6 @@ import {
   CommandShortcut,
 } from '../ui/command';
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from '../ui/dialog';
-
-type Subtitle = {
-  subtitle_fragment_id: string;
-  youtube_id: string;
-  title: string;
-  subtitle_start: string;
-  subtitle_line: string;
-  subtitle_channel: string;
-};
 
 const LIMIT = 5;
 const mac = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform);
@@ -84,13 +84,6 @@ export function SearchSpotlight() {
   const trimmed = query.trim();
   const local = typeof scope === 'object' ? scope : undefined;
   const searchQuery = archiveQuery(scope, trimmed);
-  const matches = local ? localMatches(local, trimmed) : [];
-  const LocalIcon =
-    local?.kind === 'books'
-      ? BookHeadphones
-      : local?.kind === 'channelPlaylists'
-        ? ListVideo
-        : Video;
   useEffect(() => {
     if (!searchQuery) return;
     let active = true;
@@ -114,10 +107,20 @@ export function SearchSpotlight() {
 
   const current = searchQuery && result?.query === searchQuery ? result : undefined;
   const results = current?.data?.results;
+  const books = results?.audiobook_results;
+  const matches = local
+    ? localMatches(local, trimmed)
+    : (books?.slice(0, LIMIT).map(bookMatch) ?? []);
+  const LocalIcon =
+    books || local?.kind === 'books'
+      ? BookHeadphones
+      : local?.kind === 'channelPlaylists'
+        ? ListVideo
+        : Video;
   const videos = results?.video_results.slice(0, LIMIT) ?? [];
   const channels = results?.channel_results.slice(0, LIMIT) ?? [];
   const playlists = results?.playlist_results.slice(0, LIMIT) ?? [];
-  const subtitles = ((results?.fulltext_results ?? []) as Subtitle[]).slice(0, LIMIT);
+  const subtitles = results?.fulltext_results.slice(0, LIMIT) ?? [];
   const found =
     matches.length + videos.length + channels.length + playlists.length + subtitles.length;
   const first =
@@ -133,6 +136,9 @@ export function SearchSpotlight() {
             : 'all-results');
   // Highlight the top hit whenever new results arrive, so Enter opens it.
   const highlighted = selected.for === first ? selected.value : first;
+  const searchPage = searchQuery
+    ? NewRoutes.Search + '?query=' + encodeURIComponent(searchQuery)
+    : NewRoutes.Search;
   const go = (href: string) => {
     reset();
     navigate(href);
@@ -184,20 +190,12 @@ export function SearchSpotlight() {
           >
             <CommandInput
               aria-label={label}
-              placeholder={scope ? label : 'Search titles, channels, playlists or subtitles'}
+              placeholder={scope ? label : 'Search…'}
+              className={local ? undefined : 'pr-11'}
               value={query}
               onValueChange={setQuery}
             />
             <CommandList className="max-h-[min(60vh,32rem)]">
-              {scope && (
-                <p className="px-4 py-2 text-xs font-medium text-muted-foreground">{label}</p>
-              )}
-              {!trimmed && !scope && (
-                <p className="px-4 py-6 text-sm text-muted-foreground">
-                  Narrow with video:, channel:, playlist: or full:, and filters such as
-                  subscribed:yes or lang:en.
-                </p>
-              )}
               {searchQuery && !current && (
                 <CommandPrimitive.Loading>
                   <p role="status" className="px-4 py-6 text-sm text-muted-foreground">
@@ -216,7 +214,7 @@ export function SearchSpotlight() {
                 </p>
               )}
               {matches.length > 0 && (
-                <CommandGroup>
+                <CommandGroup heading={books ? 'Audiobooks' : undefined}>
                   {matches.map(item => (
                     <CommandItem key={item.href} value={item.href} onSelect={() => go(item.href)}>
                       <LocalIcon aria-hidden="true" />
@@ -257,12 +255,7 @@ export function SearchSpotlight() {
                 <>
                   <CommandSeparator />
                   <CommandGroup>
-                    <CommandItem
-                      value="all-results"
-                      onSelect={() =>
-                        go(`${NewRoutes.Search}?query=${encodeURIComponent(searchQuery)}`)
-                      }
-                    >
+                    <CommandItem value="all-results" onSelect={() => go(searchPage)}>
                       <Video aria-hidden="true" />
                       Show all results for “{trimmed}”
                     </CommandItem>
@@ -271,6 +264,19 @@ export function SearchSpotlight() {
               )}
             </CommandList>
           </Command>
+          {!local && (
+            <Button
+              type="button"
+              variant="secondary"
+              size="icon"
+              className="absolute right-1.5 top-1.5"
+              aria-label="Open search page"
+              title="Open search page"
+              onClick={() => go(searchPage)}
+            >
+              <ArrowUpRight aria-hidden="true" />
+            </Button>
+          )}
         </DialogContent>
       </Dialog>
     </>

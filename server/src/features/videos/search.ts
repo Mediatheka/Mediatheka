@@ -11,13 +11,14 @@ import {
 	searchQuery,
 	searchRank,
 	searchVector,
+	webMatch,
 } from "../../shared/db/search.ts";
 import { round } from "../../shared/lib/python.ts";
 
 // The video and subtitle parts of Django's search (common/src/searching.py), for features/search.
 // Search is not follow-scoped: any account finds any indexed video.
 
-export type VideoSearchFilters = { active?: boolean; channel?: string };
+export type VideoSearchFilters = { web?: boolean; videoType?: "videos" | "shorts"; active?: boolean; channel?: string };
 export type RankedVideo = { id: string; score: number };
 
 /**
@@ -30,6 +31,7 @@ export async function searchVideos(
 	{ terms, filters = {}, fuzzy = true }: { terms: string; filters?: VideoSearchFilters; fuzzy?: boolean },
 ): Promise<RankedVideo[]> {
 	const conditions: SQL[] = [];
+	if (filters.videoType) conditions.push(eq(video.videoType, filters.videoType));
 	if (filters.active !== undefined) conditions.push(eq(video.active, filters.active));
 	if (filters.channel) conditions.push(icontains(channel.name, filters.channel));
 	const base = db
@@ -52,6 +54,10 @@ export async function searchVideos(
 			.where(and(...conditions, where))
 			.orderBy(order, asc(video.id))
 			.limit(30);
+	if (filters.web) {
+		const rows = await read(webMatch([video.title, video.description], terms), sql`${match.score} desc`);
+		return rows.map((row) => ({ ...row, score: Number(row.score) || 0 }));
+	}
 	const indexed = await read(match.indexed, sql`${match.score} desc`);
 	const partial = await read(match.partial, match.nearest);
 	return bestRanked([indexed, partial], (row) => ({ score: Number(row.score) || 0, id: row.id })).map((row) => ({
@@ -60,7 +66,13 @@ export async function searchVideos(
 	}));
 }
 
-export type SubtitleSearchFilters = { lang?: string; source?: string; channel?: string };
+export type SubtitleSearchFilters = {
+	web?: boolean;
+	videoType?: "videos" | "shorts";
+	lang?: string;
+	source?: string;
+	channel?: string;
+};
 
 export type SubtitleResult = {
 	youtube_id: string;
@@ -111,6 +123,7 @@ export async function searchSubtitles(
 	{ terms, filters = {} }: { terms: string; filters?: SubtitleSearchFilters },
 ): Promise<SubtitleResult[]> {
 	const conditions: SQL[] = [];
+	if (filters.videoType) conditions.push(eq(video.videoType, filters.videoType));
 	if (filters.lang) conditions.push(iexact(subtitleFragment.language, filters.lang));
 	if (filters.source) conditions.push(iexact(subtitleFragment.source, filters.source));
 	if (filters.channel) conditions.push(icontains(channel.name, filters.channel));
@@ -132,7 +145,9 @@ export async function searchSubtitles(
 			.limit(30);
 	const order = [asc(subtitleFragment.videoId), asc(subtitleFragment.language), asc(subtitleFragment.position)];
 	let rows: Awaited<ReturnType<typeof read>>;
-	if (terms) {
+	if (filters.web) {
+		rows = await read(webMatch([subtitleFragment.text], terms), [sql`${rank} desc`, ...order]);
+	} else if (terms) {
 		const contains = icontains(subtitleFragment.text, terms);
 		const matched = sql`(${rank} > 0 or ${contains})`;
 		const found = sql`(${searchVector([subtitleFragment.text])} @@ ${anyLexeme(terms)} or ${contains})`;

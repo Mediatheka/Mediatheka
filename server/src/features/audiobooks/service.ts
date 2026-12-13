@@ -9,6 +9,7 @@ import {
 	audiobookProgress,
 	audiobookRemovedVideo,
 } from "../../shared/db/schema/index.ts";
+import { icontains, searchRank, webMatch } from "../../shared/db/search.ts";
 import { countOf, plural } from "../../shared/lib/plural.ts";
 import {
 	type AudioTools,
@@ -558,4 +559,28 @@ export async function saveProgress(
 		.returning();
 	if (!saved) throw new Error("progress was not saved");
 	return progressWire(saved, await loadParts(executor, bookId));
+}
+
+export async function searchBooks(database: Database, userId: number, terms: string, strict: boolean) {
+	const fields = [audiobook.title, audiobook.author, audiobook.narrator, audiobook.series, audiobook.description];
+	const order = terms ? [sql`${searchRank(fields, terms)} desc`] : [];
+	const found = await database.db
+		.select({ id: audiobook.id })
+		.from(audiobook)
+		.where(
+			!terms
+				? undefined
+				: strict
+					? webMatch(fields, terms)
+					: sql`(${webMatch(fields, terms)} or ${icontains(audiobook.title, terms)})`,
+		)
+		.orderBy(...order, asc(audiobook.title), asc(audiobook.id))
+		.limit(30);
+	const books = await listBooks(
+		database,
+		userId,
+		found.map((row) => row.id),
+	);
+	const positions = new Map(found.map((row, i) => [row.id, i]));
+	return books.sort((a, b) => (positions.get(a.id) ?? 0) - (positions.get(b.id) ?? 0));
 }

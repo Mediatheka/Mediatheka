@@ -1524,9 +1524,9 @@ test('a round play button names the book and follows the bar', () => {
     sheet.PlayToggle({ book: started, round: true, onPlay: () => played.push(2) });
   assert.equal(button().props['aria-label'], 'Resume Blindsight');
   assert.doesNotMatch(button().props.className, /\bdark\b/);
-  assert.match(button().props.className, /size-16/);
+  assert.match(button().props.className, /size-14/);
   const compact = sheet.PlayToggle({ book: started, round: true, small: true, onPlay: () => {} });
-  assert.match(compact.props.className, /size-7/);
+  assert.match(compact.props.className, /size-6/);
   assert.equal(compact.props.children.type, 'Play');
   assert.equal(button().props['aria-pressed'], false);
   assert.equal(button().props.children.type, 'Play');

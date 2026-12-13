@@ -33,6 +33,44 @@ export function searchQuery(terms: string): SQL {
 	return sql`websearch_to_tsquery('english'::regconfig, ${terms})`;
 }
 
+/** Explicit operators are predicates, never a rank threshold. The simple dictionary keeps stop
+ * words and distinguishes e.g. "orchard" from "orchards". A positive word can first narrow
+ * candidates through the existing English GIN index without changing the exact recheck. */
+export function webMatch(fields: readonly TextColumn[], terms: string) {
+	const tokens = terms.match(/[+-]?"[^"]*"?|\S+/gu) ?? [];
+	const required: string[] = [];
+	const excluded: string[] = [];
+	const plain: string[] = [];
+	for (const token of tokens) {
+		if (token.length > 1 && token.startsWith("+")) required.push(token.slice(1));
+		else if (token.length > 1 && token.startsWith("-")) excluded.push(token.slice(1));
+		else plain.push(token);
+	}
+	const words = plain.join(" ");
+	const vector = sql`to_tsvector('simple', ${sql.join(
+		fields.map((field) => sql`coalesce(${field}, '')`),
+		sql` || ' ' || `,
+	)})`;
+	const clauses: SQL[] = [];
+	const anchor = [...required, ...(plain.some((word) => word.toLowerCase() === "or") ? [] : plain)]
+		.map((word) => word.replaceAll('"', "").split(" ")[0])
+		.find((word) => word && /^[a-z0-9]+$/i.test(word));
+	if (anchor) {
+		const lookup = sql`plainto_tsquery('english', ${anchor})`;
+		clauses.push(sql`(numnode(${lookup}) = 0 or ${searchVector(fields)} @@ ${lookup})`);
+	}
+	if (words) clauses.push(sql`${vector} @@ websearch_to_tsquery('simple', ${words})`);
+	for (const [items, exclude] of [
+		[required, false],
+		[excluded, true],
+	] as const) {
+		if (!items.length) continue;
+		const query = items.map((item) => `"${item.replaceAll('"', "")}"`).join(exclude ? " OR " : " ");
+		clauses.push(sql`${exclude ? sql`not` : sql``} (${vector} @@ websearch_to_tsquery('simple', ${query}))`);
+	}
+	return sql`(${sql.join(clauses, sql` and `)})`;
+}
+
 /** SearchRank(vector, query) */
 export function searchRank(fields: readonly TextColumn[], terms: string): SQL<number> {
 	return sql<number>`ts_rank(${searchVector(fields)}, ${searchQuery(terms)})`;

@@ -548,7 +548,7 @@ if (role === "worker") {
 		},
 		downloads: { database, enqueue, mediaDir: env.APP_MEDIA_DIR },
 		refresh: { database, enqueue },
-		search: { database, storage },
+		search: { database, storage, booksEnabled: () => audiobookSettings.enabled() },
 		tasks: createTaskService({
 			database,
 			timeZone: env.TZ,

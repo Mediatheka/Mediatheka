@@ -77,12 +77,14 @@ describe("parseSearch", () => {
 describe.each(backends)("/api/search/ on $name", (backend) => {
 	let database: Database;
 	let cacheDir: string;
-	let request: (user: string | null, query?: string, init?: RequestInit) => Promise<Response>;
+	let request: (user: string | null, query?: string, init?: RequestInit, web?: boolean) => Promise<Response>;
 	const users = new Map<string, number>();
+	let booksEnabled = false;
 
 	const CHANNEL = "search-channel";
 
 	beforeEach(async () => {
+		booksEnabled = false;
 		database = await backend.open();
 		await applyStartupDefaults(database);
 		cacheDir = await mkdtemp(join(tmpdir(), "search-cache-"));
@@ -95,13 +97,18 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 			build: { version: "local", revision: "unknown" },
 			start: "s1",
 			authenticate,
-			search: { database, storage },
+			search: { database, storage, booksEnabled: async () => booksEnabled },
 		});
-		request = async (user, query, init = {}) =>
-			app.request(query === undefined ? "/api/search/" : `/api/search/?query=${encodeURIComponent(query)}`, {
-				...init,
-				headers: user === null ? {} : { "x-user": user },
-			});
+		request = async (user, query, init = {}, web = false) =>
+			app.request(
+				query === undefined
+					? "/api/search/"
+					: `/api/search/?query=${encodeURIComponent(query)}${web ? "&syntax=web" : ""}`,
+				{
+					...init,
+					headers: user === null ? {} : { "x-user": user },
+				},
+			);
 		const { db } = database;
 		users.clear();
 		for (const name of ["search-user", "other-user"]) {
@@ -184,6 +191,60 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 		return ((await response.json()) as { results: Record<string, Json[]> }).results;
 	}
 
+	async function web(query: string) {
+		const response = await request("search-user", query, {}, true);
+		expect(response.status).toBe(200);
+		return ((await response.json()) as { results: Record<string, Json[]> }).results;
+	}
+	it("filters by indexed media type before limiting, including type-only searches", async () => {
+		await database.db.update(video).set({ videoType: "shorts" }).where(eq(video.id, "search-prefix"));
+		expect((await web("type:short")).video_results?.map((row) => row.youtube_id)).toEqual(["search-prefix"]);
+		expect((await web("mango type:video")).video_results).toHaveLength(2);
+		expect((await web("video:mango type:short active:yes")).video_results).toHaveLength(1);
+		expect((await web("full:mango type:short")).fulltext_results).toHaveLength(0);
+		expect((await web("type:video")).playlist_results).toEqual([]);
+	});
+	it("finds required terms and short videos past the first 30 rows", async () => {
+		await database.db.execute(sql`
+ INSERT INTO video (id,title,published,last_refresh,video_type,active,duration,media_url,media_size,tags,metadata,channel_id,podcast)
+ SELECT 'r'||lpad(n::text,10,'0'),'A Mango Orchard','2025-01-03',0,'videos',true,1,'sample.mp4',1,'[]','{}',${CHANNEL},false
+ FROM generate_series(1,35) AS n
+ `);
+		await database.db.update(video).set({ videoType: "shorts" }).where(eq(video.id, "search-typo"));
+		expect((await web("type:short +mango")).video_results?.map((row) => row.youtube_id)).toEqual(["search-typo"]);
+		expect((await web("video:+mango -orchard")).video_results).toHaveLength(2);
+	});
+	it("enforces terms, phrases and exclusions even on fuzzy near matches", async () => {
+		const ids = async (query: string) => (await web(query)).video_results?.map((row) => row.youtube_id);
+		expect(await ids('video:"Mango Orchard"')).toEqual(["search-exact"]);
+		expect(await ids("video:+mango +orchard")).toEqual(["search-exact"]);
+		expect(await ids("video:+mango -orchard -orchards")).toEqual(["search-typo"]);
+		expect(await ids('video:-"mango orchard"')).toHaveLength(2);
+		expect((await ids("video:orchard OR orchards +mango"))?.sort()).toEqual(["search-exact", "search-prefix"]);
+		expect(await ids("video:+missing OR orchard")).toEqual([]);
+		expect((await web("channel:+search -channel")).channel_results).toEqual([]);
+		expect((await web('playlist:"orchard mix"')).playlist_results).toHaveLength(1);
+		expect((await web("full:+mango -mango lang:en")).fulltext_results).toEqual([]);
+		expect((await web("full:+mango -apple lang:en")).fulltext_results).toHaveLength(1);
+	});
+	it("only returns enabled audiobook results, with the current account's library summary", async () => {
+		await database.db.insert(schema.audiobook).values({
+			title: "Distant Stars",
+			author: "Mango",
+			sourceKind: "video",
+			youtubeTitle: "Stars",
+			status: "queued",
+			folder: "Stars",
+		});
+		expect((await web("type:audiobook")).audiobook_results).toEqual([]);
+		booksEnabled = true;
+		expect((await web("type:audiobook +mango -orchard")).audiobook_results).toMatchObject([
+			{ title: "Distant Stars", progress: null },
+		]);
+		expect((await web('type:audiobook "distant stars"')).audiobook_results).toHaveLength(1);
+		expect((await web("type:audiobook -mango")).audiobook_results).toHaveLength(0);
+		expect((await web("type:audiobook")).audiobook_results).toHaveLength(1);
+	});
 	it("ranks exact before prefix and finds the typo, bounded", async () => {
 		const items = (await results("video:mango orchard")).video_results ?? [];
 		expect(items.slice(0, 2).map((item) => item.youtube_id)).toEqual(["search-exact", "search-prefix"]);

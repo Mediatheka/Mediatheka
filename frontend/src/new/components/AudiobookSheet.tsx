@@ -105,8 +105,8 @@ export function PlayToggle({
       size="icon"
       type="button"
       className={
-        'relative rounded-full bg-secondary text-foreground shadow-lg transition-transform hover:bg-background active:scale-95 ' +
-        (small ? 'size-7 after:absolute after:-inset-2 after:rounded-full' : 'size-16')
+        'relative rounded-full bg-secondary/85 text-foreground shadow-lg transition-transform hover:bg-background/90 active:scale-95 ' +
+        (small ? 'size-6 after:absolute after:-inset-2.5 after:rounded-full' : 'size-14')
       }
       aria-label={`${action} ${book.title}`}
       aria-pressed={playing}
@@ -117,7 +117,7 @@ export function PlayToggle({
         aria-hidden="true"
         fill={Icon === RotateCcw ? 'none' : 'currentColor'}
         strokeWidth={Icon === RotateCcw ? 2 : 1}
-        className={(small ? 'size-3.5' : 'size-7') + (Icon === Play ? ' translate-x-px' : '')}
+        className={(small ? 'size-3' : 'size-6') + (Icon === Play ? ' translate-x-px' : '')}
       />
     </Button>
   ) : (

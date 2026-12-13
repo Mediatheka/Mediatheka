@@ -124,7 +124,6 @@ test('same-video subtitle query changes seek without remounting media or resetti
   runInNewContext(compile('../src/new/routes.ts'), { exports: routes });
   query.set('query', 'full:test');
   query.set('page', '2');
-  let searchState = 0;
   const hits = ['00:00:03.125', '00:00:03.875'].map((subtitle_start, i) => ({
     subtitle_fragment_id: `hit-${i}`,
     youtube_id: 'local-video',
@@ -157,13 +156,12 @@ test('same-video subtitle query changes seek without remounting media or resetti
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (path === 'react')
         return {
-          useState: () => [
-            searchState++ === 0
-              ? 0
-              : {
-                  key: JSON.stringify(['full:test', 0]),
-                  data: { queryType: 'full', results: { fulltext_results: hits } },
-                },
+          useRef: current => ({ current }),
+          useState: initial => [
+            initial ?? {
+              key: JSON.stringify(['full:test', 0]),
+              data: { queryType: 'full', results: { fulltext_results: hits } },
+            },
             () => {},
           ],
           useEffect() {},
@@ -185,7 +183,9 @@ test('same-video subtitle query changes seek without remounting media or resetti
   const walk = node => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) return node.forEach(walk);
+    if (node.type?.name === 'SubtitleResults') return walk(node.type(node.props));
     nodes.push(node);
+    walk(node.props?.actions);
     walk(node.props?.children);
   };
   walk(search.default());
@@ -248,4 +248,29 @@ test('page sorting resets paging, preserves filters and restores playlist sequen
   control().setBy('position');
   assert.equal(params.toString(), 'type=custom');
   assert.equal(control().by, 'position');
+});
+
+test('search menus preserve terms, sync typed filters and drop incompatible filters', () => {
+  const filters = {};
+  runInNewContext(compile('../src/new/lib/searchFilters.ts'), { exports: filters });
+  const parse = filters.searchFilters;
+  const terms = '+linux -"home server" "type:video"';
+  assert.equal(parse('').select('short'), 'type:short ');
+  assert.equal(parse('type:short ' + terms).result, 'short');
+  assert.equal(parse('type:short ' + terms).clear(), terms);
+  assert.equal(
+    parse('channel:linux subscribed:yes').set('active', 'no'),
+    'channel: active:no subscribed:yes linux',
+  );
+  assert.equal(parse('playlist:linux subscribed:yes').select('video'), 'type:video linux');
+  assert.equal(
+    parse('full:linux lang:en source:auto').set('lang', 'de'),
+    'full: lang:de source:auto linux',
+  );
+  assert.equal(parse('linux').set('lang', 'en'), 'full: lang:en linux');
+  assert.equal(parse('type:audiobook author').select('all'), 'author');
+  assert.equal(
+    parse('video:linux channel:abc active:yes').select('short'),
+    'type:short active:yes channel:abc linux',
+  );
 });

@@ -2,7 +2,7 @@ import { access } from "node:fs/promises";
 import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { playlist, playlistEntry, video } from "../../shared/db/schema/index.ts";
-import { bestRanked, rankedMatch } from "../../shared/db/search.ts";
+import { bestRanked, rankedMatch, webMatch } from "../../shared/db/search.ts";
 import { isoFromEpoch } from "../../shared/lib/format.ts";
 import { type Storage, StorageKeyError } from "../../shared/storage/index.ts";
 
@@ -13,7 +13,7 @@ import { type Storage, StorageKeyError } from "../../shared/storage/index.ts";
 type PlaylistRow = typeof playlist.$inferSelect;
 type Doc = Record<string, unknown>;
 
-export type PlaylistSearchFilters = { active?: boolean; subscribed?: boolean };
+export type PlaylistSearchFilters = { web?: boolean; active?: boolean; subscribed?: boolean };
 export type RankedPlaylist = { row: PlaylistRow; score: number };
 
 /** Ranked playlists over name and description, at most 30; without terms the first 30 by name, scored 1. */
@@ -41,6 +41,10 @@ export async function searchPlaylists(
 			.where(and(...conditions, where))
 			.orderBy(order, asc(playlist.id))
 			.limit(30);
+	if (filters.web) {
+		const rows = await read(webMatch([playlist.name, playlist.description], terms), sql`${match.score} desc`);
+		return rows.map((row) => ({ ...row, score: Number(row.score) || 0 }));
+	}
 	const indexed = await read(match.indexed, sql`${match.score} desc`);
 	const partial = await read(match.partial, match.nearest);
 	return bestRanked([indexed, partial], ({ row, score }) => ({ score: Number(score) || 0, id: row.id })).map(

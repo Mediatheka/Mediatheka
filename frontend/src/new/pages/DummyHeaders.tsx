@@ -1,3 +1,4 @@
+import type { ViewStylesType } from '../../configuration/constants/ViewStyle';
 import { usePageSort, searchSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
@@ -91,6 +92,7 @@ function Example({ name, children }: { name: string; children: ReactNode }) {
 
 export function Component() {
   const sorting = usePageSort(searchSorts);
+  const [view, setView] = useState<ViewStylesType>('grid');
   const { videos, videoCount, channelId, playlistId, results } = useLoaderData<typeof samples>();
   const probe = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(1);
@@ -164,13 +166,17 @@ export function Component() {
       )}
       <Example name="Search">
         <div className="space-y-4">
-          <ContentHeading title="Search">
-            <SortControl {...sorting} />
-          </ContentHeading>
-          <SearchControls query={query} changeQuery={noop} refresh={noop} />
+          <SearchControls
+            query={query}
+            changeQuery={noop}
+            refresh={noop}
+            view={view}
+            onView={setView}
+            sort={<SortControl {...sorting} />}
+          />
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">Video results</h2>
-            <VideoCollection videos={results.slice(0, limit)} refresh={noop} view="grid" />
+            <VideoCollection videos={results.slice(0, limit)} refresh={noop} view={view} />
           </section>
         </div>
       </Example>

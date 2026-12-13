@@ -1,13 +1,13 @@
 import { and, asc, eq, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel } from "../../shared/db/schema/index.ts";
-import { bestRanked, rankedMatch } from "../../shared/db/search.ts";
+import { bestRanked, rankedMatch, webMatch } from "../../shared/db/search.ts";
 import type { ChannelRow } from "./wire.ts";
 
 // The channel part of Django's search (common/src/searching.py _search_channels), for features/search.
 // Search is not follow-scoped: any account finds any indexed channel.
 
-export type ChannelSearchFilters = { active?: boolean; subscribed?: boolean };
+export type ChannelSearchFilters = { web?: boolean; active?: boolean; subscribed?: boolean };
 export type RankedChannel = { row: ChannelRow; score: number };
 
 /**
@@ -38,6 +38,10 @@ export async function searchChannels(
 			.where(and(...conditions, where))
 			.orderBy(order, asc(channel.id))
 			.limit(30);
+	if (filters.web) {
+		const rows = await read(webMatch([channel.name, channel.description], terms), sql`${match.score} desc`);
+		return rows.map((row) => ({ ...row, score: Number(row.score) || 0 }));
+	}
 	const indexed = await read(match.indexed, sql`${match.score} desc`);
 	const partial = await read(match.partial, match.nearest);
 	return bestRanked([indexed, partial], ({ row, score }) => ({ score: Number(score) || 0, id: row.id })).map(

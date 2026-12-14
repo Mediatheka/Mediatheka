@@ -46,7 +46,7 @@ channels.
      with a generated password, its database and `pg_trgm`, migrates it and stores the connection in
      `/cache/config/setup.json` (mode `0600`).
    - **Account**: the first administrator. You land signed in; if `/videos` already holds `<channel_id>/<video_id>.mp4`
-     files, for example from TubeArchivist, the last screen offers the filesystem rescan.
+     files, the last screen offers a filesystem rescan to add them to your library.
 
 Until the setup is done the container answers every page with the setup and every API request with `503`, and the
 worker does not run. The setup accepts requests from its own page only and records the address it ran at; add more
@@ -125,21 +125,6 @@ page uses the last theme loaded in that browser. Only fonts already available on
 Choose **Default** to restore the built-in theme for everyone.
 
 ## Update
-
-### Upgrading from YouTube Archivar
-
-Back up PostgreSQL and the cache first. Stop the old container before starting Mediatheka.
-Keep the same media, cache and audiobook mounts, file ownership, browser origin and database.
-Keep the original folder names. If a reverse proxy used the old container name, update its upstream to `mediatheka:8000` or retain the old network alias.
-
-- Web setup reads the existing connection from `/cache/config/setup.json`.
-- For environment-based installs, set `POSTGRES_DB` to the existing database name.
-  If you previously left it blank, explicitly set `POSTGRES_DB=youtube_archivar`.
-  Preserve the existing `POSTGRES_USER` and password.
-- Retain the hidden `.youtube-archivar` folder in the audiobook library. It identifies the library
-  and holds unfinished work. Keep the existing Compose project name when reusing named volumes.
-
-### Updating Mediatheka
 
 Build or pull the newer image and recreate the container with the same configuration. Each start applies new
 database migrations before the web server starts. Before you update, create a database backup under Settings → System

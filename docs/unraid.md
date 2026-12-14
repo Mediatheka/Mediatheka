@@ -97,18 +97,17 @@ The remaining entries (OIDC, yt-dlp updates, proxies, ports and folders inside t
 this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without a trailing slash (`/videos/` is
 `/videos`). The template lists every variable the server reads.
 
-## Coming from TubeArchivist
+## Importing videos from TubeArchivist
 
-Mediatheka indexes the videos TubeArchivist downloaded, but not its database:
+Mediatheka can index existing video files. You’ll need a separate PostgreSQL 18 database.
+Watch history, playlists and settings stored in Elasticsearch stay with the original installation.
 
-1. Install Mediatheka as above, with **Media** pointing at TubeArchivist's video folder, for example
-   `/mnt/user/youtube/`. It needs its own PostgreSQL 18 database; TubeArchivist's Elasticsearch is not used.
-2. TubeArchivist ran as root, so the folder and its channel folders usually belong to root. The setup's folder screen
-   shows the `chown -R 99:100 …` command for the folder; run it in the Unraid terminal and check again.
-3. Finish the setup. Its last screen finds the existing `<channel_id>/<video_id>.mp4` files and offers the filesystem
-   rescan; start it there, or later under Settings → System → Library.
-
-Watch history, playlists and settings from TubeArchivist do not carry over.
+1. Follow the installation steps above. Set **Media** to the existing video folder, for example
+   `/mnt/user/youtube/`.
+2. Check write access on the setup screen. If the files belong to root, review the ownership command
+   shown for your folder before running it in the Unraid terminal. Then check access again.
+3. On the last setup screen, start the filesystem rescan to index files named
+   `<channel_id>/<video_id>.mp4`. You can also start it later under Settings → System → Library.
 
 ## Manual install with environment variables
 
@@ -171,11 +170,9 @@ With OIDC, the `APP_USERNAME` administrator is the only password account, the fa
 
 ## Updates and backups
 
-When [upgrading an existing archive](../README.md#upgrading-from-youtube-archivar), keep the old host paths
-for Media, Cache and Audiobooks. The new template defaults are for fresh installs. Stop the previous container
-before applying the new one. For a database configured through environment variables, enter its existing
-name under **Show more settings → POSTGRES_DB**. Leave the database entries empty if the web setup stored
-your connection in Cache.
+Keep the same Media, Cache and Audiobooks paths when updating. If you configured PostgreSQL through
+environment variables, keep the same database name and credentials. If you used web setup, leave the
+database entries empty and keep the connection settings in Cache.
 
 Each start applies new migrations. Take a native backup (Settings → System → Database backups) before updating the
 image, and keep the previous image to roll back; a rollback does not undo migrations, see

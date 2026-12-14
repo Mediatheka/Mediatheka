@@ -490,8 +490,8 @@ export function DoneStep({
       {phase === 'ready' && signedIn && mediaHasVideos && (
         <div className="space-y-2 rounded-md border p-3">
           <p>
-            Your video folder already holds videos in the layout channel ID / video ID.mp4, for
-            example from TubeArchivist. The filesystem rescan adds them to the library.
+            We found videos in your media folder. Run a filesystem rescan to add them to your
+            library.
           </p>
           <Button
             type="button"

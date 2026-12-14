@@ -780,9 +780,11 @@ export function BookSheet({
               </dd>
               {book && (
                 <>
-                  <dt className="text-muted-foreground">Folder</dt>
+                  <dt className="text-muted-foreground">
+                    {book.folder === book.library_folder ? 'Folder' : 'Library destination'}
+                  </dt>
                   <dd className="break-all">
-                    <code className="text-xs">{book.folder}</code>
+                    <code className="text-xs">{book.library_folder}</code>
                   </dd>
                 </>
               )}

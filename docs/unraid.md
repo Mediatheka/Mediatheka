@@ -1,8 +1,7 @@
 # Install Mediatheka on Unraid
 
 Copy `unraid/mediatheka.xml` to `/boot/config/plugins/dockerMan/templates-user/my-mediatheka.xml`.
-In Docker → Add Container → Template, select **mediatheka**. Until the first public image is available,
-build it locally using the [installation instructions](../README.md#install) and set Repository to your local image.
+In Docker → Add Container → Template, select **mediatheka**. The template uses `ghcr.io/mediatheka/mediatheka:latest`.
 
 ## What you need
 

@@ -20,13 +20,14 @@ channels.
 
 ## Install
 
-Build locally from the public dependencies until the first release of `ghcr.io/mediatheka/mediatheka`.
-
-1. Build the image:
+1. Pull the [latest release](https://github.com/Mediatheka/Mediatheka/releases/latest):
 
    ```sh
-   docker build --platform linux/amd64 -f Dockerfile.server -t mediatheka .
+   docker pull ghcr.io/mediatheka/mediatheka:latest
    ```
+
+   To build from a checkout instead, run
+   `docker build --platform linux/amd64 -f Dockerfile.server -t mediatheka .` and use `mediatheka` as the image name in step 2.
 
 2. Start the container with its folders:
 
@@ -35,7 +36,7 @@ Build locally from the public dependencies until the first release of `ghcr.io/m
      -v /srv/mediatheka/media/:/videos \
      -v /srv/mediatheka/cache/:/cache \
      -v /srv/mediatheka/audiobooks/:/audiobooks \
-     mediatheka
+     ghcr.io/mediatheka/mediatheka:latest
    ```
 
 3. Open `http://<server>:8000/`. The setup walks through three screens:

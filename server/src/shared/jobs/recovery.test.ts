@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { sql } from "drizzle-orm";
 import { type PgBoss, TestClock } from "pg-boss";
-import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { connectPostgres, type Database, type PostgresSettings } from "../db/client.ts";
 import { migrateAtStartup } from "../db/startup.ts";
 import { holdTestDatabase, postgresSettingsFromUrl, resetDatabase } from "../db/testing.ts";
@@ -332,6 +332,36 @@ describe.skipIf(!postgresUrl)("worker loss on PostgreSQL", () => {
 		expect(await readTaskRun(database, unstarted)).toMatchObject({ status: "PENDING", interruptions: 0 });
 		expect((await readJobs(database, DOWNLOAD_TASK)).map((job) => job.state)).toEqual(["failed", "created"]);
 	}, 30_000);
+
+	it("leaves a job queued when shutdown starts during a fetch", async () => {
+		const fetching = gate();
+		const resume = gate();
+		const fetch = boss.fetch.bind(boss);
+		const spy = vi.spyOn(boss, "fetch").mockImplementationOnce(async (name, options) => {
+			fetching.open();
+			await resume.promise;
+			return fetch(name, options);
+		});
+		try {
+			worker = await startWorker({
+				database,
+				boss,
+				clock,
+				jobs: registry([testJob("extract_download", async () => null)]),
+			});
+			await fetching.promise;
+			const stopped = worker.stop();
+			const id = await queue.enqueue("extract_download", {});
+			await clock.tick(30_000);
+			resume.open();
+			await stopped;
+			expect((await readJobs(database, "extract_download")).map((job) => job.state)).toEqual(["created"]);
+			expect((await readTaskRun(database, id))?.status).toBe("PENDING");
+		} finally {
+			resume.open();
+			spy.mockRestore();
+		}
+	});
 
 	it("keeps the heartbeat of a draining worker until its runs end, and takes no new job", async () => {
 		const bossA = createBoss({ settings }, { role: "worker", clock });

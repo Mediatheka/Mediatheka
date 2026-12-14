@@ -2,7 +2,7 @@ import { type Clock, type PgBoss, systemClock } from "pg-boss";
 import type { Database } from "../db/client.ts";
 import { ensureQueues } from "./boss.ts";
 import type { TaskName } from "./catalog.ts";
-import { type Claim, transactor } from "./claim.ts";
+import { type Claim, type Transact, transactor } from "./claim.ts";
 import type { JobRegistry } from "./queue.ts";
 import { type Recovered, recoverStalledJobs } from "./recovery.ts";
 import { finishDelivery, type Started, startNext } from "./run.ts";
@@ -77,6 +77,15 @@ export async function startWorker({
 	const reserve = slots(concurrency);
 	const running = new Set<Promise<void>>();
 	let stopping = false;
+	// A fetch already in flight can see a job queued after stop(). Roll back its claim
+	// and task status together, without interrupting jobs that have already started.
+	const draining = new Error("worker is draining");
+	const claimWhileRunning: Transact = (work) =>
+		transact(async (tx) => {
+			const result = await work(tx);
+			if (stopping) throw draining;
+			return result;
+		});
 	let wake = () => {};
 	const stopped = new Promise<undefined>((resolve) => {
 		wake = () => resolve(undefined);
@@ -119,13 +128,14 @@ export async function startWorker({
 			for (let offset = 0; offset < queues.length && !stopping && started === undefined; offset++) {
 				const name = queues[(next + offset) % queues.length] as TaskName;
 				try {
-					const result = await startNext(transact, boss, jobs, name, log);
+					const result = await startNext(claimWhileRunning, boss, jobs, name, log);
 					if (result === undefined) continue;
 					claimed = true;
 					// The next round starts after this queue, so one busy queue cannot starve the others.
 					next = (next + offset + 1) % queues.length;
 					if (result.delivery !== undefined) started = result;
 				} catch (error) {
+					if (error === draining) break;
 					log(`claiming a job of ${name} failed: ${error instanceof Error ? error.message : String(error)}`);
 				}
 			}

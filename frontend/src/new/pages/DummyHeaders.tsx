@@ -115,7 +115,7 @@ export function Component() {
   }, []);
   return (
     <div className="space-y-9 pb-10">
-      <title>Content page headers | YouTube Archivar</title>
+      <title>Content page headers | Mediatheka</title>
       <header className="space-y-2">
         <Link
           to="/dummy/"

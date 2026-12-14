@@ -30,7 +30,7 @@ main() {
 		fi
 	done
 	local -a admin=(psql -h "$POSTGRES_HOST" -p "$POSTGRES_PORT" -U "$PG_ADMIN_USER" -v ON_ERROR_STOP=1 -q)
-	local marker='youtube-archivar disposable test database' found
+	local marker='mediatheka disposable test database' found
 	# The name alone proves nothing: an existing database is dropped only if it already carries the marker.
 	found=$(PGPASSWORD="$PG_ADMIN_PASSWORD" "${admin[@]}" -d "$PG_ADMIN_DB" -At \
 		-c "SELECT 'exists:' || coalesce(shobj_description(oid, 'pg_database'), '') FROM pg_database WHERE datname = '$database';")

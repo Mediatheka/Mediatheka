@@ -172,9 +172,7 @@ async function send<T>(path: string, body?: unknown, fetcher: typeof fetch = fet
       cache: 'no-store',
     });
   } catch {
-    throw new SetupError(
-      'Cannot reach YouTube Archivar. Check that the container runs, then try again.',
-    );
+    throw new SetupError('Cannot reach Mediatheka. Check that the container runs, then try again.');
   }
   let data: unknown = null;
   try {

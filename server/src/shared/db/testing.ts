@@ -5,7 +5,7 @@ import type { Database, PostgresSettings } from "./client.ts";
 
 // A PostgreSQL database the tests may empty carries both: no production or Django database matches.
 export const DISPOSABLE_NAME = /^disposable_/;
-export const DISPOSABLE_COMMENT = "youtube-archivar disposable test database";
+export const DISPOSABLE_COMMENT = "mediatheka disposable test database";
 
 export function isDisposable({ name, comment }: { name: string; comment: string | null }): boolean {
 	return DISPOSABLE_NAME.test(name) && comment === DISPOSABLE_COMMENT;

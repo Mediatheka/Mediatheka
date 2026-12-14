@@ -68,7 +68,7 @@ describe("command line", () => {
 			refuse: expect.stringMatching(/both django_migrations and __drizzle_migrations/),
 		});
 		expect(dumpGeneration("215; 1259 16390 TABLE public other app\n")).toEqual({
-			refuse: expect.stringMatching(/no YouTube Archivar database/),
+			refuse: expect.stringMatching(/no Mediatheka database/),
 		});
 	});
 });
@@ -78,7 +78,7 @@ describe("refusals before any connection", () => {
 	const settings: PostgresSettings = {
 		POSTGRES_HOST: "localhost",
 		POSTGRES_PORT: 5432,
-		POSTGRES_DB: "youtube_archivar",
+		POSTGRES_DB: "mediatheka",
 		POSTGRES_USER: "app",
 		POSTGRES_PASSWORD: "unused",
 	};
@@ -104,26 +104,23 @@ describe("refusals before any connection", () => {
 		});
 
 	it.each([
-		[{ filename: NAME, targetDatabase: "youtube_archivar", quiesced: false }, /^Stop YouTube Archivar web and workers/],
+		[{ filename: NAME, targetDatabase: "mediatheka", quiesced: false }, /^Stop Mediatheka web and workers/],
 		[{ filename: NAME, targetDatabase: "other", quiesced: true }, /must match configured POSTGRES_DB/],
 		[
-			{ filename: "backup-20200101.zip", targetDatabase: "youtube_archivar", quiesced: true },
+			{ filename: "backup-20200101.zip", targetDatabase: "mediatheka", quiesced: true },
 			/Invalid native backup filename/,
 		],
+		[{ filename: "../secret.dump", targetDatabase: "mediatheka", quiesced: true }, /Invalid native backup filename/],
 		[
-			{ filename: "../secret.dump", targetDatabase: "youtube_archivar", quiesced: true },
-			/Invalid native backup filename/,
-		],
-		[
-			{ filename: "backup-20261207T010205Z-auto.dump", targetDatabase: "youtube_archivar", quiesced: true },
+			{ filename: "backup-20261207T010205Z-auto.dump", targetDatabase: "mediatheka", quiesced: true },
 			/Backup not found or not a regular file/,
 		],
 		[
-			{ filename: "backup-20261207T010204Z-manual.dump", targetDatabase: "youtube_archivar", quiesced: true },
+			{ filename: "backup-20261207T010204Z-manual.dump", targetDatabase: "mediatheka", quiesced: true },
 			/Backup not found or not a regular file/,
 		],
 		[
-			{ filename: NAME, targetDatabase: "youtube_archivar", quiesced: true },
+			{ filename: NAME, targetDatabase: "mediatheka", quiesced: true },
 			/not a PostgreSQL custom-format dump; database unchanged/,
 		],
 	])("refuses %o", async (request, message) => {

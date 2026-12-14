@@ -15,7 +15,7 @@ function harness() {
 				return `/cache/backup/backup-20261207T010203Z-${reason}.dump`;
 			},
 		},
-		postgres: { POSTGRES_DB: "youtube_archivar" },
+		postgres: { POSTGRES_DB: "mediatheka" },
 	});
 	const context: JobContext = {
 		taskId: "t1",
@@ -46,7 +46,7 @@ describe("restore_backup", () => {
 	it("never restores from the worker and names the offline command", async () => {
 		const { restoreBackup, created, progress, context } = harness();
 		await expect(restoreBackup.run({ filename: "backup-20261207T010203Z-manual.dump" }, context)).rejects.toThrow(
-			/^Web restore is disabled\. .*restore backup-20261207T010203Z-manual\.dump --target-database youtube_archivar --quiesced/,
+			/^Web restore is disabled\. .*restore backup-20261207T010203Z-manual\.dump --target-database mediatheka --quiesced/,
 		);
 		await expect(restoreBackup.run({ filename: "backup-20200101.zip" }, context)).rejects.toThrow(
 			"Legacy archives are unsupported; select a native PostgreSQL .dump backup",

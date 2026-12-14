@@ -902,7 +902,7 @@ function ActivityPage() {
   return (
     <section className="space-y-4">
       <header className="flex flex-wrap items-center justify-between gap-2">
-        <title>YouTube Archivar | Activity</title>
+        <title>Mediatheka | Activity</title>
         <h1 className="text-lg font-semibold">Activity</h1>
         <div className="flex flex-wrap gap-2">
           <AddToQueue
@@ -982,7 +982,7 @@ export default function Activity() {
   if (!admin)
     return (
       <Card className="p-4">
-        <title>YouTube Archivar | Activity</title>
+        <title>Mediatheka | Activity</title>
         <h1 className="text-lg font-semibold">Activity</h1>
         <p role="alert">Administrator access required.</p>
       </Card>

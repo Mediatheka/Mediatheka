@@ -203,7 +203,7 @@ test('the page shows History, Now and Queue in that order, for administrators on
         userAccount: { can_manage_app: manage, can_administer: manage },
       });
       const html = inRouter(createElement(Activity));
-      assert.match(html, /<title>YouTube Archivar \| Activity<\/title>/);
+      assert.match(html, /<title>Mediatheka \| Activity<\/title>/);
       assert.match(html, /<h1[^>]*>Activity<\/h1>/);
       if (!manage) {
         assert.match(html, /Administrator access required\./);

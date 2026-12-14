@@ -20,7 +20,7 @@ if (process.env.CI && !djangoUrl) throw new Error("SERVER_TEST_DJANGO_URL must b
 if (!djangoUrl)
 	process.stderr.write("warning: SERVER_TEST_DJANGO_URL is not set, skipping the Django conversion tests\n");
 
-const ISSUER = "https://auth.example.com/application/o/youtube-archivar/";
+const ISSUER = "https://auth.example.com/application/o/mediatheka/";
 
 function settingsFrom(url: string): PostgresSettings {
 	const parsed = new URL(url);
@@ -341,14 +341,12 @@ describe.skipIf(!djangoUrl)("converting a Django database on PostgreSQL 18", () 
 					PG_ADMIN_DB: settings.POSTGRES_DB,
 				},
 			});
-			expect(built.stderr).toMatch(
-				/refusing to drop .* without the comment 'youtube-archivar disposable test database'/,
-			);
+			expect(built.stderr).toMatch(/refusing to drop .* without the comment 'mediatheka disposable test database'/);
 			expect(built.status).toBe(1);
 			expect(await detectState(database)).toEqual({ kind: "django" });
 		} finally {
 			await database.rows(
-				sql`COMMENT ON DATABASE ${sql.identifier(settings.POSTGRES_DB)} IS 'youtube-archivar disposable test database'`,
+				sql`COMMENT ON DATABASE ${sql.identifier(settings.POSTGRES_DB)} IS 'mediatheka disposable test database'`,
 			);
 		}
 	});

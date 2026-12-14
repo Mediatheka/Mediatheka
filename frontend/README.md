@@ -1,4 +1,4 @@
-# YouTube Archivar web UI
+# Mediatheka web UI
 
 `index.html` builds the web UI from `src/new/main.tsx`. `/new/*` bookmarks redirect to
 the root routes.
@@ -20,8 +20,8 @@ your test server. Put its URL and API token into `frontend/.env.local` (gitignor
 first:
 
 ```sh
-ARCHIVAR_DEV_TARGET=https://test.example.com
-ARCHIVAR_DEV_TOKEN=<token from your test server settings>
+MEDIATHEKA_DEV_TARGET=https://test.example.com
+MEDIATHEKA_DEV_TOKEN=<token from your test server settings>
 ```
 
 The dev server adds the token to proxied requests itself; it never reaches the

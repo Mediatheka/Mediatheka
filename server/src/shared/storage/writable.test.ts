@@ -37,14 +37,14 @@ const check = (host: HostProbe = NO_HOST) =>
 
 // Two lines of an Unraid container's /proc/self/mountinfo: user shares are fuse.shfs mounted at /mnt/user.
 const UNRAID_MOUNTS = [
-	"1520 1490 0:51 /appdata/youtube-archivar/cache /cache rw,noatime - fuse.shfs shfs rw,user_id=0",
+	"1520 1490 0:51 /appdata/mediatheka/cache /cache rw,noatime - fuse.shfs shfs rw,user_id=0",
 	"1521 1490 0:51 /data/my\\040videos /videos rw,noatime - fuse.shfs shfs rw,user_id=0",
 	"1522 1490 8:3 /docker/containers/abc/hosts /etc/hosts rw - btrfs /dev/sdb1 rw",
 ].join("\n");
 
 describe("hostFolderOf", () => {
 	it("names the Unraid share behind a container path, with a trailing slash", () => {
-		expect(hostFolderOf(UNRAID_MOUNTS, "/cache")).toBe("/mnt/user/appdata/youtube-archivar/cache/");
+		expect(hostFolderOf(UNRAID_MOUNTS, "/cache")).toBe("/mnt/user/appdata/mediatheka/cache/");
 		expect(hostFolderOf(UNRAID_MOUNTS, "/videos")).toBe("/mnt/user/data/my videos/");
 		expect(hostFolderOf(UNRAID_MOUNTS, "/videos/UCchannel")).toBe("/mnt/user/data/my videos/UCchannel/");
 	});
@@ -87,9 +87,9 @@ describe("checkStorageWritable", () => {
 			hostname: () => "laptop",
 		};
 		const report = await check(host);
-		expect(report.cache.hostFolder).toBe("/mnt/user/appdata/youtube-archivar/cache/");
-		expect(report.cache.command).toBe("chown -R 99:100 /mnt/user/appdata/youtube-archivar/cache/");
-		expect(warnings[0]).toContain("run chown -R 99:100 /mnt/user/appdata/youtube-archivar/cache/ on the host");
+		expect(report.cache.hostFolder).toBe("/mnt/user/appdata/mediatheka/cache/");
+		expect(report.cache.command).toBe("chown -R 99:100 /mnt/user/appdata/mediatheka/cache/");
+		expect(warnings[0]).toContain("run chown -R 99:100 /mnt/user/appdata/mediatheka/cache/ on the host");
 	});
 
 	it("falls back to docker exec when the host folder is unknown but the container is", async () => {

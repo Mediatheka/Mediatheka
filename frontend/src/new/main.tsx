@@ -205,7 +205,7 @@ function App() {
             className="mr-2 inline-flex items-center gap-2 font-semibold tracking-tight"
           >
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
-            <span className="sr-only sm:not-sr-only">YouTube Archivar</span>
+            <span className="sr-only sm:not-sr-only">Mediatheka</span>
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
             {navigation}
@@ -217,7 +217,7 @@ function App() {
               </SheetTrigger>
               <SheetContent side="left">
                 <SheetHeader>
-                  <SheetTitle>YouTube Archivar</SheetTitle>
+                  <SheetTitle>Mediatheka</SheetTitle>
                   <SheetDescription>Browse your archive.</SheetDescription>
                 </SheetHeader>
                 <nav aria-label="Mobile" className="flex flex-col items-stretch gap-1 p-4">
@@ -271,7 +271,7 @@ const router = createBrowserRouter([
     errorElement: <ErrorPage />,
     hydrateFallbackElement: (
       <p role="status" className="p-6">
-        Loading YouTube Archivar…
+        Loading Mediatheka…
       </p>
     ),
     children: [

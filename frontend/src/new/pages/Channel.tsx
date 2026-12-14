@@ -265,7 +265,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   return (
     <main className="space-y-4">
       {dialog}
-      {!preview && <title>{`YouTube Archivar | ${channel.channel_name}`}</title>}
+      {!preview && <title>{`Mediatheka | ${channel.channel_name}`}</title>}
       <header className="space-y-3">
         <img
           className="max-h-64 w-full rounded-lg object-cover"

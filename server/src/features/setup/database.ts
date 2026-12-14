@@ -8,8 +8,8 @@ import { SCRAM_PASSWORD, scramVerifier } from "./scram.ts";
 // creates the restricted application role, the database it owns and pg_trgm, then migrates as that role. Each run
 // can repeat after a failure: what an earlier run of this setup created is reused, anything else is refused.
 
-export const APP_ROLE = "youtube_archivar";
-export const APP_DATABASE = "youtube_archivar";
+export const APP_ROLE = "mediatheka";
+export const APP_DATABASE = "mediatheka";
 const REQUIRED_MAJOR = 18;
 // PostgreSQL's own databases: never a target, whatever they hold.
 const RESERVED_DATABASES = new Set(["postgres", "template0", "template1"]);
@@ -127,7 +127,7 @@ async function requirePostgres18(sql: Sql, where: string): Promise<void> {
 	const major = Math.floor(Number(row?.server_version_num) / 10_000);
 	if (major !== REQUIRED_MAJOR) {
 		throw new DatabaseSetupError(
-			`YouTube Archivar needs PostgreSQL ${REQUIRED_MAJOR}; the server at ${where} runs PostgreSQL ${major}.`,
+			`Mediatheka needs PostgreSQL ${REQUIRED_MAJOR}; the server at ${where} runs PostgreSQL ${major}.`,
 			"host",
 		);
 	}

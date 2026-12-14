@@ -42,8 +42,8 @@ const ADMIN: AdminLogin = {
 const ROLE: StoredDatabase = {
 	host: "db.example.com",
 	port: 5432,
-	database: "youtube_archivar",
-	username: "youtube_archivar",
+	database: "mediatheka",
+	username: "mediatheka",
 	password: "generated-role-password",
 };
 const AUTH = {
@@ -75,7 +75,7 @@ beforeEach(async () => {
 	await mkdir(mediaDir);
 	await mkdir(cacheDir);
 	await mkdir(join(appDir, "static"), { recursive: true });
-	await writeFile(join(appDir, "static", "index.html"), "<!doctype html><title>YouTube Archivar</title>");
+	await writeFile(join(appDir, "static", "index.html"), "<!doctype html><title>Mediatheka</title>");
 	database = await createMigratedPgliteDatabase();
 	logs = [];
 	provisioned = [];
@@ -98,8 +98,8 @@ const ASK: DatabasePlan = {
 	from: "setup",
 	host: null,
 	port: null,
-	role: "youtube_archivar",
-	database: "youtube_archivar",
+	role: "mediatheka",
+	database: "mediatheka",
 };
 
 function harness(
@@ -177,7 +177,7 @@ describe("setup mode", () => {
 		for (const path of ["/", "/setup/", "/channel/UCxxxxxxxxxxxxxxxxxxxxxx", "/settings/"]) {
 			const page = await app.request(path);
 			expect(page.status).toBe(200);
-			expect(await page.text()).toContain("<title>YouTube Archivar</title>");
+			expect(await page.text()).toContain("<title>Mediatheka</title>");
 		}
 	});
 
@@ -495,7 +495,7 @@ describe("setup mode", () => {
 		// A new process reads what the first one stored.
 		const { app } = harness();
 		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
-		expect(state.database).toMatchObject({ username: "youtube_archivar" });
+		expect(state.database).toMatchObject({ username: "mediatheka" });
 		const response = await post(app, "/api/setup/account/", { username: "robin", password: "a-long-password" });
 		expect(await response.json()).toEqual({ signedIn: true, mediaHasVideos: true });
 	});
@@ -599,7 +599,7 @@ describe("values from the environment", () => {
 		host: "postgres18.example.com",
 		port: 5433,
 		database: "archive",
-		username: "archivar",
+		username: "mediatheka",
 		password: "password-from-the-template",
 	};
 
@@ -611,7 +611,13 @@ describe("values from the environment", () => {
 		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
 		expect(state).toMatchObject({
 			database: null,
-			databaseStep: { mode: "environment", host: ENVIRONMENT.host, port: 5433, role: "archivar", database: "archive" },
+			databaseStep: {
+				mode: "environment",
+				host: ENVIRONMENT.host,
+				port: 5433,
+				role: "mediatheka",
+				database: "archive",
+			},
 			accountStep: false,
 		});
 		// Host and port of the request do not matter: the environment names the server.
@@ -621,7 +627,7 @@ describe("values from the environment", () => {
 		expect(provisioned).toEqual([{ ...ADMIN, host: ENVIRONMENT.host, port: 5433 }]);
 		// The role gets the password of the environment, not a generated one.
 		expect(targets).toEqual([
-			{ role: "archivar", database: "archive", password: ENVIRONMENT.password, installation: expect.any(String) },
+			{ role: "mediatheka", database: "archive", password: ENVIRONMENT.password, installation: expect.any(String) },
 		]);
 		await service.completed;
 		const raw = await readFile(setupFilePath(cacheDir), "utf8");
@@ -820,7 +826,7 @@ describe("values from the environment", () => {
 
 	it("pre-fills the database screen from a partial configuration", async () => {
 		const { app } = harness({
-			database: { from: "setup", host: "postgres18.example.com", port: 5433, role: "archivar", database: "archive" },
+			database: { from: "setup", host: "postgres18.example.com", port: 5433, role: "mediatheka", database: "archive" },
 			accountFromEnvironment: true,
 		});
 		const state = (await (await app.request("/api/setup/")).json()) as SetupState;
@@ -828,13 +834,13 @@ describe("values from the environment", () => {
 			mode: "ask",
 			host: "postgres18.example.com",
 			port: 5433,
-			role: "archivar",
+			role: "mediatheka",
 			database: "archive",
 		});
 		const response = await post(app, "/api/setup/database/", ADMIN);
 		expect(await response.json()).toMatchObject({ complete: true });
 		// Without a password in the environment setup generates one and stores the connection.
-		expect(targets).toEqual([{ role: "archivar", database: "archive", installation: expect.any(String) }]);
+		expect(targets).toEqual([{ role: "mediatheka", database: "archive", installation: expect.any(String) }]);
 		expect(readStoredSetup(cacheDir)).toMatchObject({ complete: true, database: ROLE });
 	});
 });

@@ -1,12 +1,12 @@
 {
-  "name": "youtube-archivar-frontend",
+  "name": "mediatheka-frontend",
   "private": true,
   "license": "GPL-3.0-only",
   "type": "module",
   "scripts": {
     "dev": "vite",
     "dev:test": "vite --mode test",
-    "dev:fixtures": "ARCHIVAR_DEV_TARGET=http://127.0.0.1:4174 ARCHIVAR_DEV_TOKEN=local-fixtures vite",
+    "dev:fixtures": "MEDIATHEKA_DEV_TARGET=http://127.0.0.1:4174 MEDIATHEKA_DEV_TOKEN=local-fixtures vite",
     "build": "tsc && vite build",
     "build:deploy": "vite build",
     "lint": "eslint .",

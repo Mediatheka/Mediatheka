@@ -13,7 +13,7 @@ import { backupStamp, createBackups } from "./service.ts";
 const POSTGRES = {
 	POSTGRES_HOST: "db.example.com",
 	POSTGRES_PORT: 5432,
-	POSTGRES_DB: "youtube_archivar",
+	POSTGRES_DB: "mediatheka",
 	POSTGRES_USER: "app",
 	POSTGRES_PASSWORD: "secret-password-1",
 };
@@ -195,7 +195,7 @@ describe("creating", () => {
 			"--username",
 			"app",
 			"--dbname",
-			"youtube_archivar",
+			"mediatheka",
 		]);
 		expect(args.join(" ")).not.toContain(POSTGRES.POSTGRES_PASSWORD);
 		const env = (await readFile(join(root, "call.env"), "utf8")).split("\n");

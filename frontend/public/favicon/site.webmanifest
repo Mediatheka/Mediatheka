@@ -1,7 +1,7 @@
 {
-  "name": "YouTube Archivar",
-  "short_name": "Archivar",
-  "description": "Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and watch them in the browser.",
+  "name": "Mediatheka",
+  "short_name": "Mediatheka",
+  "description": "Your personal media archive. Save YouTube videos, playlists and audiobooks on your own server.",
   "icons": [
     {
       "src": "android-chrome-192x192.png",

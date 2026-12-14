@@ -7,7 +7,7 @@ psql --username "$POSTGRES_USER" --dbname "$POSTGRES_DB" \
 CREATE ROLE app
   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   PASSWORD :'app_password';
-CREATE DATABASE youtube_archivar OWNER app;
-\connect youtube_archivar
+CREATE DATABASE mediatheka OWNER app;
+\connect mediatheka
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 SQL

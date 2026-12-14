@@ -242,7 +242,7 @@ export function Home() {
 
   return (
     <div className="space-y-4">
-      <title>YouTube Archivar | Videos</title>
+      <title>Mediatheka | Videos</title>
       <ContentHeading title="Videos" count={library.total} />
       <VideoQueryRedirect />
       {library.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}

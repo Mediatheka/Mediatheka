@@ -46,7 +46,7 @@ seed_database() {
 	local database=$1
 	admin_psql -d "$PG_ADMIN_DB" -c "DROP DATABASE IF EXISTS \"$database\" WITH (FORCE);"
 	admin_psql -d "$PG_ADMIN_DB" -c "CREATE DATABASE \"$database\" OWNER \"$POSTGRES_USER\";"
-	admin_psql -d "$PG_ADMIN_DB" -c "COMMENT ON DATABASE \"$database\" IS 'youtube-archivar disposable test database';"
+	admin_psql -d "$PG_ADMIN_DB" -c "COMMENT ON DATABASE \"$database\" IS 'mediatheka disposable test database';"
 	admin_psql -d "$database" -c "CREATE EXTENSION pg_trgm;"
 	app_psql -d "$database" -o /dev/null -f "$REPO_DIR/contract/seed/django.sql"
 }
@@ -128,9 +128,9 @@ start_source() {
 # bind mounts the shared builder daemon's host does not have.
 start_image() {
 	local database=$1
-	SERVER_URL="http://youtube-archivar:8000"
+	SERVER_URL="http://mediatheka:8000"
 	docker rm -f "$SERVER_CONTAINER" >/dev/null 2>&1 || true
-	docker run -d --name "$SERVER_CONTAINER" --network "$REPLAY_DOCKER_NETWORK" --network-alias youtube-archivar \
+	docker run -d --name "$SERVER_CONTAINER" --network "$REPLAY_DOCKER_NETWORK" --network-alias mediatheka \
 		--user 99:100 --tmpfs /cache:mode=1777 --tmpfs /videos:mode=1777 \
 		-e POSTGRES_HOST -e POSTGRES_PORT -e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB="$database" \
 		-e APP_HOST="$APP_HOST_URL" -e APP_USERNAME="$ADMIN_USER" -e APP_PASSWORD="$ADMIN_PASSWORD" -e TZ=UTC \

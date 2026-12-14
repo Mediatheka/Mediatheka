@@ -57,7 +57,7 @@ export default function Playlists({ preview }: { preview?: { limit: number } } =
 
   return (
     <div className="space-y-4">
-      {!preview && <title>YouTube Archivar | Playlists</title>}
+      {!preview && <title>Mediatheka | Playlists</title>}
       <ContentHeading title="Playlists" count={list.total}>
         {isAdmin && (
           <>

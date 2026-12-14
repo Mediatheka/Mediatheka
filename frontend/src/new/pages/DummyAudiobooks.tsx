@@ -31,7 +31,7 @@ export function Component() {
   const ordered = [...books.slice(index), ...books.slice(0, index)];
   return (
     <div className="space-y-7 pb-10">
-      <title>Audiobook components | YouTube Archivar</title>
+      <title>Audiobook components | Mediatheka</title>
       <header className="space-y-2">
         <Link
           to="/dummy/"

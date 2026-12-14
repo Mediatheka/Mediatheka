@@ -24,7 +24,7 @@ if __name__ == "__main__":
         "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
         headers={
             "Accept": "application/vnd.github+json",
-            "User-Agent": "youtube-archivar-build",
+            "User-Agent": "mediatheka-build",
         },
     )
     with urllib.request.urlopen(request, timeout=30) as response:

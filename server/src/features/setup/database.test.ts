@@ -61,7 +61,7 @@ describe.skipIf(!otherVersionUrl)("a PostgreSQL server of another major version"
 		}).catch((caught) => caught);
 		expect(error).toBeInstanceOf(DatabaseSetupError);
 		expect((error as Error).message).toMatch(
-			/^YouTube Archivar needs PostgreSQL 18; the server at .* runs PostgreSQL \d+\.$/,
+			/^Mediatheka needs PostgreSQL 18; the server at .* runs PostgreSQL \d+\.$/,
 		);
 	});
 });

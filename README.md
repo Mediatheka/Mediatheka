@@ -1,8 +1,10 @@
-# YouTube Archivar
+# Mediatheka
+
+**Your personal media archive.**
 
 <img src="frontend/public/favicon/logo.svg" width="64" height="64" alt="">
 
-YouTube Archivar is a self-hosted YouTube library. It archives single videos, subscribes to channels and playlists,
+Mediatheka is a self-hosted YouTube library. It archives single videos, subscribes to channels and playlists,
 and lets you search and watch the saved media in your browser; every account keeps its own watch history and followed
 channels.
 
@@ -18,28 +20,28 @@ channels.
 
 ## Install
 
-No public container image is published yet, so you build the image from this repository.
+Build locally from the public dependencies until the first release of `ghcr.io/mediatheka/mediatheka`.
 
 1. Build the image:
 
    ```sh
-   docker build --platform linux/amd64 -f Dockerfile.server -t youtube-archivar .
+   docker build --platform linux/amd64 -f Dockerfile.server -t mediatheka .
    ```
 
 2. Start the container with its folders:
 
    ```sh
-   docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-     -v /srv/youtube-archivar/media/:/videos \
-     -v /srv/youtube-archivar/cache/:/cache \
-     -v /srv/youtube-archivar/audiobooks/:/audiobooks \
-     youtube-archivar
+   docker run -d --name mediatheka --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
+     -v /srv/mediatheka/media/:/videos \
+     -v /srv/mediatheka/cache/:/cache \
+     -v /srv/mediatheka/audiobooks/:/audiobooks \
+     mediatheka
    ```
 
 3. Open `http://<server>:8000/`. The setup walks through three screens:
    - **Folders**: whether the server can write `/videos` and `/cache`, with the exact `chown` command for a folder it
      cannot write.
-   - **Database**: the PostgreSQL 18 host, port and administrator login. The setup creates the role `youtube_archivar`
+   - **Database**: the PostgreSQL 18 host, port and administrator login. The setup creates the role `mediatheka`
      with a generated password, its database and `pg_trgm`, migrates it and stores the connection in
      `/cache/config/setup.json` (mode `0600`).
    - **Account**: the first administrator. You land signed in; if `/videos` already holds `<channel_id>/<video_id>.mp4`
@@ -58,21 +60,21 @@ install before it. When `POSTGRES_PASSWORD` names a role whose database does not
 CREATE ROLE app
   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   PASSWORD 'choose-a-password';
-CREATE DATABASE youtube_archivar OWNER app;
-\connect youtube_archivar
+CREATE DATABASE mediatheka OWNER app;
+\connect mediatheka
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
 ```sh
-docker run -d --name youtube-archivar --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-  -v /srv/youtube-archivar/media/:/videos \
-  -v /srv/youtube-archivar/cache/:/cache \
-  -v /srv/youtube-archivar/audiobooks/:/audiobooks \
-  -e APP_HOST=http://archivar.example.com:8000 \
+docker run -d --name mediatheka --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
+  -v /srv/mediatheka/media/:/videos \
+  -v /srv/mediatheka/cache/:/cache \
+  -v /srv/mediatheka/audiobooks/:/audiobooks \
+  -e APP_HOST=http://mediatheka.example.com:8000 \
   -e APP_USERNAME=admin -e APP_PASSWORD=choose-a-password \
   -e POSTGRES_HOST=db.example.com -e POSTGRES_PASSWORD=choose-a-password \
   -e TZ=Europe/Berlin \
-  youtube-archivar
+  mediatheka
 ```
 
 To serve it through HTTPS instead, put a reverse proxy in front of port 8000, set `APP_HOST` to the HTTPS address
@@ -86,7 +88,7 @@ To try it locally, run `docker compose up --build` in this repository and open `
 development Compose file brings its own PostgreSQL 18 with a restricted role and example credentials; use it for local
 testing only.
 
-On Unraid, use the template in `unraid/youtube-archivar.xml`; [Unraid installation](docs/unraid.md) explains it.
+On Unraid, use the template in `unraid/mediatheka.xml`; [Unraid installation](docs/unraid.md) explains it.
 
 ## Configure
 
@@ -95,11 +97,11 @@ optional; each one the setup asks for skips or pre-fills its screen, and an empt
 
 | Variable | Default | Meaning |
 | --- | --- | --- |
-| `APP_HOST` | (set by the setup) | Origins you open in the browser, separated by spaces, accepted besides those the setup records. Requests to host names other than these, `localhost` and `youtube-archivar` fail the host and CSRF checks. Required when the environment gives both the database and the account and no address is recorded in `/cache/config/setup.json`. |
+| `APP_HOST` | (set by the setup) | Origins you open in the browser, separated by spaces, accepted besides those the setup records. Requests to host names other than these, `localhost` and `mediatheka` fail the host and CSRF checks. Required when the environment gives both the database and the account and no address is recorded in `/cache/config/setup.json`. |
 | `APP_USERNAME`, `APP_PASSWORD` | (asked by the setup) | The initial administrator account; both skip the account screen. `APP_USERNAME` is optional with OIDC. |
 | `POSTGRES_HOST` | `postgres` | Host name or address of the PostgreSQL server. |
 | `POSTGRES_PORT` | `5432` | Port of the PostgreSQL server. |
-| `POSTGRES_DB` | `youtube_archivar` | Database owned by the application role. |
+| `POSTGRES_DB` | `mediatheka` | Database owned by the application role. |
 | `POSTGRES_USER` | `app` | The restricted application role. |
 | `POSTGRES_PASSWORD` | (generated by the setup) | Password of the application role. With it the environment names the database and the setup skips its database screen, or creates that role with this password when it is missing. |
 | `TZ` | `UTC` | IANA time zone of schedules and upload dates. Missing, empty or unknown: UTC, with one warning in the log. |
@@ -107,7 +109,7 @@ optional; each one the setup asks for skips or pre-fills its screen, and an empt
 
 `APP_PASSWORD`, `POSTGRES_PASSWORD` and `APP_OIDC_CLIENT_SECRET` can also be read from a file named by the same
 variable with `_FILE` appended; a non-empty plain value takes precedence, an empty one counts as not set. The template
-`unraid/youtube-archivar.xml` describes every variable the server reads. Single sign-on through an OIDC provider is optional; [OIDC sign-in](docs/oidc.md)
+`unraid/mediatheka.xml` describes every variable the server reads. Single sign-on through an OIDC provider is optional; [OIDC sign-in](docs/oidc.md)
 describes it.
 
 Everything else is configured in the web UI by an administrator: download formats, subscriptions, channel checks and
@@ -122,6 +124,21 @@ page uses the last theme loaded in that browser. Only fonts already available on
 Choose **Default** to restore the built-in theme for everyone.
 
 ## Update
+
+### Upgrading from YouTube Archivar
+
+Back up PostgreSQL and the cache first. Stop the old container before starting Mediatheka.
+Keep the same media, cache and audiobook mounts, file ownership, browser origin and database.
+Keep the original folder names. If a reverse proxy used the old container name, update its upstream to `mediatheka:8000` or retain the old network alias.
+
+- Web setup reads the existing connection from `/cache/config/setup.json`.
+- For environment-based installs, set `POSTGRES_DB` to the existing database name.
+  If you previously left it blank, explicitly set `POSTGRES_DB=youtube_archivar`.
+  Preserve the existing `POSTGRES_USER` and password.
+- Retain the hidden `.youtube-archivar` folder in the audiobook library. It identifies the library
+  and holds unfinished work. Keep the existing Compose project name when reusing named volumes.
+
+### Updating Mediatheka
 
 Build or pull the newer image and recreate the container with the same configuration. Each start applies new
 database migrations before the web server starts. Before you update, create a database backup under Settings → System
@@ -188,5 +205,5 @@ The tool versions are pinned in `.mise.toml`; `mise install` installs them.
 
 Licensed under GPL-3.0; see [LICENSE](LICENSE).
 
-YouTube Archivar is derived from [TubeArchivist](https://github.com/tubearchivist/tubearchivist) by the TubeArchivist
+Mediatheka is derived from [TubeArchivist](https://github.com/tubearchivist/tubearchivist) by the TubeArchivist
 authors and contributors.

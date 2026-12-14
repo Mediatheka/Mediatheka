@@ -5,18 +5,18 @@ describe("trusted origins", () => {
 	it("parses APP_HOST like Django's parse_app_hosts", () => {
 		expect(trustedOrigins("yt.example.com https://yt.example.org:8443 http://10.0.0.2:8000")).toEqual([
 			"http://localhost",
-			"http://youtube-archivar",
+			"http://mediatheka",
 			"http://yt.example.com",
 			"https://yt.example.org:8443",
 			"http://10.0.0.2:8000",
 		]);
-		expect(trustedOrigins("")).toEqual(["http://localhost", "http://youtube-archivar"]);
+		expect(trustedOrigins("")).toEqual(["http://localhost", "http://mediatheka"]);
 	});
 
 	it("derives ALLOWED_HOSTS from APP_HOST like parse_app_hosts", () => {
 		expect(allowedHosts("YT.example.com https://yt.example.org:8443 http://[::1]:8000")).toEqual([
 			"localhost",
-			"youtube-archivar",
+			"mediatheka",
 			"yt.example.com",
 			"yt.example.org",
 			"::1",

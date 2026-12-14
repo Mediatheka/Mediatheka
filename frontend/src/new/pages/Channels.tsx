@@ -112,7 +112,7 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
   return (
     <main className="space-y-4">
       {dialog}
-      {!preview && <title>YouTube Archivar | Channels</title>}
+      {!preview && <title>Mediatheka | Channels</title>}
       <ContentHeading title="Channels" count={list.total}>
         <Button variant="secondary" disabled={pending} onClick={() => void followAll()}>
           <UserPlus aria-hidden="true" />

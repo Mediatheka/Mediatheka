@@ -266,7 +266,7 @@ export function parseEnv(
 		// An empty entry counts as unset, as for the secrets.
 		POSTGRES_HOST: storedDatabase?.host ?? (text("POSTGRES_HOST") || "postgres"),
 		POSTGRES_PORT: storedDatabase?.port ?? postgresPort,
-		POSTGRES_DB: storedDatabase?.database ?? (text("POSTGRES_DB") || "youtube_archivar"),
+		POSTGRES_DB: storedDatabase?.database ?? (text("POSTGRES_DB") || "mediatheka"),
 		POSTGRES_USER: storedDatabase?.username ?? (text("POSTGRES_USER") || "app"),
 		POSTGRES_PASSWORD: databaseFromEnvironment ? secret("POSTGRES_PASSWORD", true) : (storedDatabase?.password ?? ""),
 		FORWARDED_ALLOW_IPS: text("FORWARDED_ALLOW_IPS") || DEFAULT_FORWARDED_ALLOW_IPS,

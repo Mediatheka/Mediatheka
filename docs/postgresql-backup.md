@@ -27,17 +27,17 @@ a dump as `rewrite database`; a dump taken before the conversion from Django is 
 
 ```sh
 dump=backup-YYYYMMDDTHHMMSSZ-manual.dump
-database=youtube_archivar
+database=mediatheka
 result=$(bun src/index.ts restore "$dump" --target-database "$database" --quiesced) \
 	&& printf '%s\n' "$result" \
 	&& test "$result" = "restored $dump (rewrite database) into $database" \
 	&& bun src/index.ts migrate
 ```
 
-With Docker Compose, after `docker compose stop youtube-archivar`:
+With Docker Compose, after `docker compose stop mediatheka`:
 
 ```sh
-docker compose run --rm --no-deps youtube-archivar bash -c 'cd /app/server && bun src/index.ts restore backup-YYYYMMDDTHHMMSSZ-manual.dump --target-database youtube_archivar --quiesced'
+docker compose run --rm --no-deps mediatheka bash -c 'cd /app/server && bun src/index.ts restore backup-YYYYMMDDTHHMMSSZ-manual.dump --target-database mediatheka --quiesced'
 ```
 
 Then start the container again; its startup runs `migrate`. Do so only when the command reported a `rewrite database`
@@ -61,7 +61,7 @@ error leaves the database unchanged. While it runs, the database's connection li
 counted (the restore's check session among them) and `psql`, so a process that reconnects cannot get in; `psql` checks the database, the server version
 and that no other client is connected right before the first change, and the previous limit is restored afterwards.
 This needs the application role to own the database. If the command is killed midway, the database administrator
-resets the limit (`ALTER DATABASE youtube_archivar CONNECTION LIMIT -1`, or the earlier value). Errors are reported as
+resets the limit (`ALTER DATABASE mediatheka CONNECTION LIMIT -1`, or the earlier value). Errors are reported as
 SQLSTATE codes and tool errors only, never the failing row: the dump holds API tokens, sessions and secrets.
 
 Each dump and database has a generation: `django_migrations` marks the earlier Django server, `__drizzle_migrations` this
@@ -69,9 +69,9 @@ server. A dump restores into a database of its own generation that holds no tabl
 target. Anything else is refused unchanged. To prepare a clean target the bootstrap administrator runs:
 
 ```sql
-DROP DATABASE youtube_archivar WITH (FORCE);
-CREATE DATABASE youtube_archivar OWNER app;
-\connect youtube_archivar
+DROP DATABASE mediatheka WITH (FORCE);
+CREATE DATABASE mediatheka OWNER app;
+\connect mediatheka
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 

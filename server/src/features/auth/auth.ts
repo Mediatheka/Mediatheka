@@ -114,7 +114,7 @@ function withoutProviderTokens<T extends Record<string, unknown>>(account: T): {
 export function createAuth(db: AppDatabase, settings: AuthSettings, oidc: Oidc, secret: string) {
 	const secureCookies = Boolean(settings.APP_OIDC_ISSUER);
 	return betterAuth({
-		appName: "YouTube Archivar",
+		appName: "Mediatheka",
 		// The first APP_HOST origin; OIDC sends APP_OIDC_REDIRECT_URI itself, so nothing derives URLs from it.
 		baseURL: trustedOrigins(settings.APP_HOST)[2] ?? "http://localhost",
 		// Generated, not derived from APP_PASSWORD like Django's SECRET_KEY (see loadAuthSecret).

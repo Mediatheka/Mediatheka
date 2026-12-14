@@ -311,7 +311,7 @@ export function createOidc(
 	};
 
 	const plugin = {
-		id: "youtube-archivar-oidc",
+		id: "mediatheka-oidc",
 		init: (ctx) => ({ context: { socialProviders: [provider, ...ctx.socialProviders] } }),
 	} satisfies BetterAuthPlugin;
 

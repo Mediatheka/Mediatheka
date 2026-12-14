@@ -24,10 +24,10 @@ through the provider have no password and get the administrator flag `is_staff` 
 
 1. Register one confidential authorization-code client at your provider with the exact callback
    `https://<your host>/api/user/oidc/callback/`, the scopes `openid profile email` and S256 PKCE. Limit access to
-   the client to the accounts that should use YouTube Archivar, for example through a dedicated group.
+   the client to the accounts that should use Mediatheka, for example through a dedicated group.
 2. Make the ID token carry a `groups` claim with the account's group names if you want administrators from the
    provider. Authentik's `profile` scope mapping already emits it, so no extra scope is requested.
-3. Serve YouTube Archivar through HTTPS: OIDC marks the session and CSRF cookies Secure. Behind a reverse proxy, add
+3. Serve Mediatheka through HTTPS: OIDC marks the session and CSRF cookies Secure. Behind a reverse proxy, add
    the proxy's address to `FORWARDED_ALLOW_IPS` so its `X-Forwarded-Proto` header counts.
 4. Set the variables below and restart the container.
 
@@ -88,7 +88,7 @@ Signing out always ends the local session. For an account that signs in through 
 the provider's end-session URL when the provider's discovery document lists one, and the web UI then navigates there so
 the provider can end its session too. Without that URL, or for password accounts, the web UI returns to the sign-in page
 and only the local session ends; an existing provider session can then sign in again without a password prompt. Other
-applications at the provider are not signed out by YouTube Archivar. No provider sign-out callback is needed.
+applications at the provider are not signed out by Mediatheka. No provider sign-out callback is needed.
 
 ## Accounts
 
@@ -150,7 +150,7 @@ On every sign-in through the provider, `is_staff` is set to whether `APP_OIDC_AD
 authorize anything.
 
 `APP_OIDC_ADMIN_GROUP` only grants the administrator role: an account removed from that group still signs in and
-loses the role at its next sign-in. Who may use YouTube Archivar at all is decided by your provider's access policy for
+loses the role at its next sign-in. Who may use Mediatheka at all is decided by your provider's access policy for
 the client (for example the dedicated group from the setup above); removing an account there prevents new sign-ins.
 Neither ends existing sessions or revokes separately issued API tokens. A sign-in through the provider lasts two days; a
 password sign-in lasts two days, or a year with "Remember me". No refresh or periodic revalidation at the provider

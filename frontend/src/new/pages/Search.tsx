@@ -96,7 +96,7 @@ export default function Search() {
   const refresh = () => setRevision(value => value + 1);
   return (
     <div className="space-y-4">
-      <title>YouTube Archivar | Search</title>
+      <title>Mediatheka | Search</title>
       <VideoQueryRedirect />
       <SearchControls
         query={query}

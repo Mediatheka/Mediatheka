@@ -3,7 +3,7 @@
   "configVersion": 1,
   "workspaces": {
     "": {
-      "name": "youtube-archivar-server",
+      "name": "mediatheka-server",
       "dependencies": {
         "@hono/node-server": "2.1.11",
         "better-auth": "1.7.29",

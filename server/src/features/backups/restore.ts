@@ -78,7 +78,7 @@ export function dumpGeneration(toc: string): Generation | { refuse: string } {
 	if (django && rewrite) return { refuse: `the backup holds both django_migrations and ${JOURNAL}` };
 	if (django) return "django";
 	if (rewrite) return "rewrite";
-	return { refuse: `the backup holds neither django_migrations nor ${JOURNAL}; it is no YouTube Archivar database` };
+	return { refuse: `the backup holds neither django_migrations nor ${JOURNAL}; it is no Mediatheka database` };
 }
 
 /** "schema.table" of every table a table of contents creates (not its TABLE DATA or TABLE ATTACH entries). */
@@ -269,9 +269,7 @@ export async function restoreBackup(request: RestoreRequest, options: RestoreOpt
 		fenced,
 	} = options;
 	if (!request.quiesced) {
-		throw new RestoreError(
-			"Stop YouTube Archivar web and workers; pass --quiesced only after verifying no clients remain.",
-		);
+		throw new RestoreError("Stop Mediatheka web and workers; pass --quiesced only after verifying no clients remain.");
 	}
 	if (request.targetDatabase !== postgres.POSTGRES_DB) {
 		throw new RestoreError("--target-database must match configured POSTGRES_DB");

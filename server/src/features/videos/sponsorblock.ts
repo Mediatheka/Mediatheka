@@ -77,7 +77,7 @@ export function createSponsorBlockLookup({
 	now?: () => number;
 }): SponsorBlockLookup {
 	const cache = new Map<string, { value: SponsorBlock; expires: number }>();
-	const userAgent = `YouTube Archivar/${version}`;
+	const userAgent = `Mediatheka/${version}`;
 	return async (videoId) => {
 		const cached = cache.get(videoId);
 		if (cached && cached.expires > now()) return cached.value;

@@ -238,7 +238,7 @@ describe.each(RUNTIMES)("a fresh install on %s", (runtime) => {
 	it.each(["web", "worker", "migrate"])("does not start %s before setup", { timeout: 20_000 }, async (name) => {
 		const { code, stderr } = await exited(run(runtime, env, [name]));
 		expect(code).toBe(1);
-		expect(stderr).toContain("YouTube Archivar is not set up yet");
+		expect(stderr).toContain("Mediatheka is not set up yet");
 	});
 });
 

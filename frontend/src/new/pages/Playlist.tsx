@@ -195,7 +195,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
   return (
     <div className="space-y-4">
       {dialog}
-      {!preview && <title>{`YouTube Archivar | ${playlist.playlist_name}`}</title>}
+      {!preview && <title>{`Mediatheka | ${playlist.playlist_name}`}</title>}
       <header className="space-y-2">
         <ContentHeading title={playlist.playlist_name} count={entries.length} />
         <p className="text-sm text-muted-foreground">

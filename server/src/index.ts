@@ -221,7 +221,7 @@ if (role === "setup") {
 		forwardedAllowIps: env.FORWARDED_ALLOW_IPS,
 	});
 	const server = serve({ fetch: app.fetch, hostname: "0.0.0.0", port: env.APP_PORT }, (info) => {
-		console.log(`setup listening on port ${info.port}: open the web UI to set up YouTube Archivar`);
+		console.log(`setup listening on port ${info.port}: open the web UI to set up Mediatheka`);
 	});
 	await service.completed;
 	// The last answer, with the session cookie, must leave before the port goes to the web server: stop accepting,
@@ -239,12 +239,12 @@ if (role === "setup") {
 			resolve();
 		});
 	});
-	console.log("setup: starting YouTube Archivar");
+	console.log("setup: starting Mediatheka");
 	process.exit(0);
 }
 
 if (!env.SETUP_COMPLETE) {
-	fail("YouTube Archivar is not set up yet: start the container and open its web UI to run the setup");
+	fail("Mediatheka is not set up yet: start the container and open its web UI to run the setup");
 }
 // Without any web address only localhost could sign in: name APP_HOST, or let setup record the address.
 if ((role === "web" || role === "migrate") && !env.HAS_ORIGIN) fail(MISSING_APP_HOST);

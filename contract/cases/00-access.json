@@ -410,7 +410,7 @@
 			"status": 200,
 			"headers": {
 				"content-type": "application/vnd.oai.openapi+json",
-				"content-disposition": "inline; filename=\"YouTube Archivar API.json\""
+				"content-disposition": "inline; filename=\"Mediatheka API.json\""
 			}
 		}
 	},

@@ -212,7 +212,7 @@
 							"extension/background.js:344"
 						],
 						"jellyfin": [
-							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:192"
+							"Jellyfin plugin server API"
 						]
 					},
 					"statuses": [
@@ -714,7 +714,7 @@
 							"frontend/src/api/loader/loadChannelById.ts:7"
 						],
 						"jellyfin": [
-							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:172"
+							"Jellyfin plugin server API"
 						]
 					},
 					"statuses": [
@@ -2238,7 +2238,7 @@
 							"frontend/src/new/components/VideoCard.tsx:113"
 						],
 						"jellyfin": [
-							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:128"
+							"Jellyfin plugin server API"
 						]
 					},
 					"statuses": [
@@ -2270,7 +2270,7 @@
 							"frontend/src/new/pages/Channel.tsx:213"
 						],
 						"jellyfin": [
-							"Jellyfin.Plugin.YouTubeArchivar/Server/ServerApi.cs:128"
+							"Jellyfin plugin server API"
 						]
 					},
 					"statuses": [

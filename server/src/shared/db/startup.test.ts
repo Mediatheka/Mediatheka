@@ -404,7 +404,14 @@ describe("startup migrations without pg_trgm", () => {
 describe("the test database guard", () => {
 	it("accepts only a disposable_ name with the marker comment", () => {
 		expect(isDisposable({ name: "disposable_server_test", comment: DISPOSABLE_COMMENT })).toBe(true);
-		for (const name of ["youtube_archivar", "youtube_archivar_test", "test_youtube_archivar", "server_disposable"]) {
+		for (const name of [
+			"mediatheka",
+			"mediatheka_test",
+			"youtube_archivar",
+			"youtube_archivar_test",
+			"test_youtube_archivar",
+			"server_disposable",
+		]) {
 			expect(isDisposable({ name, comment: DISPOSABLE_COMMENT })).toBe(false);
 		}
 		expect(isDisposable({ name: "disposable_server_test", comment: null })).toBe(false);

@@ -389,7 +389,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
   if (introOnly) return <div className="space-y-10">{intro}</div>;
   return (
     <div className="space-y-10">
-      <title>YouTube Archivar</title>
+      <title>Mediatheka</title>
       {intro}
       {!watching.data && !watching.error && (
         <VideoCollectionSkeleton view="grid" count={2} label="Loading Continue watching…" />

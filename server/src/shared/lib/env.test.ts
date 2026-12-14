@@ -54,7 +54,7 @@ describe("parseEnv", () => {
 			APP_AUTO_UPDATE_YTDLP: null,
 			POSTGRES_HOST: "postgres",
 			POSTGRES_PORT: 5432,
-			POSTGRES_DB: "youtube_archivar",
+			POSTGRES_DB: "mediatheka",
 			POSTGRES_USER: "app",
 			POSTGRES_PASSWORD: "db-secret",
 			FORWARDED_ALLOW_IPS: "127.0.0.1",
@@ -80,7 +80,7 @@ describe("parseEnv", () => {
 				POSTGRES_HOST: "db",
 				POSTGRES_PORT: "5433",
 				POSTGRES_DB: "archive",
-				POSTGRES_USER: "archivar",
+				POSTGRES_USER: "mediatheka",
 				FORWARDED_ALLOW_IPS: "10.0.0.0/8, 172.17.0.1",
 			},
 			noFiles,
@@ -100,7 +100,7 @@ describe("parseEnv", () => {
 			POSTGRES_HOST: "db",
 			POSTGRES_PORT: 5433,
 			POSTGRES_DB: "archive",
-			POSTGRES_USER: "archivar",
+			POSTGRES_USER: "mediatheka",
 			FORWARDED_ALLOW_IPS: "10.0.0.0/8, 172.17.0.1",
 		});
 	});
@@ -304,10 +304,10 @@ describe("parseEnv", () => {
 	it("needs no APP_USERNAME with OIDC and reads the client secret", () => {
 		const source: Record<string, string> = {
 			...REQUIRED,
-			APP_OIDC_ISSUER: "https://id.example.com/application/o/archivar/",
+			APP_OIDC_ISSUER: "https://id.example.com/application/o/mediatheka/",
 			APP_OIDC_CLIENT_ID: "client",
 			APP_OIDC_CLIENT_SECRET_FILE: "/run/secrets/oidc",
-			APP_OIDC_REDIRECT_URI: "https://archivar.example.com/api/user/oidc/callback/",
+			APP_OIDC_REDIRECT_URI: "https://mediatheka.example.com/api/user/oidc/callback/",
 			APP_OIDC_ADMIN_GROUP: " admins ",
 		};
 		delete source.APP_USERNAME;
@@ -356,8 +356,8 @@ describe("parseEnv without database variables", () => {
 		database: {
 			host: "db.example.com",
 			port: 5433,
-			database: "youtube_archivar",
-			username: "youtube_archivar",
+			database: "mediatheka",
+			username: "mediatheka",
 			password: "generated",
 		},
 		origins: ["http://192.168.1.10:8000"],
@@ -392,8 +392,8 @@ describe("parseEnv without database variables", () => {
 			SETUP_COMPLETE: true,
 			POSTGRES_HOST: "db.example.com",
 			POSTGRES_PORT: 5433,
-			POSTGRES_DB: "youtube_archivar",
-			POSTGRES_USER: "youtube_archivar",
+			POSTGRES_DB: "mediatheka",
+			POSTGRES_USER: "mediatheka",
 			POSTGRES_PASSWORD: "generated",
 			APP_USERNAME: null,
 		});
@@ -403,7 +403,7 @@ describe("parseEnv without database variables", () => {
 	it("resumes the setup when the first administrator is still missing", () => {
 		const { env } = parseEnv({}, noFiles, stored({ ...STORED, complete: false }));
 		expect(env.SETUP_COMPLETE).toBe(false);
-		expect(env.POSTGRES_USER).toBe("youtube_archivar");
+		expect(env.POSTGRES_USER).toBe("mediatheka");
 	});
 
 	it("treats an empty APP_USERNAME as no account, and a name without its password as a pre-fill", () => {

@@ -5,7 +5,7 @@ import tailwindcss from '@tailwindcss/vite';
 import { hostname } from 'node:os';
 import { fileURLToPath, URL } from 'node:url';
 
-// `npm run dev:test` proxies to a deployed instance (ARCHIVAR_DEV_TARGET) with the API token from
+// `npm run dev:test` proxies to a deployed instance (MEDIATHEKA_DEV_TARGET) with the API token from
 // .env.local. The token is added on the dev server and never shipped to the browser. The server is
 // reachable on the LAN, so everyone there acts with that account's rights through it.
 function remoteProxy(target: string, token: string): ProxyOptions {
@@ -27,11 +27,13 @@ function remoteProxy(target: string, token: string): ProxyOptions {
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => {
-  const env = loadEnv(mode, process.cwd(), 'ARCHIVAR_DEV_');
-  const target = env.ARCHIVAR_DEV_TARGET;
-  const token = env.ARCHIVAR_DEV_TOKEN;
+  const env = loadEnv(mode, process.cwd(), 'MEDIATHEKA_DEV_');
+  const target = env.MEDIATHEKA_DEV_TARGET;
+  const token = env.MEDIATHEKA_DEV_TOKEN;
   if (target && !token) {
-    throw new Error('Set ARCHIVAR_DEV_TOKEN in frontend/.env.local to your API token on ' + target);
+    throw new Error(
+      'Set MEDIATHEKA_DEV_TOKEN in frontend/.env.local to your API token on ' + target,
+    );
   }
   const proxy = target && token ? remoteProxy(target, token) : undefined;
   // Browsers send the host in lower case, whatever case the machine's name has.

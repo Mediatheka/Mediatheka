@@ -1,5 +1,5 @@
-# Build and package YouTube Archivar on the new server (server/): Bun runs web, worker and the startup step; Python
-# stays only for yt-dlp, its PO token plugin and the mutagen archive tag helper. The Django image is still Dockerfile.
+# Build and package Mediatheka on the new server (server/): Bun runs web, worker and the startup step; Python
+# stays only for yt-dlp, its PO token plugin and the mutagen archive tag helper.
 
 ARG NODE_ALPINE_IMAGE=node:24.21.0-alpine
 ARG PYTHON_IMAGE=python:3.14.7-slim-trixie
@@ -118,8 +118,10 @@ COPY --chmod=755 ./docker_assets/server-run.sh /app/run.sh
 # Only this layer changes on every revision.
 ARG APP_BUILD_VERSION="local"
 ARG APP_BUILD_REVISION="unknown"
-LABEL org.opencontainers.image.title="YouTube Archivar" \
-    org.opencontainers.image.description="Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and watch them in the browser." \
+LABEL org.opencontainers.image.title="Mediatheka" \
+    org.opencontainers.image.url="https://mediatheka.eu" \
+    org.opencontainers.image.source="https://github.com/Mediatheka/mediatheka" \
+    org.opencontainers.image.description="Your personal media archive. Save YouTube videos, playlists and audiobooks on your own server." \
     org.opencontainers.image.licenses="GPL-3.0-only" \
     org.opencontainers.image.version="$APP_BUILD_VERSION" \
     org.opencontainers.image.revision="$APP_BUILD_REVISION"

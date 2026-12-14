@@ -44,7 +44,7 @@ function split(url: string): Origin | null {
 
 /** Django's parse_app_hosts (common/src/helper.py): ALLOWED_HOSTS from APP_HOST. */
 export function allowedHosts(appHost: string): string[] {
-	const hosts = ["localhost", "youtube-archivar"];
+	const hosts = ["localhost", "mediatheka"];
 	for (const host of appHost.split(/\s+/).filter(Boolean)) {
 		const parsed = split(host.startsWith("http") ? host : `http://${host}`);
 		// urlparse's hostname drops IPv6 brackets.
@@ -130,7 +130,7 @@ function validHost(c: Context, policy: CsrfPolicy): string | null {
 
 /** Django's parse_app_hosts (common/src/helper.py): CSRF_TRUSTED_ORIGINS from APP_HOST. */
 export function trustedOrigins(appHost: string): string[] {
-	const origins = ["http://localhost", "http://youtube-archivar"];
+	const origins = ["http://localhost", "http://mediatheka"];
 	for (const host of appHost.split(/\s+/).filter(Boolean)) {
 		const parsed = split(host.startsWith("http") ? host : `http://${host}`);
 		if (!parsed) continue;

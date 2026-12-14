@@ -127,8 +127,8 @@ function FolderRow({
       {!state.writable && (
         <div className="space-y-1 text-sm">
           <p>
-            YouTube Archivar runs as user {owner.uid}, group {owner.gid}. Give it the folder: run
-            this in the Unraid terminal, then check again.
+            Mediatheka runs as user {owner.uid}, group {owner.gid}. Give it the folder: run this in
+            the Unraid terminal, then check again.
           </p>
           <pre className="overflow-x-auto rounded-md bg-muted p-2">
             <code>{chownAdvice(state, owner)}</code>
@@ -160,8 +160,8 @@ export function FoldersStep({
         <span id="setup-folders">Folders</span>
       </StepHeading>
       <p>
-        YouTube Archivar keeps videos in the video folder and thumbnails, backups and its settings
-        in appdata.
+        Mediatheka keeps videos in the video folder and thumbnails, backups and its settings in
+        appdata.
       </p>
       <ul className="space-y-2">
         <FolderRow label="Videos" state={folders.media} owner={folders.owner} />
@@ -273,7 +273,7 @@ export function DatabaseStep({
         </>
       ) : (
         <p>
-          YouTube Archivar needs a PostgreSQL 18 server. With the administrator login it creates the
+          Mediatheka needs a PostgreSQL 18 server. With the administrator login it creates the
           restricted role <code>{step.role}</code>, the database <code>{step.database}</code> and
           the pg_trgm extension, then prepares the tables. The administrator password is used once
           and never stored.
@@ -390,7 +390,7 @@ export function AccountStep({
       <StepHeading headingRef={headingRef}>
         <span id="setup-account">Account</span>
       </StepHeading>
-      <p>Create the first administrator of YouTube Archivar. You sign in with it from now on.</p>
+      <p>Create the first administrator of Mediatheka. You sign in with it from now on.</p>
       <form onSubmit={onSubmit} noValidate className="space-y-3">
         <Field id="setup-account-username" label="Username" error={errors.username}>
           <Input
@@ -468,10 +468,10 @@ export function DoneStep({
       </StepHeading>
       <p role="status">
         {phase === 'starting'
-          ? 'YouTube Archivar is starting…'
+          ? 'Mediatheka is starting…'
           : phase === 'timeout'
-            ? 'YouTube Archivar takes longer than usual to start. Check the container log, then reload this page.'
-            : 'YouTube Archivar is ready.'}
+            ? 'Mediatheka takes longer than usual to start. Check the container log, then reload this page.'
+            : 'Mediatheka is ready.'}
       </p>
       {phase === 'ready' && !signedIn && (
         <p>

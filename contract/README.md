@@ -31,7 +31,7 @@ The recorded HTTP contract of the server: the answers the Django backend gave be
 env POSTGRES_HOST=localhost POSTGRES_PORT=5432 POSTGRES_USER=app POSTGRES_PASSWORD=… PG_ADMIN_USER=… PG_ADMIN_PASSWORD=… PG_ADMIN_DB=postgres bash contract/replay.sh
 ```
 
-With `REPLAY_SERVER_IMAGE` and `REPLAY_DOCKER_NETWORK` it replays the image instead: the container joins the network as `youtube-archivar`, one of the server's allowed hosts, converts the database with its own startup and serves on port 8000 (tmpfs volumes, no bind mounts). CI runs it so against the candidate image. A replay changes the database, so every run starts from a fresh copy.
+With `REPLAY_SERVER_IMAGE` and `REPLAY_DOCKER_NETWORK` it replays the image instead: the container joins the network as `mediatheka`, one of the server's allowed hosts, converts the database with its own startup and serves on port 8000 (tmpfs volumes, no bind mounts). CI runs it so against the candidate image. A replay changes the database, so every run starts from a fresh copy.
 
 `run.mjs --only <prefix>` (repeatable) runs matching cases without checking statuses. The seed accounts are test-only: the administrator `ci` with password `ci-test-only`, `viewer` with password `viewer-contract-only`, and the API tokens in the seed. Printed differences are bounded and fields named like credentials are masked.
 

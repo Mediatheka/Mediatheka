@@ -131,12 +131,12 @@ export default function Login() {
   );
   return (
     <main className="mx-auto max-w-md space-y-4 p-6">
-      <title>YouTube Archivar | Sign in</title>
+      <title>Mediatheka | Sign in</title>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
-            YouTube Archivar
+            Mediatheka
           </CardTitle>
           <CardDescription>Your self-hosted YouTube library</CardDescription>
         </CardHeader>

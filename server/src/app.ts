@@ -17,12 +17,7 @@ import { type CookieDeps, cookieRouter, type SettingsService, settingsRouter } f
 import { type OriginStore, originsRouter } from "./features/setup/index.ts";
 import { type StatsDeps, statsRouter } from "./features/stats/index.ts";
 import { channelMethodFallbacks, type SubscriptionsDeps, subscriptionsRouter } from "./features/subscriptions/index.ts";
-import {
-	type BuildIdentity,
-	systemRouter,
-	type UiDeps,
-	uiRouter,
-} from "./features/system/index.ts";
+import { type BuildIdentity, systemRouter, type UiDeps, uiRouter } from "./features/system/index.ts";
 import { type TaskService, tasksRouter } from "./features/tasks/index.ts";
 import { type UsersService, usersRouter } from "./features/users/index.ts";
 import { type VideosDeps, videosRouter } from "./features/videos/index.ts";
@@ -78,7 +73,6 @@ export type AppDeps = {
 	/** The built web UI and Django's 404 page for every path nothing else answers; mounted last. */
 	ui?: UiDeps;
 };
-
 
 export function createApp({
 	build,

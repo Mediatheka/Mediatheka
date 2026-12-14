@@ -96,7 +96,7 @@ export function chownHint(state: Pick<FolderState, "folder" | "command">, owner:
 async function probe(folder: string): Promise<string | null> {
 	try {
 		await mkdir(folder, { recursive: true });
-		const path = join(folder, `.youtube-archivar-write-check-${randomUUID()}`);
+		const path = join(folder, `.mediatheka-write-check-${randomUUID()}`);
 		await writeFile(path, "", { flag: "wx" });
 		await rm(path, { force: true });
 		return null;

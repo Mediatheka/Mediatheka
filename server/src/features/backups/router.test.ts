@@ -58,7 +58,7 @@ function request(user: string, method: string, path: string) {
 				postgres: {
 					POSTGRES_HOST: "localhost",
 					POSTGRES_PORT: 5432,
-					POSTGRES_DB: "youtube_archivar",
+					POSTGRES_DB: "mediatheka",
 					POSTGRES_USER: "app",
 					POSTGRES_PASSWORD: "unused",
 				},

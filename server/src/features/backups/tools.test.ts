@@ -9,7 +9,7 @@ import { clientMajor, restoreDiagnostics, runRestorePipeline } from "./tools.ts"
 const SETTINGS = {
 	POSTGRES_HOST: "db.example.com",
 	POSTGRES_PORT: 5432,
-	POSTGRES_DB: "youtube_archivar",
+	POSTGRES_DB: "mediatheka",
 	POSTGRES_USER: "app",
 	POSTGRES_PASSWORD: "secret-password-2",
 };

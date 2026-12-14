@@ -88,7 +88,7 @@ export function Component() {
   }
   return (
     <div className="space-y-7 pb-10">
-      <title>Library components | YouTube Archivar</title>
+      <title>Library components | Mediatheka</title>
       <header className="space-y-2">
         <h1 className="text-2xl font-semibold">Library components</h1>
         <p className="text-sm text-muted-foreground">

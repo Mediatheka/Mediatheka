@@ -187,7 +187,7 @@ export function ContinueListening({
 function FeatureUnknown({ error }: { error: string }) {
   return (
     <div className="space-y-2">
-      <title>YouTube Archivar | Audiobooks</title>
+      <title>Mediatheka | Audiobooks</title>
       <ContentHeading title="Audiobooks" />
       {error ? (
         <p role="alert" className="text-sm text-destructive">
@@ -208,7 +208,7 @@ function FeatureUnknown({ error }: { error: string }) {
 function TurnedOff({ admin }: { admin: boolean }) {
   return (
     <div className="space-y-2">
-      <title>YouTube Archivar | Audiobooks</title>
+      <title>Mediatheka | Audiobooks</title>
       <ContentHeading title="Audiobooks" />
       <p>
         Audiobooks are turned off.
@@ -264,7 +264,7 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
   const open = books.find(book => book.id === openId);
   return (
     <div className="space-y-4">
-      {!preview && <title>YouTube Archivar | Audiobooks</title>}
+      {!preview && <title>Mediatheka | Audiobooks</title>}
       <ContentHeading title="Audiobooks" count={library ? shown.length : undefined}>
         {admin && (
           <Button onClick={() => setAdding(true)}>

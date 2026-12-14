@@ -156,7 +156,7 @@ export function RestoreGuide() {
         <ol className="list-decimal space-y-2 pl-5">
           <li>Verify a database backup and rollback plan.</li>
           <li>
-            Stop the YouTube Archivar web process and every worker. Ensure no other database clients
+            Stop the Mediatheka web process and every worker. Ensure no other database clients
             remain connected.
           </li>
           <li>

@@ -8,7 +8,7 @@ import { readFileSync } from 'node:fs';
 // what they would give. The setup's values have no default, so an untouched template runs the setup.
 
 const ENV = 'server/src/shared/lib/env.ts';
-const TEMPLATE = 'unraid/youtube-archivar.xml';
+const TEMPLATE = 'unraid/mediatheka.xml';
 
 export function parsedVariables(source) {
 	const start = source.indexOf('export function parseEnv(');
@@ -107,6 +107,11 @@ const OPTIONAL_FOLDERS = new Set(['/audiobooks']);
 
 export function checkTemplate(xml, envSource) {
 	const template = readTemplate(xml);
+	assert.equal(template.elements.Name, 'mediatheka');
+	assert.equal(template.elements.Repository, 'ghcr.io/mediatheka/mediatheka:latest');
+	assert.equal(template.elements.Project, 'https://mediatheka.eu/');
+	assert.equal(template.elements.TemplateURL, `https://raw.githubusercontent.com/Mediatheka/mediatheka/main/${TEMPLATE}`);
+	assert.doesNotMatch(xml, /UNDECIDED|youtube[-_ ]?archivar/i);
 	assert.match(
 		template.elements.Overview.split('. ')[0],
 		/PostgreSQL 18 server and its administrator login/,
@@ -225,7 +230,7 @@ const entry = (name) => new RegExp(`(<Config Name="${name}"[^\n]*)`);
 rejects('required variable', xml.replace(entry('APP_PORT'), (line) => line.replace('Required="false"', 'Required="true"')), envSource, /APP_PORT must be optional/);
 rejects('visible variable', xml.replace(entry('APP_HOST'), (line) => line.replace('Display="advanced"', 'Display="always"')), envSource, /only the folders and the Web UI port/);
 rejects('setup value with a default', xml.replace(entry('POSTGRES_USER'), (line) => line.replace('Default=""', 'Default="app"')), envSource, /POSTGRES_USER must default to empty/);
-rejects('folder without a slash', xml.replaceAll('/mnt/user/youtube-archivar/media/', '/mnt/user/youtube-archivar/media'), envSource, /\/videos default must end with \//);
+rejects('folder without a slash', xml.replaceAll('/mnt/user/mediatheka/media/', '/mnt/user/mediatheka/media'), envSource, /\/videos default must end with \//);
 for (const [name, path] of Object.entries(FOLDERS)) {
 	rejects(`${name} without a slash`, xml.replace(entry(name), (line) => line.replaceAll(`${path}/`, path)), envSource, new RegExp(`${name} default must be ${path}/`));
 	rejects(`${name} value without a slash`, xml.replace(entry(name), (line) => line.replace(`>${path}/<`, `>${path}<`)), envSource, new RegExp(`${name} value must equal its default`));

@@ -31,6 +31,7 @@ import { VIDEO_ID } from "./sources.ts";
  * Work files, inside the root so a finished part, a moved or a deleted book changes place in one rename on the same
  * filesystem. Its ".ignore" keeps Audiobookshelf's scanner out of it.
  */
+// This on-disk name also identifies older libraries and their pending operations.
 export const WORK_FOLDER = ".youtube-archivar";
 const STAGING = "staging";
 const JOURNAL = "journal";
@@ -388,7 +389,7 @@ export function buildMetadataOpf(book: LayoutBook, identifier: string): string {
 	add("language", book.language);
 	// The whole description the API accepts (20 000 characters).
 	add("description", book.description.replace(/\s+/gu, " "), 20_000);
-	fields.push('<dc:contributor opf:role="bkp">YouTube Archivar</dc:contributor>');
+	fields.push('<dc:contributor opf:role="bkp">Mediatheka</dc:contributor>');
 	const series = book.series ? xml(book.series) : "";
 	if (series) {
 		fields.push(`<meta name="calibre:series" content="${series}"/>`);

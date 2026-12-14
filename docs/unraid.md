@@ -1,32 +1,27 @@
-# Unraid installation
+# Install Mediatheka on Unraid
 
-YouTube Archivar installs from Unraid's Community Applications (CA): search for it under Apps, choose Install, check
-the three entries, Apply, and open the Web UI. The setup does the rest.
-
-> **Until the CA listing exists:** the template is `unraid/youtube-archivar.xml` in this repository. Copy it to
-> `/boot/config/plugins/dockerMan/templates-user/my-YouTube-Archivar.xml`, then choose it under Docker → Add
-> Container → Template. Every value containing `UNDECIDED` (image repository, registry page, project and support
-> links, template URL, icon) is a placeholder: replace the repository with the image you run before you install. The
-> container name `YouTube-Archivar` is a working value; the public name awaits the maintainer's confirmation.
+Copy `unraid/mediatheka.xml` to `/boot/config/plugins/dockerMan/templates-user/my-mediatheka.xml`.
+In Docker → Add Container → Template, select **mediatheka**. Until the first public image is available,
+build it locally using the [installation instructions](../README.md#install) and set Repository to your local image.
 
 ## What you need
 
 - A **PostgreSQL 18 server** the container reaches over the network, for example a PostgreSQL 18 container on the same
   Unraid server.
 - Its **administrator login**, for example the `postgres` user and its password. The setup uses it once to create
-  YouTube Archivar's own restricted role and database; it is never stored, logged or kept in the Unraid template.
+  Mediatheka's own restricted role and database; it is never stored, logged or kept in the Unraid template.
 
 ## Install
 
-In Apps, search for YouTube Archivar and choose Install. The form shows four entries:
+The template shows four entries by default.
 
 - **Web UI port** `8000`.
-- **Media** (`/videos` in the container), for example `/mnt/user/youtube-archivar/media/`: the videos, one folder per
+- **Media** (`/videos` in the container), for example `/mnt/user/mediatheka/media/`: the videos, one folder per
   channel (`<channel_id>/<video_id>.mp4`).
-- **Cache** (`/cache`), for example `/mnt/user/appdata/youtube-archivar/cache/`: the setup's settings
+- **Cache** (`/cache`), for example `/mnt/user/appdata/mediatheka/cache/`: the setup's settings
   (`config/setup.json`), thumbnails, artwork, the native backups in `backup/`. Back it up
   separately; database dumps hold no files.
-- **Audiobooks** (`/audiobooks`), optional, for example `/mnt/user/youtube-archivar/audiobooks/`: audiobooks made from
+- **Audiobooks** (`/audiobooks`), optional, for example `/mnt/user/mediatheka/audiobooks/`: audiobooks made from
   YouTube videos and playlists, one folder per book in the Audiobookshelf layout
   (`<Author>/[<Series>/][Vol <n> - ][<Year> - ]<Title>[ {<Narrator>}]/`). Point an Audiobookshelf book library at the
   same folder. It must be writable by `99:100` like the others (`chown -R 99:100 <folder>`); without a writable folder
@@ -40,12 +35,12 @@ setup and every API request with `503`, and the worker does not run.
 1. **Folders.** The container runs as Unraid's `nobody:users` (`99:100`, the **Extra Parameters** `--user 99:100`), and a
    folder Docker creates on its own belongs to root. The screen shows whether the server can write Media and Cache and,
    for each one it cannot write, the exact command to run in the Unraid terminal, for example
-   `chown -R 99:100 /mnt/user/appdata/youtube-archivar/cache/`. Run it, then choose Check again; Continue opens once
+   `chown -R 99:100 /mnt/user/appdata/mediatheka/cache/`. Run it, then choose Check again; Continue opens once
    both folders are writable. Channel folders inside Media the server cannot write are named in a warning: downloads
    into them fail until you run the command for Media.
 2. **Database.** Enter the PostgreSQL server's host and port and its administrator name and password. The setup checks
-   that the server runs PostgreSQL 18, then creates the role `youtube_archivar` (`LOGIN NOSUPERUSER NOCREATEDB
-   NOCREATEROLE NOREPLICATION NOBYPASSRLS`) with a generated password, the database `youtube_archivar` it owns and the
+   that the server runs PostgreSQL 18, then creates the role `mediatheka` (`LOGIN NOSUPERUSER NOCREATEDB
+   NOCREATEROLE NOREPLICATION NOBYPASSRLS`) with a generated password, the database `mediatheka` it owns and the
    `pg_trgm` extension, then creates the tables as that role. Only the role's connection is stored, in
    `/cache/config/setup.json` (mode `0600`), with a random identifier of this installation that marks the role and
    database it created. The setup never changes a role or a database another installation or anyone else created: it
@@ -105,9 +100,9 @@ this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without
 
 ## Coming from TubeArchivist
 
-YouTube Archivar indexes the videos TubeArchivist downloaded, but not its database:
+Mediatheka indexes the videos TubeArchivist downloaded, but not its database:
 
-1. Install YouTube Archivar as above, with **Media** pointing at TubeArchivist's video folder, for example
+1. Install Mediatheka as above, with **Media** pointing at TubeArchivist's video folder, for example
    `/mnt/user/youtube/`. It needs its own PostgreSQL 18 database; TubeArchivist's Elasticsearch is not used.
 2. TubeArchivist ran as root, so the folder and its channel folders usually belong to root. The setup's folder screen
    shows the `chown -R 99:100 …` command for the folder; run it in the Unraid terminal and check again.
@@ -127,8 +122,8 @@ development):
 CREATE ROLE app
   LOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS
   PASSWORD 'choose-a-password';
-CREATE DATABASE youtube_archivar OWNER app;
-\connect youtube_archivar
+CREATE DATABASE mediatheka OWNER app;
+\connect mediatheka
 CREATE EXTENSION IF NOT EXISTS pg_trgm;
 ```
 
@@ -176,6 +171,12 @@ With OIDC, the `APP_USERNAME` administrator is the only password account, the fa
 [OIDC sign-in](oidc.md).
 
 ## Updates and backups
+
+When [upgrading an existing archive](../README.md#upgrading-from-youtube-archivar), keep the old host paths
+for Media, Cache and Audiobooks. The new template defaults are for fresh installs. Stop the previous container
+before applying the new one. For a database configured through environment variables, enter its existing
+name under **Show more settings → POSTGRES_DB**. Leave the database entries empty if the web setup stored
+your connection in Cache.
 
 Each start applies new migrations. Take a native backup (Settings → System → Database backups) before updating the
 image, and keep the previous image to roll back; a rollback does not undo migrations, see

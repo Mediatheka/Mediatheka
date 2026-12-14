@@ -36,7 +36,7 @@ export default function Settings() {
   const Page = pages[current.slug];
   return (
     <section className="space-y-4">
-      <title>{`YouTube Archivar | Settings: ${current.label}`}</title>
+      <title>{`Mediatheka | Settings: ${current.label}`}</title>
       <h1 className="sr-only">Settings: {current.label}</h1>
       {notice && (
         <div role="alert" className="flex flex-wrap items-center gap-3 text-sm">

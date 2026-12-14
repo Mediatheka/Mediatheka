@@ -52,8 +52,8 @@ const ASK = {
   mode: 'ask',
   host: null,
   port: null,
-  role: 'youtube_archivar',
-  database: 'youtube_archivar',
+  role: 'mediatheka',
+  database: 'mediatheka',
 };
 const writable = folder => ({
   folder,
@@ -84,8 +84,8 @@ test('the stepper names four steps and marks the current one', () => {
       mode: 'ask',
       host: null,
       port: null,
-      role: 'youtube_archivar',
-      database: 'youtube_archivar',
+      role: 'mediatheka',
+      database: 'mediatheka',
     },
     accountStep: true,
   });
@@ -104,7 +104,7 @@ test('the stepper names four steps and marks the current one', () => {
 });
 
 test('folders: an unwritable root shows its exact command and blocks Continue', () => {
-  const command = 'chown -R 99:100 /mnt/user/appdata/youtube-archivar/cache/';
+  const command = 'chown -R 99:100 /mnt/user/appdata/mediatheka/cache/';
   const tree = nodes(
     screens.FoldersStep({
       folders: folders(writable('/videos'), locked('/cache', command), 1),
@@ -210,8 +210,8 @@ test('database: a database from an earlier run can be kept', () => {
       prepared: {
         host: 'db',
         port: 5432,
-        database: 'youtube_archivar',
-        username: 'youtube_archivar',
+        database: 'mediatheka',
+        username: 'mediatheka',
       },
       onChange: () => {},
       onSubmit: () => {},
@@ -277,7 +277,7 @@ test('done: offers the rescan only for an existing library', () => {
   const starting = nodes(screens.DoneStep({ ...props, phase: 'starting', mediaHasVideos: true }));
   assert.equal(
     text(starting.find(node => node.props?.role === 'status')),
-    'YouTube Archivar is starting…',
+    'Mediatheka is starting…',
   );
   assert(!starting.some(node => node.type === 'Button'));
 });
@@ -371,7 +371,7 @@ test('database: the environment fixes the server, setup asks only for the admini
         mode: 'environment',
         host: 'db.example.com',
         port: 5433,
-        role: 'archivar',
+        role: 'mediatheka',
         database: 'archive',
       },
       form: { host: '', port: '5432', username: 'postgres', password: '' },
@@ -389,7 +389,7 @@ test('database: the environment fixes the server, setup asks only for the admini
     ['Administrator name', 'Administrator password'],
   );
   const codes = tree.filter(node => node.type === 'code').map(text);
-  assert.deepEqual(codes, ['db.example.com:5433', 'archivar', 'archive']);
+  assert.deepEqual(codes, ['db.example.com:5433', 'mediatheka', 'archive']);
   assert.deepEqual(
     Object.keys(
       setup.validateDatabase({ host: '', port: '', username: 'postgres', password: 'x' }, true),

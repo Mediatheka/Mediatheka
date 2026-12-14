@@ -45,7 +45,7 @@ export function OriginSettings() {
     <SettingsRow
       label="Web addresses"
       htmlFor="origin-new"
-      help="The addresses you open YouTube Archivar at. Requests sent to any other address fail the host and CSRF checks. Setup recorded the address it ran at."
+      help="The addresses you open Mediatheka at. Requests sent to any other address fail the host and CSRF checks. Setup recorded the address it ran at."
       states={[row.state]}
       detail={loadError || undefined}
     >

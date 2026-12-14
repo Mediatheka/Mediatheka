@@ -13,7 +13,7 @@ function unavailable(c: Context) {
 	c.header(SETUP_HEADER, "1");
 	c.header("Cache-Control", "no-store");
 	c.header("Retry-After", "5");
-	return c.json({ detail: "YouTube Archivar is not set up yet. Open the web UI to set it up." }, 503);
+	return c.json({ detail: "Mediatheka is not set up yet. Open the web UI to set it up." }, 503);
 }
 
 /**

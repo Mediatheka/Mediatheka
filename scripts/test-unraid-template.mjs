@@ -110,7 +110,7 @@ export function checkTemplate(xml, envSource) {
 	assert.equal(template.elements.Name, 'mediatheka');
 	assert.equal(template.elements.Repository, 'ghcr.io/mediatheka/mediatheka:latest');
 	assert.equal(template.elements.Project, 'https://mediatheka.eu/');
-	assert.equal(template.elements.TemplateURL, `https://raw.githubusercontent.com/Mediatheka/mediatheka/main/${TEMPLATE}`);
+	assert.equal(template.elements.TemplateURL, `https://raw.githubusercontent.com/Mediatheka/Mediatheka/main/${TEMPLATE}`);
 	assert.doesNotMatch(xml, /UNDECIDED|youtube[-_ ]?archivar/i);
 	assert.match(
 		template.elements.Overview.split('. ')[0],

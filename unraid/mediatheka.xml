@@ -15,18 +15,18 @@
 <Container version="2">
 	<Name>mediatheka</Name>
 	<Repository>ghcr.io/mediatheka/mediatheka:latest</Repository>
-	<Registry>https://github.com/Mediatheka/mediatheka/pkgs/container/mediatheka</Registry>
+	<Registry>https://github.com/Mediatheka/Mediatheka/pkgs/container/mediatheka</Registry>
 	<Network>bridge</Network>
 	<Privileged>false</Privileged>
 	<Shell>bash</Shell>
-	<Support>https://github.com/Mediatheka/mediatheka/issues</Support>
+	<Support>https://github.com/Mediatheka/Mediatheka/issues</Support>
 	<Project>https://mediatheka.eu/</Project>
 	<Overview>Requires a PostgreSQL 18 server and its administrator login (for example the postgres user). Self-hosted YouTube library: archive videos, subscribe to channels and playlists, and search and play the saved media in the browser. Each account keeps its own watch history and channel follows. After Apply, open the Web UI: the setup checks the two folders, creates its own database with the administrator login (used once, never stored) and your first administrator account. An existing TubeArchivist video folder can be added with the filesystem rescan.</Overview>
 	<Category>Downloaders: MediaApp:Video</Category>
 	<WebUI>http://[IP]:[PORT:8000]/</WebUI>
-	<TemplateURL>https://raw.githubusercontent.com/Mediatheka/mediatheka/main/unraid/mediatheka.xml</TemplateURL>
-	<Icon>https://raw.githubusercontent.com/Mediatheka/mediatheka/main/frontend/public/favicon/android-chrome-512x512.png</Icon>
-	<Requires>A PostgreSQL 18 server and its administrator login, typed once in the setup at the first start. Install notes: https://github.com/Mediatheka/mediatheka/blob/main/docs/unraid.md</Requires>
+	<TemplateURL>https://raw.githubusercontent.com/Mediatheka/Mediatheka/main/unraid/mediatheka.xml</TemplateURL>
+	<Icon>https://raw.githubusercontent.com/Mediatheka/Mediatheka/main/frontend/public/favicon/android-chrome-512x512.png</Icon>
+	<Requires>A PostgreSQL 18 server and its administrator login, typed once in the setup at the first start. Install notes: https://github.com/Mediatheka/Mediatheka/blob/main/docs/unraid.md</Requires>
 	<ExtraParams>--user 99:100</ExtraParams>
 	<PostArgs/>
 	<Config Name="Web UI port" Target="8000" Default="8000" Mode="tcp" Description="Port of the web UI and API, including the setup at the first start." Type="Port" Display="always" Required="true" Mask="false">8000</Config>

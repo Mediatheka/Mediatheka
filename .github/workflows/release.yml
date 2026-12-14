@@ -1,0 +1,54 @@
+name: Release
+on:
+  workflow_dispatch:
+    inputs:
+      digest:
+        description: Verified edge digest including sha256 prefix
+        required: true
+        type: string
+      tag:
+        description: Release tag (vYYYY.MM.DD or vYYYY.MM.DD.N)
+        required: true
+        type: string
+
+permissions: {}
+jobs:
+  release:
+    if: github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main'
+    concurrency: mediatheka-publish
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      packages: write
+      actions: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      IMAGE: ghcr.io/mediatheka/mediatheka
+      DIGEST: ${{ inputs.digest }}
+      TAG: ${{ inputs.tag }}
+    steps:
+      - name: Verify the selected main build and release date
+        run: |
+          [[ $DIGEST =~ ^sha256:[0-9a-f]{64}$ ]]
+          [[ $TAG =~ ^v([0-9]{4}\.[0-9]{2}\.[0-9]{2})(\.[1-9][0-9]*)?$ ]]
+          test "${BASH_REMATCH[1]}" = "$(date -u +%Y.%m.%d)"
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          run=$(gh run list --workflow ci.yml --branch main --commit "$GITHUB_SHA" --event push --limit 1 --json databaseId,attempt,conclusion)
+          build=$(jq -er '.[0] | select(.conclusion == "success") | "build-\(.databaseId)-\(.attempt)"' <<< "$run")
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          for ref in edge "$build"; do
+            test "$(docker buildx imagetools inspect "$IMAGE:$ref" | awk '/^Digest:/ {print $2}')" = "$DIGEST"
+          done
+          docker pull "$IMAGE@$DIGEST"
+          test "$(docker image inspect "$IMAGE@$DIGEST" --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}')" = "linux/amd64 $GITHUB_SHA"
+      - name: Promote without rebuilding
+        run: |
+          test "$(gh api "repos/$GH_REPO/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/$TAG" -f sha="$GITHUB_SHA" --silent
+          for ref in "$TAG" latest; do
+            docker buildx imagetools create --prefer-index=false --tag "$IMAGE:$ref" "$IMAGE@$DIGEST"
+            test "$(docker buildx imagetools inspect "$IMAGE:$ref" | awk '/^Digest:/ {print $2}')" = "$DIGEST"
+          done
+          gh release create "$TAG" --verify-tag --title "Mediatheka $TAG" --notes "Container image $IMAGE@$DIGEST" --generate-notes

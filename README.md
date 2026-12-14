@@ -201,6 +201,19 @@ The tool versions are pinned in `.mise.toml`; `mise install` installs them.
   `contract/README.md`.
 
 
+## Development and releases
+
+Development happens on [GitHub](https://github.com/Mediatheka/Mediatheka).
+Open pull requests against `main`. GitHub Actions checks the web UI, tests the server against PostgreSQL 18
+and replays the recorded HTTP contract against the Linux AMD64 image. Pull requests cannot publish images.
+
+After these checks pass on `main`, the publisher uploads the tested image to
+`ghcr.io/mediatheka/mediatheka` with a unique build tag and the moving `edge` tag.
+Use `edge` only for testing. The [Release workflow](.github/workflows/release.yml) takes the tested
+`sha256:` digest and a UTC release tag (`vYYYY.MM.DD` or `vYYYY.MM.DD.N`). It verifies that the image
+matches both the successful build and the current tip of `main`, then promotes the same digest to the
+release tag and `latest` without rebuilding. Publishing an image does not update running installations.
+
 ## Licence and attribution
 
 Licensed under GPL-3.0; see [LICENSE](LICENSE).

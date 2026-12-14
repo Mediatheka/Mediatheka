@@ -80,7 +80,7 @@ export class EnvError extends Error {
 	}
 }
 
-const INSTALLATION = "https://github.com/Mediatheka/mediatheka#install";
+const INSTALLATION = "https://github.com/Mediatheka/Mediatheka#install";
 /** The start without any web address and without setup to record one. */
 export const MISSING_APP_HOST = `APP_HOST: expected to be set, see ${INSTALLATION}`;
 

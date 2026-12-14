@@ -7,6 +7,7 @@
 # Environment:
 #   REPLAY_SERVER_IMAGE    server image (Dockerfile.server) to replay instead of the source; it serves on port 8000
 #   REPLAY_DOCKER_NETWORK  Docker network shared with this shell and PostgreSQL, required with REPLAY_SERVER_IMAGE
+#   REPLAY_LOOPBACK       set to 1 when the client runs on the Docker host outside the network
 #   REPLAY_SERVER_PORT     port of the server from source (default 8001)
 #   REPLAY_DB_PREFIX       database name prefix (default disposable_replay); <prefix>_server is dropped and recreated
 #   POSTGRES_HOST, POSTGRES_PORT, POSTGRES_USER, POSTGRES_PASSWORD
@@ -128,13 +129,23 @@ start_source() {
 # bind mounts the shared builder daemon's host does not have.
 start_image() {
 	local database=$1
+	local -a ports=()
 	SERVER_URL="http://mediatheka:8000"
+	if [[ "${REPLAY_LOOPBACK:-}" == 1 ]]; then
+		ports=(-p 127.0.0.1::8000)
+	fi
 	docker rm -f "$SERVER_CONTAINER" >/dev/null 2>&1 || true
-	docker run -d --name "$SERVER_CONTAINER" --network "$REPLAY_DOCKER_NETWORK" --network-alias mediatheka \
+	docker run -d "${ports[@]}" --name "$SERVER_CONTAINER" --network "$REPLAY_DOCKER_NETWORK" --network-alias mediatheka \
 		--user 99:100 --tmpfs /cache:mode=1777 --tmpfs /videos:mode=1777 \
 		-e POSTGRES_HOST -e POSTGRES_PORT -e POSTGRES_USER -e POSTGRES_PASSWORD -e POSTGRES_DB="$database" \
 		-e APP_HOST="$APP_HOST_URL" -e APP_USERNAME="$ADMIN_USER" -e APP_PASSWORD="$ADMIN_PASSWORD" -e TZ=UTC \
 		"$REPLAY_SERVER_IMAGE" >/dev/null
+	if [[ "${REPLAY_LOOPBACK:-}" == 1 ]]; then
+		local endpoint
+		endpoint=$(docker port "$SERVER_CONTAINER" 8000/tcp)
+		[[ $endpoint =~ ^127[.]0[.]0[.]1:[0-9]+$ ]] || return 1
+		SERVER_URL="http://localhost:${endpoint##*:}"
+	fi
 	wait_for_health "$SERVER_URL" server_container_running
 	docker exec -i "$SERVER_CONTAINER" bash -s -- /videos /cache <"$REPO_DIR/contract/seed/install-media.sh"
 }

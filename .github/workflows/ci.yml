@@ -1,0 +1,153 @@
+name: Server
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  checks:
+    name: ${{ matrix.check }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [frontend, server, image]
+    services:
+      postgres:
+        image: ${{ matrix.check != 'frontend' && 'postgres:18.6-trixie' || '' }}
+        env:
+          POSTGRES_USER: ci_admin
+          POSTGRES_PASSWORD: ci-admin-only-password
+          POSTGRES_DB: postgres
+        options: >-
+          --health-cmd "pg_isready -U ci_admin -d postgres"
+          --health-interval 5s --health-timeout 5s --health-retries 12
+    env:
+      PG_ADMIN_USER: ci_admin
+      PG_ADMIN_PASSWORD: ci-admin-only-password
+      PG_ADMIN_DB: postgres
+      POSTGRES_USER: app
+      POSTGRES_PASSWORD: test-only-password
+      POSTGRES_PORT: '5432'
+      POSTGRES_DB: mediatheka
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38 # v6
+        with:
+          node-version: '24.21.0'
+          package-manager-cache: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6
+        if: matrix.check != 'image'
+        with:
+          python-version: '3.14.7'
+      - if: matrix.check != 'image'
+        run: python -m pip install -r requirements-dev.txt
+      - name: Check web UI, packaging and documentation
+        if: matrix.check == 'frontend'
+        run: |
+          npm ci --prefix frontend
+          python scripts/test-build-version.py
+          python scripts/test-resolve-yt-dlp.py
+          python scripts/test-format-presets.py
+          node scripts/test-server-run.mjs
+          node scripts/test-frontend-format.mjs
+          node scripts/test-unraid-template.mjs
+          pre-commit run --all-files
+          npm run --prefix frontend check:reachability
+          npm run --prefix frontend build
+          node --test frontend/tests/*.mjs
+      - name: Prepare disposable PostgreSQL databases
+        if: matrix.check != 'frontend'
+        env:
+          DB_CONTAINER: ${{ job.services.postgres.id }}
+        run: |
+          host=$(docker inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}}{{end}}' "$DB_CONTAINER")
+          test -n "$host"
+          echo "POSTGRES_HOST=$host" >> "$GITHUB_ENV"
+          export PGPASSWORD="$PG_ADMIN_PASSWORD"
+          admin=(psql -h "$host" -U ci_admin -v ON_ERROR_STOP=1)
+          "${admin[@]}" -d postgres -c "CREATE ROLE app LOGIN PASSWORD 'test-only-password' NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS;"
+          for db in mediatheka disposable_server_test; do
+            "${admin[@]}" -d postgres -c "CREATE DATABASE $db OWNER app;"
+            "${admin[@]}" -d "$db" -c 'CREATE EXTENSION pg_trgm;'
+          done
+          "${admin[@]}" -d postgres -c "COMMENT ON DATABASE disposable_server_test IS 'mediatheka disposable test database';"
+      - name: Test server, startup and Django conversion
+        if: matrix.check == 'server'
+        run: bash scripts/ci-server.sh
+      - uses: docker/setup-buildx-action@f87e5991a6d7451dcb8d9637bfbc97413f497069 # v4
+        if: matrix.check == 'image'
+      - name: Identify build
+        if: matrix.check == 'image'
+        id: version
+        run: echo "value=$(python3 scripts/build-version.py "$(git show -s --format=%cI HEAD)" "$GITHUB_RUN_ID")" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
+        if: matrix.check == 'image'
+        with:
+          context: .
+          file: Dockerfile.server
+          platforms: linux/amd64
+          load: true
+          tags: mediatheka:candidate
+          build-args: |
+            APP_BUILD_VERSION=${{ steps.version.outputs.value }}
+            APP_BUILD_REVISION=${{ github.sha }}
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+      - name: Replay the recorded HTTP contract
+        if: matrix.check == 'image'
+        env:
+          REPLAY_SERVER_IMAGE: mediatheka:candidate
+          REPLAY_DOCKER_NETWORK: ${{ job.services.postgres.network }}
+          REPLAY_LOOPBACK: '1'
+        run: |
+          docker run --rm --entrypoint python "$REPLAY_SERVER_IMAGE" -c 'import mutagen.mp4, yt_dlp, yt_dlp_plugins.extractor.getpot_bgutil_http'
+          docker run --rm --entrypoint bash "$REPLAY_SERVER_IMAGE" -ec '
+            for tool in psql pg_dump pg_restore; do "$tool" --version | grep -Eq " 18([.]|$)"; done
+            for tool in ffmpeg ffprobe deno node bun; do command -v "$tool"; done'
+          bash contract/replay.sh
+          if [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF" == refs/heads/main ]]; then
+            docker save "$REPLAY_SERVER_IMAGE" -o "$RUNNER_TEMP/image.tar"
+          fi
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        if: matrix.check == 'image' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+        with:
+          name: image
+          path: ${{ runner.temp }}/image.tar
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    needs: checks
+    if: github.repository == 'Mediatheka/mediatheka' && github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      packages: write
+    concurrency: mediatheka-publish
+    steps:
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          name: image
+      - name: Publish the tested image to GHCR
+        env:
+          GH_TOKEN: ${{ github.token }}
+          IMAGE: ghcr.io/mediatheka/mediatheka
+        run: |
+          docker load -i image.tar
+          test "$(docker inspect mediatheka:candidate --format '{{.Os}}/{{.Architecture}} {{index .Config.Labels "org.opencontainers.image.revision"}}')" = "linux/amd64 $GITHUB_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/commits/main" --jq .sha)" = "$GITHUB_SHA"
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          docker tag mediatheka:candidate "$IMAGE:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker push "$IMAGE:build-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          docker tag mediatheka:candidate "$IMAGE:edge"
+          docker push "$IMAGE:edge"
+          docker image inspect "$IMAGE:edge" --format '{{index .RepoDigests 0}}' >> "$GITHUB_STEP_SUMMARY"

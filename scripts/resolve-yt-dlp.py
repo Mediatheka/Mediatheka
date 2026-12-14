@@ -3,6 +3,7 @@
 
 import json
 import re
+import sys
 import urllib.request
 
 
@@ -20,6 +21,9 @@ def release_version(release):
 
 
 if __name__ == "__main__":
+    if sys.argv[1:] == ["--stdin"]:
+        print(release_version(json.load(sys.stdin)))
+        sys.exit(0)
     request = urllib.request.Request(
         "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest",
         headers={

@@ -63,6 +63,15 @@ jobs:
           npm run --prefix frontend check:reachability
           npm run --prefix frontend build
           node --test frontend/tests/*.mjs
+      - name: Match the database client to PostgreSQL 18
+        if: matrix.check != 'frontend'
+        run: |
+          if ! test -x /usr/lib/postgresql/18/bin/pg_dump; then
+            sudo /usr/share/postgresql-common/pgdg/apt.postgresql.org.sh -y
+            sudo apt-get install -y --no-install-recommends postgresql-client-18
+          fi
+          /usr/lib/postgresql/18/bin/pg_dump --version | grep -E ' 18[.]'
+          echo /usr/lib/postgresql/18/bin >> "$GITHUB_PATH"
       - name: Prepare disposable PostgreSQL databases
         if: matrix.check != 'frontend'
         env:
@@ -74,11 +83,11 @@ jobs:
           export PGPASSWORD="$PG_ADMIN_PASSWORD"
           admin=(psql -h "$host" -U ci_admin -v ON_ERROR_STOP=1)
           "${admin[@]}" -d postgres -c "CREATE ROLE app LOGIN PASSWORD 'test-only-password' NOSUPERUSER NOCREATEROLE NOCREATEDB NOREPLICATION NOBYPASSRLS;"
-          for db in mediatheka disposable_server_test; do
+          for db in disposable_server_test disposable_server_test_{1..4}; do
             "${admin[@]}" -d postgres -c "CREATE DATABASE $db OWNER app;"
             "${admin[@]}" -d "$db" -c 'CREATE EXTENSION pg_trgm;'
+            "${admin[@]}" -d postgres -c "COMMENT ON DATABASE $db IS 'mediatheka disposable test database';"
           done
-          "${admin[@]}" -d postgres -c "COMMENT ON DATABASE disposable_server_test IS 'mediatheka disposable test database';"
       - name: Test server, startup and Django conversion
         if: matrix.check == 'server'
         run: bash scripts/ci-server.sh
@@ -87,9 +96,11 @@ jobs:
       - name: Identify build
         if: matrix.check == 'image'
         id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
           version=$(python3 scripts/build-version.py "$(git show -s --format=%cI HEAD)" "$GITHUB_RUN_ID")
-          ytdlp=$(python3 scripts/resolve-yt-dlp.py)
+          ytdlp=$(gh api repos/yt-dlp/yt-dlp/releases/latest | python3 scripts/resolve-yt-dlp.py --stdin)
           echo "value=$version" >> "$GITHUB_OUTPUT"
           echo "ytdlp=$ytdlp" >> "$GITHUB_OUTPUT"
       - uses: docker/build-push-action@c3c9e263c25d99ce0380d002d59b67737d91b0dc # v7
@@ -118,7 +129,7 @@ jobs:
           docker run --rm --entrypoint python "$REPLAY_SERVER_IMAGE" -c 'import mutagen.mp4, yt_dlp, yt_dlp_plugins.extractor.getpot_bgutil_http'
           docker run --rm --entrypoint bash "$REPLAY_SERVER_IMAGE" -ec '
             for tool in psql pg_dump pg_restore; do "$tool" --version | grep -Eq " 18([.]|$)"; done
-            for tool in ffmpeg ffprobe deno node bun; do command -v "$tool"; done'
+            ffmpeg -version >/dev/null; ffprobe -version >/dev/null; deno --version; bun --version'
           bash contract/replay.sh
           if [[ "$GITHUB_EVENT_NAME" != pull_request && "$GITHUB_REF" == refs/heads/main ]]; then
             docker save "$REPLAY_SERVER_IMAGE" -o "$RUNNER_TEMP/image.tar"

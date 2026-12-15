@@ -181,8 +181,8 @@ def stable_state(publication, approved, prior, build):
 		require(release['tag_name'] == version and release['name'] == release_title(version)
 				and release['body'] == release_notes(approved)
 				and release['draft'] is False and release['prerelease'] is False, 'Reserved GitHub release conflicts')
-		commitish = release.get('target_commitish') or ''
-		require(not re.fullmatch(REVISION, commitish) or commitish == revision, 'GitHub release target conflicts')
+		target = release.get('target_commitish') or ''
+		require(not re.fullmatch(REVISION, target) or target == revision, 'GitHub release target conflicts')
 		require(latest_release is not None and latest_release['id'] == release['id'],
 				'Latest GitHub release has advanced or changed')
 	elif prior_version is None:

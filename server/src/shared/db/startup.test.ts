@@ -147,7 +147,7 @@ function backend(name: string, connect: () => Promise<Database>): Backend {
 
 const pglite = backend("PGlite", () => createPgliteDatabase());
 const postgres = postgresUrl
-	? backend("PostgreSQL as the restricted role", async () => connectPostgres(settingsFrom(postgresUrl)))
+	? backend("PostgreSQL as the restricted role", async () => connectPostgres(settingsFrom(postgresUrl), { max: 1 }))
 	: undefined;
 const backends = postgres ? [pglite, postgres] : [pglite];
 
@@ -501,6 +501,9 @@ describe.skipIf(!postgres)("PostgreSQL 18 under the restricted role", () => {
 		await resetDatabase(holder);
 		const contender = await backend.open();
 		const watcher = await backend.open();
+		// The contender's pool has one connection, so its migration must wait on this backend.
+		const [pid] = await strings(contender, sql`SELECT pg_backend_pid()::text AS value`);
+		if (!pid) throw new Error("could not identify the contender's PostgreSQL session");
 		let release = () => {};
 		const held = new Promise<void>((resolve) => {
 			release = resolve;
@@ -514,21 +517,31 @@ describe.skipIf(!postgres)("PostgreSQL 18 under the restricted role", () => {
 			locked();
 			await held;
 		});
-		await lockTaken;
-		const waiting = migrateAtStartup(contender);
-		let waiter: string | undefined;
-		for (let attempt = 0; attempt < 50 && waiter === undefined; attempt++) {
-			[waiter] = await strings(
-				watcher,
-				sql`SELECT pid::text AS value FROM pg_locks WHERE locktype = 'advisory' AND NOT granted`,
-			);
-			if (waiter === undefined) await new Promise((resolve) => setTimeout(resolve, 50));
+		await Promise.race([lockTaken, holding]);
+		// The server can deliver its FATAL response before pg_terminate_backend returns.
+		const waiting = migrateAtStartup(contender).then(
+			() => undefined,
+			(error: unknown) => error,
+		);
+		try {
+			let waiter: string | undefined;
+			for (let attempt = 0; attempt < 50 && waiter === undefined; attempt++) {
+				[waiter] = await strings(
+					watcher,
+					sql`SELECT pid::text AS value FROM pg_locks
+						WHERE pid = ${Number(pid)} AND locktype = 'advisory' AND NOT granted`,
+				);
+				if (waiter === undefined) await new Promise((resolve) => setTimeout(resolve, 50));
+			}
+			expect(waiter).toBe(pid);
+			expect(await watcher.rows(sql`SELECT pg_terminate_backend(${Number(waiter)}, 5000) AS terminated`)).toEqual([
+				{ terminated: true },
+			]);
+		} finally {
+			release();
+			await Promise.all([holding, waiting]);
 		}
-		expect(waiter).toBeDefined();
-		await watcher.rows(sql`SELECT pg_terminate_backend(${Number(waiter)})`);
-		release();
-		await holding;
-		await expect(waiting).rejects.toThrow();
+		expect(await waiting).toMatchObject({ code: "57P01" });
 		expect(await publicTables(watcher)).toEqual([]);
 		expect(await migrateAtStartup(watcher)).toEqual({ state: "empty" });
 	});

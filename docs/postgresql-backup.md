@@ -57,9 +57,10 @@ link, and every tool reads the one file that was checked.
 The restore is one transaction: `psql` runs the script of `pg_restore --single-transaction --clean --if-exists`
 after dropping schema `pgboss` (pg-boss's partitions cannot be cleaned object by object); large objects get no
 transaction of their own, and the script's final `COMMIT` reaches `psql` only once `pg_restore` exited cleanly. Any
-error leaves the database unchanged. While it runs, the database's connection limit admits only the sessions already
-counted (the restore's check session among them) and `psql`, so a process that reconnects cannot get in; `psql` checks the database, the server version
-and that no other client is connected right before the first change, and the previous limit is restored afterwards.
+error leaves the database unchanged. The restore temporarily sets the database's connection limit to two, one slot
+for the check session and one for `psql`. If a reconnecting client takes the second slot, `psql` cannot connect.
+PostgreSQL superusers can bypass the limit, so `psql` checks the target, the server version and that no other client
+is connected right before the first change. The previous connection limit is restored afterwards.
 This needs the application role to own the database. If the command is killed midway, the database administrator
 resets the limit (`ALTER DATABASE mediatheka CONNECTION LIMIT -1`, or the earlier value). Errors are reported as
 SQLSTATE codes and tool errors only, never the failing row: the dump holds API tokens, sessions and secrets.

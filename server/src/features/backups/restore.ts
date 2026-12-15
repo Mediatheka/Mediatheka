@@ -323,13 +323,8 @@ async function restoreOpened(
 	try {
 		const fence = await checkTarget(database, postgres, generation, listed.stdout);
 		await checked?.();
-		// Every session the server counts against the limit (this one, autovacuum, a superuser's) plus psql's.
-		const [sessions] = z
-			.array(countRow)
-			.parse(
-				await database.rows(sql`SELECT count(*) AS count FROM pg_stat_activity WHERE datname = current_database()`),
-			);
-		const fenceLimit = (sessions?.count ?? 1) + 1;
+		// Reserve slots for the check and psql. A transient backend must not leave a spare slot.
+		const fenceLimit = 2;
 		await setConnectionLimit(database, postgres.POSTGRES_DB, fenceLimit).catch((error: unknown) => {
 			if (error instanceof RestoreError) throw error;
 			throw new RestoreError(

@@ -20,9 +20,11 @@ import {
 	dumpTables,
 	parseRestoreArgs,
 	RestoreError,
+	type RestoreOptions,
 	restoreBackup,
 } from "./restore.ts";
 import { createBackups } from "./service.ts";
+import { connectionArgs } from "./tools.ts";
 
 // Ported from django:appsettings/tests/test_postgres_backup_integration.py and the refusals of
 // config/management/commands/restore_backup.py, plus the generation rule of the server migration design.
@@ -138,7 +140,6 @@ const adminPassword = process.env.PG_ADMIN_PASSWORD;
 const adminDb = process.env.PG_ADMIN_DB;
 const ENTRY = join(import.meta.dirname, "..", "..", "index.ts");
 const SERVER = join(import.meta.dirname, "..", "..", "..");
-const sleepMs = (ms: number) => new Promise((done) => setTimeout(done, ms));
 
 describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backups on PostgreSQL 18", () => {
 	const suffix = randomUUID().replaceAll("-", "").slice(0, 10);
@@ -243,6 +244,29 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 	const connectionLimit = async (database: string) =>
 		Number((await admin`SELECT datconnlimit FROM pg_database WHERE datname = ${database}`)[0]?.datconnlimit);
 
+	async function withConnectionLimit(database: string, limit: number, work: () => Promise<void>) {
+		const previousLimit = await connectionLimit(database);
+		await admin.unsafe(`ALTER DATABASE "${database}" CONNECTION LIMIT ${limit}`);
+		try {
+			await work();
+			expect(await connectionLimit(database)).toBe(limit);
+		} finally {
+			await admin.unsafe(`ALTER DATABASE "${database}" CONNECTION LIMIT ${previousLimit}`);
+		}
+	}
+
+	async function expectNoClients(database: string) {
+		await waitFor(
+			async () => {
+				const rows = await admin`SELECT pid FROM pg_stat_activity
+				WHERE datname = ${database} AND backend_type = 'client backend'`;
+				return rows.length === 0 ? true : undefined;
+			},
+			`all clients to disconnect from ${database}`,
+			5_000,
+		);
+	}
+
 	/** pg_dump of a database with extra options, stored under a backup name. */
 	function rawDump(database: string, filename: string, options: string[]) {
 		const result = spawnSync(
@@ -319,11 +343,14 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 	});
 
 	it("refuses while another client is connected and changes nothing", async () => {
-		await withDatabase(names.source, async (db) => {
-			await db.rows(sql`UPDATE task_schedule SET task_config = '{"rotate": 7}' WHERE name = 'run_backup'`);
-			const result = restore(names.source);
-			expect(result.code).toBe(1);
-			expect(result.stderr).toMatch(/Restore refused: 1 other database client connected/);
+		await withConnectionLimit(names.source, 40, async () => {
+			await withDatabase(names.source, async (db) => {
+				await db.rows(sql`UPDATE task_schedule SET task_config = '{"rotate": 7}' WHERE name = 'run_backup'`);
+				const result = restore(names.source);
+				expect(result.code).toBe(1);
+				expect(result.stderr).toMatch(/Restore refused: 1 other database client connected/);
+			});
+			await expectNoClients(names.source);
 		});
 		expect(await rotateOf(names.source)).toBe("7");
 	});
@@ -384,63 +411,81 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 		}
 	});
 
-	const restoreWith = (
-		hooks: { checked?: () => Promise<void>; fenced?: () => Promise<void> },
-		log = (_: string) => {},
-	) =>
+	const restoreWith = (options: Partial<Pick<RestoreOptions, "checked" | "fenced" | "log" | "postgres">>) =>
 		restoreBackup(
 			{ filename: dump, targetDatabase: names.source, quiesced: true },
-			{ cacheDir, postgres: settings(names.source), subprocessEnv, log, ...hooks },
+			{ cacheDir, postgres: settings(names.source), subprocessEnv, log: () => {}, ...options },
 		);
 
 	it("admits no further session while it restores, and puts the connection limit back", async () => {
-		await admin.unsafe(`ALTER DATABASE "${names.source}" CONNECTION LIMIT 40`);
-		let refusal = "";
-		const error = await restoreWith({
-			fenced: async () => {
-				// The check's session holds one slot, psql gets the other.
-				expect(await connectionLimit(names.source)).toBe(2);
-				// The second slot is psql's: a worker taking it first leaves the restore no connection at all.
-				const worker = postgres({ ...postgresOptions(names.source), max: 1 });
-				await worker`SELECT 1`;
-				const late = postgres({ ...postgresOptions(names.source), max: 1 });
-				refusal = await late`SELECT 1`.then(
-					() => "connected",
-					(caught: Error) => caught.message,
-				);
-				await late.end();
-				// Holds its slot until psql has tried.
-				setTimeout(() => void worker.end(), 5_000);
-			},
-		}).catch((caught: unknown) => caught);
-		expect(refusal).toMatch(/too many connections for database/);
-		expect(error).toBeInstanceOf(RestoreError);
-		expect((error as Error).message).toMatch(/PostgreSQL restore failed/);
-		expect(await connectionLimit(names.source)).toBe(40);
+		await withConnectionLimit(names.source, 40, async () => {
+			const worker = postgres({ ...postgresOptions(names.source), max: 1 });
+			// A WAL sender appears in pg_stat_activity but consumes no slot in the database's connection limit.
+			const replication = postgres({
+				...postgresOptions(names.source),
+				username: adminUser,
+				password: adminPassword,
+				max: 1,
+				fetch_types: false,
+				connection: { replication: "database" },
+			});
+			try {
+				expect(
+					await replication`SELECT backend_type FROM pg_stat_activity WHERE pid = pg_backend_pid()`.simple(),
+				).toEqual([{ backend_type: "walsender" }]);
+				await expect(
+					restoreWith({
+						checked: async () => {
+							// The worker takes psql's slot after the initial check and holds it through the restore.
+							await worker`SELECT 1`;
+						},
+						fenced: async () => {
+							expect(await connectionLimit(names.source)).toBe(2);
+							// Unlike the application pool, psql makes one connection attempt.
+							const late = spawnSync("psql", ["-X", ...connectionArgs(settings(names.source)), "-c", "SELECT 1"], {
+								env: { ...subprocessEnv, PGPASSWORD: base.POSTGRES_PASSWORD, LC_ALL: "C" },
+								encoding: "utf8",
+								timeout: 10_000,
+							});
+							expect(late.status).toBe(2);
+							expect(late.stderr).toMatch(/too many connections for database/);
+						},
+					}),
+				).rejects.toThrow("PostgreSQL restore failed");
+			} finally {
+				await Promise.all([worker.end(), replication.end()]);
+			}
+			await expectNoClients(names.source);
+		});
 		expect(await rotateOf(names.source)).toBe("7");
-		await sleepMs(5_500);
-		await admin.unsafe(`ALTER DATABASE "${names.source}" CONNECTION LIMIT -1`);
 	});
 
 	it("checks for other clients on psql's own connection right before the first change", async () => {
 		const logged: string[] = [];
-		const error = await restoreWith(
-			{
-				// A worker that reconnects right after the client check: psql's own check inside the transaction sees it.
-				checked: async () => {
-					const intruder = postgres({ ...postgresOptions(names.source), max: 1 });
-					await intruder`SELECT 1`;
-					setTimeout(() => void intruder.end(), 5_000);
-				},
-			},
-			(line) => logged.push(line),
-		).catch((caught: unknown) => caught);
+		const intruder = postgres({ ...postgresOptions(names.source), max: 1 });
+		try {
+			await expect(
+				restoreWith({
+					// PostgreSQL admits the administrator regardless of the connection limit.
+					postgres: {
+						...settings(names.source),
+						POSTGRES_USER: adminUser as string,
+						POSTGRES_PASSWORD: adminPassword as string,
+					},
+					// A worker reconnects after the first client check. psql sees it inside the transaction.
+					checked: async () => {
+						await intruder`SELECT 1`;
+					},
+					log: (line) => logged.push(line),
+				}),
+			).rejects.toThrow("another database client connected before the restore began");
+		} finally {
+			await intruder.end();
+		}
 		expect(logged).toEqual([expect.stringMatching(/^psql:<stdin>:\d+: ERROR: {2}YA001$/)]);
-		expect(error).toBeInstanceOf(RestoreError);
-		expect((error as Error).message).toMatch(/another database client connected before the restore began/);
 		expect(await connectionLimit(names.source)).toBe(-1);
+		await expectNoClients(names.source);
 		expect(await rotateOf(names.source)).toBe("7");
-		await sleepMs(5_500);
 	});
 
 	it("rolls back a late failure after large objects and keeps the queue and data", { timeout: 120_000 }, async () => {
@@ -503,10 +548,13 @@ describe.skipIf(!url || !adminUser || !adminPassword || !adminDb)("native backup
 	});
 
 	it("restores into its own generation", async () => {
-		const result = restore(names.source);
-		expect(result.stderr).toBe("");
-		expect(result.code).toBe(0);
-		expect(result.stdout).toContain(`restored ${dump} (rewrite database) into ${names.source}`);
+		await withConnectionLimit(names.source, 40, async () => {
+			const result = restore(names.source);
+			expect(result.stderr).toBe("");
+			expect(result.code).toBe(0);
+			expect(result.stdout).toContain(`restored ${dump} (rewrite database) into ${names.source}`);
+			await expectNoClients(names.source);
+		});
 		expect(await rotateOf(names.source)).toBe("3");
 	});
 

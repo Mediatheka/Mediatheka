@@ -1,6 +1,7 @@
 import { ChevronDownIcon, type LucideIcon } from 'lucide-react';
 import { MENU_CHOICES, type PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
+import { useCoarsePointer } from '../lib/buttonSize';
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -17,6 +18,7 @@ export function PresetMenu({
   disabled,
   onSelect,
   compact = false,
+  className,
   admin = false,
 }: {
   label: string;
@@ -26,14 +28,17 @@ export function PresetMenu({
   onSelect: (choice: PresetChoice) => void;
   /** Marks the trigger as an administrator-only action, which uses the secondary look. */
   compact?: boolean;
+  className?: string;
   admin?: boolean;
 }) {
+  const iconSize = useCoarsePointer() ? 'icon-lg' : 'icon-sm';
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
           variant={admin ? 'secondary' : 'default'}
-          size={compact ? 'icon-sm' : 'default'}
+          className={className}
+          size={compact ? iconSize : 'default'}
           title={compact ? label : undefined}
           disabled={disabled}
           aria-label={ariaLabel}

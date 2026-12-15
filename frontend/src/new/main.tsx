@@ -292,6 +292,7 @@ const router = createBrowserRouter([
           ...(import.meta.env.DEV
             ? [
                 { path: 'dummy', lazy: () => import('./pages/Dummy') },
+                { path: 'dummy/control-bar', lazy: () => import('./pages/DummyControlBar') },
                 { path: 'dummy/headers', lazy: () => import('./pages/DummyHeaders') },
                 { path: 'dummy/audiobooks', lazy: () => import('./pages/DummyAudiobooks') },
               ]

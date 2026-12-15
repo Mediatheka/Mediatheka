@@ -5,6 +5,7 @@ import type { VideoType } from '../../pages/Home';
 import { publishedAt } from '../lib/videoMetadata';
 import { duration } from '../videoMetadata';
 import { Button } from '../ui/button';
+import { useCoarsePointer } from '../lib/buttonSize';
 import { Tooltip, TooltipTrigger, TooltipContent, TooltipProvider } from '../ui/tooltip';
 import { Badge } from '../ui/badge';
 import { NativeSelect } from '../ui/native-select';
@@ -25,14 +26,14 @@ function Action({
   pressed?: boolean;
   expanded?: boolean;
 }) {
+  const coarse = useCoarsePointer();
   return (
     <Tooltip>
       <TooltipTrigger asChild>
         <Button
           type="button"
           variant="secondary"
-          size="icon-sm"
-          className="pointer-coarse:size-10"
+          size={coarse ? 'icon-lg' : 'icon-sm'}
           aria-label={label}
           aria-pressed={pressed}
           aria-expanded={expanded}
@@ -114,7 +115,7 @@ export function ActivityDraft({ videos }: { videos: VideoType[] }) {
           max="100"
           value={sample}
           aria-valuetext={sample + '%'}
-          className="h-6 min-w-0 flex-1 cursor-pointer accent-primary"
+          className="min-w-0 flex-1 cursor-pointer accent-primary"
           onChange={event => setSample(event.target.valueAsNumber)}
         />
         <span className="w-10 text-right tabular-nums">{sample}%</span>

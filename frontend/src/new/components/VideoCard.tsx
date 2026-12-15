@@ -6,14 +6,12 @@ import {
   ArrowDownToLine,
   ArrowUp,
   ArrowUpToLine,
-  Circle,
   CircleCheck,
   ListX,
   RotateCcw,
 } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import type { VideoType } from '../../pages/Home';
-import updateWatchedState from '../../api/actions/updateWatchedState';
 import updateCustomPlaylist from '../../api/actions/updateCustomPlaylist';
 import useCanManageApp from '../../functions/useCanManageApp';
 import NewRoutes from '../routes';
@@ -58,18 +56,18 @@ export default function VideoCard({
   compact = false,
   playlistId,
   reorder = false,
-  selection,
 }: {
   video: VideoType;
   refresh: () => void;
   compact?: boolean;
   playlistId?: string;
   reorder?: boolean | 'remove-only';
-  selection?: React.ReactNode;
 }) {
   const { confirm, dialog } = useConfirm();
   const isAdmin = useCanManageApp();
   const cardFocus = useContext(CollectionCardFocus);
+  const actionSize = cardFocus?.horizontal ? 'sm' : 'default';
+  const showPlaylistActions = isAdmin && reorder && playlistId;
   const tabIndex = cardFocus?.tabIndex;
   const thumbnailId = useId();
   const instructionsId = useId();
@@ -98,37 +96,51 @@ export default function VideoCard({
   return (
     <CollectionItem
       compact={compact}
+      actionsBelow={Boolean(cardFocus?.horizontal && showPlaylistActions)}
       onVideoFocus={cardFocus?.activate}
       media={
-        <Link
-          id={thumbnailId}
-          data-video-link
-          to={href}
-          tabIndex={tabIndex}
-          aria-label={`Play ${video.title}`}
-          aria-description={compact ? undefined : typeLabel}
-          aria-describedby={cardFocus ? instructionsId : undefined}
-          aria-keyshortcuts={
-            cardFocus ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Home End' : undefined
-          }
-          className="group/play relative block shrink-0 overflow-hidden rounded-sm outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
-        >
-          <div className={video.player.watched ? 'opacity-55' : undefined}>
-            <CollectionImage src={video.vid_thumb_url} compact={compact} />
-          </div>
-          {!compact && typeLabel && <CoverTypeBadge type={video.vid_type} />}
-          <span
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
+        <div className="relative">
+          <Link
+            id={thumbnailId}
+            data-video-link
+            to={href}
+            tabIndex={tabIndex}
+            aria-label={`Play ${video.title}`}
+            aria-description={
+              [!compact && typeLabel, video.player.watched && 'Watched']
+                .filter(Boolean)
+                .join(', ') || undefined
+            }
+            aria-describedby={cardFocus ? instructionsId : undefined}
+            aria-keyshortcuts={
+              cardFocus ? 'ArrowUp ArrowDown ArrowLeft ArrowRight Home End' : undefined
+            }
+            className="group/play relative block shrink-0 overflow-hidden rounded-sm outline-none after:pointer-events-none after:absolute after:inset-0 after:rounded-sm focus-visible:after:ring-[3px] focus-visible:after:ring-ring/50 focus-visible:after:ring-inset"
           >
-            <PlayOverlay compact={compact} />
-          </span>
-          <span
-            className={`pointer-events-none absolute right-0.5 bottom-1 rounded bg-background/95 px-1 font-medium text-foreground tabular-nums ${compact ? 'text-[10px]' : 'text-xs'}`}
-          >
-            {duration(video.player.duration)}
-          </span>
-        </Link>
+            <div className={video.player.watched ? 'opacity-55' : undefined}>
+              <CollectionImage src={video.vid_thumb_url} compact={compact} />
+            </div>
+            {!compact && typeLabel && <CoverTypeBadge type={video.vid_type} />}
+            <span
+              aria-hidden="true"
+              className="pointer-events-none absolute inset-0 grid place-items-center opacity-0 group-hover/play:opacity-100 group-focus-visible/play:opacity-100"
+            >
+              <PlayOverlay compact={compact} />
+            </span>
+            {video.player.watched && (
+              <CircleCheck
+                role="img"
+                aria-label={`Watched: ${video.title}`}
+                className={`pointer-events-none absolute bottom-1 rounded-full bg-background/95 text-foreground ${compact ? 'left-0.5 size-3.5' : 'left-1 size-5'}`}
+              />
+            )}
+            <span
+              className={`pointer-events-none absolute right-0.5 bottom-1 rounded bg-background/95 px-1 font-medium text-foreground tabular-nums ${compact ? 'text-[10px]' : 'text-xs'}`}
+            >
+              {duration(video.player.duration)}
+            </span>
+          </Link>
+        </div>
       }
       title={
         <Link
@@ -151,47 +163,24 @@ export default function VideoCard({
             {video.channel.channel_name}
           </Link>
           <span className="inline-flex items-center gap-2">
-            {video.channel.channel_name && <span aria-hidden="true">·</span>}
+            {video.channel.channel_name && (
+              <span aria-hidden="true" className="max-sm:group-data-horizontal/cards:hidden">
+                ·
+              </span>
+            )}
             <time dateTime={video.published}>{publishedAt(video.published)}</time>
           </span>
         </>
       }
       actions={
-        <div className="flex flex-wrap gap-1">
-          <Button
-            variant="secondary"
-            type="button"
-            tabIndex={tabIndex}
-            // A muted toggle: aria-pressed carries the watched state, the name keeps the title.
-            aria-label={`Watched: ${video.title}`}
-            aria-pressed={video.player.watched}
-            aria-disabled={pending}
-            className="aria-disabled:opacity-50"
-            onClick={() =>
-              void run({
-                run: () =>
-                  updateWatchedState({ id: video.youtube_id, is_watched: !video.player.watched }),
-                failure: video.player.watched
-                  ? 'Could not mark the video as unwatched.'
-                  : 'Could not mark the video as watched.',
-              })
-            }
-          >
-            {video.player.watched ? (
-              <CircleCheck aria-hidden="true" />
-            ) : (
-              <Circle aria-hidden="true" />
-            )}
-            Watched
-          </Button>
-          {isAdmin &&
-            reorder &&
-            playlistId &&
-            (['top', 'up', 'down', 'bottom', 'remove'] as const)
+        showPlaylistActions && (
+          <div className="flex flex-wrap gap-1">
+            {(['top', 'up', 'down', 'bottom', 'remove'] as const)
               .filter(action => reorder !== 'remove-only' || action === 'remove')
               .map(action => (
                 <Button
                   key={action}
+                  size={actionSize}
                   type="button"
                   variant={action === 'remove' ? 'destructive' : 'secondary'}
                   tabIndex={tabIndex}
@@ -219,17 +208,17 @@ export default function VideoCard({
                   {playlistActions[action].label}
                 </Button>
               ))}
-        </div>
+          </div>
+        )
       }
     >
       {cardFocus && (
         <span id={instructionsId} hidden>
           Use the arrow keys to move between videos. Home and End go to the first and last video.
-          Tab moves through this video's actions.
+          {showPlaylistActions && "Tab moves through this video's actions."}
         </span>
       )}
       {dialog}
-      {selection}
       {hasProgress && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
           {video.player.duration > 0 && (

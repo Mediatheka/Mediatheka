@@ -166,7 +166,7 @@ export function ChannelConfiguration({
           >
             <fieldset className="space-y-2 px-4 py-3" disabled={pending}>
               <legend className="sr-only">Keep videos</legend>
-              <label className="flex items-center gap-2 text-sm pointer-coarse:min-h-11">
+              <label className="flex items-center gap-2 text-sm">
                 <input
                   type="radio"
                   name="channel-keep"
@@ -176,7 +176,7 @@ export function ChannelConfiguration({
                 />
                 Keep everything
               </label>
-              <div className="flex flex-wrap items-center gap-2 text-sm pointer-coarse:min-h-11">
+              <div className="flex flex-wrap items-center gap-2 text-sm">
                 <input
                   id="channel-keep-latest"
                   type="radio"

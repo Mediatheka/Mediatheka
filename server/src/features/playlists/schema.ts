@@ -1,3 +1,4 @@
+import { type Status, statuses } from "../../shared/db/collection.ts";
 import { booleanField, charField, choiceField, integerField, type Json } from "../../shared/lib/drf-fields.ts";
 import { type FieldErrors, type Parsed, parseFlat, pyTypeName, type Spec } from "../../shared/lib/drf-serializer.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
@@ -55,22 +56,26 @@ function queryData(query: QueryDict, names: readonly string[]): { [key: string]:
 
 const LIST_SORTS = ["name", "channel", "refreshed", "videos"] as const;
 export type ListQuery = {
+	q?: string;
+	status?: Status;
 	sort?: (typeof LIST_SORTS)[number];
 	order?: "asc" | "desc";
 	channel?: string;
 	subscribed?: boolean | null;
-	type?: "regular" | "custom";
+	type?: "regular" | "custom" | "none";
 };
 
 /** PlaylistListQuerySerializer: channel, subscribed, type, page. */
 export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 	const specs: Record<string, Spec> = {
+		q: { field: charField({ allowNull: false }), required: false },
+		status: { field: choiceField(statuses, { allowNull: false }), required: false },
 		sort: { field: choiceField(LIST_SORTS, { allowNull: false }), required: false },
 		order: { field: choiceField(["asc", "desc"] as const, { allowNull: false }), required: false },
 		channel: { field: charField({ allowNull: false }), required: false },
 		// BooleanField(allow_null=True) reads a missing value as None.
 		subscribed: { field: booleanField({ allowNull: true }), required: false, emptyHtml: null },
-		type: { field: choiceField(PLAYLIST_TYPES, { allowNull: false }), required: false },
+		type: { field: choiceField([...PLAYLIST_TYPES, "none"], { allowNull: false }), required: false },
 		// Only validated here; the pagination reads ?page= again on its own.
 		page: { field: integerField({ allowNull: false }), required: false },
 	};

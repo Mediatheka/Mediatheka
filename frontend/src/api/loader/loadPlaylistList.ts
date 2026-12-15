@@ -7,10 +7,13 @@ type PlaylistsResponseType = {
   paginate?: PaginationType;
 };
 
-type PlaylistCategoryType = 'regular' | 'custom';
+type PlaylistCategoryType = 'regular' | 'custom' | 'none';
 
 type LoadPlaylistListProps = {
   channel?: string;
+  q?: string;
+  status?: string;
+  progress?: boolean;
   page?: number | undefined;
   subscribed?: boolean | null;
   type?: PlaylistCategoryType;
@@ -19,6 +22,9 @@ type LoadPlaylistListProps = {
 
 const loadPlaylistList = async ({
   channel,
+  q,
+  status,
+  progress,
   page,
   subscribed,
   type,
@@ -26,6 +32,9 @@ const loadPlaylistList = async ({
 }: LoadPlaylistListProps) => {
   const searchParams = new URLSearchParams();
 
+  if (q) searchParams.set('q', q);
+  if (status) searchParams.set('status', status);
+  if (progress) searchParams.set('progress', 'true');
   if (channel) searchParams.append('channel', channel);
   if (page) searchParams.append('page', page.toString());
   if (subscribed !== undefined && subscribed !== null)

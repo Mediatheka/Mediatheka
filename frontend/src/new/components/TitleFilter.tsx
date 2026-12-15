@@ -252,7 +252,7 @@ export function TitleFilter({
           </label>
           <Textarea
             id="title-filter"
-            className="min-h-40 w-full font-mono text-sm"
+            className="font-mono"
             spellCheck={false}
             autoComplete="off"
             aria-invalid={Boolean(loadError) || undefined}
@@ -382,7 +382,7 @@ export function TitleFilter({
           <h2 className="text-sm font-semibold">
             {global ? 'Titles of all channels' : 'Titles of this channel'}
           </h2>
-          <label className="flex items-center gap-2 text-sm pointer-coarse:min-h-11">
+          <label className="flex items-center gap-2 text-sm">
             <Switch
               checked={onlyMatches}
               onCheckedChange={checked => {

@@ -1,7 +1,9 @@
-import { BookOpen, RotateCcw, Search } from 'lucide-react';
-import { useState } from 'react';
+import { BookOpen, Search } from 'lucide-react';
+import { Switch } from '../ui/switch';
+import { useState, type ReactNode } from 'react';
 import { searchExamples } from '../lib/searchExamples';
-import { searchFilters } from '../lib/searchFilters';
+import { FilterSwitches, SubscriptionSwitches } from './FilterSwitches';
+import { mediaTypes, searchFilters } from '../lib/searchFilters';
 import { Button } from '../ui/button';
 import { NativeSelect } from '../ui/native-select';
 import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
@@ -9,14 +11,16 @@ import { SearchHelp } from './SearchHelp';
 
 export function SearchFilterBar({
   query,
+  progress,
   changeQuery,
 }: {
   query: string;
+  progress?: ReactNode;
   changeQuery: (value: string) => void;
 }) {
   const filters = searchFilters(query);
   const { scope, values } = filters;
-  const all = scope === 'all';
+  const all = scope === 'all' && !filters.explicit;
   function menu(
     label: string,
     value: string,
@@ -29,10 +33,9 @@ export function SearchFilterBar({
         value={value}
         onChange={event => onChange(event.target.value)}
         className={
-          'h-8 py-1 text-xs pointer-coarse:min-h-11 ' +
-          (value && value !== 'all'
+          value && value !== 'all'
             ? 'border-primary/50 bg-primary/10 text-foreground'
-            : 'text-muted-foreground')
+            : 'text-muted-foreground'
         }
       >
         {Object.entries(options).map(([key, title]) => (
@@ -50,51 +53,64 @@ export function SearchFilterBar({
       aria-label="Search filters"
       className="grid w-full min-w-0 grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap [&>[data-slot=native-select-wrapper]]:max-w-full max-sm:[&>[data-slot=native-select-wrapper]]:w-full"
     >
-      {menu(
-        'Result type',
-        filters.result,
-        {
-          all: 'All results',
-          allVideos: 'All video types',
-          video: 'Videos',
-          short: 'Shorts',
-          audiobook: 'Audiobooks',
-          channel: 'Channels',
-          playlist: 'Playlists',
-          full: 'Subtitles',
-        },
-        v => changeQuery(filters.select(v)),
+      <div className="col-span-2 w-full">
+        <FilterSwitches
+          label="Type"
+          options={scope === 'full' ? mediaTypes.slice(0, 3) : mediaTypes}
+          labels={{
+            video: 'Videos',
+            short: 'Shorts',
+            stream: 'Streams',
+            audiobook: 'Audiobooks',
+            channel: 'Channels',
+            playlist: 'Playlists',
+          }}
+          selected={filters.selected}
+          onChange={next => changeQuery(filters.selectTypes(next))}
+        />
+      </div>
+      {progress && <div className="col-span-2 w-full">{progress}</div>}
+      {filters.subscriptions && (
+        <div className="col-span-2 w-full">
+          <SubscriptionSwitches
+            value={filters.subscription}
+            onChange={next => changeQuery(filters.set('subscribed', next ?? ''))}
+          />
+        </div>
       )}
-      {scope === 'full' &&
-        menu(
-          'Video type',
-          values.type ?? '',
-          { '': 'All video types', video: 'Videos', short: 'Shorts' },
-          v => changeQuery(filters.set('type', v)),
-        )}
-      {(all || scope === 'channel' || scope === 'playlist' || scope === 'video') &&
-        menu(
-          'Availability',
-          values.active ?? '',
-          {
-            '': 'Availability',
-            yes: all ? 'Active videos' : 'Active',
-            no: all ? 'Inactive videos' : 'Inactive',
-          },
-          v => changeQuery(filters.set('active', v)),
-        )}
-      {(all || scope === 'channel' || scope === 'playlist') &&
-        menu(
-          'Subscription',
-          values.subscribed ?? '',
-          {
-            '': 'Subscription',
-            yes: all ? 'Subscribed channels' : 'Subscribed',
-            no: all ? 'Unsubscribed channels' : 'Not subscribed',
-          },
-          v => changeQuery(filters.set('subscribed', v)),
-        )}
-      {(all || scope === 'full') && (
+      {(all || (scope !== 'all' && scope !== 'audiobook')) && (
+        <fieldset className="col-span-2 w-full border-t pt-1">
+          <legend className="pr-2 text-xs font-medium text-muted-foreground">Properties</legend>
+          {(all || scope === 'channel' || scope === 'playlist' || scope === 'video') && (
+            <label className="flex min-h-9 items-center justify-between text-sm">
+              Active
+              <Switch
+                checked={values.active === 'yes'}
+                onCheckedChange={on => changeQuery(filters.set('active', on ? 'yes' : ''))}
+              />
+            </label>
+          )}
+          {(scope === 'video' || scope === 'channel' || scope === 'playlist') && (
+            <label className="flex min-h-9 items-center justify-between text-sm">
+              Inactive
+              <Switch
+                checked={values.active === 'no'}
+                onCheckedChange={on => changeQuery(filters.set('active', on ? 'no' : ''))}
+              />
+            </label>
+          )}
+          {(all || scope === 'full' || scope === 'video') && (
+            <label className="flex min-h-9 items-center justify-between text-sm">
+              Subtitles
+              <Switch
+                checked={scope === 'full'}
+                onCheckedChange={on => changeQuery(filters.select(on ? 'full' : 'all'))}
+              />
+            </label>
+          )}
+        </fieldset>
+      )}
+      {scope === 'full' && (
         <>
           {menu(
             'Subtitle language',
@@ -118,17 +134,6 @@ export function SearchFilterBar({
             v => changeQuery(filters.set('source', v)),
           )}
         </>
-      )}
-      {!all && (
-        <Button
-          type="button"
-          size="sm"
-          variant="secondary"
-          onClick={() => changeQuery(filters.clear())}
-        >
-          <RotateCcw aria-hidden="true" />
-          Reset filters
-        </Button>
       )}
     </div>
   );
@@ -158,8 +163,8 @@ export function SearchExamples({ onExample }: { onExample: (value: string) => vo
               key={example}
               type="button"
               variant="secondary"
-              size="sm"
-              className="h-auto min-h-9 max-w-full text-left whitespace-normal"
+              size="lg"
+              className="max-w-full text-left text-xs leading-4 whitespace-normal"
               onClick={() => {
                 setExamplesOpen(false);
                 onExample(example);

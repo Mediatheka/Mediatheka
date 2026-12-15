@@ -8,6 +8,10 @@ Mediatheka is a self-hosted YouTube library. It archives single videos, subscrib
 and lets you search and watch the saved media in your browser; every account keeps its own watch history and followed
 channels.
 
+[![Mediatheka showing videos in progress and a sample library](docs/videos.webp)](https://mediatheka.eu/)
+
+[Explore the demo screenshots](https://mediatheka.eu/) · [Install Mediatheka](#install) · [Move from TubeArchivist](https://mediatheka.eu/#migration)
+
 ## Requirements
 
 - A container runtime such as Docker that runs `linux/amd64` images.

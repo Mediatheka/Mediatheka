@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { and, asc, eq, inArray, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import type { Status } from "../../shared/db/collection.ts";
+import { progressStates } from "../../shared/db/collection.ts";
 import {
 	audiobook,
 	audiobookLibrary,
@@ -561,18 +563,43 @@ export async function saveProgress(
 	return progressWire(saved, await loadParts(executor, bookId));
 }
 
-export async function searchBooks(database: Database, userId: number, terms: string, strict: boolean) {
+function bookStatus(userId: number) {
+	// Match progressWire at part boundaries, including a removed current part.
+	const at = sql`coalesce(
+		(select position from audiobook_part where book_id = ${audiobook.id} and youtube_id = ${audiobookProgress.youtubeId}),
+		(select position from audiobook_part where book_id = ${audiobook.id} and youtube_id = ${firstPart(audiobook.id)}),
+		1
+	)`;
+	return sql<string>`coalesce((
+		select case
+			when ${audiobookProgress.finished} then 'finished'
+			when ${audiobookProgress.position} > 0 or exists (
+				select 1 from audiobook_part
+				where book_id = ${audiobook.id} and position < ${at}
+					and status <> 'skipped_unavailable' and duration > 0
+			) then 'progress'
+			else 'new'
+		end
+		from ${audiobookProgress}
+		where ${audiobookProgress.bookId} = ${audiobook.id} and ${audiobookProgress.userId} = ${userId}
+	), 'new')`;
+}
+
+export async function searchBooks(database: Database, userId: number, terms: string, strict: boolean, status?: Status) {
 	const fields = [audiobook.title, audiobook.author, audiobook.narrator, audiobook.series, audiobook.description];
 	const order = terms ? [sql`${searchRank(fields, terms)} desc`] : [];
 	const found = await database.db
 		.select({ id: audiobook.id })
 		.from(audiobook)
 		.where(
-			!terms
-				? undefined
-				: strict
-					? webMatch(fields, terms)
-					: sql`(${webMatch(fields, terms)} or ${icontains(audiobook.title, terms)})`,
+			and(
+				status ? inArray(bookStatus(userId), progressStates(status)) : undefined,
+				!terms
+					? undefined
+					: strict
+						? webMatch(fields, terms)
+						: sql`(${webMatch(fields, terms)} or ${icontains(audiobook.title, terms)})`,
+			),
 		)
 		.orderBy(...order, asc(audiobook.title), asc(audiobook.id))
 		.limit(30);

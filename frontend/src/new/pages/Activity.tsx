@@ -774,7 +774,6 @@ export function AddToQueueForm({
       }}
     >
       <Textarea
-        className="min-h-28"
         aria-label="Video, channel, or playlist URLs"
         placeholder="https://www.youtube.com/watch?v=…"
         value={text}
@@ -821,7 +820,7 @@ function AddToQueue({
           Add to queue
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add to queue</DialogTitle>
           <DialogDescription>

@@ -1,3 +1,5 @@
+import { parseCollection, archiveRequest } from '../lib/collectionQuery';
+import { searchSorts } from '../lib/pageSort';
 import { useEffect, useState } from 'react';
 import { Command as CommandPrimitive } from 'cmdk';
 import {
@@ -88,7 +90,9 @@ export function SearchSpotlight() {
     if (!searchQuery) return;
     let active = true;
     const timeout = setTimeout(() => {
-      void loadSearch(encodeURIComponent(searchQuery))
+      void loadSearch(
+        encodeURIComponent(archiveRequest(parseCollection(searchQuery, 'archive', searchSorts))),
+      )
         .then(response => {
           assertResponse(response);
           if (!response.data?.results) throw new Error('Invalid search response');
@@ -186,7 +190,6 @@ export function SearchSpotlight() {
             shouldFilter={false}
             value={highlighted}
             onValueChange={value => setSelected({ for: first, value })}
-            className="**:data-[slot=command-input-wrapper]:h-12 [&_[cmdk-group-heading]]:px-2 [&_[cmdk-group-heading]]:font-medium [&_[cmdk-group-heading]]:text-muted-foreground [&_[cmdk-group]]:px-2 [&_[cmdk-input]]:h-12 [&_[cmdk-item]]:px-2 [&_[cmdk-item]]:py-2"
           >
             <CommandInput
               aria-label={label}

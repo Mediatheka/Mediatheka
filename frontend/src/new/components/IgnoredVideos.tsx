@@ -186,7 +186,7 @@ function IgnoredGroup({
         list
       ) : (
         <details onToggle={event => setOpen((event.target as HTMLDetailsElement).open)}>
-          <summary className="cursor-pointer text-sm font-medium underline-offset-4 hover:underline pointer-coarse:py-2">
+          <summary className="cursor-pointer text-sm font-medium underline-offset-4 hover:underline">
             List {videosText(count)}
           </summary>
           <div className="pt-2">{list}</div>

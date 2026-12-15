@@ -1,4 +1,11 @@
 export const searchExamples = [
+  'type:video status:watched sort:desc "warhammer" -necron',
+  'type:video,audiobook',
+  '-type:short,stream status:new,progress',
+  'type:audiobook status:progress',
+  'type:audiobook -status:finished',
+  'type:channel,playlist -subscribed',
+  'playlist: status:finished',
   'type:video +linux -windows',
   'type:short "home server"',
   'type:audiobook',

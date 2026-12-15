@@ -1,3 +1,4 @@
+import type { Status } from "../../shared/db/collection.ts";
 import { casefold, split, strip } from "../../shared/lib/python.ts";
 
 // SearchParser (common/src/searching.py): an optional leading selector "kind:" and inline "key:value" filters
@@ -6,7 +7,9 @@ import { casefold, split, strip } from "../../shared/lib/python.ts";
 export type SearchKind = "simple" | "video" | "channel" | "playlist" | "full" | "audiobook";
 
 export type SearchFilters = {
-	videoType?: "videos" | "shorts";
+	status?: Status;
+	media?: string[];
+	videoTypes?: string[];
 	web?: boolean;
 	active?: boolean;
 	subscribed?: boolean;
@@ -31,6 +34,45 @@ function splitOnce(word: string): [string, string] {
 	return [word.slice(0, at), word.slice(at + 1)];
 }
 
+const videos = ["video", "short", "stream"];
+const media = [...videos, "audiobook", "channel", "playlist"];
+const progress = ["new", "progress", "finished"];
+const subscriptionAliases = new Map([
+	["subscribed", "yes"],
+	["unsubscribed", "no"],
+]);
+const aliases = new Map([
+	["watched", "finished"],
+	["unwatched", "new,progress"],
+	["unfinished", "new,progress"],
+	["not-finished", "new,progress"],
+	["ongoing", "progress"],
+	["unstarted", "new"],
+	["not-started", "new"],
+	["in-progress", "progress"],
+]);
+
+// Resolve signed lists together so exclusions win regardless of token order.
+function selection(words: string[], key: string, options: string[]) {
+	const names = key === "status" ? aliases : key === "subscribed" ? subscriptionAliases : undefined;
+	const include = new Set<string>(),
+		exclude = new Set<string>();
+	for (let i = words.length - 1; i >= 0; i--) {
+		const word = words[i]?.toLowerCase() ?? "";
+		const normalized =
+			key === "subscribed"
+				? word.replace(/^([+-])(un)?subscribed$/, (_, sign, un) => `${sign}subscribed:${un ? "no" : "yes"}`)
+				: word;
+		const match = /^([+-]?)(type|status|subscribed):([^:]+)$/i.exec(normalized);
+		if (!match?.[3] || match[2] !== key) continue;
+		const values = match[3].split(",").flatMap((value) => (names?.get(value) ?? value).split(","));
+		if (!values.every((value) => value === "none" || options.includes(value))) continue;
+		for (const value of values) (match[1] === "-" ? exclude : include).add(value);
+		words.splice(i, 1);
+	}
+	if (!include.size && !exclude.size) return undefined;
+	return options.filter((value) => (!include.size || include.has(value)) && !exclude.has(value));
+}
 export function parseSearch(query: string, web = false): { kind: SearchKind; terms: string; filters: SearchFilters } {
 	const words = web ? (query.match(/(?:[^\s"]+|"[^"]*"?)+/gu) ?? []) : split(strip(query));
 	let kind = "simple";
@@ -43,16 +85,30 @@ export function parseSearch(query: string, web = false): { kind: SearchKind; ter
 	}
 	const filters: SearchFilters = {};
 	if (web) {
-		const media = words.findIndex((word) => /^type:(video|short|audiobook)$/i.test(word));
-		if (media >= 0) {
-			const type = words[media]?.toLowerCase();
-			if (type === "type:audiobook" && kind === "simple") {
-				kind = "audiobook";
-				words.splice(media, 1);
-			} else if (type !== "type:audiobook" && ["simple", "video", "full"].includes(kind)) {
-				if (kind === "simple") kind = "video";
-				filters.videoType = type === "type:short" ? "shorts" : "videos";
-				words.splice(media, 1);
+		const options = kind === "simple" ? media : kind === "video" || kind === "full" ? videos : [kind];
+		let selected = selection(words, "type", options);
+		const scope = selected ?? options;
+		if (scope.includes("channel") || scope.includes("playlist")) {
+			const subscriptions = selection(words, "subscribed", ["yes", "no"]);
+			if (subscriptions && subscriptions.length < 2) {
+				selected = subscriptions.length ? scope.filter((value) => value === "channel" || value === "playlist") : [];
+				if (!subscriptions.length) kind = "simple";
+				else filters.subscribed = subscriptions[0] === "yes";
+			}
+		}
+		if (selected) {
+			filters.media = selected;
+			filters.videoTypes = selected.filter((value) => videos.includes(value)).map((value) => `${value}s`);
+			if (kind === "simple" && selected.length) {
+				if (selected.every((value) => videos.includes(value))) kind = "video";
+				else if (selected.length === 1) kind = selected[0] ?? "simple";
+			}
+		}
+		if (kind !== "full" && kind !== "channel") {
+			const states = selection(words, "status", progress);
+			if (states && states.length < progress.length) {
+				const value = states.join(",");
+				filters.status = value === "new,progress" ? "unfinished" : ((value || "none") as Status);
 			}
 		}
 	}
@@ -62,7 +118,7 @@ export function parseSearch(query: string, web = false): { kind: SearchKind; ter
 	for (const word of words) {
 		if (word.includes(":")) {
 			const [key, value] = splitOnce(word);
-			if (accepted.has(key)) {
+			if (accepted.has(key) && !(web && key === "subscribed")) {
 				raw.set(key, value);
 				continue;
 			}

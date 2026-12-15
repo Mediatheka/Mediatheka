@@ -311,6 +311,31 @@ describe("watched state per account", () => {
 });
 
 describe("playback progress", () => {
+	it("filters not started, in progress and finished separately per user", async () => {
+		const get = (name: string, status: string) => h.as(name, `/api/video/?status=${status}`).then(listed);
+		await h.post("alice", `/api/video/${VID_A}/progress/`, { position: 12 });
+		expect(await get("alice", "progress")).toEqual(new Set([VID_A]));
+		expect(await get("bob", "progress")).toEqual(new Set());
+		expect(await get("alice", "new")).toEqual(new Set([VID_A2]));
+		expect(await get("alice", "progress,finished")).toEqual(new Set([VID_A]));
+		expect(await get("alice", "new,finished")).toEqual(new Set([VID_A2]));
+		expect(await get("alice", "none")).toEqual(new Set());
+		expect(await listed(await h.as("alice", "/api/video/?type=videos,shorts"))).toEqual(new Set([VID_A, VID_A2]));
+		await mark("alice", VID_A);
+		expect(await get("alice", "finished")).toEqual(new Set([VID_A]));
+		expect(await get("alice", "progress")).toEqual(new Set());
+	});
+	it("orders unfinished videos by the latest playback update before pagination", async () => {
+		const play = (id: string, position: number) => h.post("alice", `/api/video/${id}/progress/`, { position });
+		const row = async () => [...(await listed(await h.as("alice", "/api/video/?watch=continue")))];
+		await play(VID_A, 50);
+		await play(VID_A2, 10);
+		expect(await row()).toEqual([VID_A2, VID_A]);
+		await play(VID_A, 20);
+		expect(await row()).toEqual([VID_A, VID_A2]);
+		await mark("alice", VID_A);
+		expect(await row()).toEqual([VID_A2]);
+	});
 	it("persists the position in the runtime store", async () => {
 		const response = await h.post("boss", `/api/video/${VID_A}/progress/`, { position: 25 });
 		expect(response.status).toBe(200);
@@ -395,6 +420,10 @@ describe("video list", () => {
 		await h.setSettings({}, { podcast_detection: true });
 		expect(await listed(await h.as("boss", "/api/video/?type=podcasts"))).toEqual(new Set([VID_A]));
 		expect(await listed(await h.as("boss", "/api/video/?type=videos"))).toEqual(new Set([VID_A2]));
+		const channel = (types: string) => h.as("boss", `/api/video/?channel=${CH_A}&type=${types}`).then(listed);
+		await h.database.db.update(video).set({ videoType: "shorts" }).where(eq(video.id, VID_A2));
+		expect(await channel("videos,streams")).toEqual(new Set());
+		expect(await channel("videos,streams,shorts")).toEqual(new Set([VID_A2]));
 	});
 
 	it("keeps lists of different follows disjoint", async () => {

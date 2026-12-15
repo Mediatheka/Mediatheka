@@ -1,0 +1,85 @@
+/* The player and its portalled menus share a palette independent of the page theme. */
+.player {
+  color-scheme: dark;
+  --background: #111;
+  --foreground: white;
+  --popover: #202020;
+  --popover-foreground: white;
+  --primary: white;
+  --primary-foreground: black;
+  --secondary: #333;
+  --secondary-foreground: white;
+  --muted: #555;
+  --muted-foreground: #ccc;
+  --accent: #444;
+  --accent-foreground: white;
+  --border: #444;
+  --ring: white;
+  --shadow-color: black;
+  --theme-shadow-xs: 0 1px 3px rgb(0 0 0 / 30%);
+  --theme-shadow-md: 0 4px 16px rgb(0 0 0 / 35%);
+}
+
+/* Only the left column changes. Keep the trigger and slider geometry fixed throughout the reveal. */
+.row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  min-height: 2.25rem;
+}
+
+.normal,
+.adjustment {
+  grid-area: 1 / 1;
+  min-width: 0;
+}
+
+.normal {
+  transition: opacity 120ms ease-out 90ms;
+}
+
+.trigger {
+  grid-area: 1 / 2;
+  display: flex;
+  align-items: center;
+}
+
+.controls button {
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 85%)) drop-shadow(0 0 1px black);
+}
+
+.controls button:is([aria-pressed='true'], [aria-busy='true'], [data-active='true']) {
+  position: relative;
+
+  &::after {
+    content: '';
+    position: absolute;
+    bottom: 2px;
+    width: 4px;
+    height: 4px;
+    border-radius: 50%;
+    background: currentColor;
+  }
+}
+
+.adjustment {
+  display: flex;
+  align-items: center;
+  clip-path: inset(0 0 0 100% round 9999px 0 0 9999px);
+  transition: clip-path 220ms cubic-bezier(0.2, 0.7, 0.3, 1);
+}
+
+.row[data-expanded='true'] .normal {
+  opacity: 0;
+  transition-delay: 0ms;
+}
+
+.row[data-expanded='true'] .adjustment {
+  clip-path: inset(0 0 0 0 round 9999px 0 0 9999px);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .normal,
+  .adjustment {
+    transition: none;
+  }
+}

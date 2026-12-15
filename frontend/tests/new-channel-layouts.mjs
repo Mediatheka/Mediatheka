@@ -11,6 +11,26 @@ import { createServer } from 'vite';
 import { createPreviewServer } from './new-ui-browser-server.mjs';
 import { previewData } from './fixtures/preview-data.mjs';
 
+test('populated preview reports each available channel video type', async () => {
+  for (const videoCount of [2, 60]) {
+    const preview = createPreviewServer({ videoCount });
+    try {
+      const { port } = await preview.listen(0);
+      const api = `http://127.0.0.1:${port}/api`;
+      const id = previewData().channel.channel_id;
+      const nav = await (await fetch(`${api}/channel/${id}/nav/`)).json();
+      for (const type of ['videos', 'shorts', 'streams']) {
+        const { data } = await (await fetch(`${api}/video/?channel=${id}&type=${type}`)).json();
+        assert.equal(nav[`has_${type}`], data.length > 0);
+        assert.ok(data.every(video => video.vid_type === type));
+        if (videoCount === 60) assert.ok(data.length > 0, type);
+      }
+    } finally {
+      await preview.close();
+    }
+  }
+});
+
 test('channel density cohort stays opt-in and bounded', async () => {
   const preview = createPreviewServer();
   try {
@@ -132,7 +152,6 @@ test('channel directory renders distinct compact saved views', async t => {
             createElement(VideoCollection, {
               videos: previewData().videos,
               view: 'grid',
-              bulk: false,
               refresh() {},
             }),
           ),
@@ -160,7 +179,6 @@ test('channel directory renders distinct compact saved views', async t => {
           createElement(VideoCollection, {
             videos: data.videos,
             view: 'list',
-            bulk: false,
             refresh() {},
           }),
         ),
@@ -189,6 +207,29 @@ test('channel directory renders distinct compact saved views', async t => {
       assert.match(table, /<table/);
       assert.equal((table.match(/<tr\b/g) ?? []).length, data.playlists.length + 1);
     });
+    await t.test(
+      'individual video links remain available without selection for both account types',
+      () => {
+        const videos = previewData().videos;
+        for (const admin of [false, true]) {
+          setAccount({ is_staff: admin, can_manage_app: admin });
+          for (const view of ['grid', 'list', 'table']) {
+            const html = renderToStaticMarkup(
+              createElement(
+                MemoryRouter,
+                null,
+                createElement(VideoCollection, { videos, view, refresh() {} }),
+              ),
+            );
+            assert.doesNotMatch(
+              html,
+              /aria-label="Select"|aria-label="Video selection"|role="checkbox"/,
+            );
+            for (const video of videos) assert.ok(html.includes('/video/' + video.youtube_id));
+          }
+        }
+      },
+    );
     await t.test(
       'regular users get follow controls, admins get follow and subscription controls',
       () => {
@@ -245,14 +286,18 @@ test('channels page persists the Following filter in user config and sends it to
   const { readFileSync } = await import('node:fs');
   const read = path => readFileSync(new URL(path, import.meta.url), 'utf8');
   const page = read('../src/new/pages/Channels.tsx');
-  assert.match(page, /<CollectionToolbar\s+pageSort=\{sorting\}\s+followed\b/);
+  assert.match(page, /useCollection\(channelSorts, \{\s*kind: 'channels'/);
+  assert.match(
+    read('../src/new/lib/useCollection.ts'),
+    /kind === 'channels' && config.show_followed_only/,
+  );
   assert.match(
     read('../src/new/components/CollectionToolbar.tsx'),
     /save\(\{ show_followed_only: checked \}\)/,
   );
   assert.match(
     page,
-    /loadChannelList\(\s*page,\s*userConfig\.show_subed_only,\s*userConfig\.show_followed_only,\s*sorting,?\s*\)/,
+    /loadChannelList\(\s*page,\s*sorting\.subscribed,\s*sorting\.followed,\s*sorting,\s*sorting\.terms,?\s*\)/,
   );
   assert.match(read('../src/api/loader/loadChannelList.ts'), /append\('followed', 'true'\)/);
 });

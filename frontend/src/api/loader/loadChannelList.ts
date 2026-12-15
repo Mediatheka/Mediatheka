@@ -14,9 +14,11 @@ const loadChannelList = async (
   showSubscribed: boolean | null,
   followedOnly = false,
   sorting?: { by: 'name' | 'videos' | 'refreshed'; order: 'asc' | 'desc' },
+  q?: string,
 ) => {
   const searchParams = new URLSearchParams();
 
+  if (q) searchParams.set('q', q);
   if (page) searchParams.append('page', page.toString());
   if (showSubscribed !== null) {
     searchParams.append('filter', showSubscribed ? 'subscribed' : 'unsubscribed');

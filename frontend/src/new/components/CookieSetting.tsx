@@ -45,7 +45,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
           {replace ? 'Replace' : 'Add'}…
         </Button>
       </DialogTrigger>
-      <DialogContent>
+      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>YouTube cookie</DialogTitle>
           <DialogDescription>
@@ -78,7 +78,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
         >
           <Textarea
             aria-label="Netscape cookie file"
-            className={`max-h-60 min-h-36 font-mono text-xs ${shown ? '' : '[-webkit-text-security:disc]'}`}
+            className={`font-mono ${shown ? '' : '[-webkit-text-security:disc]'}`}
             autoComplete="off"
             spellCheck={false}
             value={draft}

@@ -2,6 +2,7 @@ import { useSearchParams } from 'react-router-dom';
 import type { PaginationType } from '../../components/Pagination';
 import { nextPage } from '../pagination';
 import { Button } from '../ui/button';
+import { useCoarsePointer } from '../lib/buttonSize';
 import { countOf } from '../lib/plural';
 
 // Shared pager for collections; the page lives in the ?page= search parameter.
@@ -16,6 +17,7 @@ function PageNav({
   noun?: readonly [one: string, other: string];
 }) {
   const [, setParams] = useSearchParams();
+  const size = useCoarsePointer() ? 'lg' : 'default';
   const go = (target: number | undefined) => {
     if (target === undefined) return;
     setParams(previous => {
@@ -30,11 +32,8 @@ function PageNav({
   const following = nextPage(pagination);
   const last = pagination?.last_page;
   return (
-    <nav
-      aria-label="Pagination"
-      className="flex flex-wrap items-center gap-3 pointer-coarse:[&_button]:min-h-11"
-    >
-      <Button variant="outline" disabled={page <= 1} onClick={() => go(page - 1)}>
+    <nav aria-label="Pagination" className="flex flex-wrap items-center gap-3">
+      <Button variant="outline" size={size} disabled={page <= 1} onClick={() => go(page - 1)}>
         Previous
       </Button>
       <span>
@@ -43,11 +42,16 @@ function PageNav({
           pagination?.total_hits !== undefined &&
           ` · ${countOf(pagination.total_hits, ...noun)}`}
       </span>
-      <Button variant="outline" disabled={following === undefined} onClick={() => go(following)}>
+      <Button
+        variant="outline"
+        size={size}
+        disabled={following === undefined}
+        onClick={() => go(following)}
+      >
         Next
       </Button>
       {last ? (
-        <Button variant="outline" disabled={current >= last} onClick={() => go(last)}>
+        <Button variant="outline" size={size} disabled={current >= last} onClick={() => go(last)}>
           Last ({format.format(last)})
         </Button>
       ) : null}

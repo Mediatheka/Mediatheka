@@ -1,15 +1,18 @@
+import { searchFilters } from '../lib/searchFilters';
+import { archiveRequest } from '../lib/collectionQuery';
 import { PlayOverlay } from '../components/PlaybackControl';
 import { BookRows } from '../components/BookRows';
 import { resumeBook } from '../lib/audiobookPlayer';
 import type { BookSummary } from '../lib/audiobooks';
-import { SearchExamples, SearchFilterBar } from '../components/SearchFilterBar';
-import { SortControl, ViewSwitcher } from '../components/CollectionToolbar';
-import { usePageSort, searchSorts } from '../lib/pageSort';
+import { SearchExamples } from '../components/SearchFilterBar';
+import CollectionToolbar from '../components/CollectionToolbar';
+import { useCollection } from '../lib/useCollection';
+import { searchSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
-import { SearchIcon, Play } from 'lucide-react';
-import { type ReactNode, useEffect, useRef, useState } from 'react';
+import { Play } from 'lucide-react';
+import { useEffect, useState } from 'react';
 import NewRoutes from '../routes';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import loadSearch, {
   type SearchResultsType,
   type SubtitleResult,
@@ -20,40 +23,23 @@ import VideoQueryRedirect from '../components/VideoQueryRedirect';
 import { PlaylistList } from '../components/PlaylistList';
 import { ChannelsList } from '../components/ChannelsList';
 import { errorMessage, assertResponse } from '../videoMetadata';
-import { Input } from '../ui/input';
 import { Button } from '../ui/button';
-import { TooltipProvider } from '../ui/tooltip';
 import { Collection, CollectionImage, CollectionItem } from '../components/Collection';
 import { ContentTable } from '../components/ContentTable';
 import { LibraryGrid } from './Audiobooks';
 import type { ViewStylesType } from '../../configuration/constants/ViewStyle';
 
 export default function Search() {
-  const [view, setView] = useState<ViewStylesType>('grid');
-  const sorting = usePageSort(searchSorts);
-  const [params, setParams] = useSearchParams();
-  const urlQuery = params.get('query') ?? '';
-  const [query, changeQuery] = useState(urlQuery);
-  const written = useRef<string | null>(null);
-  // A delayed router update must never replace a newer edit. Follow external navigation instead.
-  useEffect(() => {
-    if (written.current !== urlQuery) changeQuery(urlQuery);
-    written.current = null;
-  }, [urlQuery]);
-
-  useEffect(() => {
-    if (query === urlQuery) return;
-    const timeout = setTimeout(() => {
-      const next = new URLSearchParams(params);
-      if (query) next.set('query', query);
-      else next.delete('query');
-      next.delete('page');
-      written.current = query;
-      setParams(next, { replace: true });
-    }, 300);
-    return () => clearTimeout(timeout);
-  }, [query, urlQuery, params, setParams]);
-
+  const collection = useCollection(searchSorts, { kind: 'archive' });
+  const { view, state: sorting } = collection;
+  const query = archiveRequest(sorting);
+  const { selected: types, explicit, subscription } = searchFilters(sorting.terms);
+  const selected =
+    subscription === 'none'
+      ? []
+      : subscription
+        ? types.filter(type => type === 'channel' || type === 'playlist')
+        : types;
   const [revision, setRevision] = useState(0);
   const [result, setResult] = useState<{ key: string; data?: SearchResultsType; error?: string }>();
   const key = JSON.stringify([query, revision]);
@@ -88,24 +74,25 @@ export default function Search() {
   }, [query, key]);
   const data = current?.data;
   function sorted<T>(items: T[], title: (item: T) => string) {
-    if (sorting.by === 'relevance') return items;
+    if (sorting.by === 'relevance') return sorting.order === 'asc' ? [...items].reverse() : items;
     return [...items].sort(
       (a, b) => title(a).localeCompare(title(b)) * (sorting.order === 'asc' ? 1 : -1),
     );
   }
+  const books = sorted(data?.results.audiobook_results ?? [], item => item.title);
+  const videos = sorted(data?.results.video_results ?? [], item => item.title);
+  const channels = sorted(data?.results.channel_results ?? [], item => item.channel_name);
+  const playlists = sorted(data?.results.playlist_results ?? [], item => item.playlist_name);
+  const subtitles = sorted(data?.results.fulltext_results ?? [], item => item.title);
   const refresh = () => setRevision(value => value + 1);
   return (
     <div className="space-y-4">
       <title>Mediatheka | Search</title>
       <VideoQueryRedirect />
-      <SearchControls
-        query={query}
-        changeQuery={changeQuery}
-        refresh={refresh}
-        sort={<SortControl {...sorting} />}
-        view={view}
-        onView={setView}
-      />
+      <ContentHeading title="Search">
+        <SearchExamples onExample={q => collection.write(q)} />
+      </ContentHeading>
+      <CollectionToolbar collection={collection} />
       {query.trim() && !current && <p role="status">Searching…</p>}
       {current?.error && (
         <p role="alert" className="text-foreground">
@@ -114,120 +101,55 @@ export default function Search() {
       )}
       {data && (
         <>
-          {data.queryType === 'audiobook' && (
-            <AudiobookResults
-              view={view}
-              key={query}
-              books={sorted(data.results.audiobook_results ?? [], item => item.title)}
-            />
+          {subscription === 'none' ? (
+            <p role="status">No subscription states selected.</p>
+          ) : (
+            explicit && !selected.length && <p role="status">No types selected.</p>
           )}
-          {['simple', 'video'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Video results</h2>
-              <VideoCollection
-                view={view}
-                videos={sorted(data.results.video_results, item => item.title)}
-                refresh={refresh}
-              />
-            </section>
+          {(data.queryType === 'audiobook' ||
+            (explicit && selected.includes('audiobook')) ||
+            !!data.results.audiobook_results?.length) && (
+            <AudiobookResults view={view} key={query} books={books} />
           )}
-          {['simple', 'channel'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Channel results</h2>
-              {!data.results.channel_results.length && <p>No channels found.</p>}
-              <ChannelsList
-                view={view}
-                channels={sorted(data.results.channel_results, item => item.channel_name)}
-                refresh={refresh}
-              />
-            </section>
-          )}
-          {['simple', 'playlist'].includes(data.queryType) && (
+          {selected.some(value => value === 'video' || value === 'stream' || value === 'short') &&
+            ['simple', 'video'].includes(data.queryType) && (
+              <section className="space-y-2">
+                <VideoCollection
+                  toolbar={<h2 className="text-lg font-semibold">Video results</h2>}
+                  view={view}
+                  videos={videos}
+                  refresh={refresh}
+                />
+              </section>
+            )}
+          {!sorting.status &&
+            selected.includes('channel') &&
+            ['simple', 'channel'].includes(data.queryType) && (
+              <section className="space-y-2">
+                <h2 className="text-lg font-semibold">Channel results</h2>
+                {!data.results.channel_results.length && <p>No channels found.</p>}
+                <ChannelsList view={view} channels={channels} refresh={refresh} />
+              </section>
+            )}
+          {selected.includes('playlist') && ['simple', 'playlist'].includes(data.queryType) && (
             <section className="space-y-2">
               <h2 className="text-lg font-semibold">Playlist results</h2>
               {!data.results.playlist_results.length && <p>No playlists found.</p>}
-              <PlaylistList
-                view={view}
-                playlists={sorted(data.results.playlist_results, item => item.playlist_name)}
-                refresh={refresh}
-              />
+              <PlaylistList view={view} playlists={playlists} refresh={refresh} />
             </section>
           )}
-          {['simple', 'full'].includes(data.queryType) && (
-            <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Subtitle results</h2>
-              {!data.results.fulltext_results.length && <p>No subtitle matches found.</p>}
-              <SubtitleResults
-                view={view}
-                items={sorted(data.results.fulltext_results, item => item.title)}
-              />
-            </section>
-          )}
+          {!sorting.status &&
+            (data.queryType === 'full' || (!explicit && !subscription)) &&
+            ['simple', 'full'].includes(data.queryType) && (
+              <section className="space-y-2">
+                <h2 className="text-lg font-semibold">Subtitle results</h2>
+                {!data.results.fulltext_results.length && <p>No subtitle matches found.</p>}
+                <SubtitleResults view={view} items={subtitles} />
+              </section>
+            )}
         </>
       )}
     </div>
-  );
-}
-
-export function SearchControls({
-  query,
-  changeQuery,
-  refresh,
-  sort,
-  view,
-  onView,
-}: {
-  view: ViewStylesType;
-  onView: (value: ViewStylesType) => void;
-  sort: ReactNode;
-  query: string;
-  changeQuery: (value: string) => void;
-  refresh: () => void;
-}) {
-  const input = useRef<HTMLInputElement>(null);
-  return (
-    <>
-      <ContentHeading title="Search">
-        <SearchExamples
-          onExample={value => {
-            changeQuery(value);
-            input.current?.focus({ preventScroll: true });
-          }}
-        />
-      </ContentHeading>
-      <div className="space-y-2">
-        <form
-          onSubmit={event => {
-            event.preventDefault();
-            refresh();
-          }}
-          className="flex gap-2"
-        >
-          <Input
-            ref={input}
-            aria-label="Search archive"
-            type="search"
-            autoComplete="off"
-            value={query}
-            onChange={event => changeQuery(event.target.value)}
-            placeholder="Search titles, channels, playlists or subtitles"
-          />
-          <Button variant="default" type="submit">
-            <SearchIcon aria-hidden="true" />
-            Search
-          </Button>
-        </form>
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchFilterBar query={query} changeQuery={changeQuery} />
-          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-            {sort}
-            <TooltipProvider>
-              <ViewSwitcher value={view} onChange={onView} />
-            </TooltipProvider>
-          </div>
-        </div>
-      </div>
-    </>
   );
 }
 
@@ -294,14 +216,15 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
             .split(':')
             .reduce((seconds, part) => seconds * 60 + Number(part), 0),
           actions: (
-            <Link
-              className="inline-flex items-center justify-center size-10 rounded-full focus-visible:ring-2"
-              to={href}
-              title="Play excerpt"
-              aria-label={'Play excerpt from ' + item.title + ' at ' + item.subtitle_start}
-            >
-              <PlayOverlay compact />
-            </Link>
+            <Button asChild variant="ghost" size="icon-lg" className="rounded-full">
+              <Link
+                to={href}
+                title="Play excerpt"
+                aria-label={'Play excerpt from ' + item.title + ' at ' + item.subtitle_start}
+              >
+                <PlayOverlay compact />
+              </Link>
+            </Button>
           ),
           columns: [
             ['Time', time, '', item.subtitle_start],

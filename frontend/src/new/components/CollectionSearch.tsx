@@ -9,7 +9,6 @@ export function CollectionSearch({ scope }: { scope: SearchScope }) {
       type="button"
       size="icon"
       variant="secondary"
-      className="pointer-coarse:size-11"
       data-collection-search=""
       aria-haspopup="dialog"
       aria-label={label}

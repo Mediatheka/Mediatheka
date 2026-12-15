@@ -20,6 +20,7 @@ import { createBoss, createTaskQueue, ensureQueues } from "../../shared/jobs/ind
 import { readTaskRun } from "../../shared/jobs/testing.ts";
 import { ToolError } from "../../shared/media-tools/process.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
+import { setMessage } from "../../shared/runtime/messages.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { videoThumbs } from "../downloads/thumbnails.ts";
@@ -208,6 +209,35 @@ afterEach(async () => {
 	await rm(cacheDir, { recursive: true, force: true });
 });
 
+it("derives progress per account from archived entries before pagination", async () => {
+	await addPlaylist("mix", {
+		name: "Mango",
+		owner: CH_A,
+		entries: [
+			[OLD, 0],
+			[NEW, 1],
+			["remote", 2],
+		],
+	});
+	await addPlaylist("empty", { name: "Empty", owner: CH_A, entries: [] });
+	const list = async (user: string, status: string) =>
+		(
+			await json<PlaylistList>(
+				await request(user, "GET", `/api/playlist/?channel=${CH_A}&progress=true&status=${status}`),
+			)
+		).data;
+	expect(await list("admin", "new")).toMatchObject([{ playlist_id: "mix", progress_status: "new" }]);
+	await setMessage(database, `${admin}:progress:${OLD}`, { youtube_id: OLD, position: 1 }, null);
+	expect(await list("admin", "progress")).toMatchObject([{ playlist_id: "mix" }]);
+	expect(await list("viewer", "new")).toHaveLength(1);
+	await database.db.insert(videoWatch).values([OLD, NEW].map((videoId) => ({ userId: admin, videoId, watchedAt: 1 })));
+	expect(await list("admin", "finished&q=mango")).toMatchObject([{ playlist_id: "mix", progress_status: "finished" }]);
+	expect(await list("admin", "progress")).toEqual([]);
+	await database.db.insert(playlistEntry).values({ playlistId: "mix", videoId: THIRD, position: 3, title: "Another" });
+	expect(await list("admin", "progress")).toHaveLength(1);
+	expect(await list("admin", "progress,finished")).toHaveLength(1);
+	expect(await list("admin", "new,finished")).toHaveLength(0);
+});
 it("sorts visible playlists by entry count with stable ties", async () => {
 	await addPlaylist("first", { name: "Alpha", owner: CH_A, entries: [[OLD, 0]] });
 	await addPlaylist("second", {

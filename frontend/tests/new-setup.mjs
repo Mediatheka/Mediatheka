@@ -273,7 +273,8 @@ test('done: offers the rescan only for an existing library', () => {
     ),
   );
   const empty = nodes(screens.DoneStep({ ...props, mediaHasVideos: false }));
-  assert(!empty.some(node => node.type === 'Button'));
+  assert(!empty.some(node => node.type === 'Button' && !node.props.asChild));
+  assert(empty.some(node => node.type === 'a' && node.props.href === '/videos/'));
   const starting = nodes(screens.DoneStep({ ...props, phase: 'starting', mediaHasVideos: true }));
   assert.equal(
     text(starting.find(node => node.props?.role === 'status')),

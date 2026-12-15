@@ -1,6 +1,7 @@
+import { progressValues } from '../lib/collectionQuery';
+import { useCollection } from '../lib/useCollection';
 import { BookRows } from '../components/BookRows';
-import type { ViewStylesType } from '../../configuration/constants/ViewStyle';
-import { usePageSort, bookSorts } from '../lib/pageSort';
+import { bookSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { CircleCheck, ListVideo, Plus, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
@@ -20,18 +21,14 @@ import {
   statusView,
   useAudiobooksFeature,
   type BookSummary,
-  type Filter,
 } from '../lib/audiobooks';
 import NewRoutes from '../routes';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
-import { SortControl, ViewSwitcher } from '../components/CollectionToolbar';
-import { TooltipProvider } from '../ui/tooltip';
-import { CollectionSearch } from '../components/CollectionSearch';
+import CollectionToolbar from '../components/CollectionToolbar';
 import { CollectionItem } from '../components/Collection';
-import { collectionGrid } from '../components/collectionLayout';
+import { collectionGrid, collectionRow } from '../components/collectionLayout';
 import { ProgressPie } from '../components/ProgressPie';
-import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { countOf } from '../lib/plural';
 
 /** @public Rendered by new-audiobooks.mjs. */
@@ -170,7 +167,7 @@ export function ContinueListening({
       </h2>
       {failure}
       {books.length > 0 && (
-        <ul className={collectionGrid}>
+        <ul className={collectionRow}>
           {books.map(book => (
             <li key={book.id}>
               <BookCard book={book} onResume={onResume} onOpen={() => onOpen(book)} />
@@ -252,15 +249,19 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
       .then(started => started || setPlayError(`Nothing of “${book.title}” can play yet.`))
       .catch(caught => setPlayError(settingsError(caught)));
   };
-  const [filter, setFilter] = useState<Filter>('all');
-  const sorting = usePageSort(bookSorts);
-  const [view, setView] = useState<ViewStylesType>('grid');
+  const collection = useCollection(bookSorts, { kind: 'books' });
+  const sorting = collection.state;
+  const view = preview ? 'grid' : collection.view;
+  const included = progressValues(sorting.status);
   const [adding, setAdding] = useState(false);
   if (enabled === false) return <TurnedOff admin={admin} />;
   if (enabled !== true) return <FeatureUnknown error={featureError} />;
   const books = library?.books ?? [];
-  const shown = shownBooks(books, { filter, sort: sorting.by, query: '' });
-  if (sorting.order !== sorting.defaultOrder) shown.reverse();
+  const shown = shownBooks(
+    books.filter(book => included.includes(listening(book))),
+    { filter: 'all', sort: sorting.by, query: sorting.terms },
+  );
+  if (sorting.order !== bookSorts.find(([key]) => key === sorting.by)?.[2]) shown.reverse();
   const open = books.find(book => book.id === openId);
   return (
     <div className="space-y-4">
@@ -312,29 +313,7 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
           >
             Library
           </h2>
-          <fieldset
-            aria-label="Filter, sort and search"
-            className="flex flex-wrap items-center gap-x-4 gap-y-2 text-sm"
-          >
-            <ToggleGroup
-              type="single"
-              aria-label="Show"
-              value={filter}
-              onValueChange={value => value && setFilter(value as Filter)}
-            >
-              <ToggleGroupItem value="all">All</ToggleGroupItem>
-              <ToggleGroupItem value="new">Not started</ToggleGroupItem>
-              <ToggleGroupItem value="progress">In progress</ToggleGroupItem>
-              <ToggleGroupItem value="finished">Finished</ToggleGroupItem>
-            </ToggleGroup>
-            <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
-              <SortControl {...sorting} />
-              <TooltipProvider>
-                <ViewSwitcher value={view} onChange={setView} />
-              </TooltipProvider>
-              <CollectionSearch scope={{ kind: 'books', books }} />
-            </div>
-          </fieldset>
+          <CollectionToolbar collection={collection} previewGrid={Boolean(preview)} />
           {books.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No audiobooks yet.{admin && ' Add one from a YouTube video or playlist.'}

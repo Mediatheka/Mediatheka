@@ -7,11 +7,7 @@ type Size = 'cover' | 'compact' | 'toolbar';
 
 const surface =
   'relative inline-flex shrink-0 items-center justify-center rounded-full bg-secondary/85 text-foreground shadow-lg transition-transform hover:bg-background/90 active:scale-95';
-const sizes = {
-  compact: 'size-6 after:absolute after:-inset-2.5 after:rounded-full',
-  cover: 'size-[2.875rem]',
-  toolbar: 'size-9',
-};
+const sizes = { compact: 'icon-xs', cover: 'icon-lg', toolbar: 'icon' } as const;
 
 export function PlaybackIcon({ playing, replay, size }: State & { size?: Size }) {
   const Icon = playing ? Pause : replay ? RotateCcw : Play;
@@ -30,7 +26,7 @@ export function PlaybackIcon({ playing, replay, size }: State & { size?: Size })
 export function PlayOverlay({ compact }: { compact?: boolean }) {
   const size = compact ? 'compact' : 'cover';
   return (
-    <span aria-hidden="true" className={surface + ' ' + sizes[size]}>
+    <span aria-hidden="true" className={surface + (compact ? ' size-6' : ' size-10')}>
       <PlaybackIcon size={size} />
     </span>
   );
@@ -43,7 +39,14 @@ export function PlaybackControl({
   ...props
 }: State & { size?: Size } & ComponentProps<'button'>) {
   return (
-    <Button type="button" size="icon" className={surface + ' ' + sizes[size]} {...props}>
+    <Button
+      type="button"
+      size={sizes[size]}
+      className={
+        surface + (size === 'compact' ? ' after:absolute after:-inset-2.5 after:rounded-full' : '')
+      }
+      {...props}
+    >
       <PlaybackIcon playing={playing} replay={replay} size={size} />
     </Button>
   );

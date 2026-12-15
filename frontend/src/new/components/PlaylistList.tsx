@@ -1,3 +1,4 @@
+import { progressLabels } from '../lib/collectionQuery';
 import { playlistRow } from './contentRows';
 import { BellOff, BellPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -124,6 +125,7 @@ function PlaylistListItem({
       }
       metadata={
         <>
+          {playlist.progress_status && <span>{progressLabels[playlist.progress_status]} · </span>}
           {playlist.playlist_type !== 'custom' && (
             <Link to={NewRoutes.Channel(playlist.playlist_channel_id)}>
               {playlist.playlist_channel}

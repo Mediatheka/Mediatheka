@@ -47,7 +47,7 @@ test('same-video subtitle query changes seek without remounting media or resetti
   const sponsorLookup = new Promise(resolve => {
     resolveSponsor = resolve;
   });
-  runInNewContext(compile('../src/new/components/VideoPlayer.tsx'), {
+  runInNewContext(compile('../src/new/components/VideoPlayer/index.tsx'), {
     exports,
     AbortController,
     URL,
@@ -97,7 +97,7 @@ test('same-video subtitle query changes seek without remounting media or resetti
             }
           },
         };
-      if (path === 'react-router-dom') return { useSearchParams: () => [query] };
+      if (path === 'react-router-dom') throw new Error('VideoPlayer must work outside a router');
       if (path.endsWith('/lib/player')) return player;
       if (path.endsWith('/getApiUrl')) return () => 'http://localhost';
       if (path.endsWith('/loadVideoSponsorBlock'))
@@ -113,7 +113,7 @@ test('same-video subtitle query changes seek without remounting media or resetti
   const render = () => {
     cursor = 0;
     pending = [];
-    shell.type(props);
+    shell.type({ ...props, timestamp: query.get('t') });
     pending.forEach(fn => fn());
   };
   render();
@@ -148,10 +148,35 @@ test('same-video subtitle query changes seek without remounting media or resetti
       ],
     }),
   });
+  const collectionQuery = {},
+    collection = {};
+  const operators = {};
+  runInNewContext(compile('../src/new/lib/searchFilters.ts'), { exports: operators });
+  runInNewContext(compile('../src/new/lib/collectionQuery.ts'), {
+    exports: collectionQuery,
+    require: () => operators,
+  });
+  runInNewContext(compile('../src/new/lib/useCollection.ts'), {
+    exports: collection,
+    URLSearchParams,
+    require: path => {
+      if (path === './collectionQuery') return collectionQuery;
+      if (path === 'react')
+        return { useState: () => [undefined, () => {}], useEffect() {}, useEffectEvent: fn => fn };
+      if (path === 'react-router-dom')
+        return { useSearchParams: () => [query], useLocation: () => ({ key: 'search' }) };
+      if (path === '../../stores/UserConfigStore')
+        return { useUserConfigStore: select => select({ userConfig: {} }) };
+      throw new Error(path);
+    },
+  });
   runInNewContext(compile('../src/new/pages/Search.tsx'), {
     exports: search,
     URLSearchParams,
     require: path => {
+      if (path === '../lib/searchFilters') return operators;
+      if (path === '../lib/collectionQuery') return collectionQuery;
+      if (path === '../lib/useCollection') return collection;
       if (path === '../lib/pageSort') return pageSort;
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
       if (path === 'react')

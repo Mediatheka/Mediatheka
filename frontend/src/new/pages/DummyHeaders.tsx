@@ -1,5 +1,5 @@
-import type { ViewStylesType } from '../../configuration/constants/ViewStyle';
-import { usePageSort, searchSorts } from '../lib/pageSort';
+import { useCollection } from '../lib/useCollection';
+import { videoSorts, searchSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLoaderData } from 'react-router-dom';
@@ -7,7 +7,7 @@ import { ArrowLeft } from 'lucide-react';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import loadSearch from '../../api/loader/loadSearch';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
-import CollectionToolbar, { SortControl } from '../components/CollectionToolbar';
+import CollectionToolbar from '../components/CollectionToolbar';
 import { collectionGrid } from '../components/collectionLayout';
 import { VideoCollection } from '../components/VideoCollection';
 import { loadVideos } from '../lib/videoList';
@@ -17,7 +17,6 @@ import Channel from './Channel';
 import Channels from './Channels';
 import Playlist from './Playlist';
 import Playlists from './Playlists';
-import { SearchControls } from './Search';
 import { Start } from './Start';
 
 const noop = () => {};
@@ -91,8 +90,8 @@ function Example({ name, children }: { name: string; children: ReactNode }) {
 }
 
 export function Component() {
-  const sorting = usePageSort(searchSorts);
-  const [view, setView] = useState<ViewStylesType>('grid');
+  const archive = useCollection(searchSorts, { kind: 'archive' });
+  const library = useCollection(videoSorts, { kind: 'videos' });
   const { videos, videoCount, channelId, playlistId, results } = useLoaderData<typeof samples>();
   const probe = useRef<HTMLDivElement>(null);
   const [limit, setLimit] = useState(1);
@@ -136,13 +135,8 @@ export function Component() {
       <Example name="Videos">
         <section className="space-y-4">
           <ContentHeading title="Videos" count={videoCount} />
-          <CollectionToolbar watched="hide_watched" type sort view="view_style_home" previewGrid />
-          <VideoCollection
-            videos={videos.slice(0, limit)}
-            refresh={noop}
-            bulk={false}
-            view="grid"
-          />
+          <CollectionToolbar collection={library} previewGrid />
+          <VideoCollection videos={videos.slice(0, limit)} refresh={noop} view="grid" />
         </section>
       </Example>
       <Example name="Audiobooks">
@@ -166,17 +160,10 @@ export function Component() {
       )}
       <Example name="Search">
         <div className="space-y-4">
-          <SearchControls
-            query={query}
-            changeQuery={noop}
-            refresh={noop}
-            view={view}
-            onView={setView}
-            sort={<SortControl {...sorting} />}
-          />
+          <CollectionToolbar collection={archive} previewGrid />
           <section className="space-y-2">
             <h2 className="text-lg font-semibold">Video results</h2>
-            <VideoCollection videos={results.slice(0, limit)} refresh={noop} view={view} />
+            <VideoCollection videos={results.slice(0, limit)} refresh={noop} view="grid" />
           </section>
         </div>
       </Example>

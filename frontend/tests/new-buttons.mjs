@@ -27,6 +27,7 @@ const iconLike = text =>
     text,
   ) ||
   /^\{playlistIcons\[\w+\]\}$/.test(text);
+const controlClasses = [];
 function collect() {
   const all = [];
   for (const path of sourceFiles()) {
@@ -40,8 +41,19 @@ function collect() {
     );
     const visit = node => {
       if (
+        (ts.isJsxSelfClosingElement(node) || ts.isJsxOpeningElement(node)) &&
+        /^(NativeSelect|Input|Textarea|ToggleGroup|ToggleGroupItem|Switch|Checkbox|Slider)$/.test(
+          node.tagName.getText(source),
+        )
+      ) {
+        const attr = node.attributes.properties.find(
+          prop => ts.isJsxAttribute(prop) && prop.name.getText(source) === 'className',
+        );
+        if (attr) controlClasses.push([file, attr.getText(source)]);
+      }
+      if (
         ts.isJsxElement(node) &&
-        /^(Button|AlertDialogAction|AlertDialogCancel)$/.test(
+        /^(Button|ResponsiveButton|AlertDialogAction|AlertDialogCancel)$/.test(
           node.openingElement.tagName.getText(source),
         )
       ) {
@@ -54,6 +66,11 @@ function collect() {
         const host = attrs.asChild ? node.children.find(ts.isJsxElement) : node;
         const children = (host?.children ?? []).filter(child => child.getText(source).trim());
         const parts = children.map(child => child.getText(source).replace(/\s+/g, ' ').trim());
+        if (node.openingElement.tagName.getText(source) === 'ResponsiveButton') {
+          assert.equal(parts.length, 2, file + ': expected icon and label');
+          assert.match(parts[1], /^<span>.+<\/span>$/, file + ': responsive label');
+          parts[1] = parts[1].slice('<span>'.length, -'</span>'.length);
+        }
         const wrapped =
           children[0] &&
           ts.isJsxElement(children[0]) &&
@@ -97,12 +114,26 @@ function button(file, text) {
 const exempt = entry =>
   entry.file === 'main.tsx' ||
   entry.file === 'components/PageNav.tsx' ||
-  entry.attrs.size === '"icon"' ||
+  (entry.file === 'components/ContentTable.tsx' && entry.attrs.title === "{'Sort by ' + field}") ||
+  (!entry.text && entry.icon) ||
   /^(Previous|Next|Last|\{(previous|next)Page\})/.test(entry.text) ||
-  (entry.file === 'components/CollectionToolbar.tsx' && entry.text.startsWith('Filter and sort')) ||
+  (entry.file === 'components/CollectionToolbar.tsx' &&
+    entry.attrs['aria-label'] === '"Filter and sort"') ||
   (entry.file === 'components/VideoDetails.tsx' && entry.attrs['aria-expanded'] === '{expanded}') ||
   (entry.file === 'components/ActivityIndicator.tsx' && entry.attrs['aria-label'] === '{label}') ||
   (entry.file === 'components/SearchSpotlight.tsx' && entry.attrs['aria-label'] === '"Search"');
+
+test('controls use stock heights and padding, including on touch screens', () => {
+  const buttons = all.map(({ file, line, attrs }) => [file + ':' + line, attrs.className ?? '']);
+  for (const [location, classes] of [...buttons, ...controlClasses]) {
+    assert.doesNotMatch(
+      classes,
+      /(?:^|[\s'":])(?:(?:min-|max-)?h-|size-|p[xy]?-)(?:\d|\[|auto\b)/,
+      location,
+    );
+  }
+  assert.doesNotMatch(read('ui/toggle-group.tsx'), /pointer-coarse:/);
+});
 
 test('every text button uses primary, secondary or destructive and leads with an icon', () => {
   assert.ok(all.length > 100, 'collected ' + all.length + ' buttons');
@@ -163,7 +194,6 @@ test('toggles keep one variant in both states; primary actions stay primary', ()
     ['pages/Activity.tsx', 'Check subscriptions now'],
     ['pages/Activity.tsx', 'Start download'],
     ['pages/Login.tsx', "'Sign in'"],
-    ['pages/Search.tsx', 'Search'],
     ['components/VideoActions.tsx', 'Download file'],
   ])
     assert.equal(button(file, text).attrs.variant, '"default"', file + ': ' + text);
@@ -196,25 +226,18 @@ function branch(expression, state) {
   return state ? match[1] : match[2];
 }
 
-test('the video card and the video page show the same muted watched toggle in both states', () => {
-  for (const file of ['components/VideoCard.tsx', 'components/VideoActions.tsx']) {
-    const found = all.filter(entry => entry.file === file && entry.text === 'Watched');
-    assert.equal(found.length, 1, file);
-    const [toggle] = found;
-    // No primary colour in either state: the secondary variant is fixed, aria-pressed carries the state.
-    assert.equal(toggle.attrs.variant, '"secondary"', file);
-    assert.equal(toggle.attrs['aria-pressed'], '{video.player.watched}', file);
-    assert.equal(branch(toggle.icon, true), '<CircleCheck aria-hidden="true" />', file);
-    assert.equal(branch(toggle.icon, false), '<Circle aria-hidden="true" />', file);
-    assert.doesNotMatch(read(file), /Mark as (un)?watched/, file);
-  }
-  // The card keeps the video title in its accessible name.
-  assert.equal(
-    all.find(entry => entry.file === 'components/VideoCard.tsx' && entry.text === 'Watched').attrs[
-      'aria-label'
-    ],
-    '{`Watched: ${video.title}`}',
-  );
+test('only the video page keeps the muted watched toggle in both states', () => {
+  const file = 'components/VideoActions.tsx';
+  const found = all.filter(entry => entry.file === file && entry.text === 'Watched');
+  assert.equal(found.length, 1, file);
+  const [toggle] = found;
+  // No primary colour in either state: the secondary variant is fixed, aria-pressed carries the state.
+  assert.equal(toggle.attrs.variant, '"secondary"', file);
+  assert.equal(toggle.attrs['aria-pressed'], '{video.player.watched}', file);
+  assert.equal(branch(toggle.icon, true), '<CircleCheck aria-hidden="true" />', file);
+  assert.equal(branch(toggle.icon, false), '<Circle aria-hidden="true" />', file);
+  assert.doesNotMatch(read(file), /Mark as (un)?watched/, file);
+  assert.doesNotMatch(read('components/VideoCard.tsx'), /updateWatchedState/);
 });
 
 test('replacing the cookie is destructive; adding it is not', () => {
@@ -283,13 +306,10 @@ test('secondary and admin actions share the muted secondary variant', () => {
     button('components/AdminFormDialog.tsx', '{pending ? pendingSubmit : submit}').attrs.variant,
     '"default"',
   );
-  // Marking a channel or playlist unwatched drops the account's watch records and playback
-  // positions (server changeWatched); the confirm names both.
-  for (const file of ['pages/Channel.tsx', 'pages/Playlist.tsx'])
-    assert.match(
-      read(file),
-      /deletes which of them you watched, when, and where you stopped in each/,
-    );
+  assert.match(
+    read('pages/Playlist.tsx'),
+    /deletes which of them you watched, when, and where you stopped in each/,
+  );
   assert.match(read('components/PresetMenu.tsx'), /variant=\{admin \? 'secondary' : 'default'\}/);
   // Ignoring is reversible from the ignored list, so neither Ignore nor Force ignore asks first.
   assert.doesNotMatch(read('components/DownloadItem.tsx'), /Force-ignore/);
@@ -297,7 +317,6 @@ test('secondary and admin actions share the muted secondary variant', () => {
 
 test('destructive actions are red and confirmed; reversible ones are not', () => {
   for (const [file, text] of [
-    ['components/VideoCollection.tsx', "'Scheduling…' : 'Redownload'"],
     ['pages/Playlist.tsx', 'Mark as unwatched'],
     ['pages/Channel.tsx', 'Delete channel'],
     ['components/VideoActions.tsx', 'Delete video'],
@@ -306,26 +325,19 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
     ['components/CookieSetting.tsx', 'Revoke'],
   ])
     assert.equal(button(file, text).attrs.variant, '"destructive"', file + ': ' + text);
-  assert.equal(
-    button('pages/Channel.tsx', "'Mark all as watched' : 'Mark all as unwatched'").attrs.variant,
-    "{watched ? 'secondary' : 'destructive'}",
-  );
+  assert.doesNotMatch(read('pages/Channel.tsx'), /updateWatchedState|Mark all as/);
   // Each destructive confirm states its own destructive variant.
   for (const [file, label] of [
-    [
-      'components/VideoCollection.tsx',
-      "actionLabel: 'Redownload',\n          variant: 'destructive'",
-    ],
-    [
-      'pages/Channel.tsx',
-      "actionLabel: 'Mark all as unwatched',\n                        variant: 'destructive'",
-    ],
+    ['components/VideoCollection.tsx', "actionLabel: 'Remove', variant: 'destructive'"],
     [
       'pages/Playlist.tsx',
       "actionLabel: 'Mark as unwatched',\n                    variant: 'destructive'",
     ],
   ])
-    assert.ok(read(file).includes(label), file + ': ' + label);
+    assert.ok(
+      read(file).replace(/\s+/g, ' ').includes(label.replace(/\s+/g, ' ')),
+      file + ': ' + label,
+    );
   // Keep videos: Save is the section's main action; deleting files confirms in red with Trash2,
   // queueing missing videos confirms in the primary look.
   assert.equal(button('components/ChannelConfiguration.tsx', 'Save').attrs.variant, '"default"');

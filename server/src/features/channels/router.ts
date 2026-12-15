@@ -74,7 +74,14 @@ export function channelsRouter({
 				const subscribed = parsed.value.filter === undefined ? undefined : parsed.value.filter === "subscribed";
 				const { rows, count } = await listChannels(
 					db,
-					{ userId, followed: parsed.value.followed, subscribed, sort: parsed.value.sort, order: parsed.value.order },
+					{
+						userId,
+						q: query.get("q")?.trim(),
+						followed: parsed.value.followed,
+						subscribed,
+						sort: parsed.value.sort,
+						order: parsed.value.order,
+					},
 					window,
 				);
 				return c.json({

@@ -19,6 +19,8 @@ export type Confirmation = {
   /** Shown below the description, for example the list of what the action affects. */
   details?: ReactNode;
   actionLabel?: string;
+  /** A persistent target when the initiating menu item unmounts. */
+  returnFocus?: HTMLElement | null;
   /** The variant and icon of the action being confirmed, so the dialog repeats its look. */
   variant: 'default' | 'secondary' | 'destructive';
   icon: LucideIcon;
@@ -60,7 +62,9 @@ export function useConfirm() {
           ...options,
           routeKey,
           resolve,
-          trigger: document.activeElement instanceof HTMLElement ? document.activeElement : null,
+          trigger:
+            options.returnFocus ??
+            (document.activeElement instanceof HTMLElement ? document.activeElement : null),
         };
         pending.current = current;
         setRequest(current);

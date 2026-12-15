@@ -1,3 +1,5 @@
+import { parseCollection, progressValues } from '../src/new/lib/collectionQuery.ts';
+import { searchFilters } from '../src/new/lib/searchFilters.ts';
 import { createServer } from 'node:http';
 import { createHash } from 'node:crypto';
 import { readFile, realpath, stat } from 'node:fs/promises';
@@ -61,6 +63,7 @@ const routes = [
   ['video-list', /^\/api\/video\/$/, ['GET']],
   ['video', /^\/api\/video\/([\w-]+)\/$/, ['GET', 'DELETE']],
   ['video-extra', /^\/api\/video\/([\w-]+)\/(progress|nav|similar)\/$/, ['GET', 'POST', 'DELETE']],
+  ['channel-pending', /^\/api\/channel\/request\/pending\/$/, ['GET']],
   ['channel-list', /^\/api\/channel\/$/, ['GET', 'POST']],
   ['channel', /^\/api\/channel\/([\w-]+)\/$/, ['GET', 'POST', 'DELETE']],
   ['channel-extra', /^\/api\/channel\/([\w-]+)\/(nav|aggs)\/$/, ['GET']],
@@ -231,7 +234,12 @@ function designVideo(data, index) {
   return {
     ...structuredClone(base),
     youtube_id: `local-design-${index}`,
-    title: designTitles[index % designTitles.length],
+    title:
+      index === 1
+        ? 'Warhammer · Painting a Space Marine'
+        : index === 6
+          ? 'Warhammer · Necron army'
+          : designTitles[index % designTitles.length],
     published: day,
     vid_type: index % 11 === 7 ? 'streams' : index % 13 === 9 ? 'shorts' : 'videos',
     player: {
@@ -240,6 +248,7 @@ function designVideo(data, index) {
       duration_str: clock,
       progress,
       position: Math.round((seconds * progress) / 100),
+      last_played_at: progress ? Date.UTC(2026, 0, 1, index) : 0,
     },
     playlist: [],
   };
@@ -316,7 +325,11 @@ export function createPreviewServer({
     // and watch states. Off by default, so the checks keep their one-record pages.
     for (let index = 0; index < videoCount; index += 1) data.videos.push(designVideo(data, index));
     // Representative text lengths for the populated channel layout.
-    if (videoCount)
+    if (videoCount && !snapshot) {
+      data.audiobooksEnabled = true;
+      const { subscriptions } = data.config;
+      subscriptions.live_channel_size = subscriptions.channel_size;
+      subscriptions.shorts_channel_size = subscriptions.channel_size;
       Object.assign(data.channel, {
         channel_name: 'Example Technology Reviews',
         channel_description:
@@ -324,6 +337,7 @@ export function createPreviewServer({
         channel_tags: ['Technology', 'Reviews', 'Cameras', 'Electronics'],
         channel_last_refresh: '2026-12-02T10:56:41+00:00',
       });
+    }
     // A channel copied by tests/fixtures/snapshot-channel.mjs replaces the synthetic one.
     if (snapshot) {
       const copy = structuredClone(snapshot);
@@ -952,6 +966,46 @@ export function createPreviewServer({
           });
         }
         const empty = state.mode === 'empty';
+        const params = url.searchParams;
+        const archive = parseCollection(params.get('query') ?? '', 'archive', [
+          ['relevance', 'Relevance', 'desc'],
+          ['title', 'Title', 'asc'],
+        ]);
+        const search = searchFilters(archive.terms);
+        const status = params.get('status') ?? archive.status;
+        const words =
+          (params.get('q') ?? (videoCount ? search.clear() : ''))
+            .toLowerCase()
+            .match(/[+-]?"[^"]*"?|\S+/g) ?? [];
+        const matches = text =>
+          words.every(
+            word =>
+              text.toLowerCase().includes(word.replace(/^[+-]/, '').replaceAll('"', '')) !==
+              word.startsWith('-'),
+          );
+        const progressOf = v =>
+          v.player.watched ? 'finished' : v.player.position > 0 ? 'progress' : 'new';
+        const include = value => !status || progressValues(status).includes(value);
+        const matchesVideo = v => include(progressOf(v)) && matches(v.title + ' ' + v.description);
+        const previewLists = () =>
+          data.playlists
+            .map(p => {
+              if (!status && !params.has('progress')) return p;
+              const states = data.videos
+                .filter(v => p.playlist_entries.some(e => e.youtube_id === v.youtube_id))
+                .map(progressOf);
+              return {
+                ...p,
+                progress_status: !states.length
+                  ? null
+                  : states.every(s => s === 'finished')
+                    ? 'finished'
+                    : states.every(s => s === 'new')
+                      ? 'new'
+                      : 'progress',
+              };
+            })
+            .filter(p => include(p.progress_status) && matches(p.playlist_name));
         const list = rows => {
           const page = Number(url.searchParams.get('page') || 0),
             size =
@@ -1002,7 +1056,8 @@ export function createPreviewServer({
           const overrides = data.channel.channel_overwrites ?? {};
           const on = (override, setting) =>
             (overrides[override] ?? data.config.subscriptions[setting]) !== 0;
-          const holds = type => !snapshot || data.videos.some(video => video.vid_type === type);
+          const holds = type =>
+            (!snapshot && !videoCount) || data.videos.some(video => video.vid_type === type);
           return {
             videos_on: on('subscriptions_channel_size', 'channel_size'),
             has_videos: on('subscriptions_channel_size', 'channel_size') && holds('videos'),
@@ -1106,17 +1161,42 @@ export function createPreviewServer({
             return send(
               200,
               list(
-                data.videos.filter(
-                  v =>
-                    (!url.searchParams.has('type') ||
-                      v.vid_type === url.searchParams.get('type')) &&
-                    (!url.searchParams.has('watch') ||
-                      (url.searchParams.get('watch') === 'watched'
-                        ? v.player.watched
-                        : url.searchParams.get('watch') === 'unwatched'
-                          ? !v.player.watched
-                          : v.player.position > 0)),
-                ),
+                data.videos
+                  .filter(
+                    v =>
+                      matchesVideo(v) &&
+                      (!videoCount ||
+                        !params.has('playlist') ||
+                        v.playlist.includes(params.get('playlist'))) &&
+                      (!url.searchParams.has('type') ||
+                        params.get('type').split(',').includes(v.vid_type)) &&
+                      (!url.searchParams.has('watch') ||
+                        (url.searchParams.get('watch') === 'watched'
+                          ? v.player.watched
+                          : url.searchParams.get('watch') === 'unwatched'
+                            ? !v.player.watched
+                            : !v.player.watched && v.player.position > 0)),
+                  )
+                  .sort((a, b) => {
+                    const key = params.get('playlist_sort') ?? params.get('sort');
+                    if (!key && params.get('watch') === 'continue')
+                      return (b.player.last_played_at ?? 0) - (a.player.last_played_at ?? 0);
+                    if (!videoCount || !key) return 0;
+                    const value = v =>
+                      ({
+                        title: v.title,
+                        published: v.published,
+                        downloaded: v.date_downloaded,
+                        duration: v.player.duration,
+                        mediasize: v.media_size,
+                        height: v.streams?.[0]?.height,
+                        position: data.videos.indexOf(v),
+                      })[key];
+                    return (
+                      (params.get('order') === 'asc' ? 1 : -1) *
+                      String(value(a)).localeCompare(String(value(b)), undefined, { numeric: true })
+                    );
+                  }),
               ),
             );
           case 'video': {
@@ -1136,6 +1216,7 @@ export function createPreviewServer({
                 if (!Number.isFinite(body.position) || body.position < 0)
                   return send(400, { error: 'Invalid position' });
                 video.player.position = body.position;
+                video.player.last_played_at = Date.now();
               }
               if (request.method === 'DELETE') video.player.position = 0;
               return send(200, { ...video.player, youtube_id: video.youtube_id, watched_date: 0 });
@@ -1165,6 +1246,8 @@ export function createPreviewServer({
                   ],
             );
           }
+          case 'channel-pending':
+            return send(200, { data: [] });
           case 'channel-list':
             if (write) {
               if (!Array.isArray(body.data)) return send(400, { error: 'Channel data required' });
@@ -1195,9 +1278,11 @@ export function createPreviewServer({
                   : []
                 ).filter(
                   channel =>
-                    !url.searchParams.has('filter') ||
-                    channel.channel_subscribed ===
-                      (url.searchParams.get('filter') === 'subscribed'),
+                    matches(channel.channel_name) &&
+                    (!params.has('followed') || channel.channel_followed) &&
+                    (!url.searchParams.has('filter') ||
+                      channel.channel_subscribed ===
+                        (url.searchParams.get('filter') === 'subscribed')),
                 ),
               ),
             );
@@ -1477,7 +1562,7 @@ export function createPreviewServer({
             return send(
               200,
               list(
-                data.playlists.filter(
+                previewLists().filter(
                   p =>
                     (!url.searchParams.has('type') ||
                       p.playlist_type === url.searchParams.get('type')) &&
@@ -1623,33 +1708,87 @@ export function createPreviewServer({
           }
           case 'search':
             return send(200, {
-              queryType: 'simple',
+              queryType: videoCount && search.scope !== 'all' ? search.scope : 'simple',
               results: {
-                video_results: empty ? [] : data.videos,
-                channel_results: empty || !data.channel ? [] : [data.channel],
-                playlist_results: empty ? [] : data.playlists,
-                fulltext_results: empty
-                  ? []
-                  : [
-                      {
-                        subtitle_index: 0,
-                        subtitle_line:
-                          '<span class="settings-current">Synthetic</span> subtitle fragment',
-                        subtitle_start: '00:00:05.000',
-                        subtitle_fragment_id: 'local-fragment',
-                        subtitle_end: '00:00:08.000',
-                        youtube_id: ids.video,
-                        title: realText('Local fixture video'),
-                        subtitle_channel: realText('Local fixture channel'),
-                        subtitle_channel_id: ids.channel,
-                        subtitle_last_refresh: 1768212000,
-                        subtitle_lang: 'en',
-                        subtitle_source: 'user',
-                        vid_thumb_url: '/__preview__/image.svg',
-                        _index: 'subtitle',
-                        _score: 1,
-                      },
-                    ],
+                video_results:
+                  empty || search.subscription
+                    ? []
+                    : data.videos.filter(
+                        v =>
+                          matchesVideo(v) &&
+                          (!search.values.active ||
+                            v.active === (search.values.active === 'yes')) &&
+                          (!videoCount ||
+                            (search.scope !== 'full' &&
+                              search.selected.some(type => v.vid_type === type + 's'))),
+                      ),
+                audiobook_results:
+                  data.audiobooksEnabled &&
+                  !search.subscription &&
+                  !empty &&
+                  search.selected.includes('audiobook')
+                    ? audiobookRoute('audiobooks', 'GET', [], {}, data)[1].books.filter(
+                        b =>
+                          matches(b.title + ' ' + b.author) &&
+                          include(
+                            b.progress?.finished
+                              ? 'finished'
+                              : b.progress?.listened
+                                ? 'progress'
+                                : 'new',
+                          ),
+                      )
+                    : [],
+                channel_results:
+                  empty ||
+                  search.subscription === 'none' ||
+                  (videoCount && !search.selected.includes('channel')) ||
+                  !data.channel ||
+                  status ||
+                  (search.values.subscribed &&
+                    data.channel.channel_subscribed !== (search.values.subscribed === 'yes')) ||
+                  (search.values.active &&
+                    data.channel.channel_active !== (search.values.active === 'yes')) ||
+                  !matches(data.channel.channel_name)
+                    ? []
+                    : [data.channel],
+                playlist_results:
+                  empty ||
+                  search.subscription === 'none' ||
+                  (videoCount && !search.selected.includes('playlist'))
+                    ? []
+                    : previewLists().filter(
+                        p =>
+                          (!search.values.subscribed ||
+                            p.playlist_subscribed === (search.values.subscribed === 'yes')) &&
+                          (!search.values.active ||
+                            p.playlist_active === (search.values.active === 'yes')),
+                      ),
+                fulltext_results:
+                  empty ||
+                  search.subscription ||
+                  (videoCount && search.scope !== 'full' && search.explicit)
+                    ? []
+                    : [
+                        {
+                          subtitle_index: 0,
+                          subtitle_line:
+                            '<span class="settings-current">Synthetic</span> subtitle fragment',
+                          subtitle_start: '00:00:05.000',
+                          subtitle_fragment_id: 'local-fragment',
+                          subtitle_end: '00:00:08.000',
+                          youtube_id: ids.video,
+                          title: realText('Local fixture video'),
+                          subtitle_channel: realText('Local fixture channel'),
+                          subtitle_channel_id: ids.channel,
+                          subtitle_last_refresh: 1768212000,
+                          subtitle_lang: 'en',
+                          subtitle_source: 'user',
+                          vid_thumb_url: '/__preview__/image.svg',
+                          _index: 'subtitle',
+                          _score: 1,
+                        },
+                      ],
               },
             });
           case 'watched':

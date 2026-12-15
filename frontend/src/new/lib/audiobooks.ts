@@ -307,7 +307,7 @@ export function shownBooks(
   books: BookSummary[],
   { filter, sort, query }: { filter: Filter; sort: Sort; query: string },
 ): BookSummary[] {
-  const words = query.toLocaleLowerCase().split(/\s+/).filter(Boolean);
+  const words = query.toLocaleLowerCase().match(/[+-]?"[^"]*"?|\S+/g) ?? [];
   const text = (book: BookSummary) =>
     [book.title, book.author, book.narrator, book.series]
       .filter(Boolean)
@@ -323,7 +323,13 @@ export function shownBooks(
   }[sort];
   return books
     .filter(book => filter === 'all' || listening(book) === filter)
-    .filter(book => words.every(word => text(book).includes(word)))
+    .filter(book =>
+      words.every(
+        word =>
+          text(book).includes(word.replace(/^[+-]/, '').replaceAll('"', '')) !==
+          word.startsWith('-'),
+      ),
+    )
     .sort(compare);
 }
 

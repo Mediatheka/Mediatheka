@@ -142,12 +142,11 @@ export default function Login() {
         </CardHeader>
         <CardContent>
           {authOptions?.oidc_enabled && authOptions.oidc_login_url === '/api/user/oidc/login/' && (
-            <a
-              className="mb-4 inline-flex rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-foreground focus-visible:ring-offset-2 focus-visible:ring-offset-background"
-              href={`${authOptions.oidc_login_url}?next=${encodeURIComponent(returnTo)}`}
-            >
-              Sign in with single sign-on
-            </a>
+            <Button asChild className="mb-4">
+              <a href={`${authOptions.oidc_login_url}?next=${encodeURIComponent(returnTo)}`}>
+                <LogIn aria-hidden="true" /> Sign in with single sign-on
+              </a>
+            </Button>
           )}
           {showForm ? (
             <form onSubmit={submit} className="space-y-4">

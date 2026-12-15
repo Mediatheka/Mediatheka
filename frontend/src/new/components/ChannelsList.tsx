@@ -13,6 +13,7 @@ import NewRoutes from '../routes';
 import { PresetMenu } from './PresetMenu';
 import type { PresetChoice } from '../lib/channelPresets';
 import { Button } from '../ui/button';
+import { useCoarsePointer } from '../lib/buttonSize';
 import { ContentTable } from './ContentTable';
 import { assertResponse, errorMessage, isoDate } from '../videoMetadata';
 
@@ -117,6 +118,7 @@ function ChannelCard({
   };
   const refreshed = isoDate(channel.channel_last_refresh);
   const compact = view === 'table';
+  const iconSize = useCoarsePointer() ? 'icon-lg' : 'icon-sm';
   const followed = channel.channel_followed === true;
   const subscribe = (choice: PresetChoice) =>
     run(
@@ -127,13 +129,13 @@ function ChannelCard({
     <div
       className={
         compact
-          ? 'flex flex-wrap justify-end gap-1 pointer-coarse:[&_button]:size-10'
+          ? 'flex flex-wrap justify-end gap-1'
           : 'flex w-full flex-wrap items-start justify-between gap-2'
       }
     >
       <Button
         variant="default"
-        size={compact ? 'icon-sm' : 'default'}
+        size={compact ? iconSize : 'default'}
         title={followed ? 'Unfollow' : 'Follow'}
         disabled={pending}
         onClick={() =>
@@ -148,7 +150,7 @@ function ChannelCard({
         (channel.channel_subscribed ? (
           <Button
             variant="secondary"
-            size={compact ? 'icon-sm' : 'default'}
+            size={compact ? iconSize : 'default'}
             title="Unsubscribe"
             disabled={pending}
             onClick={() =>

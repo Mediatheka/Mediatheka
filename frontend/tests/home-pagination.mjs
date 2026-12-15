@@ -16,7 +16,6 @@ function load(path) {
 const { requestedPage, nextPage } = load('../src/new/pagination.ts');
 const { currentResult, channelNumber, errorMessage, assertResponse, isoDate, duration, progress } =
   load('../src/new/videoMetadata.ts');
-const { togglePageSelection } = load('../src/new/components/BulkSelection.tsx');
 test('keyed result never exposes another playlist channel or failed request', () => {
   const previous = { key: 'channel-a', data: { channel_id: 'channel-a' } };
   assert.equal(currentResult(previous, 'channel-b'), undefined);
@@ -31,11 +30,6 @@ test('channel numeric overrides validate positive rolling windows before request
   assert.equal(channelNumber('2147483647', 1), 2147483647);
   for (const value of ['0', '-1', '1.5', '1e2', '2147483648'])
     assert.throws(() => channelNumber(value, 1));
-});
-test('bulk page selection preserves other pages, deduplicates and toggles current page', () => {
-  assert.deepEqual(Array.from(togglePageSelection(['old', 'a'], ['a', 'b'])), ['old', 'a', 'b']);
-  assert.deepEqual(Array.from(togglePageSelection(['old', 'a', 'b'], ['a', 'b'])), ['old']);
-  assert.deepEqual(Array.from(togglePageSelection(['old'], [])), ['old']);
 });
 test('pagination uses last-page metadata and respects 10000-result window', () => {
   assert.equal(nextPage({ current_page: 0, next_pages: [], last_page: 2 }), 2);

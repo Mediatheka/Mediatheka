@@ -1,9 +1,18 @@
+import { inArray } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
+import { playlistStatus, progressStates, videoStatus } from "../../shared/db/collection.ts";
 import { casefold, compareStr, round } from "../../shared/lib/python.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import { searchBooks } from "../audiobooks/index.ts";
 import { searchChannels } from "../channels/index.ts";
-import { channelDocument, findVideoRecords, searchSubtitles, searchVideos, videoDocuments } from "../videos/index.ts";
+import {
+	channelDocument,
+	findVideoRecords,
+	searchSubtitles,
+	searchVideos,
+	startedVideos,
+	videoDocuments,
+} from "../videos/index.ts";
 import { parseSearch, type SearchKind } from "./parser.ts";
 import { playlistDocuments, searchPlaylists } from "./playlists.ts";
 
@@ -58,12 +67,13 @@ export async function multiSearch(
 ): Promise<SearchAnswer> {
 	const { db } = executor;
 	const { kind, terms, filters } = parseSearch(query, web);
+	const started = filters.status && kind !== "audiobook" ? await startedVideos(executor, userId) : [];
 	const fuzzy = (filters.fuzzy ?? "auto") !== "no";
 	const hits: Hit[] = [];
-	if (kind === "simple" || kind === "video") {
+	if ((kind === "simple" || kind === "video") && filters.videoTypes?.length !== 0) {
 		const ranked = await searchVideos(db, {
 			terms,
-			filters,
+			filters: { ...filters, state: filters.status ? videoStatus(db, userId, started, filters.status) : undefined },
 			fuzzy,
 		});
 		const documents = await videoDocuments(
@@ -73,6 +83,7 @@ export async function multiSearch(
 				db,
 				ranked.map((entry) => entry.id),
 			),
+			{ progress: web },
 		);
 		ranked.forEach((entry, position) => {
 			const document = documents[position];
@@ -80,7 +91,10 @@ export async function multiSearch(
 			hits.push({ document, index: "video", score: entry.score });
 		});
 	}
-	if (kind === "simple" || kind === "channel") {
+	if (
+		(kind === "simple" && !filters.status && (!filters.media || filters.media.includes("channel"))) ||
+		kind === "channel"
+	) {
 		const ranked = await searchChannels(db, {
 			terms,
 			filters,
@@ -89,10 +103,14 @@ export async function multiSearch(
 		for (const entry of ranked)
 			hits.push({ document: channelDocument(entry.row), index: "channel", score: entry.score });
 	}
-	if (kind === "simple" || kind === "playlist") {
+	if ((kind === "simple" && (!filters.media || filters.media.includes("playlist"))) || kind === "playlist") {
+		const progress = playlistStatus(userId, started);
 		const ranked = await searchPlaylists(db, {
 			terms,
-			filters,
+			filters: {
+				...filters,
+				state: filters.status ? inArray(progress, progressStates(filters.status)) : undefined,
+			},
 			fuzzy,
 		});
 		const documents = await playlistDocuments(
@@ -122,8 +140,10 @@ export async function multiSearch(
 		playlist_results: [],
 		fulltext_results: [],
 	};
-	if (kind === "audiobook")
-		results.audiobook_results = (await booksEnabled()) ? await searchBooks(executor, userId, terms, !!filters.web) : [];
+	if (kind === "audiobook" || (kind === "simple" && web && (!filters.media || filters.media.includes("audiobook"))))
+		results.audiobook_results = (await booksEnabled())
+			? await searchBooks(executor, userId, terms, !!filters.web, filters.status)
+			: [];
 	const groups = { video: results.video_results, channel: results.channel_results, playlist: results.playlist_results };
 	for (const { document, index, score } of hits) {
 		const processed = { ...document, _index: index, _score: round(score, 2) };

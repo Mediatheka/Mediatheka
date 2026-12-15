@@ -13,7 +13,7 @@ import { type Storage, StorageKeyError } from "../../shared/storage/index.ts";
 type PlaylistRow = typeof playlist.$inferSelect;
 type Doc = Record<string, unknown>;
 
-export type PlaylistSearchFilters = { web?: boolean; active?: boolean; subscribed?: boolean };
+export type PlaylistSearchFilters = { state?: SQL; web?: boolean; active?: boolean; subscribed?: boolean };
 export type RankedPlaylist = { row: PlaylistRow; score: number };
 
 /** Ranked playlists over name and description, at most 30; without terms the first 30 by name, scored 1. */
@@ -21,7 +21,7 @@ export async function searchPlaylists(
 	db: AppDatabase,
 	{ terms, filters = {}, fuzzy = true }: { terms: string; filters?: PlaylistSearchFilters; fuzzy?: boolean },
 ): Promise<RankedPlaylist[]> {
-	const conditions: SQL[] = [];
+	const conditions: SQL[] = filters.state ? [filters.state] : [];
 	if (filters.active !== undefined) conditions.push(eq(playlist.active, filters.active));
 	if (filters.subscribed !== undefined) conditions.push(eq(playlist.subscribed, filters.subscribed));
 	if (!terms) {

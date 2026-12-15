@@ -1,4 +1,5 @@
-import { usePageSort, channelSorts } from '../lib/pageSort';
+import { useCollection } from '../lib/useCollection';
+import { channelSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { UserPlus, BellPlus } from 'lucide-react';
 import { useState } from 'react';
@@ -11,7 +12,6 @@ import {
   subscribeAllChannels,
 } from '../../api/actions/updateAllChannels';
 import useCanManageApp from '../../functions/useCanManageApp';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Button } from '../ui/button';
 import ChannelDiscover from '../components/ChannelDiscover';
 import { ChannelRequestForm, PendingChannelRequests } from '../components/ChannelRequests';
@@ -33,7 +33,6 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
 };
 
 export default function Channels({ preview }: { preview?: { limit: number } } = {}) {
-  const { userConfig } = useUserConfigStore();
   const admin = useCanManageApp();
   const [manualCount, setCount] = useState(0);
   const count = manualCount + useTaskStore(state => state.finished);
@@ -41,22 +40,23 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const { confirm, dialog } = useConfirm();
-  const sorting = usePageSort(channelSorts);
+  const collection = useCollection(channelSorts, {
+    kind: 'channels',
+    viewKey: 'view_style_channel',
+  });
+  const sorting = collection.state;
   const list = usePagedList<ChannelRecord>({
-    query: JSON.stringify([
-      sorting.by,
-      sorting.order,
-      userConfig.show_subed_only,
-      userConfig.show_followed_only,
-    ]),
+    query: collection.key,
     revision: String(count),
     failure: 'Could not load channels',
     load: async page => {
+      if (sorting.subscribed === 'none') return { items: [] };
       const r = await loadChannelList(
         page,
-        userConfig.show_subed_only,
-        userConfig.show_followed_only,
+        sorting.subscribed,
+        sorting.followed,
         sorting,
+        sorting.terms,
       );
       assertResponse(r);
       if (!Array.isArray(r.data?.data)) throw new Error('Channel list response missing');
@@ -155,20 +155,14 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
       {notice && <p role="status">{notice}</p>}
       {admin && <PendingChannelRequests onChange={refresh} />}
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
-      <CollectionToolbar
-        pageSort={sorting}
-        followed
-        subscribed="show_subed_only"
-        view="view_style_channel"
-        previewGrid={Boolean(preview)}
-      />
+      <CollectionToolbar collection={collection} previewGrid={Boolean(preview)} />
       {list.loading && list.items.length === 0 ? (
         <p role="status">Loading channels…</p>
       ) : list.items.length === 0 && !list.error ? (
         <p>No channels found.</p>
       ) : (
         <ChannelsList
-          view={preview ? 'grid' : undefined}
+          view={preview ? 'grid' : collection.view}
           channels={preview ? list.items.slice(0, preview.limit) : list.items}
           refresh={refresh}
         />

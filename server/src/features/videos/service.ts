@@ -3,7 +3,9 @@ import { isAbsolute, relative, resolve } from "node:path";
 import { and, asc, desc, eq, exists, inArray, ne, not, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
+import { videoStatus } from "../../shared/db/collection.ts";
 import { channel, playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
+import { webMatch } from "../../shared/db/search.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { parseYoutubeUrls, type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
@@ -119,6 +121,9 @@ async function progressItems(executor: Executor, userId: number): Promise<Record
 	);
 }
 
+export async function startedVideos(executor: Executor, userId: number) {
+	return [...(await positionsOf(executor, userId))].filter(([, position]) => Number(position) > 0).map(([id]) => id);
+}
 async function watchStamps(db: AppDatabase, userId: number, ids: string[]): Promise<Map<string, number>> {
 	if (!ids.length) return new Map();
 	const rows = await db
@@ -195,6 +200,16 @@ export async function listVideos(
 	const none = { records: [], count: 0 };
 	const conditions: SQL[] = [];
 	let order: SQL[] = [desc(video.published), asc(video.id)];
+	if (query.q) conditions.push(webMatch([video.title, video.description], query.q));
+	if (query.status)
+		conditions.push(
+			videoStatus(
+				db,
+				userId,
+				query.status !== "finished" && query.status !== "unfinished" ? await startedVideos(executor, userId) : [],
+				query.status,
+			),
+		);
 	if (query.channel) conditions.push(eq(video.channelId, query.channel));
 	if (query.playlist) {
 		const listId = query.playlist;
@@ -206,10 +221,9 @@ export async function listVideos(
 			),
 		);
 		// Playlist order: the first entry of each video.
+		const position = sql`(select min(${playlistEntry.position}) from ${playlistEntry} where ${playlistEntry.playlistId} = ${listId} and ${playlistEntry.videoId} = ${video.id})`;
 		order = [
-			asc(
-				sql`(select min(${playlistEntry.position}) from ${playlistEntry} where ${playlistEntry.playlistId} = ${listId} and ${playlistEntry.videoId} = ${video.id})`,
-			),
+			query.playlist_sort === "position" && query.order === "desc" ? desc(position) : asc(position),
 			asc(video.id),
 		];
 	}
@@ -224,10 +238,13 @@ export async function listVideos(
 		else if (query.watch === "unwatched") conditions.push(not(watched));
 		else {
 			const ids = (await progressItems(executor, userId))
-				.filter((item) => truthy(item.youtube_id) && !truthy(item.watched))
+				.filter((item) => truthy(item.youtube_id) && !truthy(item.watched) && Number(item.position) > 0)
+				// Older saved positions have no timestamp. Keep them after recently played videos.
+				.sort((a, b) => Number(b.last_played_at ?? 0) - Number(a.last_played_at ?? 0))
 				.map((item) => String(item.youtube_id));
 			if (!ids.length) return none;
-			conditions.push(inArray(video.id, ids));
+			conditions.push(not(watched), inArray(video.id, ids));
+			if (!query.playlist) order = [asc(sql`array_position(${sql.param(ids)}::text[], ${video.id}::text)`)];
 		}
 	}
 	if (query.type) {
@@ -236,9 +253,11 @@ export async function listVideos(
 			if (!detection) throw new InvalidVideoType(`"${query.type}" is not a valid choice.`);
 			conditions.push(eq(video.podcast, true));
 		} else {
-			if (!VIDEO_TYPES.some((type) => type === query.type))
+			if (query.type === "none") return none;
+			const selected = query.type.split(",");
+			if (!selected.every((value) => VIDEO_TYPES.some((type) => type === value)))
 				throw new InvalidVideoType(`"${query.type}" is not a valid choice.`);
-			conditions.push(eq(video.videoType, query.type));
+			conditions.push(inArray(video.videoType, selected));
 			if (detection) conditions.push(eq(video.podcast, false));
 		}
 	}
@@ -247,7 +266,7 @@ export async function listVideos(
 	}
 	// Legacy clients send the library sort on playlist requests. Only an explicit playlist sort overrides saved order.
 	const sort = query.playlist ? query.playlist_sort : query.sort;
-	if (sort) {
+	if (sort && sort !== "position") {
 		const ascending = (query.order ?? "desc") === "asc";
 		if (sort === "width" || sort === "height") {
 			const dimension = sort;
@@ -556,7 +575,7 @@ export async function updateProgress(
 		if (watched) await changeWatched(database, resolveChannel, { youtubeId: videoId, isWatched: true, userId });
 	}
 	current.watched = watched;
-	if (position > 5) await setMessage(database, key, current, watched ? 60 : null);
+	if (position > 5) await setMessage(database, key, { ...current, last_played_at: Date.now() }, watched ? 60 : null);
 	return serializePlayer(current);
 }
 

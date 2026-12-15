@@ -1,7 +1,9 @@
+import { useCollection } from './lib/useCollection';
+import { videoSorts } from './lib/pageSort';
 import { ContentHeading } from './components/ContentHeading';
 import { RotateCcw, FilterX, Users, Undo2 } from 'lucide-react';
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import type { VideoType } from '../pages/Home';
 import loadVideoById from '../api/loader/loadVideoById';
 import updateWatchedState from '../api/actions/updateWatchedState';
@@ -28,8 +30,7 @@ type HiddenVideo = {
 };
 
 export function Home() {
-  const { userConfig, setUserConfig } = useUserConfigStore();
-  const [searchParams, setSearchParams] = useSearchParams();
+  const { setUserConfig } = useUserConfigStore();
   const [refreshCount, setRefreshCount] = useState(0);
   const [continueResult, setContinueResult] = useState<{
     revision: number;
@@ -45,30 +46,20 @@ export function Home() {
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
   const libraryHeading = useRef<HTMLHeadingElement>(null);
-  const filtersActive = userConfig.hide_watched != null || userConfig.vid_type_filter != null;
+  const collection = useCollection(videoSorts, {
+    kind: 'videos',
+    viewKey: 'view_style_home',
+    watched: 'hide_watched',
+    videoSort: true,
+  });
+  const { videoType, status, terms, by, order } = collection.state;
+  const filtersActive = !!(videoType || status || terms);
   const library = usePagedList<VideoType>({
     full: true,
-    query: JSON.stringify([
-      userConfig.hide_watched,
-      userConfig.vid_type_filter,
-      userConfig.sort_by,
-      userConfig.sort_order,
-    ]),
+    query: collection.key,
     revision: String(refreshCount),
     failure: 'Could not load library videos',
-    load: page =>
-      loadVideos({
-        page,
-        watch:
-          userConfig.hide_watched == null
-            ? null
-            : userConfig.hide_watched
-              ? 'watched'
-              : 'unwatched',
-        type: userConfig.vid_type_filter ?? undefined,
-        sort: userConfig.sort_by,
-        order: userConfig.sort_order,
-      }),
+    load: page => loadVideos({ page, status, type: videoType, q: terms, sort: by, order }),
   });
   // A filtered zero alone cannot tell whether there are any videos in the library.
   const checkLibrary =
@@ -107,7 +98,7 @@ export function Home() {
   const refreshVideo = async (video: VideoType, source: HiddenVideo['source']) => {
     const activeElement = document.activeElement;
     const trigger = activeElement?.closest('li, [data-slot="card"]') ? activeElement : null;
-    const hideWatched = () => useUserConfigStore.getState().userConfig.hide_watched === false;
+    const hideWatched = () => !!status && status !== 'finished';
     if (!video.player.watched && hideWatched()) {
       try {
         // Verify the watch state before offering Undo for a hidden video.
@@ -188,12 +179,7 @@ export function Home() {
             ? response.data.vid_type_filter
             : latest.vid_type_filter,
       });
-      if (searchParams.has('page'))
-        setSearchParams(previous => {
-          const next = new URLSearchParams(previous);
-          next.delete('page');
-          return next;
-        });
+      collection.reset();
       libraryHeading.current?.focus();
     } catch {
       setResetError('Could not reset filters. Try Reset again.');
@@ -292,7 +278,7 @@ export function Home() {
             Continue watching
           </h2>
           {/* Always cards: the Library view setting does not apply here. */}
-          <Collection grid>
+          <Collection grid singleRow>
             {continuingVideos.map(video => (
               <VideoCard
                 key={video.youtube_id}
@@ -314,17 +300,18 @@ export function Home() {
         >
           Library
         </h2>
-        <div inert={resetting}>
-          <CollectionToolbar watched="hide_watched" type sort view="view_style_home" />
-        </div>
         <VideoCollection
-          key={JSON.stringify([userConfig.hide_watched, userConfig.vid_type_filter])}
+          toolbar={
+            <div inert={resetting}>
+              <CollectionToolbar collection={collection} />
+            </div>
+          }
+          view={collection.view}
           videos={library.items}
           refresh={refresh}
           onVideoRefresh={video => void refreshVideo(video, 'library')}
           loading={library.loading || (checkLibrary && unfiltered.loading)}
-          bulk={false}
-          sort={{ by: userConfig.sort_by, order: userConfig.sort_order }}
+          sort={{ by, order }}
           empty={empty}
         />
         <CollectionFooter list={library} noun={['video', 'videos']} />

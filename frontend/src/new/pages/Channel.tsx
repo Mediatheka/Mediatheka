@@ -1,5 +1,8 @@
-import { usePageSort, channelSorts } from '../lib/pageSort';
+import { useCollection } from '../lib/useCollection';
+import { videoSorts, channelSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
+import { ResponsiveButton } from '../components/ResponsiveButton';
+import { useMobile } from '../lib/buttonSize';
 import { useConfirm } from '../components/useConfirm';
 import humanFileSize from '../../functions/humanFileSize';
 import { useEffect, useState } from 'react';
@@ -14,8 +17,6 @@ import {
   ChevronDown,
   RefreshCw,
   Trash2,
-  Check,
-  Undo2,
 } from 'lucide-react';
 import {
   Link,
@@ -28,7 +29,7 @@ import {
 import loadChannelById from '../../api/loader/loadChannelById';
 import loadChannelNav from '../../api/loader/loadChannelNav';
 import loadChannelAggs from '../../api/loader/loadChannelAggs';
-import loadVideoListByFilter, { WatchTypesEnum } from '../../api/loader/loadVideoListByPage';
+import loadVideoListByFilter, { type VideoTypes } from '../../api/loader/loadVideoListByPage';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
@@ -36,9 +37,7 @@ import { previewChannelRetention, saveChannelRetention } from '../../api/actions
 import updateChannelOverwrites from '../../api/actions/updateChannelOverwrite';
 import deleteChannel from '../../api/actions/deleteChannel';
 import queueReindex from '../../api/actions/queueReindex';
-import updateWatchedState from '../../api/actions/updateWatchedState';
 import useCanManageApp from '../../functions/useCanManageApp';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { Badge } from '../ui/badge';
 import { Button } from '../ui/button';
 import { Card } from '../ui/card';
@@ -76,10 +75,13 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   const navigate = useNavigate();
   const [params] = useSearchParams();
   const videoId = params.get('videoId');
-  const { userConfig } = useUserConfigStore();
   const admin = Boolean(useCanManageApp());
+  const mobile = useMobile();
+  const headerAction = mobile
+    ? 'border border-foreground/30 bg-background text-foreground hover:bg-background/70'
+    : undefined;
   const lastSegment = location.pathname.split('/').filter(Boolean).at(-1);
-  const tab = [
+  const section = [
     'streams',
     'shorts',
     'podcasts',
@@ -93,7 +95,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
       ? 'playlists'
       : lastSegment
     : 'videos';
-  const type = tab === 'streams' || tab === 'shorts' || tab === 'podcasts' ? tab : 'videos';
+  const tab = section === 'streams' || section === 'shorts' ? 'videos' : section;
   const [manualCount, setCount] = useState(0);
   const count = manualCount + useTaskStore(state => state.finished);
   const [channelResult, setChannelResult] = useState<{
@@ -105,58 +107,76 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
     id: string;
     data?: Awaited<ReturnType<typeof loadChannelNav>>['data'];
   }>();
+  const loaded = nav?.id === channelId ? nav.data : undefined;
+  const types: VideoTypes[] = [];
+  if (loaded?.videos_on !== false) types.push('videos');
+  if (loaded?.has_streams) types.push('streams');
+  if (loaded?.has_shorts) types.push('shorts');
+  const type =
+    section === 'podcasts'
+      ? 'podcasts'
+      : section === 'streams' || section === 'shorts'
+        ? section
+        : undefined;
   const [aggs, setAggs] = useState<{
     id: string;
     data?: Awaited<ReturnType<typeof loadChannelAggs>>['data'];
   }>();
   const [pending, setPending] = useState(false);
-  const { confirm, dialog } = useConfirm();
   const [error, setError] = useState('');
-  const subscribedPlaylists = userConfig.show_subed_only_playlists;
+  const videos = useCollection(videoSorts, {
+    kind: 'videos',
+    viewKey: 'view_style_home',
+    watched: 'hide_watched_channel',
+    types: type === 'podcasts' ? [] : types,
+    initialType: type === 'podcasts' ? undefined : type,
+    videoSort: true,
+  });
+  const playlists = useCollection(channelSorts, {
+    kind: 'playlists',
+    viewKey: 'view_style_playlist',
+  });
   const listsTab = !['about', 'configuration', 'filter', 'ignored'].includes(tab ?? '');
   const videoList = usePagedList<VideoType>({
     full: true,
-    enabled: Boolean(channelId) && listsTab && tab !== 'playlists',
-    query: JSON.stringify([
-      channelId,
-      type,
-      userConfig.hide_watched_channel,
-      userConfig.sort_by,
-      userConfig.sort_order,
-    ]),
+    enabled:
+      Boolean(channelId && loaded) &&
+      (tab === 'podcasts' || (tab === 'videos' && types.length > 0)),
+    query: JSON.stringify([channelId, tab, types, videos.key]),
     revision: JSON.stringify([count]),
     failure: 'Could not load channel content',
     load: async page => {
       const r = await loadVideoListByFilter({
         channel: channelId,
         page,
-        type,
-        watch:
-          userConfig.hide_watched_channel === null
-            ? null
-            : userConfig.hide_watched_channel
-              ? (WatchTypesEnum.Watched as 'watched')
-              : (WatchTypesEnum.Unwatched as 'unwatched'),
-        sort: userConfig.sort_by,
-        order: userConfig.sort_order,
+        type: type === 'podcasts' ? 'podcasts' : (videos.state.videoType ?? types.join(',')),
+        status: videos.state.status,
+        q: videos.state.terms,
+        sort: videos.state.by,
+        order: videos.state.order,
       });
       assertResponse(r);
       if (!Array.isArray(r.data?.data)) throw new Error('Video or aggregate response missing');
       return { items: r.data.data, pagination: r.data.paginate };
     },
   });
-  const sorting = usePageSort(channelSorts);
+  const sorting = playlists.state;
   const playlistList = usePagedList<PlaylistType>({
     enabled: Boolean(channelId) && tab === 'playlists',
-    query: JSON.stringify([sorting.by, sorting.order, channelId, subscribedPlaylists]),
+    query: JSON.stringify([playlists.key, channelId]),
     revision: String(count),
     failure: 'Could not load channel content',
     load: async page => {
+      if (sorting.subscribed === 'none') return { items: [] };
       const r = await loadPlaylistList({
         sorting,
         channel: channelId,
         page,
-        subscribed: subscribedPlaylists,
+        subscribed: sorting.subscribed,
+        q: sorting.terms,
+        type: sorting.category,
+        status: sorting.status,
+        progress: true,
       });
       assertResponse(r);
       if (!Array.isArray(r.data?.data)) throw new Error('Playlist response missing');
@@ -249,37 +269,38 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
                   : name === 'ignored'
                     ? NewRoutes.ChannelIgnored(channelId)
                     : NewRoutes.Channel(channelId);
-  const loaded = nav?.id === channelId ? nav.data : undefined;
   const tabs = [
-    // Types that checks skip for this channel have no tab; the server decides, also for accounts.
-    ...(loaded?.videos_on === false ? [] : ['videos']),
-    ...(nav?.id === channelId && nav.data?.has_streams === true ? ['streams'] : []),
-    ...(nav?.id === channelId && nav.data?.has_shorts === true ? ['shorts'] : []),
-    ...(nav?.id === channelId && nav.data?.has_podcasts === true ? ['podcasts'] : []),
-    ...(nav?.id === channelId && nav.data?.has_playlists === true ? ['playlists'] : []),
+    ...(types.length ? ['videos'] : []),
+    ...(loaded?.has_podcasts ? ['podcasts'] : []),
+    ...(loaded?.has_playlists ? ['playlists'] : []),
     ...(admin ? ['filter', 'ignored', 'configuration'] : []),
     'about',
   ];
   if (!preview && tab === 'videos' && !videoId && !tabs.includes('videos'))
     return <Navigate to={tabPath(tabs[0])} replace />;
   return (
-    <main className="space-y-4">
-      {dialog}
+    <div className="space-y-4">
       {!preview && <title>{`Mediatheka | ${channel.channel_name}`}</title>}
-      <header className="space-y-3">
+      <header className="max-sm:overflow-hidden max-sm:rounded-xl max-sm:bg-muted sm:space-y-3">
         <img
-          className="max-h-64 w-full rounded-lg object-cover"
+          className="max-h-64 w-full object-cover max-sm:aspect-[7/2] sm:rounded-lg"
           src={channel.channel_banner_url || channel.channel_thumb_url}
           alt=""
         />
-        <div className="flex flex-wrap items-center gap-3">
+        <div className="flex flex-wrap items-center gap-3 max-sm:p-3">
           <img
-            className="size-12 shrink-0 rounded-full object-cover"
+            className="size-10 shrink-0 rounded-full object-cover sm:size-12"
             src={channel.channel_thumb_url}
             alt=""
           />
-          <div className="min-w-0 flex-1 basis-48">
-            <ContentHeading title={channel.channel_name} />
+          <div className="min-w-0 flex-1 sm:basis-48">
+            {mobile ? (
+              <h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere]">
+                {channel.channel_name}
+              </h1>
+            ) : (
+              <ContentHeading title={channel.channel_name} />
+            )}
             {aggs?.id === channelId && aggs.data && (
               <p className="text-sm text-muted-foreground">
                 {countOf(aggs.data.total_items.value, 'video', 'videos')} ·{' '}
@@ -287,9 +308,10 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
               </p>
             )}
           </div>
-          <div className="flex flex-wrap items-center gap-2">
+          <div className="flex flex-wrap items-center gap-2 max-sm:w-full">
             <Button
               variant="default"
+              className="max-sm:mr-auto"
               disabled={pending}
               onClick={() =>
                 void mutate(() => updateChannelFollow(channelId, !channel.channel_followed))
@@ -304,17 +326,20 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
             </Button>
             {admin &&
               (channel.channel_subscribed ? (
-                <Button
+                <ResponsiveButton
                   variant="secondary"
+                  className={headerAction}
                   disabled={pending}
                   onClick={() => void mutate(() => updateChannelSubscription(channelId, false))}
                 >
                   <BellOff aria-hidden="true" />
-                  {pending ? 'Saving…' : 'Unsubscribe'}
-                </Button>
+                  <span>{pending ? 'Saving…' : 'Unsubscribe'}</span>
+                </ResponsiveButton>
               ) : (
                 <PresetMenu
                   admin
+                  compact={mobile}
+                  className={headerAction}
                   label={pending ? 'Saving…' : 'Subscribe'}
                   icon={BellPlus}
                   ariaLabel={`Subscribe to ${channel.channel_name}`}
@@ -324,16 +349,16 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
                   }
                 />
               ))}
-            <Button variant="secondary" asChild>
+            <ResponsiveButton variant="secondary" className={headerAction} asChild>
               <a
                 href={`https://www.youtube.com/channel/${channelId}`}
                 target="_blank"
                 rel="noopener noreferrer"
               >
                 <ExternalLinkIcon aria-hidden="true" />
-                YouTube
+                <span>YouTube</span>
               </a>
-            </Button>
+            </ResponsiveButton>
           </div>
         </div>
       </header>
@@ -346,13 +371,11 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
             key: t,
             to: tabPath(t),
             label:
-              t === 'streams'
-                ? 'Live streams'
-                : t === 'ignored'
-                  ? 'Ignored videos'
-                  : t === 'configuration'
-                    ? 'Settings'
-                    : t[0].toUpperCase() + t.slice(1),
+              t === 'ignored'
+                ? 'Ignored videos'
+                : t === 'configuration'
+                  ? 'Settings'
+                  : t[0].toUpperCase() + t.slice(1),
             current: tab === t,
           }))
           .map(item => (
@@ -360,7 +383,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
               key={item.key}
               to={item.to}
               aria-current={item.current ? 'page' : undefined}
-              className="-mb-px flex h-9 shrink-0 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-primary aria-[current=page]:text-foreground pointer-coarse:h-11"
+              className="-mb-px flex h-9 shrink-0 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
             >
               {item.label}
             </Link>
@@ -380,50 +403,8 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
       )}
       {listsTab && (
         <>
-          {tab !== 'playlists' && (
-            <CollectionToolbar
-              scope={{ kind: 'channelVideos', items: videoList.items }}
-              watched="hide_watched_channel"
-              sort
-              view="view_style_home"
-              previewGrid={Boolean(preview)}
-            >
-              {[true, false].map(watched => (
-                <Button
-                  key={String(watched)}
-                  variant={watched ? 'secondary' : 'destructive'}
-                  disabled={pending}
-                  onClick={async () => {
-                    if (pending) return;
-                    // Unwatching every video discards which ones were watched, so it asks first.
-                    if (
-                      !watched &&
-                      !(await confirm({
-                        title: 'Mark all as unwatched?',
-                        description: `Marks every video of ${channel.channel_name} as unwatched for your account. This deletes which of them you watched, when, and where you stopped in each. Other accounts keep theirs.`,
-                        actionLabel: 'Mark all as unwatched',
-                        variant: 'destructive',
-                        icon: Undo2,
-                      }))
-                    )
-                      return;
-                    void mutate(() => updateWatchedState({ id: channelId, is_watched: watched }));
-                  }}
-                >
-                  {watched ? <Check aria-hidden="true" /> : <Undo2 aria-hidden="true" />}
-                  {watched ? 'Mark all as watched' : 'Mark all as unwatched'}
-                </Button>
-              ))}
-            </CollectionToolbar>
-          )}
           {tab === 'playlists' && (
-            <CollectionToolbar
-              pageSort={sorting}
-              scope={{ kind: 'channelPlaylists', items: playlistList.items }}
-              subscribed="show_subed_only_playlists"
-              view="view_style_playlist"
-              previewGrid={Boolean(preview)}
-            />
+            <CollectionToolbar collection={playlists} previewGrid={Boolean(preview)} />
           )}
           {!preview && <VideoQueryRedirect />}
           {tab === 'playlists' ? (
@@ -431,7 +412,11 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
               {playlistList.loading && playlistList.items.length === 0 ? (
                 <p role="status">Loading playlists…</p>
               ) : (
-                <PlaylistList playlists={playlistList.items} refresh={refresh} />
+                <PlaylistList
+                  view={preview ? 'grid' : playlists.view}
+                  playlists={playlistList.items}
+                  refresh={refresh}
+                />
               )}
               {!preview && (
                 <CollectionFooter list={playlistList} noun={['playlist', 'playlists']} />
@@ -440,10 +425,11 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
           ) : (
             <>
               <VideoCollection
-                key={JSON.stringify([channelId, type, userConfig.hide_watched_channel])}
+                toolbar={<CollectionToolbar collection={videos} previewGrid={Boolean(preview)} />}
+                key={channelId}
                 videos={preview ? videoList.items.slice(0, preview.limit) : videoList.items}
                 refresh={refresh}
-                view={preview ? 'grid' : userConfig.view_style_home}
+                view={preview ? 'grid' : videos.view}
                 loading={videoList.loading && videoList.items.length === 0}
               />
               {!preview && <CollectionFooter list={videoList} noun={['video', 'videos']} />}
@@ -506,7 +492,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
           />
         </>
       )}
-    </main>
+    </div>
   );
 }
 

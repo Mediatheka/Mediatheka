@@ -1456,7 +1456,9 @@ test('continue listening shows library cards with a play button on the cover', (
   assert.equal(heading.props.className, 'text-xl font-semibold');
   const grid = elements(row).find(node => node.type === 'ul');
   const library = page.LibraryGrid({ books: [started], onResume: () => {}, onOpen: () => {} });
-  assert.equal(grid.props.className, library.props.className);
+  assert.match(grid.props.className, /grid-flow-col/);
+  assert.match(grid.props.className, /overflow-x-auto/);
+  assert.doesNotMatch(library.props.className, /grid-flow-col/);
   assert.match(text(row), /1 h 30 min left/);
   const pie = elements(row).find(node => node.type === 'ProgressPie');
   assert.equal(pie.props.value, 25);
@@ -1536,11 +1538,12 @@ test('a round play button names the book and follows the bar', () => {
     render(sheet.PlayToggle({ book: started, round: true, onPlay: () => played.push(2) }));
   assert.equal(button().props['aria-label'], 'Resume Blindsight');
   assert.doesNotMatch(button().props.className, /\bdark\b/);
-  assert.ok(button().props.className.includes('size-[2.875rem]'));
+  assert.equal(button().props.size, 'icon-lg');
   const compact = render(
     sheet.PlayToggle({ book: started, round: true, small: true, onPlay: () => {} }),
   );
-  assert.match(compact.props.className, /size-6/);
+  assert.equal(compact.props.size, 'icon-xs');
+  assert.match(compact.props.className, /after:-inset-2.5/);
   assert.equal(compact.props.children.type, 'Play');
   assert.equal(button().props['aria-pressed'], false);
   assert.equal(button().props.children.type, 'Play');

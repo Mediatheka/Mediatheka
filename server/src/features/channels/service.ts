@@ -3,6 +3,7 @@ import { join } from "node:path";
 import { and, asc, count, desc, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
 import { channel, channelFollow, download, playlist, userSettings, video } from "../../shared/db/schema/index.ts";
+import { webMatch } from "../../shared/db/search.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
@@ -55,6 +56,7 @@ async function channelExists(db: AppDatabase, channelId: string): Promise<boolea
 export type ChannelFilter = Pick<ListQuery, "sort" | "order"> & {
 	userId: number;
 	followed: boolean;
+	q?: string;
 	subscribed?: boolean;
 };
 
@@ -65,6 +67,7 @@ export async function listChannels(
 	page: { offset: number; limit: number },
 ): Promise<{ rows: ChannelRow[]; count: number }> {
 	const conditions: SQL[] = [];
+	if (filter.q) conditions.push(webMatch([channel.name, channel.description], filter.q));
 	if (filter.followed) conditions.push(inArray(channel.id, followedChannels(db, filter.userId)));
 	if (filter.subscribed !== undefined) conditions.push(eq(channel.subscribed, filter.subscribed));
 	const where = conditions.length ? and(...conditions) : undefined;

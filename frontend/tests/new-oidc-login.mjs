@@ -49,6 +49,17 @@ function nodes(node) {
   return [node, ...nodes(node.props?.children)];
 }
 
+function isSignInLink(node) {
+  return (
+    node.type === 'a' &&
+    [node.props.children]
+      .flat()
+      .filter(child => typeof child === 'string')
+      .join('')
+      .trim() === 'Sign in with single sign-on'
+  );
+}
+
 test('OIDC login exposes exact same-origin Authentik link and no password form', () => {
   const tree = nodes(
     render({
@@ -60,9 +71,7 @@ test('OIDC login exposes exact same-origin Authentik link and no password form',
   assert(
     tree.some(
       node =>
-        node.type === 'a' &&
-        node.props.href === '/api/user/oidc/login/?next=%2Fvideo%2Ftest%2F' &&
-        node.props.children === 'Sign in with single sign-on',
+        isSignInLink(node) && node.props.href === '/api/user/oidc/login/?next=%2Fvideo%2Ftest%2F',
     ),
   );
   assert(!tree.some(node => node.type === 'form'));
@@ -77,11 +86,7 @@ test('unconfigured or unexpected login URL cannot create external SSO link', () 
     { oidc_enabled: true, oidc_login_url: 'https://evil.example/', local_login_enabled: true },
   ]) {
     const tree = nodes(render(options));
-    assert(
-      !tree.some(
-        node => node.type === 'a' && node.props.children === 'Sign in with single sign-on',
-      ),
-    );
+    assert(!tree.some(isSignInLink));
     assert(tree.some(node => node.type === 'form'));
   }
 });

@@ -10,6 +10,7 @@ import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import { readUserConfig } from "../users/index.ts";
+import { startedVideos } from "../videos/index.ts";
 import {
 	type ErrorBody,
 	type PlaylistList,
@@ -96,9 +97,16 @@ export function playlistsRouter({
 				if (error instanceof PageWindowError) return c.json(error.body, 400);
 				throw error;
 			}
-			const { data, count } = await listPlaylists(db, { userId, ...parsed.value }, window);
+			const started =
+				query.get("progress") === "true" || parsed.value.status ? await startedVideos(database, userId) : undefined;
+			const { data, count, states } = await listPlaylists(db, { userId, started, ...parsed.value }, window);
 			return c.json({
-				data: await Promise.all(data.map((item) => presentedWire(item, storage))),
+				data: await Promise.all(
+					data.map(async (item, i) => ({
+						...(await presentedWire(item, storage)),
+						...(started ? { progress_status: states[i] } : {}),
+					})),
+				),
 				paginate: window.finish(count),
 			} satisfies PlaylistList);
 		})

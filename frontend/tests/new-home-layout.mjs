@@ -85,16 +85,35 @@ test('Home renders its loading state and Library table without backend writes', 
       assert.equal(publishedAt('invalid'), 'Unknown date');
     });
 
-    await t.test(
-      'renders skeleton cards, withholds the shelf heading and hides bulk controls',
-      () => {
-        const html = render(Home);
-        assert.match(html, /<h2[^>]*>Library<\/h2>/);
-        assert.match(html, /aria-label="View"[\s\S]*aria-label="Search videos"/);
-        assert.match(html, /data-slot="skeleton"[^>]*aspect-video/);
-        assert.doesNotMatch(html, />Continue Watching<|Select videos|Your library is empty/);
-      },
-    );
+    await t.test('renders search before the controls without a selection control', () => {
+      const html = render(Home);
+      assert.match(html, /<h2[^>]*>Library<\/h2>/);
+      assert.match(
+        html,
+        /lucide-search[\s\S]*<input[^>]*aria-label="Search videos"[\s\S]*aria-label="View"/,
+      );
+      assert.doesNotMatch(html, /aria-label="Select"/);
+      assert.match(html, /data-slot="skeleton"[^>]*aspect-video/);
+      assert.doesNotMatch(html, />Continue Watching<|Select videos|Your library is empty/);
+    });
+
+    await t.test('cards show watched status without a toggle', () => {
+      const video = previewData().videos[0];
+      for (const view of ['grid', 'list']) {
+        for (const watched of [true, false]) {
+          const html = render(VideoCollection, {
+            videos: [{ ...video, player: { ...video.player, watched } }],
+            view,
+            refresh() {},
+          });
+          const thumbnail = html.match(/<a [^>]*data-video-link[^>]*>.*?<\/a>/s)?.[0];
+          assert.ok(thumbnail);
+          assert.equal(/<svg[^>]*role="img"[^>]*aria-label="Watched: /.test(thumbnail), watched);
+          assert.equal(html.includes('opacity-55'), watched);
+          assert.doesNotMatch(html, /<button[^>]*aria-label="Watched: /);
+        }
+      }
+    });
 
     await t.test('marks only the active sort column and renders table metadata', () => {
       const video = previewData().videos[0];
@@ -113,7 +132,6 @@ test('Home renders its loading state and Library table without backend writes', 
       const html = render(VideoCollection, {
         videos,
         view: 'table',
-        bulk: false,
         sort: { by: 'published', order: 'desc' },
         refresh() {},
       });

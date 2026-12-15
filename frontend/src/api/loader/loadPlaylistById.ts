@@ -9,6 +9,7 @@ type PlaylistEntryType = {
 };
 
 export type PlaylistType = {
+  progress_status?: 'new' | 'progress' | 'finished' | null;
   playlist_active: boolean;
   playlist_channel: string;
   playlist_channel_id: string;

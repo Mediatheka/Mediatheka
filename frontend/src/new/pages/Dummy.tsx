@@ -1,6 +1,13 @@
 import { useState, type ReactNode } from 'react';
 import { Link, useLoaderData } from 'react-router-dom';
-import { PanelTop, BookHeadphones, Clapperboard, ListVideo, Tv } from 'lucide-react';
+import {
+  PanelTop,
+  BookHeadphones,
+  Clapperboard,
+  ListVideo,
+  SlidersHorizontal,
+  Tv,
+} from 'lucide-react';
 import loadChannelList from '../../api/loader/loadChannelList';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import { ChannelsList } from '../components/ChannelsList';
@@ -98,6 +105,12 @@ export function Component() {
         <div className="flex flex-wrap gap-4">
           <Link
             className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
+            to="/dummy/control-bar/"
+          >
+            <SlidersHorizontal className="size-4" aria-hidden="true" /> Control bars
+          </Link>
+          <Link
+            className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             to="/dummy/headers/"
           >
             <PanelTop className="size-4" aria-hidden="true" /> Page headers
@@ -135,7 +148,7 @@ export function Component() {
           <div className={view === 'grid' ? 'grid items-start gap-4 md:grid-cols-3' : 'space-y-5'}>
             {video && (
               <Example label="Video">
-                <VideoCollection videos={[video]} refresh={noop} bulk={false} view={view} />
+                <VideoCollection videos={[video]} refresh={noop} view={view} />
               </Example>
             )}
             {playlist && (
@@ -161,12 +174,7 @@ export function Component() {
             });
           }}
         >
-          <VideoCollection
-            videos={sampleRows(videos, chosen.video)}
-            bulk={false}
-            view="table"
-            refresh={noop}
-          />
+          <VideoCollection videos={sampleRows(videos, chosen.video)} view="table" refresh={noop} />
           <PlaylistList
             playlists={sampleRows(playlists, chosen.playlist)}
             view="table"

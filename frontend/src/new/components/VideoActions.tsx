@@ -10,6 +10,7 @@ import { playerMediaUrl } from '../lib/player';
 import useCanManageApp from '../../functions/useCanManageApp';
 import Routes from '../routes';
 import { Button } from '../ui/button';
+import { ResponsiveButton } from './ResponsiveButton';
 import {
   AlertDialog,
   AlertDialogAction,
@@ -82,12 +83,12 @@ export default function VideoActions({
         {video.player.watched ? <CircleCheck aria-hidden="true" /> : <Circle aria-hidden="true" />}
         Watched
       </Button>
-      <Button variant="default" asChild>
+      <ResponsiveButton variant="default" className="max-sm:ml-auto" asChild>
         <a download href={playerMediaUrl(video.media_url, getApiUrl())}>
           <Download aria-hidden="true" />
-          Download file
+          <span>Download file</span>
         </a>
-      </Button>
+      </ResponsiveButton>
       {isAdmin && (
         <AlertDialog
           open={confirmDelete}
@@ -96,10 +97,10 @@ export default function VideoActions({
           }}
         >
           <AlertDialogTrigger asChild>
-            <Button variant="destructive" disabled={pending}>
+            <ResponsiveButton variant="destructive" disabled={pending}>
               <Trash2 aria-hidden="true" />
-              Delete video
-            </Button>
+              <span>Delete video</span>
+            </ResponsiveButton>
           </AlertDialogTrigger>
           <AlertDialogContent
             aria-labelledby="delete-video-title"

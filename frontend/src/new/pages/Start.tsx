@@ -19,6 +19,7 @@ import loadChannelList from '../../api/loader/loadChannelList';
 import humanFileSize from '../../functions/humanFileSize';
 import { Collection } from '../components/Collection';
 import VideoCard from '../components/VideoCard';
+import { useMobile } from '../lib/buttonSize';
 import { VideoCollectionSkeleton } from '../components/VideoCollection';
 import { duration, loadContinue, useAudiobooksFeature, type BookSummary } from '../lib/audiobooks';
 import { resumeBook, useAudiobookPlayer } from '../lib/audiobookPlayer';
@@ -268,6 +269,7 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
 
 /** The start page: what is new, what is in progress, and the archive at a glance. */
 export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
+  const mobile = useMobile();
   const navigate = useNavigate();
   const audiobooks = useAudiobooksFeature(state => state.enabled) === true;
   const [today] = useState(() => new Date());
@@ -371,17 +373,24 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
       {(fresh.error || (fresh.data?.length ?? 0) > 0) && (
         <Section id="start-fresh" title="Fresh arrivals">
           {fresh.error && <Failed error={fresh.error} retry={fresh.retry} />}
-          <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-            {fresh.data?.map((video, index) => (
-              // One on a phone, two on medium screens, three on large: never a row that scrolls.
-              <li
-                key={video.youtube_id}
-                className={['flex', 'hidden md:flex', 'hidden lg:flex'][index]}
-              >
-                <ArrivalCard video={video} />
-              </li>
-            ))}
-          </ul>
+          {mobile ? (
+            <Collection grid horizontalOnMobile>
+              {fresh.data?.slice(0, 1).map(video => (
+                <VideoCard key={video.youtube_id} video={video} refresh={fresh.retry} />
+              ))}
+            </Collection>
+          ) : (
+            <ul className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+              {fresh.data?.map((video, index) => (
+                <li
+                  key={video.youtube_id}
+                  className={['flex', 'hidden md:flex', 'hidden lg:flex'][index]}
+                >
+                  <ArrivalCard video={video} />
+                </li>
+              ))}
+            </ul>
+          )}
         </Section>
       )}
     </>
@@ -398,7 +407,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
         <Section id="start-watching" title="Continue watching">
           {watching.error && <Failed error={watching.error} retry={watching.retry} />}
           {(watching.data?.length ?? 0) > 0 && (
-            <Collection grid>
+            <Collection grid singleRow>
               {watching.data!.slice(0, 3).map(video => (
                 <VideoCard key={video.youtube_id} video={video} refresh={watching.retry} />
               ))}
@@ -485,7 +494,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
             </div>
             {vault.error && <Failed error={vault.error} retry={vault.retry} />}
             {chosen && (
-              <Collection grid>
+              <Collection grid horizontalOnMobile>
                 <VideoCard key={chosen.youtube_id} video={chosen} refresh={vault.retry} />
               </Collection>
             )}

@@ -11,8 +11,6 @@ import type { ApiResponseType } from '../../functions/APIClient';
 import Routes from '../routes';
 import VideoPlayer from '../components/VideoPlayer';
 import VideoDetails from '../components/VideoDetails';
-import VideoActions from '../components/VideoActions';
-import GoogleCast from '../components/GoogleCast';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { playerMediaUrl } from '../lib/player';
@@ -82,7 +80,7 @@ export default function Video() {
 
   const current = video?.youtube_id === videoId ? video : undefined;
   return (
-    <main className="mx-auto w-full max-w-7xl space-y-6 p-4 md:p-6">
+    <div className="mx-auto w-full max-w-7xl space-y-4 sm:space-y-6 sm:p-4 md:p-6">
       {Object.entries(errors).map(([key, error]) => (
         <div key={key} role="alert" className="rounded-lg border border-destructive p-4">
           <p>
@@ -103,9 +101,8 @@ export default function Video() {
             seekToTimestamp={seek}
             setSeekToTimestamp={setSeek}
             autoplay={Boolean(autoplayPlaylist) || startAt}
-            overlay={
-              <GoogleCast video={current} setRefresh={refresh} onWatchStateChanged={refresh} />
-            }
+            timestamp={query.get('t')}
+            onCastPause={refresh}
             onWatchStateChanged={refresh}
             onVideoEnd={() => {
               const next = nav.find(item => item.playlist_meta.playlist_id === autoplayPlaylist)
@@ -124,15 +121,6 @@ export default function Video() {
             video={current}
             onSeek={setSeek}
             onRefresh={refresh}
-            actions={
-              <div className="flex flex-wrap items-center gap-2">
-                <VideoActions
-                  key={`actions-${current.youtube_id}`}
-                  video={current}
-                  onRefresh={refresh}
-                />
-              </div>
-            }
           />
           {nav.map(item => (
             <Card key={item.playlist_meta.playlist_id}>
@@ -210,7 +198,7 @@ export default function Video() {
               <h2 id="similar-heading" className="text-xl font-semibold">
                 Similar videos
               </h2>
-              <Collection grid>
+              <Collection grid horizontalOnMobile>
                 {similar.map(item => (
                   <VideoCard key={item.youtube_id} video={item} refresh={refresh} />
                 ))}
@@ -219,6 +207,6 @@ export default function Video() {
           )}
         </>
       )}
-    </main>
+    </div>
   );
 }

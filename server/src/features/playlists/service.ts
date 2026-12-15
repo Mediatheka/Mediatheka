@@ -1,7 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { and, asc, desc, eq, exists, inArray, ne, or, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase, Database } from "../../shared/db/client.ts";
+import { playlistStatus, progressStates, type Status } from "../../shared/db/collection.ts";
 import { playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
+import { webMatch } from "../../shared/db/search.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { isToolFailure } from "../../shared/media-tools/process.ts";
 import { followedChannels } from "../channels/index.ts";
@@ -155,11 +157,12 @@ export async function savePlaylist(db: AppDatabase, data: PlaylistData): Promise
 	}
 }
 
-export type ListFilter = Pick<ListQuery, "sort" | "order"> & {
+export type ListFilter = Pick<ListQuery, "sort" | "order" | "q" | "status"> & {
+	started?: string[];
 	userId: number;
 	channel?: string;
 	subscribed?: boolean | null;
-	type?: "regular" | "custom";
+	type?: "regular" | "custom" | "none";
 };
 
 /**
@@ -192,13 +195,16 @@ export async function listPlaylists(
 	db: AppDatabase,
 	filter: ListFilter,
 	page: { offset: number; limit: number },
-): Promise<{ data: PlaylistData[]; count: number }> {
+): Promise<{ data: PlaylistData[]; states: (Status | null)[]; count: number }> {
 	const conditions: (SQL | undefined)[] = [];
 	if (filter.channel) conditions.push(eq(playlist.channelId, filter.channel));
 	else conditions.push(libraryScope(db, filter.userId));
 	if (filter.subscribed !== undefined && filter.subscribed !== null) {
 		conditions.push(eq(playlist.subscribed, filter.subscribed));
 	}
+	const state = playlistStatus(filter.userId, filter.started ?? []);
+	if (filter.status) conditions.push(inArray(state, progressStates(filter.status)));
+	if (filter.q) conditions.push(webMatch([playlist.name, playlist.description], filter.q));
 	if (filter.type) conditions.push(eq(playlist.playlistType, filter.type));
 	const where = and(...conditions);
 	const key =
@@ -210,13 +216,20 @@ export async function listPlaylists(
 					? playlist.channelName
 					: playlist.name;
 	const rows = await db
-		.select()
+		.select({ row: playlist, state: filter.started ? state : sql<null>`null` })
 		.from(playlist)
 		.where(where)
 		.orderBy(filter.order === "desc" ? desc(key) : asc(key), asc(playlist.id))
 		.offset(page.offset)
 		.limit(page.limit);
-	return { data: await toData(db, rows), count: await db.$count(playlist, where) };
+	return {
+		data: await toData(
+			db,
+			rows.map((item) => item.row),
+		),
+		states: rows.map((item) => item.state),
+		count: await db.$count(playlist, where),
+	};
 }
 
 /** set_playlist_thumbnail(): the first entry's video thumbnail, or False without entries; then the artwork. */

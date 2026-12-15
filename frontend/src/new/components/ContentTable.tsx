@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ArrowUp, ArrowDown, ArrowUpDown, ChevronUp, ChevronDown } from 'lucide-react';
 import { Button } from '../ui/button';
+import { useCoarsePointer } from '../lib/buttonSize';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell } from '../ui/table';
 import { CollectionImage } from './Collection';
 type SortValue = string | number | undefined;
@@ -10,7 +11,7 @@ export type Row = {
   title: string;
   subtitle: ReactNode;
   link?: ReactNode;
-  selection?: ReactNode;
+
   extra?: ReactNode;
   image: ReactNode;
   badge?: ReactNode;
@@ -80,12 +81,11 @@ export function ContentTable({
                         : 'w-36 xl:w-40 ' + columnVisibility(index - 1)
                   }
                 >
-                  <button
+                  <Button
+                    variant="ghost"
+                    size="sm"
                     type="button"
-                    className={
-                      'flex h-10 w-full cursor-pointer items-center gap-1 rounded-sm hover:text-primary focus-visible:ring-2 focus-visible:ring-inset ' +
-                      (index === last ? 'justify-end' : '')
-                    }
+                    className={'w-full gap-1 ' + (index === last ? 'justify-end' : 'justify-start')}
                     title={'Sort by ' + field}
                     onClick={() => setSort({ index, desc: active && !current.desc })}
                   >
@@ -97,7 +97,7 @@ export function ContentTable({
                         active ? 'size-3.5 text-primary' : 'size-3.5 text-muted-foreground'
                       }
                     />
-                  </button>
+                  </Button>
                 </TableHead>
               );
             })}
@@ -120,13 +120,13 @@ export function ContentTable({
 
 function ContentRow({ kind, row, showActions }: { kind: string; row: Row; showActions: boolean }) {
   const { title, subtitle, image, badge, columns, actions } = row;
+  const coarse = useCoarsePointer();
   const [open, setOpen] = useState(false);
   return (
     <>
       <TableRow>
         <TableCell>
           <div className="flex items-center gap-2 sm:gap-3">
-            {row.selection}
             <div className={showActions ? 'hidden shrink-0 min-[480px]:block' : 'shrink-0'}>
               {typeof image === 'string' ? (
                 <CollectionImage src={image} compact avatar={kind === 'Channel'} />
@@ -168,8 +168,7 @@ function ContentRow({ kind, row, showActions }: { kind: string; row: Row; showAc
               <Button
                 type="button"
                 variant="secondary"
-                size="icon-sm"
-                className="pointer-coarse:size-10"
+                size={coarse ? 'icon-lg' : 'icon-sm'}
                 aria-label={kind + ' details'}
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}

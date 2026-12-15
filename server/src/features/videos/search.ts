@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, inArray, type SQL, sql } from "drizzle-orm";
 import { unionAll } from "drizzle-orm/pg-core";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel, subtitleFragment, video } from "../../shared/db/schema/index.ts";
@@ -18,7 +18,13 @@ import { round } from "../../shared/lib/python.ts";
 // The video and subtitle parts of Django's search (common/src/searching.py), for features/search.
 // Search is not follow-scoped: any account finds any indexed video.
 
-export type VideoSearchFilters = { web?: boolean; videoType?: "videos" | "shorts"; active?: boolean; channel?: string };
+export type VideoSearchFilters = {
+	state?: SQL;
+	web?: boolean;
+	videoTypes?: string[];
+	active?: boolean;
+	channel?: string;
+};
 export type RankedVideo = { id: string; score: number };
 
 /**
@@ -30,8 +36,8 @@ export async function searchVideos(
 	db: AppDatabase,
 	{ terms, filters = {}, fuzzy = true }: { terms: string; filters?: VideoSearchFilters; fuzzy?: boolean },
 ): Promise<RankedVideo[]> {
-	const conditions: SQL[] = [];
-	if (filters.videoType) conditions.push(eq(video.videoType, filters.videoType));
+	const conditions: SQL[] = filters.state ? [filters.state] : [];
+	if (filters.videoTypes) conditions.push(inArray(video.videoType, filters.videoTypes));
 	if (filters.active !== undefined) conditions.push(eq(video.active, filters.active));
 	if (filters.channel) conditions.push(icontains(channel.name, filters.channel));
 	const base = db
@@ -68,7 +74,7 @@ export async function searchVideos(
 
 export type SubtitleSearchFilters = {
 	web?: boolean;
-	videoType?: "videos" | "shorts";
+	videoTypes?: string[];
 	lang?: string;
 	source?: string;
 	channel?: string;
@@ -123,7 +129,7 @@ export async function searchSubtitles(
 	{ terms, filters = {} }: { terms: string; filters?: SubtitleSearchFilters },
 ): Promise<SubtitleResult[]> {
 	const conditions: SQL[] = [];
-	if (filters.videoType) conditions.push(eq(video.videoType, filters.videoType));
+	if (filters.videoTypes) conditions.push(inArray(video.videoType, filters.videoTypes));
 	if (filters.lang) conditions.push(iexact(subtitleFragment.language, filters.lang));
 	if (filters.source) conditions.push(iexact(subtitleFragment.source, filters.source));
 	if (filters.channel) conditions.push(icontains(channel.name, filters.channel));

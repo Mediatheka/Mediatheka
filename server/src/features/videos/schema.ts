@@ -1,3 +1,4 @@
+import { type Status, statuses } from "../../shared/db/collection.ts";
 import {
 	booleanField,
 	charField,
@@ -74,17 +75,30 @@ export type Parsed<T> = { ok: true; value: T } | { ok: false; errors: FieldError
 
 export const VIDEO_TYPES = ["videos", "streams", "shorts"] as const;
 export const PODCASTS = "podcasts";
-const LIST_TYPES = [...VIDEO_TYPES, PODCASTS] as const;
+const LIST_TYPES = [
+	...VIDEO_TYPES,
+	"videos,streams,shorts",
+	PODCASTS,
+	"videos,shorts",
+	"videos,streams",
+	"shorts,streams",
+	"streams,shorts",
+	"shorts,videos",
+	"streams,videos",
+	"none",
+] as const;
 const WATCH = ["watched", "unwatched", "continue"] as const;
 const SORTS = ["published", "downloaded", "duration", "mediasize", "width", "height"] as const;
 
 export type Sort = (typeof SORTS)[number];
 export type ListQuery = {
+	q?: string;
+	status?: Status;
 	playlist?: string;
 	channel?: string;
 	watch?: (typeof WATCH)[number];
 	sort?: Sort;
-	playlist_sort?: Sort | "title";
+	playlist_sort?: Sort | "title" | "position";
 	order?: "asc" | "desc";
 	type?: string;
 	height?: number;
@@ -108,11 +122,13 @@ function run<T>(field: Field<T>, value: Exclude<Json, null>, name: string, error
 }
 
 const QUERY_FIELDS = {
+	q: charField({ allowNull: false }),
+	status: choiceField(statuses, { allowNull: false }),
 	playlist: charField({ allowNull: false }),
 	channel: charField({ allowNull: false }),
 	watch: choiceField(WATCH, { allowNull: true }),
 	sort: choiceField(SORTS, { allowNull: false }),
-	playlist_sort: choiceField([...SORTS, "title"] as const, { allowNull: false }),
+	playlist_sort: choiceField([...SORTS, "title", "position"] as const, { allowNull: false }),
 	order: choiceField(["asc", "desc"] as const, { allowNull: false }),
 	type: choiceField(LIST_TYPES, { allowNull: false }),
 	page: integerField({ allowNull: false }),

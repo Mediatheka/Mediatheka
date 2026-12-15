@@ -1,4 +1,5 @@
-import { usePageSort, playlistVideoSorts } from '../lib/pageSort';
+import { useCollection } from '../lib/useCollection';
+import { playlistVideoSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import {
   BellOff,
@@ -21,16 +22,12 @@ import { currentResult, assertResponse, errorMessage, isoDate } from '../videoMe
 import loadPlaylistById from '../../api/loader/loadPlaylistById';
 import loadChannelById from '../../api/loader/loadChannelById';
 import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
-import loadVideoListByFilter, {
-  WatchTypesEnum,
-  type WatchTypes,
-} from '../../api/loader/loadVideoListByPage';
+import loadVideoListByFilter from '../../api/loader/loadVideoListByPage';
 import updatePlaylistSubscription from '../../api/actions/updatePlaylistSubscription';
 import deletePlaylist from '../../api/actions/deletePlaylist';
 import queueReindex from '../../api/actions/queueReindex';
 import updateWatchedState from '../../api/actions/updateWatchedState';
 import updatePlaylistSortOrder from '../../api/actions/updatePlaylistSortOrder';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { Button } from '../ui/button';
 import CollectionToolbar from '../components/CollectionToolbar';
@@ -46,36 +43,31 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
   const paramsId = useParams().playlistId;
   const playlistId = preview?.id ?? paramsId ?? '';
   const navigate = useNavigate();
-  const { userConfig } = useUserConfigStore();
   const isAdmin = useCanManageApp();
 
   const [playlist, setPlaylist] = useState<Awaited<ReturnType<typeof loadPlaylistById>>['data']>();
   const [revision, setRevision] = useState(0);
   const requestKey = JSON.stringify([playlistId, revision]);
-  const sorting = usePageSort(playlistVideoSorts);
+  const collection = useCollection(playlistVideoSorts, {
+    kind: 'videos',
+    viewKey: 'view_style_home',
+    watched: 'hide_watched_playlist',
+  });
+  const sorting = collection.state;
   const videoList = usePagedList<VideoType>({
     full: true,
-    query: JSON.stringify([
-      sorting.by,
-      sorting.order,
-      playlistId,
-      userConfig.hide_watched_playlist,
-      userConfig.vid_type_filter,
-    ]),
+    query: JSON.stringify([playlistId, collection.key]),
     revision: requestKey,
     failure: 'Could not load playlist videos',
     load: async page => {
       const v = await loadVideoListByFilter({
         playlist: playlistId,
-        ...(sorting.by === 'position' ? {} : { playlistSort: sorting.by, order: sorting.order }),
+        playlistSort: sorting.by,
+        order: sorting.order,
         page,
-        watch:
-          userConfig.hide_watched_playlist == null
-            ? null
-            : ((userConfig.hide_watched_playlist
-                ? WatchTypesEnum.Watched
-                : WatchTypesEnum.Unwatched) as WatchTypes),
-        type: userConfig.vid_type_filter ?? undefined,
+        type: sorting.videoType,
+        status: sorting.status,
+        q: sorting.terms,
       });
       assertResponse(v);
       if (!Array.isArray(v.data?.data)) throw new Error('Video response missing data');
@@ -436,25 +428,22 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
           <h2 className="font-semibold">Videos ({entries.length})</h2>
         </div>
         {!preview && <VideoQueryRedirect />}
-        <CollectionToolbar
-          pageSort={sorting}
-          scope={{ kind: 'playlistVideos', items: entries }}
-          watched="hide_watched_playlist"
-          type
-          view="view_style_home"
-          previewGrid={Boolean(preview)}
-        />
         <VideoCollection
-          key={JSON.stringify([
-            playlistId,
-            userConfig.hide_watched_playlist,
-            userConfig.vid_type_filter,
-          ])}
-          view={preview ? 'grid' : undefined}
+          toolbar={<CollectionToolbar collection={collection} previewGrid={Boolean(preview)} />}
+          key={playlistId}
+          view={preview ? 'grid' : collection.view}
           videos={preview ? videoList.items.slice(0, preview.limit) : videoList.items}
           refresh={refresh}
           playlistId={playlistId}
-          reorder={custom && (sorting.by === 'position' || 'remove-only')}
+          reorder={
+            custom &&
+            ((sorting.by === 'position' &&
+              sorting.order === 'asc' &&
+              !sorting.status &&
+              !sorting.terms &&
+              !sorting.videoType) ||
+              'remove-only')
+          }
           loading={videoList.loading && videoList.items.length === 0}
         />
         {playlist && entries.length === 0 && (

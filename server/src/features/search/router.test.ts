@@ -196,6 +196,25 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 		expect(response.status).toBe(200);
 		return ((await response.json()) as { results: Record<string, Json[]> }).results;
 	}
+	it("combines subscription states across channel and playlist results", async () => {
+		const mixed = await web("-subscribed");
+		expect(mixed.channel_results?.length).toBeGreaterThan(0);
+		expect(mixed.playlist_results?.length).toBeGreaterThan(0);
+		expect(mixed.video_results).toEqual([]);
+		expect((await web("type:channel,playlist +subscribed")).playlist_results).toEqual([]);
+		expect((await web("channel: subscribed:none")).channel_results).toEqual([]);
+		expect((await web("playlist: subscribed:yes,no")).playlist_results).toHaveLength(1);
+	});
+	it("combines account progress with a quoted phrase and exclusions", async () => {
+		await database.db
+			.insert(videoWatch)
+			.values({ userId: users.get("search-user") ?? 0, videoId: "search-exact", watchedAt: 1 });
+		expect(
+			(await web('type:video status:watched "Mango Orchard" -apple')).video_results?.map((row) => row.youtube_id),
+		).toEqual(["search-exact"]);
+		expect((await web("playlist: status:new")).playlist_results).toHaveLength(1);
+		expect((await web("type:video status:progress")).video_results).toEqual([]);
+	});
 	it("filters by indexed media type before limiting, including type-only searches", async () => {
 		await database.db.update(video).set({ videoType: "shorts" }).where(eq(video.id, "search-prefix"));
 		expect((await web("type:short")).video_results?.map((row) => row.youtube_id)).toEqual(["search-prefix"]);
@@ -238,12 +257,52 @@ describe.each(backends)("/api/search/ on $name", (backend) => {
 		});
 		expect((await web("type:audiobook")).audiobook_results).toEqual([]);
 		booksEnabled = true;
+		for (const query of [
+			"type:video,audiobook",
+			"+type:video +type:audiobook",
+			"-type:channel,playlist,stream,short",
+		]) {
+			const mixed = await web(query);
+			expect(mixed.video_results).toHaveLength(3);
+			expect(mixed.audiobook_results).toHaveLength(1);
+			expect(mixed.playlist_results).toEqual([]);
+			expect(mixed.channel_results).toEqual([]);
+		}
 		expect((await web("type:audiobook +mango -orchard")).audiobook_results).toMatchObject([
 			{ title: "Distant Stars", progress: null },
 		]);
 		expect((await web('type:audiobook "distant stars"')).audiobook_results).toHaveLength(1);
 		expect((await web("type:audiobook -mango")).audiobook_results).toHaveLength(0);
 		expect((await web("type:audiobook")).audiobook_results).toHaveLength(1);
+		const books = async (status: string) => (await web(`type:audiobook status:${status}`)).audiobook_results;
+		expect(await books("new")).toHaveLength(1);
+		const [book] = await database.db.select().from(schema.audiobook);
+		if (!book) throw new Error("Missing test book");
+		const bookId = book.id;
+		const userId = users.get("search-user") ?? 0;
+		await database.db.insert(schema.audiobookPart).values(
+			[1, 2, 3].map((position) => ({
+				bookId,
+				position,
+				sourcePosition: position,
+				youtubeId: `part${position}`,
+				status: position === 1 ? "skipped_unavailable" : "ready",
+				duration: 60,
+			})),
+		);
+		await database.db.insert(schema.audiobookProgress).values([
+			{ bookId, userId, youtubeId: "part2" },
+			{ bookId, userId: users.get("other-user") ?? 0, finished: true },
+		]);
+		expect(await books("new")).toHaveLength(1);
+		expect(await books("finished")).toEqual([]);
+		const mine = eq(schema.audiobookProgress.userId, userId);
+		await database.db.update(schema.audiobookProgress).set({ youtubeId: "part3" }).where(mine);
+		expect(await books("progress")).toHaveLength(1);
+		expect(await books("new,finished")).toEqual([]);
+		await database.db.update(schema.audiobookProgress).set({ finished: true }).where(mine);
+		expect(await books("progress")).toEqual([]);
+		expect(await books("finished")).toHaveLength(1);
 	});
 	it("ranks exact before prefix and finds the typo, bounded", async () => {
 		const items = (await results("video:mango orchard")).video_results ?? [];

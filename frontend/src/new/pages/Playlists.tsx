@@ -1,17 +1,15 @@
-import { usePageSort, playlistSorts } from '../lib/pageSort';
+import { useCollection } from '../lib/useCollection';
+import { playlistSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { BellPlus, Plus } from 'lucide-react';
 import { useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
 import { assertResponse } from '../videoMetadata';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import type { PlaylistType } from '../../api/loader/loadPlaylistById';
 import updateBulkPlaylistSubscriptions from '../../api/actions/updateBulkPlaylistSubscriptions';
 import createCustomPlaylist from '../../api/actions/createCustomPlaylist';
-import { useUserConfigStore } from '../../stores/UserConfigStore';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { AdminFormDialog } from '../components/AdminFormDialog';
-import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
 import { usePagedList } from '../lib/usePagedList';
@@ -19,35 +17,30 @@ import { PlaylistList } from '../components/PlaylistList';
 import { useTaskStore } from '../lib/tasks';
 
 export default function Playlists({ preview }: { preview?: { limit: number } } = {}) {
-  const { userConfig } = useUserConfigStore();
   const isAdmin = useCanManageApp();
-  const [searchParams, setSearchParams] = useSearchParams();
   const [manualRevision, setRevision] = useState(0);
   const revision = manualRevision + useTaskStore(state => state.finished);
   const [notice, setNotice] = useState('');
   const refresh = () => setRevision(value => value + 1);
-  const category =
-    searchParams.get('type') === 'custom'
-      ? 'custom'
-      : searchParams.get('type') === 'regular'
-        ? 'regular'
-        : undefined;
-  const sorting = usePageSort(playlistSorts);
+  const collection = useCollection(playlistSorts, {
+    kind: 'playlists',
+    viewKey: 'view_style_playlist',
+  });
+  const sorting = collection.state;
   const list = usePagedList<PlaylistType>({
-    query: JSON.stringify([
-      sorting.by,
-      sorting.order,
-      userConfig.show_subed_only_playlists,
-      category,
-    ]),
+    query: collection.key,
     revision: String(revision),
     failure: 'Could not load playlists',
     load: async page => {
+      if (sorting.subscribed === 'none') return { items: [] };
       const response = await loadPlaylistList({
         sorting,
         page,
-        subscribed: userConfig.show_subed_only_playlists,
-        type: category,
+        subscribed: sorting.subscribed,
+        status: sorting.status,
+        q: sorting.terms,
+        progress: true,
+        type: sorting.category,
       });
       assertResponse(response);
       if (!Array.isArray(response.data?.data)) throw new Error('Playlist response missing data');
@@ -99,37 +92,12 @@ export default function Playlists({ preview }: { preview?: { limit: number } } =
         )}
       </ContentHeading>
       {notice && <p role="status">{notice}</p>}
-      <CollectionToolbar
-        pageSort={sorting}
-        subscribed="show_subed_only_playlists"
-        view="view_style_playlist"
-        previewGrid={Boolean(preview)}
-      >
-        <ToggleGroup
-          type="single"
-          aria-label="Playlist type"
-          value={category ?? 'all'}
-          onValueChange={value => {
-            if (!value) return;
-            setSearchParams(previous => {
-              const next = new URLSearchParams(previous);
-              next.delete('page');
-              if (value === 'all') next.delete('type');
-              else next.set('type', value);
-              return next;
-            });
-          }}
-        >
-          <ToggleGroupItem value="all">All</ToggleGroupItem>
-          <ToggleGroupItem value="regular">YouTube</ToggleGroupItem>
-          <ToggleGroupItem value="custom">Custom</ToggleGroupItem>
-        </ToggleGroup>
-      </CollectionToolbar>
+      <CollectionToolbar collection={collection} previewGrid={Boolean(preview)} />
       {list.loading && list.items.length === 0 ? (
         <p role="status">Loading playlists…</p>
       ) : list.items.length ? (
         <PlaylistList
-          view={preview ? 'grid' : undefined}
+          view={preview ? 'grid' : collection.view}
           playlists={preview ? list.items.slice(0, preview.limit) : list.items}
           refresh={refresh}
         />

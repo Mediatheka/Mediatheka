@@ -1,10 +1,13 @@
 import { Children, isValidElement, useState, type KeyboardEvent, type ReactNode } from 'react';
 import { Card } from '../ui/card';
+import { cn } from '../lib/utils';
+import { useMobile } from '../lib/buttonSize';
 import {
   CollectionCardFocus,
   collectionBody,
   collectionCard,
   collectionGrid,
+  collectionRow,
 } from './collectionLayout';
 
 function moveCardFocus(event: KeyboardEvent<HTMLDivElement>) {
@@ -64,8 +67,19 @@ function moveCardFocus(event: KeyboardEvent<HTMLDivElement>) {
   next?.focus();
 }
 
-export function Collection({ grid, children }: { grid: boolean; children: ReactNode }) {
+export function Collection({
+  grid,
+  horizontalOnMobile = false,
+  singleRow = false,
+  children,
+}: {
+  grid: boolean;
+  horizontalOnMobile?: boolean;
+  singleRow?: boolean;
+  children: ReactNode;
+}) {
   const [activeKey, setActiveKey] = useState<string>();
+  const horizontal = useMobile() && horizontalOnMobile;
   if (!grid) return <ul className="divide-y rounded-xl border">{children}</ul>;
 
   const items = Children.toArray(children);
@@ -73,12 +87,20 @@ export function Collection({ grid, children }: { grid: boolean; children: ReactN
     ? activeKey
     : items.find(isValidElement)?.key;
   return (
-    <div className={collectionGrid} onKeyDown={moveCardFocus}>
+    <div
+      className={cn(
+        singleRow ? collectionRow : collectionGrid,
+        horizontal && 'group/cards grid-cols-1 gap-2',
+      )}
+      data-horizontal={horizontal || undefined}
+      onKeyDown={moveCardFocus}
+    >
       {items.map(item =>
         isValidElement(item) ? (
           <CollectionCardFocus.Provider
             key={item.key}
             value={{
+              horizontal,
               tabIndex: item.key === currentKey ? 0 : -1,
               activate: () => setActiveKey(item.key ?? undefined),
             }}
@@ -127,6 +149,7 @@ export function CollectionItem({
   titleBadge,
   metadata,
   actions,
+  actionsBelow = false,
   children,
   onVideoFocus,
 }: {
@@ -137,24 +160,31 @@ export function CollectionItem({
   titleBadge?: ReactNode;
   metadata?: ReactNode;
   actions?: ReactNode;
+  actionsBelow?: boolean;
   children?: ReactNode;
   onVideoFocus?: () => void;
 }) {
   const identity = (
     <>
-      {media && <div className="shrink-0">{media}</div>}
+      {media && (
+        <div className="shrink-0 group-data-horizontal/cards:w-2/5 group-data-horizontal/cards:py-2">
+          {media}
+        </div>
+      )}
       <div className={compact ? 'min-w-0 flex-1 space-y-1' : collectionBody}>
         <div className="flex min-w-0 items-center gap-2 rounded-sm text-sm font-semibold has-[a:focus-visible]:inset-ring-[3px] has-[a:focus-visible]:inset-ring-ring/50 [&_a]:focus-visible:outline-none [&_a]:hover:underline">
-          <div className="min-w-0 truncate">{title}</div>
+          <div className="min-w-0 truncate max-sm:group-data-horizontal/cards:line-clamp-2 max-sm:group-data-horizontal/cards:whitespace-normal max-sm:group-data-horizontal/cards:[overflow-wrap:anywhere]">
+            {title}
+          </div>
           {titleBadge}
         </div>
         {metadata && (
-          <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground">
+          <div className="flex flex-wrap gap-x-2 gap-y-1 text-xs text-muted-foreground max-sm:group-data-horizontal/cards:[&>a]:truncate">
             {metadata}
           </div>
         )}
         {children}
-        {!compact && actions && <div className="mt-auto pt-1">{actions}</div>}
+        {!compact && !actionsBelow && actions && <div className="mt-auto pt-1">{actions}</div>}
       </div>
     </>
   );
@@ -168,13 +198,18 @@ export function CollectionItem({
     <li className="flex min-w-0 flex-wrap items-center gap-3 p-2 sm:flex-nowrap">{row}</li>
   ) : (
     <Card
-      className={collectionCard}
+      className={cn(
+        collectionCard,
+        actionsBelow && 'flex-wrap',
+        'group-data-horizontal/cards:flex-row group-data-horizontal/cards:items-center group-data-horizontal/cards:pl-2',
+      )}
       data-video-grid-card={onVideoFocus ? '' : undefined}
       onFocus={event => {
         if (event.currentTarget.contains(event.target)) onVideoFocus?.();
       }}
     >
       {identity}
+      {actionsBelow && <div className="w-full pr-2 pb-2">{actions}</div>}
     </Card>
   );
 }

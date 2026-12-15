@@ -18,22 +18,18 @@ export const SortOrderEnum = {
 
 export type VideoTypes = 'videos' | 'streams' | 'shorts';
 
-export type WatchTypes = 'watched' | 'unwatched' | 'continue' | null;
-export const WatchTypesEnum = {
-  Watched: 'watched',
-  Unwatched: 'unwatched',
-  Continue: 'continue',
-};
-
+type WatchTypes = 'watched' | 'unwatched' | 'continue' | null;
 type FilterType = {
   page?: number;
   playlist?: string;
   channel?: string;
   watch?: WatchTypes;
   sort?: SortByType;
-  playlistSort?: SortByType | 'title';
+  playlistSort?: SortByType | 'title' | 'position';
+  q?: string;
+  status?: string;
   order?: SortOrderType;
-  type?: VideoTypes | 'podcasts';
+  type?: string;
   height?: string;
 };
 
@@ -47,6 +43,8 @@ const loadVideoListByFilter = async (filter: FilterType) => {
     searchParams.append('channel', filter.channel);
   }
 
+  if (filter.q) searchParams.set('q', filter.q);
+  if (filter.status) searchParams.set('status', filter.status);
   if (filter.page) searchParams.append('page', filter.page.toString());
   if (filter.watch) searchParams.append('watch', filter.watch);
   if (filter.sort) searchParams.append('sort', filter.sort);

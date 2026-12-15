@@ -25,7 +25,8 @@ class Publication:
 		self.approved = APPROVED.copy()
 		self.version = self.approved['version']
 		self.images = {self.approved['digest']: self.approved['digest'], BUILD: self.approved['digest'], 'edge': 'sha256:' + '3' * 64}
-		self.responses = {}
+		self.tag_path = f'git/ref/tags/{self.version}'
+		self.responses = {self.tag_path: self.ref(self.version, self.approved['revision'])}
 		if prior[0] is not None:
 			tag, digest = prior
 			self.images.update({tag: digest, 'latest': digest})
@@ -33,22 +34,22 @@ class Publication:
 				'id': 42, 'tag_name': tag, 'draft': False, 'prerelease': False,
 				'body': f'Container image {PROMOTION.IMAGE}@{digest}\n\n## Changes\nGenerated notes',
 			}
-			self.responses = {
+			self.responses.update({
 				f'git/ref/tags/{tag}': self.ref(tag, PRIOR_REVISION),
 				f'releases/tags/{tag}': release,
 				'releases/latest': release,
 				f"compare/{PRIOR_REVISION}...{APPROVED['revision']}?per_page=1": {
 					'status': 'ahead', 'merge_base_commit': {'sha': PRIOR_REVISION},
 				},
-			}
+			})
 
 	def verify(self):
 		self.events.append('verify')
 		return self.approved.copy()
 
 	def before_write(self, name):
-		if self.events[-1] != 'verify':
-			raise AssertionError('Missing fresh approval verification')
+		if self.events[-2:] != ['verify', 'read_tag']:
+			raise AssertionError('Missing fresh approval and Git tag verification')
 		self.events.append(name)
 		if self.fail == name:
 			raise OSError('Interrupted write')
@@ -59,19 +60,17 @@ class Publication:
 
 	def github(self, path, *, payload=None, missing=False):
 		if payload is None:
+			if path == self.tag_path:
+				self.events.append('read_tag')
 			return self.responses.get(path) if missing else self.responses[path]
 
-		if path == 'git/refs':
-			self.before_write('tag')
-			tail = payload['ref'].removeprefix('refs/tags/')
-			self.responses[f'git/ref/tags/{tail}'] = self.ref(tail, payload['sha'])
-		elif path == 'releases':
+		if path == 'releases':
 			self.before_write('release')
 			if payload['make_latest'] != 'true':
 				raise AssertionError('Release must explicitly become latest')
-			if payload['target_commitish'] != self.approved['revision']:
-				raise AssertionError('Release must name the approved revision')
-			release = dict(payload, id=43)
+			if 'target_commitish' in payload:
+				raise AssertionError('Release must use the existing Git tag')
+			release = dict(payload, id=43, target_commitish='main')
 			self.responses[f'releases/tags/{self.version}'] = self.responses['releases/latest'] = release
 		else:
 			raise AssertionError(f'Unexpected write to {path}')
@@ -89,7 +88,7 @@ class Publication:
 
 	@property
 	def writes(self):
-		return [event for event in self.events if event != 'verify']
+		return [event for event in self.events if event not in ('verify', 'read_tag')]
 
 
 class PromotionTests(unittest.TestCase):
@@ -99,7 +98,7 @@ class PromotionTests(unittest.TestCase):
 	def test_promotes_the_approved_digest_and_exact_changelog(self):
 		publication = Publication()
 		self.assertEqual(self.promote(publication), APPROVED['version'])
-		self.assertEqual(publication.writes, ['tag', 'dated', 'latest', 'release'])
+		self.assertEqual(publication.writes, ['dated', 'latest', 'release'])
 		self.assertEqual(publication.images['latest'], APPROVED['digest'])
 		self.assertEqual(publication.responses['releases/latest']['body'], (
 			'## Changes\n\n- A public change.\n- Another change.\n\n'
@@ -107,7 +106,7 @@ class PromotionTests(unittest.TestCase):
 		))
 
 	def test_retries_resume_every_interrupted_write(self):
-		steps = ['tag', 'dated', 'latest', 'release']
+		steps = ['dated', 'latest', 'release']
 		for index, fail in enumerate(steps):
 			with self.subTest(fail=fail):
 				publication = Publication(fail=fail)
@@ -140,9 +139,19 @@ class PromotionTests(unittest.TestCase):
 		self.promote(publication)
 		self.assertEqual(publication.writes, [])
 
+	def test_refuses_existing_release_with_conflicting_target_revision(self):
+		publication = Publication()
+		self.promote(publication)
+		publication.responses['releases/latest']['target_commitish'] = PRIOR_REVISION
+		publication.events.clear()
+		with self.assertRaisesRegex(ValueError, 'GitHub release target conflicts'):
+			self.promote(publication)
+		self.assertEqual(publication.writes, [])
+
 	def test_refuses_conflicts_without_writes(self):
 		version = APPROVED['version']
 		scenarios = {
+			'missing Git tag': lambda pub: pub.responses.pop(pub.tag_path),
 			'Git tag': lambda pub: pub.responses.update({f'git/ref/tags/{version}': pub.ref(version, PRIOR_REVISION)}),
 			'dated image': lambda pub: pub.images.update({version: PRIOR[1]}),
 			'latest alias': lambda pub: pub.images.update({'latest': pub.images['edge']}),
@@ -171,13 +180,43 @@ class PromotionTests(unittest.TestCase):
 		publication.copy_image = revoke_after_copy
 		with self.assertRaisesRegex(ValueError, 'Approval changed'):
 			self.promote(publication)
-		self.assertEqual(publication.writes, ['tag', 'dated'])
+		self.assertEqual(publication.writes, ['dated'])
+
+	def test_refuses_missing_tag_after_approval_verification(self):
+		publication = Publication()
+		verify = publication.verify
+
+		def remove_tag_before_release():
+			approved = verify()
+			if publication.writes == ['dated', 'latest']:
+				publication.responses.pop(publication.tag_path)
+			return approved
+
+		publication.verify = remove_tag_before_release
+		with self.assertRaisesRegex(ValueError, 'Reserved Git tag is missing'):
+			self.promote(publication)
+		self.assertEqual(publication.writes, ['dated', 'latest'])
+
+	def test_checks_the_tag_immediately_after_creating_the_release(self):
+		publication = Publication()
+		github = publication.github
+
+		def move_tag_after_release(path, **kwargs):
+			result = github(path, **kwargs)
+			if path == 'releases':
+				publication.responses[publication.tag_path] = publication.ref(publication.version, PRIOR_REVISION)
+			return result
+
+		publication.github = move_tag_after_release
+		with self.assertRaisesRegex(ValueError, 'Reserved Git tag points to another commit'):
+			self.promote(publication)
+		self.assertEqual(publication.events[-2:], ['release', 'read_tag'])
 
 	def test_first_stable_release_requires_empty_baseline(self):
 		prior = PROMOTION.stable_reference('none')
 		publication = Publication(prior=prior)
 		self.promote(publication, prior)
-		self.assertEqual(publication.writes, ['tag', 'dated', 'latest', 'release'])
+		self.assertEqual(publication.writes, ['dated', 'latest', 'release'])
 		publication = Publication()
 		with self.assertRaisesRegex(ValueError, 'Stable image alias'):
 			self.promote(publication, prior)

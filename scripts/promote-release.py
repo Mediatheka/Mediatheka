@@ -136,6 +136,12 @@ def ref_revision(publication, version):
 	return target['sha']
 
 
+def require_approved_tag(publication, version, revision):
+	tag_revision = ref_revision(publication, version)
+	require(tag_revision is not None, 'Reserved Git tag is missing')
+	require(tag_revision == revision, 'Reserved Git tag points to another commit')
+
+
 def release_notes(approved):
 	return f"{approved['changelog']}\n\nContainer image {IMAGE}@{approved['digest']}"
 
@@ -147,6 +153,7 @@ def release_title(version):
 def stable_state(publication, approved, prior, build):
 	version, digest, revision = (approved[key] for key in ('version', 'digest', 'revision'))
 	prior_version, prior_digest = prior
+	require_approved_tag(publication, version, revision)
 	require(publication.registry(digest) == digest, 'Approved image is unavailable by digest')
 	require(publication.registry(build) == digest, 'Approved build tag has changed')
 	if prior_version is not None:
@@ -163,12 +170,8 @@ def stable_state(publication, approved, prior, build):
 		require(ancestry['status'] == 'ahead' and ancestry['merge_base_commit']['sha'] == prior_revision,
 				'Approved commit does not advance prior stable')
 
-	tag_revision = ref_revision(publication, version)
-	require(tag_revision in (None, revision), 'Reserved tag points to another commit')
 	dated = publication.registry(version)
 	require(dated in (None, digest), 'Reserved image tag points to another digest')
-	tagged = tag_revision is not None
-	require(dated is None or tagged, 'Reserved image has no corresponding Git tag')
 
 	latest_image = publication.registry('latest')
 	require(latest_image in (prior_digest, digest), 'Stable image alias has advanced or changed')
@@ -177,7 +180,7 @@ def stable_state(publication, approved, prior, build):
 	release = publication.github(f'releases/tags/{version}', missing=True)
 	latest_release = publication.github('releases/latest', missing=True)
 	if release is not None:
-		require(tagged and dated == digest and latest_image == digest, 'Release lacks the expected stable tags')
+		require(dated == digest and latest_image == digest, 'Release lacks the expected stable image tags')
 		require(release['tag_name'] == version and release['name'] == release_title(version)
 				and release['body'] == release_notes(approved)
 				and release['draft'] is False and release['prerelease'] is False, 'Reserved GitHub release conflicts')
@@ -190,7 +193,7 @@ def stable_state(publication, approved, prior, build):
 	else:
 		require(latest_release is not None and latest_release['id'] == prior_release['id'],
 				'Latest GitHub release has advanced or changed')
-	return tagged, dated == digest, latest_image == digest, release is not None
+	return dated == digest, latest_image == digest, release is not None
 
 
 def promote(publication, prior, build, verifier=verify):
@@ -202,21 +205,18 @@ def promote(publication, prior, build, verifier=verify):
 	revision = approved['revision']
 	require(re.fullmatch(DIGEST, digest) and re.fullmatch(REVISION, revision), 'Invalid verified candidate')
 
-	def tag():
-		publication.github('git/refs', payload={'ref': f'refs/tags/{version}', 'sha': revision})
-
 	def release():
 		publication.github('releases', payload={
 			'tag_name': version,
-			'target_commitish': revision,
 			'name': release_title(version),
 			'body': release_notes(approved),
 			'draft': False,
 			'prerelease': False,
 			'make_latest': 'true',
 		})
+		require_approved_tag(publication, version, revision)
 
-	steps = (tag, lambda: publication.copy_image(version, digest),
+	steps = (lambda: publication.copy_image(version, digest),
 			 lambda: publication.copy_image('latest', digest), release)
 
 	for index, write in enumerate(steps):
@@ -224,6 +224,7 @@ def promote(publication, prior, build, verifier=verify):
 		require(all(state[:index]), 'A completed publication step is missing')
 		if not state[index]:
 			require(verifier() == approved, 'Approval changed during publication')
+			require_approved_tag(publication, version, revision)
 			write()
 	require(all(stable_state(publication, approved, prior, build)), 'Publication did not reach stable')
 	return version

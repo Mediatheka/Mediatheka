@@ -199,10 +199,14 @@ and replays the recorded HTTP contract against the Linux AMD64 image. Pull reque
 
 After these checks pass on `main`, the publisher uploads the tested image to
 `ghcr.io/mediatheka/mediatheka` with a unique build tag and the moving `edge` tag.
-Use `edge` only for testing. The [Release workflow](.github/workflows/release.yml) takes the tested
-`sha256:` digest and a UTC release tag (`vYYYY.MM.DD` or `vYYYY.MM.DD.N`). It verifies that the image
-matches both the successful build and the current tip of `main`, then promotes the same digest to the
-release tag and `latest` without rebuilding. Publishing an image does not update running installations.
+Use `edge` only for testing. Stable releases require maintainer approval for a specific build and
+`sha256:` image digest. The version (`vYYYY.MM.DD` or `vYYYY.MM.DD.N`) uses the approval date in
+Europe/Berlin. The release controller verifies the approval and creates the Git tag on the approved
+commit before dispatching the [Release workflow](.github/workflows/release.yml). Dated Git tags
+must remain immutable through publication. The workflow verifies the approval, the successful build
+on `main` and the existing Git tag. It then promotes the same image digest to the version tag and
+`latest` without rebuilding and publishes the GitHub release. Publishing an image does not update
+running installations.
 
 ## Licence and attribution
 

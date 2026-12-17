@@ -16,7 +16,6 @@ import {
   Pencil,
   Play,
   Plus,
-  RefreshCw,
   RotateCcw,
   RotateCw,
   Save,
@@ -893,7 +892,7 @@ function BookSheet({
           )}
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button variant="secondary">
-              <RefreshCw aria-hidden="true" /> Download again
+              <Download aria-hidden="true" /> Download again
             </Button>
             <Button variant="destructive">
               <Trash2 aria-hidden="true" /> Delete

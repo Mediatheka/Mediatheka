@@ -47,6 +47,7 @@ import { applyCustomTheme, restoreCustomTheme } from './lib/customTheme';
 import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
 import { ActivityIndicator } from './components/ActivityIndicator';
+import { ExtensionIndicator } from './components/ExtensionIndicator';
 import SettingsNav from './components/SettingsNav';
 import { SearchSpotlight } from './components/SearchSpotlight';
 import { Button } from './ui/button';
@@ -229,6 +230,8 @@ function App() {
           <div className="ml-auto flex flex-wrap items-center gap-1">
             <SearchSpotlight />
             {canManageApp && <ActivityIndicator />}
+            {/* Unmounting removes the extension's meta element as soon as sign-out starts. */}
+            {!loggingOut && <ExtensionIndicator />}
             <Tooltip.Provider>
               <HeaderAction label={themeLabel}>
                 <Button

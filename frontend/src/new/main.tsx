@@ -298,6 +298,10 @@ const router = createBrowserRouter([
                 { path: 'dummy/control-bar', lazy: () => import('./pages/DummyControlBar') },
                 { path: 'dummy/headers', lazy: () => import('./pages/DummyHeaders') },
                 { path: 'dummy/audiobooks', lazy: () => import('./pages/DummyAudiobooks') },
+                {
+                  path: 'dummy/audiobooks/prototype',
+                  lazy: () => import('./pages/DummyAudiobookPrototype'),
+                },
               ]
             : []),
           { path: 'videos', element: <Home /> },

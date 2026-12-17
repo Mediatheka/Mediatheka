@@ -242,7 +242,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   };
   const dev = loadApp(true);
   const app = loadApp(false);
-  for (const path of ['dummy', 'dummy/audiobooks', 'dummy/headers']) {
+  for (const path of ['dummy', 'dummy/audiobooks', 'dummy/audiobooks/prototype', 'dummy/headers']) {
     assert.ok(dev.children.some(route => route.path === path));
     assert.ok(!app.children.some(route => route.path === path));
   }

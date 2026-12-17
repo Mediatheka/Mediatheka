@@ -121,6 +121,12 @@ export function Component() {
           >
             <BookHeadphones className="size-4" aria-hidden="true" /> Audiobook components
           </Link>
+          <Link
+            className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
+            to="/dummy/audiobooks/prototype/"
+          >
+            <BookHeadphones className="size-4" aria-hidden="true" /> Audiobook prototype
+          </Link>
         </div>
       </header>
       <div className="grid gap-4 md:grid-cols-3">

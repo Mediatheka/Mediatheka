@@ -2,6 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
+import { videoUrl } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { getSettings } from "../settings/index.ts";
 import { randSleep } from "../subscriptions/scan.ts";
@@ -95,7 +96,7 @@ async function checkVideo(
 	active: boolean,
 	lastCheck: string | null,
 ): Promise<void> {
-	const info = await deps.ytdlp.extractInfo(`https://www.youtube.com/watch?v=${videoId}`);
+	const info = await deps.ytdlp.extractInfo(videoUrl(videoId));
 	let nextActive = active;
 	if (active && !info.ok && isConfirmedUnavailable(videoId, info.failure.message)) nextActive = false;
 	else if (!active && info.ok && info.value.id === videoId && (info.value._type ?? "video") === "video")

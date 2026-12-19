@@ -4,6 +4,7 @@ import { video } from "../../shared/db/schema/index.ts";
 import type { JobContext, JobResult } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
+import { sourceOfId } from "../../shared/sources/index.ts";
 import {
 	diagnosticReason,
 	NO_PODCASTS_TAB,
@@ -45,11 +46,6 @@ function detecting(config: Config): boolean {
 	return truthy(subscriptionsOf(config).podcast_detection ?? false);
 }
 
-/** Python's urllib.parse.quote(value, safe=""). */
-function quote(value: string): string {
-	return encodeURIComponent(value).replace(/[!'()*]/g, (char) => `%${char.charCodeAt(0).toString(16).toUpperCase()}`);
-}
-
 /**
  * listing_entries with strict: a failed or incomplete listing raises. Django's reasons: the diagnostic category of
  * yt-dlp's error, "unavailable" without one (a missing tab other than Podcasts), "incomplete" for a malformed listing.
@@ -72,7 +68,10 @@ function noPodcastsTab(listing: Result<unknown>): boolean {
 /** _lookup: the Podcasts tab's playlists with their videos; null when the task was stopped meanwhile. */
 async function lookup(deps: PodcastDeps, channelId: string, task?: JobContext): Promise<PodcastPlaylist[] | null> {
 	if (task && (await task.checkpoint())) return null;
-	const tab = await deps.ytdlp.listEntries(`https://www.youtube.com/channel/${quote(channelId)}/podcasts`);
+	const source = sourceOfId(channelId);
+	// A source without a Podcasts tab has no podcasts.
+	if (!source?.podcastsUrl || !source.playlistUrl) return [];
+	const tab = await deps.ytdlp.listEntries(source.podcastsUrl(channelId));
 	if (noPodcastsTab(tab)) return [];
 	const playlists: PodcastPlaylist[] = [];
 	for (const entry of strictEntries(tab)) {
@@ -80,7 +79,7 @@ async function lookup(deps: PodcastDeps, channelId: string, task?: JobContext): 
 		// entry.get("title", ""): a missing title is empty, a null one is incomplete.
 		const title = entry.title === undefined ? "" : entry.title;
 		if (!PLAYLIST_ID.test(entry.id) || typeof title !== "string") throw new ListingError("incomplete");
-		const listing = await deps.ytdlp.listEntries(`https://www.youtube.com/playlist?list=${entry.id}`);
+		const listing = await deps.ytdlp.listEntries(source.playlistUrl(entry.id));
 		const videoIds = strictEntries(listing).map((item) => item.id);
 		playlists.push({ id: entry.id, title, video_ids: videoIds });
 	}

@@ -3,14 +3,21 @@ import { and, eq, gt, like, lte } from "drizzle-orm";
 import type { Context } from "hono";
 import type { Database } from "../../shared/db/client.ts";
 import { runtimeValue } from "../../shared/db/schema/index.ts";
+import { isChannelId } from "../../shared/sources/index.ts";
 
 const PREFIX = "firefox-write:";
 const EXTENSION = /^moz-extension:\/\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/;
-const FOLLOW = /^(POST|DELETE) \/api\/channel\/UC[\w-]{22}\/follow\/$/;
+const FOLLOW = /^(?:POST|DELETE) \/api\/channel\/([^/]+)\/follow\/$/;
 const ACTIONS = new Set(["POST /api/user/logout/", "POST /api/channel/request/"]);
 const ADMIN = new Set(["POST /api/channel/", "POST /api/download/", "PUT /api/appsettings/cookie/"]);
 
 type Session = { id: string; userId: string };
+
+/** A follow or unfollow of a channel ID of any source. */
+function isFollow(operation: string): boolean {
+	const channelId = FOLLOW.exec(operation)?.[1];
+	return channelId !== undefined && isChannelId(channelId);
+}
 
 // Store only a digest. A single conditional DELETE consumes the grant across web processes.
 function key(c: Context, session: Session, operation: string, proof: string) {
@@ -25,7 +32,7 @@ export function firefoxWrites({ db }: Database) {
 			if (
 				!EXTENSION.test(c.req.header("origin") ?? "") ||
 				c.req.header("X-YTA-Account") !== String(session.userId) ||
-				!(ACTIONS.has(operation) || FOLLOW.test(operation) || (admin && ADMIN.has(operation)))
+				!(ACTIONS.has(operation) || isFollow(operation) || (admin && ADMIN.has(operation)))
 			)
 				return null;
 			const proof = randomBytes(32).toString("hex");

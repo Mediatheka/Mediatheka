@@ -13,6 +13,7 @@ import {
 	unique,
 	varchar,
 } from "drizzle-orm/pg-core";
+import { MAX_ID_LENGTH } from "../../sources/index.ts";
 import { appUser } from "./auth.ts";
 import { channel } from "./channels.ts";
 import { safeInteger } from "./safe-integer.ts";
@@ -20,8 +21,9 @@ import { safeInteger } from "./safe-integer.ts";
 export const video = pgTable(
 	"video",
 	{
-		// YouTube video ID, also the media file name.
-		id: varchar("id", { length: 64 }).primaryKey(),
+		// The video ID as its source stores it (shared/sources), also the media file name.
+		id: varchar("id", { length: MAX_ID_LENGTH }).primaryKey(),
+		source: varchar("source", { length: 32 }).notNull().default("youtube"),
 		title: text("title").notNull(),
 		description: text("description"),
 		published: timestamp("published", { withTimezone: true }),
@@ -35,7 +37,7 @@ export const video = pgTable(
 		mediaSize: bigint("media_size", { mode: "number" }).notNull(),
 		tags: jsonb("tags").notNull(),
 		metadata: jsonb("metadata").notNull(),
-		channelId: varchar("channel_id", { length: 64 })
+		channelId: varchar("channel_id", { length: MAX_ID_LENGTH })
 			.notNull()
 			.references(() => channel.id, { onDelete: "restrict" }),
 		availabilityCheckedAt: timestamp("availability_checked_at", { withTimezone: true }),
@@ -73,7 +75,7 @@ export const videoWatch = pgTable(
 		userId: bigint("user_id", { mode: "number" })
 			.notNull()
 			.references(() => appUser.id, { onDelete: "cascade" }),
-		videoId: varchar("video_id", { length: 64 })
+		videoId: varchar("video_id", { length: MAX_ID_LENGTH })
 			.notNull()
 			.references(() => video.id, { onDelete: "cascade" }),
 	},
@@ -98,7 +100,7 @@ export const subtitleFragment = pgTable(
 		end: doublePrecision("end").notNull(),
 		text: text("text").notNull(),
 		metadata: jsonb("metadata").notNull(),
-		videoId: varchar("video_id", { length: 64 })
+		videoId: varchar("video_id", { length: MAX_ID_LENGTH })
 			.notNull()
 			.references(() => video.id, { onDelete: "cascade" }),
 	},

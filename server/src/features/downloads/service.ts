@@ -5,6 +5,7 @@ import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { sourceName } from "../../shared/sources/index.ts";
 import { releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
@@ -368,9 +369,9 @@ export async function saveDownload(
 ): Promise<string> {
 	const entry = values(data);
 	await tx.rows(sql`
-		INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
-		VALUES (${data.youtube_id}, ${entry.channelId}, ${entry.title}, ${entry.status}, ${entry.videoType},
-			${entry.timestamp}, ${JSON.stringify(entry.metadata)}::jsonb)
+		INSERT INTO download (id, source, channel_id, title, status, video_type, timestamp, metadata)
+		VALUES (${data.youtube_id}, ${sourceName(data.youtube_id)}, ${entry.channelId}, ${entry.title}, ${entry.status},
+			${entry.videoType}, ${entry.timestamp}, ${JSON.stringify(entry.metadata)}::jsonb)
 		ON CONFLICT (id) DO NOTHING
 	`);
 	const [row] = await selectRows(tx, sql`SELECT ${COLUMNS} FROM download WHERE id = ${data.youtube_id} FOR UPDATE`);

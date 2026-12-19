@@ -2,6 +2,7 @@ import { inArray } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { video } from "../../shared/db/schema/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
+import { youtube } from "../../shared/sources/index.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { loadPlaylist, type PlaylistArt, savePlaylist } from "./service.ts";
 import type { EntryData, PlaylistData } from "./wire.ts";
@@ -22,8 +23,6 @@ export type PlaylistIndexDeps = Readonly<{
 	/** Epoch seconds. */
 	now?: () => number;
 }>;
-
-const PLAYLIST_URL = "https://www.youtube.com/playlist?list=";
 
 /** The flat listing yt-dlp returned (youtube_meta), whose entries PendingList queues. */
 export type Listing = Record<string, unknown> & { entries: (Record<string, unknown> & { id: string })[] };
@@ -75,7 +74,7 @@ async function scrapePlaylist(
 ): Promise<{ data: PlaylistData; meta: Listing } | null> {
 	const subscribed = stored?.subscribed ?? false;
 	const sortOrder = stored?.sortOrder ?? "top";
-	const listing = await deps.ytdlp.listEntries(`${PLAYLIST_URL}${playlistId}`, {
+	const listing = await deps.ytdlp.listEntries(youtube.playlistUrl(playlistId), {
 		playlistItems: `::${sortOrder === "top" ? 1 : -1}`,
 	});
 	if (!listing.ok) {

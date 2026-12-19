@@ -14,6 +14,7 @@ import {
 	type StoredSetup,
 	writeStoredSetup,
 } from "../../shared/lib/setup-file.ts";
+import { isChannelId, isVideoId } from "../../shared/sources/index.ts";
 import {
 	type HostProbe,
 	inspectStorage,
@@ -116,22 +117,21 @@ export type AccountResult = {
 	csrf: ReturnType<typeof createAuthService>["csrf"];
 };
 
-const CHANNEL_ID = /^UC[\w-]{22}$/;
-const VIDEO_FILE = /^[\w-]{11}\.mp4$/;
+const isVideoFile = (name: string) => name.endsWith(".mp4") && isVideoId(name.slice(0, -".mp4".length));
 
 /** Whether the media folder holds a library in the layout the filesystem rescan indexes: <channel_id>/<video_id>.mp4. */
 export async function hasLibrary(mediaDir: string): Promise<boolean> {
 	let channels: string[];
 	try {
 		channels = (await readdir(mediaDir, { withFileTypes: true }))
-			.filter((entry) => entry.isDirectory() && CHANNEL_ID.test(entry.name))
+			.filter((entry) => entry.isDirectory() && isChannelId(entry.name))
 			.map((entry) => entry.name);
 	} catch {
 		return false;
 	}
 	for (const channel of channels) {
 		try {
-			if ((await readdir(join(mediaDir, channel))).some((name) => VIDEO_FILE.test(name))) return true;
+			if ((await readdir(join(mediaDir, channel))).some(isVideoFile)) return true;
 		} catch {
 			// An unreadable channel folder says nothing about the others.
 		}

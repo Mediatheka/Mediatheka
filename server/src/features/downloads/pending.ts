@@ -7,6 +7,7 @@ import { countOf } from "../../shared/lib/plural.ts";
 import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import { getMessage } from "../../shared/runtime/messages.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { videoUrl } from "../../shared/sources/index.ts";
 import { diagnosticReason, type YtDlp, YtDlpAbortError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
@@ -290,7 +291,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		const checkedAt = now();
 		let info: Awaited<ReturnType<PendingDeps["ytdlp"]["extractInfo"]>>;
 		try {
-			info = await deps.ytdlp.extractInfo(`https://www.youtube.com/watch?v=${videoId}`);
+			info = await deps.ytdlp.extractInfo(videoUrl(videoId));
 		} catch (error) {
 			if (!observeChannel || !(error instanceof YtDlpAbortError)) throw error;
 			recordChannelFailure("video_details", diagnosticReason(error.message));

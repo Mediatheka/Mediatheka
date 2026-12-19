@@ -18,6 +18,7 @@ import { type Json, pyStr } from "../../shared/lib/drf-fields.ts";
 import { compareStr } from "../../shared/lib/python.ts";
 import { rgbJpeg } from "../../shared/media-tools/image.ts";
 import { runTool, ToolError } from "../../shared/media-tools/process.ts";
+import { videoIdInFilename, youtube } from "../../shared/sources/youtube/index.ts";
 import { ArchiveMetadataError, ArchivePublishError, prepareArchive, publishArchive } from "../downloads/archive.ts";
 import { deleteDownload, recordDownloadFailure } from "../downloads/service.ts";
 import { type SubtitleSettings, sidecarLanguage } from "../downloads/subtitles.ts";
@@ -112,13 +113,11 @@ export function matchFiles(files: readonly string[]): ImportItem[] {
 	return items;
 }
 
-/** _extract_id_from_filename: "[<id>]" or the last eleven characters of the name. */
+/** _extract_id_from_filename: the YouTube video ID a file name ends in; imports are YouTube videos. */
 export function idFromFilename(path: string): string | false {
 	const [base] = splitext(path);
-	const bracketed = /\[([a-zA-Z0-9_-]{11})\]$/.exec(base);
-	if (bracketed) return bracketed[1] as string;
-	const plain = /([a-zA-Z0-9_-]{11})$/.exec(base);
-	if (plain) return plain[1] as string;
+	const videoId = videoIdInFilename(base);
+	if (videoId !== null) return videoId;
 	console.log(`id extraction failed from filename: ${path}`);
 	return false;
 }
@@ -252,7 +251,7 @@ export function createImporter(
 			} catch {
 				embedded = null;
 			}
-			if (typeof embedded === "string" && /^[A-Za-z0-9_-]{11}$/.test(embedded)) videoId = embedded;
+			if (typeof embedded === "string" && youtube.isVideoId(embedded)) videoId = embedded;
 		}
 		if (!videoId && typeof item.metadata === "string") {
 			const parsed = JSON.parse(await readFile(item.metadata, "utf8")) as Record<string, unknown>;

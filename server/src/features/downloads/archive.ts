@@ -9,6 +9,7 @@ import {
 	writeArchiveTags,
 } from "../../shared/media-tools/archive-tags.ts";
 import { type ImageTools, imageInfo, rgbJpeg } from "../../shared/media-tools/image.ts";
+import { videoUrl } from "../../shared/sources/index.ts";
 
 // django:video/src/archive_metadata.py: the static, versioned metadata written into an archive MP4 once at
 // download, staged beside the input so a failure leaves it intact, then published by one atomic rename.
@@ -97,7 +98,7 @@ export function archiveBlock(video: ArchiveVideo, source: Record<string, unknown
 	return {
 		schema_version: 1,
 		video_id: video.youtube_id,
-		video_url: `https://www.youtube.com/watch?v=${video.youtube_id}`,
+		video_url: videoUrl(video.youtube_id),
 		channel_id: channel.channel_id,
 		channel_name: stringOr(source.channel) ?? stringOr(source.uploader) ?? channel.channel_name,
 		channel_handle: typeof handle === "string" && handle.startsWith("@") ? handle : null,

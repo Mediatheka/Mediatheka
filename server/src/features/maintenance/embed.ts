@@ -11,6 +11,7 @@ import {
 } from "../../shared/media-tools/archive-tags.ts";
 import { type ImageTools, imageInfo, rgbJpeg } from "../../shared/media-tools/image.ts";
 import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
+import { isChannelId, isVideoId } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import { type ChannelData, saveChannel, storedChannel } from "../channels/index-channel.ts";
 import { createSubtitles, type SubtitleSettings, type Track } from "../downloads/subtitles.ts";
@@ -29,8 +30,6 @@ export class InvalidArchivePath extends EmbedError {
 	override name = "InvalidArchivePath";
 }
 
-const VIDEO_ID = /^[A-Za-z0-9_-]{11}$/;
-const CHANNEL_ID = /^UC[A-Za-z0-9_-]{22}$/;
 const MAX_ART = 16 * 1024 * 1024;
 
 /** os.path.realpath of a path that need not exist: the existing part resolved, the rest appended. */
@@ -50,10 +49,10 @@ function inside(base: string, path: string): boolean {
 	return rest === "" || (!rest.startsWith("..") && !isAbsolute(rest));
 }
 
-/** validate_import_destination: YouTube IDs only, and the archive path stays inside the resolved media root. */
+/** validate_import_destination: IDs of a source only, and the archive path stays inside the resolved media root. */
 export async function validateImportDestination(mediaDir: string, channelId: unknown, videoId: unknown): Promise<void> {
-	if (typeof videoId !== "string" || !VIDEO_ID.test(videoId)) throw new EmbedError("Invalid manual import video ID");
-	if (typeof channelId !== "string" || !CHANNEL_ID.test(channelId)) {
+	if (typeof videoId !== "string" || !isVideoId(videoId)) throw new EmbedError("Invalid manual import video ID");
+	if (typeof channelId !== "string" || !isChannelId(channelId)) {
 		throw new EmbedError("Invalid manual import channel ID");
 	}
 	const base = await realpathLoose(mediaDir);
@@ -150,7 +149,7 @@ export async function archiveMedia(deps: EmbedDeps, path: string) {
 /** Restores missing cache artwork from the tags: the video thumbnail and, for a valid channel ID, channel art. */
 async function restoreArtwork(deps: EmbedDeps, tags: ReadTags, videoId: string, channelId: string): Promise<void> {
 	await restoreArtItem(deps, tags.cover?.bytes ?? null, deps.storage.cachePath({ kind: "video-thumb", videoId }));
-	if (!CHANNEL_ID.test(channelId)) return;
+	if (!isChannelId(channelId)) return;
 	const art: [ArchiveArtKey, string][] = [
 		["channel_banner", "banner"],
 		["channel_icon", "thumb"],

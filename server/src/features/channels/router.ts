@@ -2,9 +2,10 @@ import { Hono } from "hono";
 import type { Database } from "../../shared/db/client.ts";
 import { PageWindowError, pageWindow } from "../../shared/lib/pagination.ts";
 import { QueryDict } from "../../shared/lib/python.ts";
-import { parseYoutubeUrls, type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
+import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
+import { idPattern, parseLinks } from "../../shared/sources/index.ts";
 import {
 	type ChannelList,
 	type DiscoverList,
@@ -36,11 +37,12 @@ export type ChannelsDeps = {
 	resolveChannel?: ResolveChannel;
 };
 
-// Django's URL converter <slug:channel_id>.
-const ID = ":channel_id{[-a-zA-Z0-9_]+}";
+// Django's URL converter <slug:channel_id>, with the source prefix of IDs that are not YouTube's.
+const idParam = () => `:channel_id{${idPattern()}}` as const;
 
 // Django resolves these paths before <slug:channel_id>/, so the detail route leaves them to their owners.
-const DETAIL_ID = ":channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)[-a-zA-Z0-9_]+}";
+const detailIdParam = () =>
+	`:channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)${idPattern()}}` as const;
 
 const NOT_FOUND = { detail: "Not found." } as const;
 
@@ -56,6 +58,8 @@ export function channelsRouter({
 }: ChannelsDeps & { authenticate: Authenticate }) {
 	const { db } = database;
 	const auth = requireAuth(authenticate);
+	const ID = idParam();
+	const DETAIL_ID = detailIdParam();
 
 	return (
 		new Hono<AuthEnv>()
@@ -94,9 +98,9 @@ export function channelsRouter({
 				if (!parsed.ok) return c.json(parsed.errors, 400);
 				const { q } = parsed.value;
 				const notFound = () => c.json({ error: `channel not found: ${q}` } satisfies ErrorBody, 404);
-				let first: Awaited<ReturnType<typeof parseYoutubeUrls>>[number] | undefined;
+				let first: Awaited<ReturnType<typeof parseLinks>>[number] | undefined;
 				try {
-					[first] = await parseYoutubeUrls(q, resolveChannel);
+					[first] = await parseLinks(q, resolveChannel);
 				} catch (error) {
 					if (error instanceof UrlParseError) return notFound();
 					throw error;

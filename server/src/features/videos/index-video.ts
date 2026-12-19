@@ -1,6 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
+import { sourceName } from "../../shared/sources/index.ts";
 import { isRecord } from "./wire.ts";
 
 // common/src/domain.py save_video: stores a video document built by a download, rescan or refresh.
@@ -99,7 +100,7 @@ export async function indexVideo(database: Database, data: VideoDocument): Promi
 		};
 		const [row] = await db
 			.insert(video)
-			.values({ id: data.youtube_id, ...values })
+			.values({ id: data.youtube_id, source: sourceName(data.youtube_id), ...values })
 			.onConflictDoUpdate({ target: video.id, set: values })
 			.returning();
 		if (!row) throw new Error(`video ${data.youtube_id} was not stored`);

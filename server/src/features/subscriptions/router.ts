@@ -9,6 +9,7 @@ import { truthy } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
+import { idPattern } from "../../shared/sources/index.ts";
 import {
 	cannotIndexChannel,
 	changeChannelSubscribe,
@@ -71,10 +72,11 @@ export type SubscriptionsDeps = {
 	retention?: Pick<RetentionDeps, "ytdlp" | "mediaDir" | "now">;
 };
 
-// Django's URL converters.
-const CHANNEL_ID = ":channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)[-a-zA-Z0-9_]+}";
+// Django's URL converters; channel IDs that are not YouTube's carry their source prefix.
+const channelIdParam = () =>
+	`:channel_id{(?!(?:search|discover|follow-all|subscribe-all|request)/?$)${idPattern()}}` as const;
 const REQUEST_ID = ":request_id{[0-9]+}";
-const SLUG = ":channel_id{[-a-zA-Z0-9_]+}";
+const slugParam = () => `:channel_id{${idPattern()}}` as const;
 const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
 
 // django.views.defaults.server_error without a 500 template: the page of every uncaught exception.
@@ -138,6 +140,8 @@ export function subscriptionsRouter({
 	retention,
 	authenticate,
 }: SubscriptionsDeps & { authenticate: Authenticate }) {
+	const CHANNEL_ID = channelIdParam();
+	const SLUG = slugParam();
 	const auth = requireAuth(authenticate);
 	const subscribeDeps = { database, indexChannel, timeZone };
 
@@ -403,6 +407,7 @@ export function subscriptionsRouter({
 /** Answers unsupported methods of the channel list and detail routes once both routers are mounted. */
 export function channelMethodFallbacks(authenticate: Authenticate) {
 	const auth = requireAuth(authenticate);
+	const CHANNEL_ID = channelIdParam();
 	return new Hono<AuthEnv>()
 		.all("/api/channel/", auth, adminWriteOnly, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
 		.all(`/api/channel/${CHANNEL_ID}/`, auth, adminWriteOnly, methodNotAllowed("GET, POST, DELETE, HEAD, OPTIONS"));

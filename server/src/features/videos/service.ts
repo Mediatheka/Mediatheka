@@ -7,8 +7,9 @@ import { videoStatus } from "../../shared/db/collection.ts";
 import { channel, playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
 import { webMatch } from "../../shared/db/search.ts";
 import { truthy } from "../../shared/lib/python.ts";
-import { parseYoutubeUrls, type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
+import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
+import { parseLinks } from "../../shared/sources/index.ts";
 import { channelWires, followedChannels, podcastDetection } from "../channels/index.ts";
 import {
 	type ListQuery,
@@ -481,9 +482,9 @@ export async function changeWatched(
 	resolveChannel: ResolveChannel,
 	{ youtubeId, isWatched, userId }: { youtubeId: string; isWatched: boolean; userId: number },
 ): Promise<void> {
-	let parsed: Awaited<ReturnType<typeof parseYoutubeUrls>>;
+	let parsed: Awaited<ReturnType<typeof parseLinks>>;
 	try {
-		parsed = await parseYoutubeUrls(youtubeId, resolveChannel);
+		parsed = await parseLinks(youtubeId, resolveChannel);
 	} catch (error) {
 		// Django catches only ValueError; an IndexError of the parser stays a server error.
 		if (error instanceof UrlParseError && error.message !== "list index out of range") {

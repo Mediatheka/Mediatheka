@@ -6,6 +6,7 @@ import { readBody } from "../../shared/lib/request-body.ts";
 import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
+import { idPattern } from "../../shared/sources/index.ts";
 import { pageSizeOf } from "../channels/index.ts";
 import { getSettings } from "../settings/index.ts";
 import { type ErrorBody, parseListQuery, parseProgressBody, parseWatchedBody, type VideoList } from "./schema.ts";
@@ -35,8 +36,8 @@ export type VideosDeps = {
 	resolveChannel?: ResolveChannel;
 };
 
-// Django's URL converter <slug:video_id>.
-const ID = ":video_id{[-a-zA-Z0-9_]+}";
+// Django's URL converter <slug:video_id>, with the source prefix of IDs that are not YouTube's.
+const idParam = () => `:video_id{${idPattern()}}` as const;
 
 const NOT_FOUND = { detail: "Not found." } as const;
 const VIDEO_NOT_FOUND: ErrorBody = { error: "video not found" };
@@ -61,6 +62,7 @@ export function videosRouter({
 }: VideosDeps & { authenticate: Authenticate }) {
 	const { db } = database;
 	const auth = requireAuth(authenticate);
+	const ID = idParam();
 
 	return (
 		new Hono<AuthEnv>()

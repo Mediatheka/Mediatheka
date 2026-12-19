@@ -1,5 +1,6 @@
 import { mkdir, stat as statPath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
+import { isChannelId, isVideoId } from "../sources/index.ts";
 
 // The media layout <channel_id>/<video_id>.mp4 under APP_MEDIA_DIR and the cache layout under APP_CACHE_DIR,
 // as django:download/src/thumbnails.py and django:common/views_static.py build them.
@@ -15,9 +16,10 @@ export class StorageError extends Error {
 }
 
 // StaticAuthBaseView's patterns, matched in full. They admit no dot or slash, so no identifier leaves its folder.
+// Channel and video IDs are their source's to judge; it admits only the dot after a source name (shared/sources).
 const PATTERNS = {
-	channel: { pattern: /^UC[A-Za-z0-9_-]{22}$/, message: "invalid channel ID" },
-	video: { pattern: /^[A-Za-z0-9_-]{11}$/, message: "invalid video ID" },
+	channel: { pattern: { test: isChannelId }, message: "invalid channel ID" },
+	video: { pattern: { test: isVideoId }, message: "invalid video ID" },
 	playlist: { pattern: /^(?:LL|WL|[A-Za-z0-9_-]{13,48})$/, message: "invalid playlist ID" },
 	lang: { pattern: /^[A-Za-z0-9_-]{2,10}$/, message: "invalid subtitle lang" },
 	art: { pattern: /^(?:banner|thumb|tvart)$/, message: "invalid channel art type" },

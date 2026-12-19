@@ -7,6 +7,7 @@ import { QueryDict } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
+import { idPattern } from "../../shared/sources/index.ts";
 import { pageSizeOf } from "../channels/service.ts";
 import { finishedVideos } from "./runs.ts";
 import {
@@ -50,10 +51,9 @@ export type DownloadsDeps = {
 	mediaDir?: string;
 };
 
-const CHANNEL_ID = ":channel_id{[-a-zA-Z0-9_]+}";
-
-// Django's URL converter <slug:video_id>.
-const ID = ":video_id{[-a-zA-Z0-9_]+}";
+// Django's URL converters <slug:channel_id> and <slug:video_id>, with the source prefix of IDs that are not YouTube's.
+const channelIdParam = () => `:channel_id{${idPattern()}}` as const;
+const idParam = () => `:video_id{${idPattern()}}` as const;
 
 const NOT_FOUND = { error: "Download item not found" } as const;
 
@@ -64,6 +64,8 @@ export function downloadsRouter({
 	mediaDir,
 	authenticate,
 }: DownloadsDeps & { authenticate: Authenticate }) {
+	const CHANNEL_ID = channelIdParam();
+	const ID = idParam();
 	const auth = requireAuth(authenticate);
 	const router = new Hono<AuthEnv>();
 	// A title filter's workbench, for a channel's own filter and, without a channel, the global one of the

@@ -1,8 +1,9 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { channelListings, channelUrl, sourceName } from "../../shared/sources/index.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
-import { KNOWN_TABS, lastChannelVideos, type SubscriptionSizes } from "./remote.ts";
+import { lastChannelVideos, type SubscriptionSizes } from "./remote.ts";
 
 // django:channel/src/index.py YoutubeChannel.build_json and common/src/domain.py channel_data/save_channel:
 // a channel comes from PostgreSQL, else from yt-dlp, else from the video that names it.
@@ -84,10 +85,10 @@ export async function saveChannel(database: Database, data: ChannelData): Promis
 		data.channel_overwrites && typeof data.channel_overwrites === "object" ? data.channel_overwrites : {};
 	await database.transaction(async (tx) => {
 		await tx.rows(sql`
-			INSERT INTO channel (id, name, description, active, subscribed, last_refresh, overrides, metadata,
+			INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
 				subscription_schedule, check_generation, check_policy)
-			VALUES (${data.channel_id}, ${name}, ${description}, ${active}, ${subscribed}, ${lastRefresh},
-				${JSON.stringify(overrides)}::jsonb, ${JSON.stringify(metadata)}::jsonb, '{}'::jsonb, 0, 'inherit')
+			VALUES (${data.channel_id}, ${sourceName(data.channel_id)}, ${name}, ${description}, ${active}, ${subscribed},
+				${lastRefresh}, ${JSON.stringify(overrides)}::jsonb, ${JSON.stringify(metadata)}::jsonb, '{}'::jsonb, 0, 'inherit')
 			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
 				active = EXCLUDED.active, subscribed = EXCLUDED.subscribed, last_refresh = EXCLUDED.last_refresh,
 				overrides = EXCLUDED.overrides,
@@ -119,7 +120,7 @@ function artUrls(thumbnails: Thumb[]) {
 async function channelTabs(deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes">, channelId: string): Promise<string[]> {
 	const sizes = await deps.sizes();
 	const tabs: string[] = [];
-	for (const tab of KNOWN_TABS) {
+	for (const tab of channelListings(channelId)) {
 		const videos = await lastChannelVideos(deps.ytdlp, channelId, { limit: 1, queryFilter: tab, sizes });
 		if (videos.length > 0) tabs.push(tab);
 	}
@@ -134,7 +135,7 @@ export async function lookupChannel(
 	deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes" | "now">,
 	channelId: string,
 ): Promise<{ ok: true; data: ChannelData } | { ok: false; failure: YtDlpFailure }> {
-	const info = await deps.ytdlp.extractInfo(`https://www.youtube.com/channel/${channelId}`, {
+	const info = await deps.ytdlp.extractInfo(channelUrl(channelId), {
 		noPlaylist: false,
 		playlistItems: "0,0",
 	});

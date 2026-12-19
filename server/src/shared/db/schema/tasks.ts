@@ -11,6 +11,7 @@ import {
 	timestamp,
 	varchar,
 } from "drizzle-orm/pg-core";
+import { MAX_ID_LENGTH } from "../../sources/index.ts";
 import { safeInteger } from "./safe-integer.ts";
 
 export const taskRun = pgTable(
@@ -53,7 +54,7 @@ export const taskRunVideo = pgTable(
 		taskId: varchar("task_id", { length: 64 })
 			.notNull()
 			.references(() => taskRun.taskId, { onDelete: "cascade" }),
-		videoId: varchar("video_id", { length: 64 }).notNull(),
+		videoId: varchar("video_id", { length: MAX_ID_LENGTH }).notNull(),
 		finishedAt: timestamp("finished_at", { withTimezone: true }),
 	},
 	(t) => [

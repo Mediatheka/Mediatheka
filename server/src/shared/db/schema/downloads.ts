@@ -1,13 +1,15 @@
 import { bigint, index, jsonb, pgTable, text, varchar } from "drizzle-orm/pg-core";
+import { MAX_ID_LENGTH } from "../../sources/index.ts";
 import { safeInteger } from "./safe-integer.ts";
 
 export const download = pgTable(
 	"download",
 	{
-		// YouTube video ID.
-		id: varchar("id", { length: 64 }).primaryKey(),
+		// The video ID as its source stores it (shared/sources).
+		id: varchar("id", { length: MAX_ID_LENGTH }).primaryKey(),
+		source: varchar("source", { length: 32 }).notNull().default("youtube"),
 		// Plain ID without a foreign key: the channel may not be indexed yet.
-		channelId: varchar("channel_id", { length: 64 }).notNull(),
+		channelId: varchar("channel_id", { length: MAX_ID_LENGTH }).notNull(),
 		title: text("title").notNull(),
 		status: varchar("status", { length: 32 }).notNull(),
 		videoType: varchar("video_type", { length: 16 }).notNull(),

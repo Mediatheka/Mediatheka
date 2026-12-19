@@ -13,14 +13,16 @@ import {
 	uniqueIndex,
 	varchar,
 } from "drizzle-orm/pg-core";
+import { MAX_ID_LENGTH } from "../../sources/index.ts";
 import { appUser } from "./auth.ts";
 import { safeInteger } from "./safe-integer.ts";
 
 export const channel = pgTable(
 	"channel",
 	{
-		// YouTube channel ID, also the media folder name.
-		id: varchar("id", { length: 64 }).primaryKey(),
+		// The channel ID as its source stores it (shared/sources), also the media folder name.
+		id: varchar("id", { length: MAX_ID_LENGTH }).primaryKey(),
+		source: varchar("source", { length: 32 }).notNull().default("youtube"),
 		name: text("name").notNull(),
 		description: text("description"),
 		active: boolean("active").notNull(),
@@ -60,7 +62,7 @@ export const channelFollow = pgTable(
 		userId: bigint("user_id", { mode: "number" })
 			.notNull()
 			.references(() => appUser.id, { onDelete: "cascade" }),
-		channelId: varchar("channel_id", { length: 64 })
+		channelId: varchar("channel_id", { length: MAX_ID_LENGTH })
 			.notNull()
 			.references(() => channel.id, { onDelete: "cascade" }),
 	},
@@ -78,7 +80,7 @@ export const channelRequest = pgTable(
 	{
 		id: bigint("id", { mode: "number" }).primaryKey().generatedByDefaultAsIdentity(),
 		// Plain ID without a foreign key: null until the handle resolves, the channel may not be indexed.
-		channelId: varchar("channel_id", { length: 64 }),
+		channelId: varchar("channel_id", { length: MAX_ID_LENGTH }),
 		url: varchar("url", { length: 300 }).notNull(),
 		status: varchar("status", { length: 16 }).notNull(),
 		reason: varchar("reason", { length: 500 }).notNull(),

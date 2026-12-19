@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { parseYoutubeUrls, type ResolveChannel, UrlParseError } from "./url-parser.ts";
+import { parseLinks as parseYoutubeUrls } from "../sources/index.ts";
+import { type ResolveChannel, UrlParseError } from "./url-parser.ts";
 
 const CHANNEL = `UC${"x".repeat(22)}`;
 const lookups: string[] = [];

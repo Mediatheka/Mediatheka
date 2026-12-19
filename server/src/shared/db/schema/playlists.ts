@@ -1,5 +1,6 @@
 import { sql } from "drizzle-orm";
 import { bigint, boolean, check, index, integer, jsonb, pgTable, text, unique, varchar } from "drizzle-orm/pg-core";
+import { MAX_ID_LENGTH } from "../../sources/index.ts";
 import { safeInteger } from "./safe-integer.ts";
 
 export const playlist = pgTable(
@@ -10,7 +11,7 @@ export const playlist = pgTable(
 		name: text("name").notNull(),
 		description: text("description"),
 		// Plain owner channel ID without a foreign key; empty for custom playlists.
-		channelId: varchar("channel_id", { length: 64 }).notNull(),
+		channelId: varchar("channel_id", { length: MAX_ID_LENGTH }).notNull(),
 		channelName: text("channel_name").notNull(),
 		active: boolean("active").notNull(),
 		subscribed: boolean("subscribed").notNull(),
@@ -42,7 +43,7 @@ export const playlistEntry = pgTable(
 	{
 		id: bigint("id", { mode: "number" }).primaryKey().generatedByDefaultAsIdentity(),
 		// Plain ID without a foreign key, also for videos that are not archived.
-		videoId: varchar("video_id", { length: 64 }).notNull(),
+		videoId: varchar("video_id", { length: MAX_ID_LENGTH }).notNull(),
 		position: integer("position").notNull(),
 		title: text("title").notNull(),
 		uploader: text("uploader"),

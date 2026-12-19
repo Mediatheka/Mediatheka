@@ -1,6 +1,5 @@
-import { length, split } from "./python.ts";
-
-// Django's URL parser (common/src/urlparser.py): YouTube IDs and links of a whitespace-separated string.
+// Django's URL parser (common/src/urlparser.py): the link splitting and the result shape of its parse. Which links
+// and IDs a word may be is the business of each source (shared/sources).
 
 export type YoutubeType = "video" | "channel" | "playlist";
 export type VideoType = "videos" | "streams" | "shorts" | "unknown";
@@ -17,7 +16,7 @@ export class UrlParseError extends Error {
  */
 export type ResolveChannel = (url: string) => Promise<string>;
 
-type Split = { scheme: string; netloc: string; path: string; params: string; query: string; fragment: string };
+export type Split = { scheme: string; netloc: string; path: string; params: string; query: string; fragment: string };
 
 const SCHEME = /^[A-Za-z][A-Za-z0-9+.-]*$/;
 
@@ -87,7 +86,7 @@ export function urlparse(input: string): Split {
 }
 
 /** urllib.parse.urlunparse, which is ParseResult.geturl(). */
-function urlunparse({ scheme, netloc, path, params, query, fragment }: Split): string {
+export function urlunparse({ scheme, netloc, path, params, query, fragment }: Split): string {
 	let url = params ? `${path};${params}` : path;
 	if (netloc) {
 		if (url && !url.startsWith("/")) url = `/${url}`;
@@ -100,7 +99,7 @@ function urlunparse({ scheme, netloc, path, params, query, fragment }: Split): s
 }
 
 /** parse_qs(query): blank values dropped, first value of each key kept by the callers. */
-function parseQs(query: string): Map<string, string[]> {
+export function parseQs(query: string): Map<string, string[]> {
 	const result = new Map<string, string[]>();
 	for (const pair of query.split("&")) {
 		const at = pair.indexOf("=");
@@ -112,63 +111,4 @@ function parseQs(query: string): Map<string, string[]> {
 		else result.set(name, [value]);
 	}
 	return result;
-}
-
-const VIDEO_TYPES: readonly VideoType[] = ["videos", "streams", "shorts", "unknown"];
-
-function detectVideoType(path: string): VideoType {
-	const last =
-		path
-			.replace(/^\/+|\/+$/g, "")
-			.split("/")
-			.at(-1) ?? "";
-	return VIDEO_TYPES.find((type) => type === last) ?? "unknown";
-}
-
-type Identified = { type: YoutubeType; url: string; vid_type?: VideoType };
-
-/** Parses every word; one invalid word fails the whole string, as in Django. */
-export async function parseYoutubeUrls(input: string, resolveChannel: ResolveChannel): Promise<ParsedUrl[]> {
-	async function findValidId(id: string): Promise<Identified> {
-		if (id === "LL" || id === "WL") return { type: "playlist", url: id };
-		if (id.startsWith("@")) {
-			return { type: "channel", url: await resolveChannel(`https://www.youtube.com/${id}`) };
-		}
-		const size = length(id);
-		if (size === 11) return { type: "video", url: id };
-		if (size === 24) return { type: "channel", url: id };
-		// Custom playlist IDs remain valid in saved links.
-		if ([34, 26, 18, 13].includes(size) || id.startsWith("playlist_")) return { type: "playlist", url: id };
-		throw new UrlParseError(`not a valid id_str: ${id}`);
-	}
-
-	async function expect(id: string | undefined, type: YoutubeType): Promise<Identified> {
-		if (id === undefined) throw new UrlParseError("list index out of range");
-		const matched = await findValidId(id);
-		if (matched.type !== type) throw new UrlParseError(`${id} not of expected type ${type}`);
-		return { type, url: id };
-	}
-
-	async function processUrl(parsed: Split): Promise<Identified> {
-		if (parsed.netloc === "youtu.be") return expect(parsed.path.replace(/^\/+|\/+$/g, ""), "video");
-		if (!parsed.netloc.includes("youtube.com")) throw new UrlParseError(`invalid domain: ${parsed.netloc}`);
-		const query = parseQs(parsed.query);
-		const v = query.get("v")?.[0];
-		if (v !== undefined) return expect(v, "video");
-		const list = query.get("list")?.[0];
-		if (list !== undefined) return expect(list, "playlist");
-		const paths = parsed.path.replace(/^\/+|\/+$/g, "").split("/");
-		if (paths[0] === "shorts") return { ...(await expect(paths[1], "video")), vid_type: "shorts" };
-		if (paths[0] === "channel") return expect(paths[1], "channel");
-		if (paths[0] === "live") return expect(paths[1], "video");
-		return { type: "channel", url: await resolveChannel(urlunparse(parsed)) };
-	}
-
-	const ids: ParsedUrl[] = [];
-	for (const word of split(input)) {
-		const parsed = urlparse(word);
-		const identified = parsed.netloc ? await processUrl(parsed) : await findValidId(word);
-		ids.push({ ...identified, vid_type: identified.vid_type ?? detectVideoType(parsed.path) });
-	}
-	return ids;
 }

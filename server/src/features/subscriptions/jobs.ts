@@ -3,6 +3,7 @@ import type { Database } from "../../shared/db/client.ts";
 import { defineJob, type JobContext, type JobDefinition } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import type { ResolveChannel } from "../../shared/lib/url-parser.ts";
+import { sourceOfId } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { keepPlaylistArt, type PlaylistArt, refreshPlaylist } from "../playlists/index.ts";
 import { indexPlaylistsData } from "../tasks/jobs/index-playlists.ts";
@@ -43,9 +44,6 @@ export type SubscriptionJobsDeps = Readonly<{
 	random?: ScanDeps["random"];
 }>;
 
-const CHANNEL_PLAYLISTS = (channelId: string) =>
-	`https://www.youtube.com/channel/${channelId}/playlists?view=1&sort=dd&shelf_id=0`;
-
 /**
  * YoutubeChannel.index_channel_playlists: indexes every playlist the channel owns that holds an archived video. A
  * playlist that fails is reported and skipped.
@@ -56,8 +54,10 @@ async function indexChannelPlaylists(deps: SubscriptionJobsDeps, channelId: stri
 	if (!row) throw new Error(`channel ${channelId} is not indexed`);
 	const name = String(row.name);
 	await task.progress([`${name}: Looking for Playlists`]);
-	const listing = await deps.ytdlp.listEntries(CHANNEL_PLAYLISTS(channelId));
-	const playlists = listing.ok ? listing.value.entries.map((entry) => [entry.id, entry.title ?? ""] as const) : [];
+	const playlistsUrl = sourceOfId(channelId)?.channelPlaylistsUrl?.(channelId);
+	// A source without channel playlists lists none.
+	const listing = playlistsUrl ? await deps.ytdlp.listEntries(playlistsUrl) : null;
+	const playlists = listing?.ok ? listing.value.entries.map((entry) => [entry.id, entry.title ?? ""] as const) : [];
 	if (!playlists.length) {
 		console.log(`${channelId}: no playlists found.`);
 		return null;

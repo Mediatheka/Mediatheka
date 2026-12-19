@@ -5,7 +5,8 @@ import type { JobContext } from "../../shared/jobs/index.ts";
 import { pyStrip } from "../../shared/lib/drf-fields.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
-import { parseYoutubeUrls, type ResolveChannel, type VideoType } from "../../shared/lib/url-parser.ts";
+import type { ResolveChannel, VideoType } from "../../shared/lib/url-parser.ts";
+import { parseLinks, videoUrl } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { type PlaylistIndexDeps, subscribePlaylist } from "../playlists/index.ts";
 import { getSettings } from "../settings/index.ts";
@@ -115,7 +116,7 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 	}
 
 	async function videoChannel(videoId: string): Promise<string> {
-		const info = await deps.ytdlp.extractInfo(`https://www.youtube.com/watch?v=${videoId}`);
+		const info = await deps.ytdlp.extractInfo(videoUrl(videoId));
 		if (!info.ok) throw new Error(`${videoId}: failed to get video metadata`);
 		const channelId = (info.value as Record<string, unknown>).channel_id;
 		if (typeof channelId !== "string" || !channelId) throw new Error(`${videoId}: video metadata has no channel_id`);
@@ -155,7 +156,7 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 		/** subscribe: returns the task's result message. */
 		async subscribe(): Promise<string | null> {
 			await task?.progress(["Processing form content."]);
-			const items = await parseYoutubeUrls(data.url_str, deps.resolveChannel);
+			const items = await parseLinks(data.url_str, deps.resolveChannel);
 			const total = items.length;
 			for (const [idx, item] of items.entries()) {
 				const type = item.type.charAt(0).toUpperCase() + item.type.slice(1);

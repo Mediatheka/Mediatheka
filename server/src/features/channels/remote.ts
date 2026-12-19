@@ -1,9 +1,9 @@
+import { type ChannelListing, channelListings, channelUrl } from "../../shared/sources/index.ts";
 import { diagnosticReason, type YtDlp } from "../../shared/ytdlp/index.ts";
 
-// django:channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs.
+// django:channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs, as its source has them.
 
-export const KNOWN_TABS = ["videos", "streams", "shorts"] as const;
-export type ChannelTab = (typeof KNOWN_TABS)[number];
+export type ChannelTab = ChannelListing;
 
 export type SubscriptionSizes = { channel_size: number; live_channel_size: number; shorts_channel_size: number };
 
@@ -67,18 +67,19 @@ export async function lastChannelVideos(
 		strict?: boolean;
 	},
 ): Promise<ChannelEntry[]> {
+	const known: readonly string[] = channelListings(channelId);
 	const tabs: readonly string[] =
 		queryFilter === null || queryFilter === "unknown"
-			? KNOWN_TABS
+			? known
 			: typeof queryFilter === "string"
 				? [queryFilter]
 				: queryFilter;
 	const entries: ChannelEntry[] = [];
 	for (const name of tabs) {
-		if (!(KNOWN_TABS as readonly string[]).includes(name)) continue;
+		if (!known.includes(name)) continue;
 		const query = tabQuery(name as ChannelTab, limit, sizes);
 		if (!query) continue;
-		const listing = await ytdlp.listEntries(`https://www.youtube.com/channel/${channelId}/${query.tab}`, {
+		const listing = await ytdlp.listEntries(channelUrl(channelId, query.tab), {
 			...(limit !== null ? { playlistItems: `:${query.limit ?? ""}:1` } : {}),
 		});
 		if (!listing.ok) {
@@ -98,7 +99,7 @@ export async function channelTabs(
 	sizes: SubscriptionSizes,
 ): Promise<ChannelTab[]> {
 	const tabs: ChannelTab[] = [];
-	for (const tab of KNOWN_TABS) {
+	for (const tab of channelListings(channelId)) {
 		if ((await lastChannelVideos(ytdlp, channelId, { limit: 1, queryFilter: tab, sizes })).length) tabs.push(tab);
 	}
 	return tabs;

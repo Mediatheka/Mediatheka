@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { formatBytes, formatRate } from "../lib/units.ts";
+import { youtube } from "../sources/index.ts";
 import { COOKIE_EMPTY, type Cookies, createCookies, EXPIRED_TITLE, type SessionFailure } from "./cookies.ts";
 import {
 	diagnosticReason,
@@ -376,7 +377,7 @@ export function createYtDlp(config: YtDlpConfig) {
 	};
 }
 
-export const LIKED_PLAYLIST = "https://www.youtube.com/playlist?list=LL";
+export const LIKED_PLAYLIST = youtube.playlistUrl("LL");
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);

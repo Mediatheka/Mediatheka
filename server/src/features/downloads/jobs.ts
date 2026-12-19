@@ -1,9 +1,10 @@
 import type { Database } from "../../shared/db/client.ts";
 import { defineJob, type JobContext, type JobDefinition, RetryJob } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
-import { type ParsedUrl, parseYoutubeUrls } from "../../shared/lib/url-parser.ts";
+import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
+import { parseLinks, sourceOfId } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import { buildChannel, type ChannelIndexDeps, indexChannel } from "../channels/index-channel.ts";
@@ -37,19 +38,9 @@ export type DownloadJobsDeps = Readonly<{
 	isShorts?: (videoId: string) => Promise<boolean>;
 }>;
 
-/** helper.is_shorts: a shorts URL that answers 200 is a short; any error means a regular video. */
+/** helper.is_shorts: the video's source tells; one that cannot has no shorts. */
 export async function isShorts(videoId: string): Promise<boolean> {
-	try {
-		const response = await fetch(`https://www.youtube.com/shorts/${videoId}`, {
-			method: "HEAD",
-			headers: { cookie: "SOCS=CAI" },
-			redirect: "manual",
-			signal: AbortSignal.timeout(10_000),
-		});
-		return response.status === 200;
-	} catch {
-		return false;
-	}
+	return (await sourceOfId(videoId)?.isShort?.(videoId)) ?? false;
 }
 
 const noPlaylist = async (playlistId: string): Promise<null> => {
@@ -143,7 +134,7 @@ export function downloadJobs(deps: DownloadJobsDeps): JobDefinition[] {
 		async (data, context) => {
 			const entries =
 				typeof data.youtube_ids === "string"
-					? await parseYoutubeUrls(data.youtube_ids, (url) => resolveChannelId(deps.database, deps.ytdlp, url))
+					? await parseLinks(data.youtube_ids, (url) => resolveChannelId(deps.database, deps.ytdlp, url))
 					: (data.youtube_ids as unknown as ParsedUrl[]);
 			const autoStart = data.auto_start ?? false;
 			const added = await createPendingList(

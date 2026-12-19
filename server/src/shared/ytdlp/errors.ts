@@ -1,3 +1,5 @@
+import { isVideoId, videoIdOfUrl } from "../sources/index.ts";
+
 // Fixed diagnostic categories, ported from diagnostic_reason in django:download/src/yt_dlp_base.py.
 // The first matching category wins, so the order is part of the contract.
 const CATEGORIES = [
@@ -97,24 +99,9 @@ export class YtDlpCancelledError extends Error {
 
 /** Video IDs are the only request detail allowed in diagnostics (safe_video_id, watch_video_id). */
 export function safeVideoId(value: unknown): string {
-	return typeof value === "string" && /^[A-Za-z0-9_-]{11}$/.test(value) ? value : "unknown";
+	return typeof value === "string" && isVideoId(value) ? value : "unknown";
 }
 
 export function watchVideoId(url: string): string {
-	try {
-		const parsed = new URL(url);
-		if (
-			parsed.username ||
-			parsed.password ||
-			!["https:", "http:"].includes(parsed.protocol) ||
-			!["www.youtube.com", "youtube.com"].includes(parsed.host) ||
-			parsed.pathname !== "/watch"
-		) {
-			return "unknown";
-		}
-		const values = parsed.searchParams.getAll("v");
-		return values.length === 1 ? safeVideoId(values[0]) : "unknown";
-	} catch {
-		return "unknown";
-	}
+	return safeVideoId(videoIdOfUrl(url));
 }

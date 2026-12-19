@@ -1,4 +1,5 @@
 import type { Database } from "../../shared/db/client.ts";
+import { videoUrl } from "../../shared/sources/index.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import type { VideoThumbs } from "../downloads/thumbnails.ts";
@@ -39,6 +40,6 @@ export async function videoFromYoutube(
 	videoId: string,
 ): Promise<Record<string, unknown> | null> {
 	console.log(`${videoId}: get metadata from youtube`);
-	const info = await deps.ytdlp.extractInfo(`https://www.youtube.com/watch?v=${videoId}`);
+	const info = await deps.ytdlp.extractInfo(videoUrl(videoId));
 	return info.ok ? (info.value as Record<string, unknown>) : null;
 }

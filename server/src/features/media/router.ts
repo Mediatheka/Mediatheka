@@ -1,6 +1,7 @@
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
 import { type AuthEnv, type Authenticate, requireAuth } from "../../shared/middleware/auth.ts";
+import { idPattern } from "../../shared/sources/index.ts";
 import { type Storage, StorageKeyError } from "../../shared/storage/index.ts";
 import { fileRangeStream } from "./file-stream.ts";
 import { parseRange } from "./range.ts";
@@ -12,15 +13,19 @@ export type MediaDeps = {
 	staticAuthDisabled: boolean;
 };
 
-// Django's <slug:...> converter; paths it does not match never reach the views (404 before auth).
+// Django's <slug:...> converter; paths it does not match never reach the views (404 before auth). Channel and video
+// IDs of a source other than YouTube add their source's prefix (shared/sources).
 const SLUG = "[-a-zA-Z0-9_]+";
-const ROUTES = {
-	stream: `/media/stream/:channel{${SLUG}}/:file{${SLUG}\\.mp4}`,
-	subtitle: `/media/subtitle/:channel{${SLUG}}/:file{${SLUG}\\.${SLUG}\\.vtt}`,
-	videoThumb: `/media/thumb/video/:file{${SLUG}\\.jpg}`,
-	channelArt: `/media/thumb/channel/:channel{${SLUG}}/:file{${SLUG}\\.jpg}`,
-	playlistThumb: `/media/thumb/playlist/:file{${SLUG}\\.jpg}`,
-} as const;
+function routes() {
+	const ID = idPattern();
+	return {
+		stream: `/media/stream/:channel{${ID}}/:file{${ID}\\.mp4}`,
+		subtitle: `/media/subtitle/:channel{${ID}}/:file{${ID}\\.${SLUG}\\.vtt}`,
+		videoThumb: `/media/thumb/video/:file{${ID}\\.jpg}`,
+		channelArt: `/media/thumb/channel/:channel{${ID}}/:file{${SLUG}\\.jpg}`,
+		playlistThumb: `/media/thumb/playlist/:file{${SLUG}\\.jpg}`,
+	} as const;
+}
 
 // StaticAuthBaseView allows only the safe methods; DRF answers the rest 405 after authentication.
 const UNSAFE_METHODS = ["POST", "PUT", "PATCH", "DELETE"];
@@ -47,6 +52,7 @@ export function mediaRouter({ storage, authenticate, staticAuthDisabled }: Media
 	// Per route, not per prefix: a path the routes do not match stays a 404 for everyone, as in Django.
 	const auth = staticAuthDisabled ? createMiddleware<AuthEnv>((_c, next) => next()) : requireAuth(authenticate);
 	const app = new Hono<AuthEnv>();
+	const ROUTES = routes();
 
 	// Resolves a path through storage; an invalid identifier is Django's 400 with its message.
 	const resolve = (c: Context, build: () => string): string | Response => {
@@ -95,7 +101,10 @@ export function mediaRouter({ storage, authenticate, staticAuthDisabled }: Media
 	});
 
 	app.get(ROUTES.subtitle, auth, (c) => {
-		const [video = "", lang = ""] = stem(c.req.param("file")).split(".");
+		// The language follows the last dot: a video ID may hold its source's.
+		const name = stem(c.req.param("file"));
+		const video = stem(name);
+		const lang = name.slice(video.length + 1);
 		return serveFile(c, () => storage.subtitlePath(c.req.param("channel"), video, lang), "text/vtt");
 	});
 	app.get(ROUTES.videoThumb, auth, (c) =>

@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { durationString } from "../../shared/lib/format.ts";
+import { sourceName } from "../../shared/sources/index.ts";
 import { IGNORE_MEMBERS_ONLY, IGNORE_ROLLING_WINDOW } from "./schema.ts";
 import { COLUMNS, metadataOf, selectRows } from "./service.ts";
 
@@ -34,9 +35,9 @@ export async function ignoreMembersVideo(database: Database, input: MembersIgnor
 	if (entry.channel) metadata.channel_name = entry.channel;
 	await database.transaction(async (tx) => {
 		const inserted = await tx.rows(sql`
-			INSERT INTO download (id, channel_id, title, status, video_type, timestamp, metadata)
-			VALUES (${videoId}, ${fields.channel_id ?? ""}, ${fields.title ?? videoId}, 'ignore',
-				${input.vidType || "videos"}, ${Math.trunc(checkedAt)}, ${JSON.stringify({
+			INSERT INTO download (id, source, channel_id, title, status, video_type, timestamp, metadata)
+			VALUES (${videoId}, ${sourceName(videoId)}, ${fields.channel_id ?? ""}, ${fields.title ?? videoId},
+				'ignore', ${input.vidType || "videos"}, ${Math.trunc(checkedAt)}, ${JSON.stringify({
 					channel_name: "",
 					channel_indexed: false,
 					duration: durationString(0),

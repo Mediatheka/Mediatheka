@@ -164,6 +164,7 @@ try {
     'Sources',
     'Filters',
     'System',
+    'System Information',
   ]);
   await page.getByRole('heading', { name: 'Global Title Filter', exact: true }).waitFor();
   await text('No global title filter set.').waitFor();

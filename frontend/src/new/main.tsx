@@ -15,6 +15,7 @@ import {
   RouterProvider,
   Outlet,
   Link,
+  Navigate,
   redirect,
   useLocation,
   type LoaderFunctionArgs,
@@ -120,6 +121,11 @@ const audioTabs = [
   { label: 'Audiobooks', href: NewRoutes.Audiobooks },
   { label: 'Podcasts', href: NewRoutes.Podcasts },
 ];
+
+function DashboardRedirect() {
+  const { search } = useLocation();
+  return <Navigate to={{ pathname: NewRoutes.SettingsTopic('info'), search }} replace />;
+}
 
 function App() {
   const admin = useIsAdmin();
@@ -314,8 +320,7 @@ const router = createBrowserRouter([
             path,
             loader: ({ request }: LoaderFunctionArgs) => redirect(activityRedirect(request.url)),
           })),
-          // Dashboard links open System Information on the account’s visible tab.
-          { path: 'dashboard', element: <Settings dashboard /> },
+          { path: 'dashboard', element: <DashboardRedirect /> },
           { path: 'settings', element: <Settings /> },
           { path: 'settings/:topic', element: <Settings /> },
           { path: 'settings/filters/ignored', element: <Settings /> },

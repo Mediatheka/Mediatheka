@@ -10,9 +10,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createServer } from 'vite';
 
-const topics = ['general', 'video', 'audio', 'sources', 'filters', 'system'];
+const topics = ['general', 'video', 'audio', 'sources', 'filters', 'system', 'info'];
 // Topics only accounts that manage the application may open.
-const managed = topics.slice(1);
+const managed = topics.slice(1, -1);
 
 test('each topic renders one page; navigation and operator topics follow the role', async () => {
   const previous = globalThis.window;
@@ -72,7 +72,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
       );
     // Navigate performs the transition in an effect. Inspect its destination during SSR.
     function RedirectTarget() {
-      const { props } = Settings({});
+      const { props } = Settings();
       assert.equal(props.replace, true);
       return props.to.pathname + props.to.search + (props.to.hash ?? '');
     }
@@ -84,12 +84,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
       Object.assign(useUserAccountStore.getInitialState(), { userAccount: account });
       for (const [old, target] of [
         ['', 'general/'],
-        ...(!account.can_manage_app
-          ? [
-              ['system/', 'general/'],
-              ['system/#system-information', 'general/#system-information'],
-            ]
-          : []),
+        ...(!account.can_manage_app ? [['system/', 'general/']] : []),
         ...[
           'interface',
           'playback',
@@ -105,10 +100,8 @@ test('each topic renders one page; navigation and operator topics follow the rol
         ['downloads/', 'video/'],
         ['filter/', 'filters/'],
         ['ignored/', 'filters/ignored/'],
-        [
-          'info/',
-          account.can_manage_app ? 'system/#system-information' : 'general/#system-information',
-        ],
+        ['system/#system-information', 'info/'],
+        ['general/#system-information', 'info/'],
         ['downloads/#schedule-channel_checks', 'sources/#schedule-channel_checks'],
         ['system/#schedule-check_audiobooks', 'audio/#schedule-check_audiobooks'],
         ...['channel_checks', 'update_subscribed', 'download_pending'].map(name => [
@@ -140,18 +133,20 @@ test('each topic renders one page; navigation and operator topics follow the rol
             'schedule-thumbnail_check',
             'schedule-check_reindex',
             'schedule-check_video_availability',
-            'system-information',
           ])
             assert.equal(render('/settings/system/#' + id, createElement(Settings)), html);
           assert.match(html, />Manual Import</);
           assert.match(html, />Rescan Filesystem</);
-          assert.match(
-            html,
-            /Library[\s\S]*<h2[^>]*>System Information<\/h2>[\s\S]*<h3[^>]*>Application<\/h3>/,
-          );
         }
+        if (topic === 'info') {
+          assert.ok(html.includes('<title>Mediatheka | Settings: System Information</title>'));
+          assert.ok(html.includes('>Settings: System Information</h1>'));
+          assert.match(html, /<h2[^>]*>Application<\/h2>/);
+          assert.doesNotMatch(html, /<h2[^>]*>System Information<\/h2>/);
+        }
+        if (topic === 'general' || topic === 'system')
+          assert.doesNotMatch(html, /System Information|cover the channels you follow/);
         if (topic === 'general') {
-          assert.equal(html.includes('System Information'), !account.can_manage_app);
           assert.match(
             html,
             /<h2[^>]*>Account<\/h2>[\s\S]*<button[^>]*type="button"[^>]*>[\s\S]*Sign Out<\/button>/,
@@ -178,13 +173,17 @@ test('each topic renders one page; navigation and operator topics follow the rol
         if (!account.can_administer)
           assert.doesNotMatch(html, /Database Backups|API Token|YouTube Access/);
       }
-      const nav = render('/settings/filters/ignored/', createElement(SettingsNav));
-      if (!account.can_manage_app) assert.equal(nav, '');
-      else {
-        assert.deepEqual(
-          [...nav.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(m => m[1]),
-          ['General', 'Video', 'Audio', 'Sources', 'Filters', 'System'],
-        );
+      const nav = render(
+        account.can_manage_app ? '/settings/filters/ignored/' : '/settings/info/',
+        createElement(SettingsNav),
+      );
+      assert.deepEqual(
+        [...nav.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(m => m[1]),
+        account.can_manage_app
+          ? ['General', 'Video', 'Audio', 'Sources', 'Filters', 'System', 'System Information']
+          : ['General', 'System Information'],
+      );
+      if (account.can_manage_app) {
         assert.match(nav, /aria-current="true"[^>]*href="\/settings\/filters\/"/);
         const filters = render('/settings/filters/', createElement(Settings));
         assert.match(filters, /href="\/settings\/filters\/ignored\/"[^>]*>Ignored Videos/);
@@ -310,7 +309,6 @@ test('each topic renders one page; navigation and operator topics follow the rol
         'Artwork Repair',
         'Check Video Availability',
         'Refresh Channels and Playlists',
-        'System Information',
       ],
     };
     const adminOnly = new Set([
@@ -431,6 +429,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     { exports: routes },
   );
   let router;
+  let location = { pathname: '/settings/', search: '', hash: '#application' };
   const jsx = (type, props) => ({ type, props });
   const context = {
     URL,
@@ -443,7 +442,8 @@ test('actual router redirects legacy sections, removes product About, keeps chan
           createBrowserRouter: value => {
             router = value;
           },
-          useLocation: () => ({ pathname: '/settings/', search: '', hash: '#application' }),
+          Navigate: 'Navigate',
+          useLocation: () => location,
           redirect: value => value,
         };
       if (path === 'react') return { useState: initial => [initial, () => {}], useEffect() {} };
@@ -487,7 +487,6 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     walk(node.props?.children);
   };
   walk(shell);
-  // Dashboard links redirect to the System Information section.
   assert.ok(!nodes.some(node => node.props?.to === '/dashboard/'));
   assert.ok(
     nodes.some(node => node.props?.to === '/settings/' && node.props.children.includes('Settings')),
@@ -500,7 +499,13 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     nodes.some(node => node.props?.to === '/videos/' && node.props.children.includes('Video')),
   );
   const paths = app.children.map(route => route.path);
-  assert.ok(paths.includes('dashboard'));
+  const dashboard = app.children.find(route => route.path === 'dashboard');
+  location = { pathname: '/dashboard', search: '?a=1&a=2', hash: '' };
+  const redirect = dashboard.element.type();
+  assert.equal(redirect.type, 'Navigate');
+  assert.equal(redirect.props.replace, true);
+  assert.equal(redirect.props.to.pathname, '/settings/info/');
+  assert.equal(redirect.props.to.search, '?a=1&a=2');
   assert.ok(paths.includes('videos'));
   const index = app.children.find(route => route.index);
   assert.equal(typeof index.loader, 'function');

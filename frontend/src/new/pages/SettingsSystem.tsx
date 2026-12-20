@@ -27,7 +27,6 @@ import { useRowSave } from '../lib/settingsRow';
 import { useSchedules } from '../lib/useSchedules';
 import { Button } from '../ui/button';
 
-import SettingsInfo from './SettingsInfo';
 function CreateBackup({ onQueued }: { onQueued: () => void }) {
   const row = useRowSave('Create Backup');
   return (
@@ -167,19 +166,16 @@ export default function SettingsSystem() {
   const admin = useIsAdmin();
   const schedules = useSchedules();
   return (
-    <>
-      <SettingsColumns
-        left={<LibrarySettings schedules={schedules} />}
-        right={
-          admin && (
-            <>
-              <Backups schedules={schedules} />
-              <Application />
-            </>
-          )
-        }
-      />
-      <SettingsInfo />
-    </>
+    <SettingsColumns
+      left={<LibrarySettings schedules={schedules} />}
+      right={
+        admin && (
+          <>
+            <Backups schedules={schedules} />
+            <Application />
+          </>
+        )
+      }
+    />
   );
 }

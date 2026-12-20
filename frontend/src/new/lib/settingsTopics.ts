@@ -7,6 +7,7 @@ export const settingsTopics = [
   { slug: 'sources', label: 'Sources', manage: true },
   { slug: 'filters', label: 'Filters', manage: true },
   { slug: 'system', label: 'System', manage: true },
+  { slug: 'info', label: 'System Information', manage: false },
 ] as const;
 
 export type SettingsTopic = (typeof settingsTopics)[number]['slug'];

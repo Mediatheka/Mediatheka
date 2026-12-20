@@ -16,6 +16,7 @@ import SettingsAudio from './SettingsAudio';
 import SettingsVideo from './SettingsVideo';
 import SettingsSources from './SettingsSources';
 import SettingsFilters from './SettingsFilters';
+import SettingsInfo from './SettingsInfo';
 import SettingsSystem from './SettingsSystem';
 import { scheduleTopic } from '../lib/taskRuns';
 import NewRoutes from '../routes';
@@ -42,21 +43,20 @@ const pages: Record<SettingsTopic, () => React.ReactNode> = {
   sources: SettingsSources,
   filters: SettingsFilters,
   system: SettingsSystem,
+  info: SettingsInfo,
 };
 
-export default function Settings({ dashboard = false }: { dashboard?: boolean }) {
+export default function Settings() {
   const canManageApp = useCanManageApp();
   const ignored = useMatch(ignoredSettingsPath);
   const { topic = ignored ? 'filters' : '' } = useParams();
   const { hash, search } = useLocation();
   const notice = useSettingsNotice(state => state.message);
-  if (dashboard || topic === 'info') {
-    const pathname = canManageApp ? NewRoutes.SettingsTopic('system') : defaultSettingsPath();
-    return <Navigate to={{ pathname, search, hash: '#system-information' }} replace />;
-  }
+  if ((topic === 'system' || topic === 'general') && hash === '#system-information')
+    return <Navigate to={{ pathname: NewRoutes.SettingsTopic('info'), search }} replace />;
   if (topic === 'system') {
     const id = hash.slice(1);
-    if (generalAnchors.has(id) || (!canManageApp && id === 'system-information'))
+    if (generalAnchors.has(id))
       return <Navigate to={{ pathname: defaultSettingsPath(), search, hash }} replace />;
     if (audioIds.has(id))
       return <Navigate to={{ pathname: NewRoutes.SettingsTopic('audio'), search, hash }} replace />;

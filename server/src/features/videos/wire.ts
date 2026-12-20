@@ -1,4 +1,5 @@
 import type { channel, video } from "../../shared/db/schema/index.ts";
+import { legacyKind, videoKinds } from "../../shared/kinds.ts";
 import { booleanField, charField, integerField, type Json } from "../../shared/lib/drf-fields.ts";
 import { durationString, isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
@@ -96,6 +97,7 @@ export function quote(value: string): string {
 export function channelDocument(row: ChannelRow): Doc {
 	const data: Doc = {
 		...indexMetadata(extra(record(row.metadata, `channel ${row.id} metadata`), RETIRED_CHANNEL_METADATA), "channel"),
+		kind: row.kind,
 		channel_id: row.id,
 		channel_name: row.name,
 		channel_description: row.description,
@@ -104,9 +106,10 @@ export function channelDocument(row: ChannelRow): Doc {
 		channel_last_refresh: isoFromEpoch(row.lastRefresh),
 		channel_overwrites: row.overrides,
 	};
-	// The source and page come from the row; a YouTube channel has neither, nor a kind, whatever its metadata holds.
+	// The source and page come from the row; a YouTube channel has neither, whatever its metadata holds.
 	if (row.source !== youtube.name) {
 		data.source = row.source;
+		data.channel_kind = legacyKind(row.kind);
 		data.channel_url = channelPageUrl(row.id);
 	} else for (const key of ["source", "channel_url", "channel_kind"]) delete data[key];
 	if (!("channel_tabs" in data)) data.channel_tabs = ["videos"];
@@ -176,7 +179,7 @@ const VIDEO_SOURCE_KEYS = ["source", "variant", "season", "episode", "available_
 export function videoDocument(entry: VideoRecord, positions?: Positions): Doc {
 	const document = processVideo(videoData(entry), positions);
 	for (const key of VIDEO_SOURCE_KEYS) delete document[key];
-	return sortedKeys({ ...document, ...videoSource(entry.row) });
+	return sortedKeys({ ...document, ...videoSource(entry.row), kind: videoKinds[entry.channel.kind] });
 }
 
 /** Playback positions of an account by video ID (SearchProcess.get_user_progress). */
@@ -294,6 +297,7 @@ export function serializeVideo(document: Doc, channelWire: ChannelWire): VideoWi
 	put(out, document, "available_until", pyInt, { required: false });
 	put(out, document, "category", strings);
 	out.channel = channelWire;
+	out.kind = document.kind;
 	put(out, document, "date_downloaded", pyInt, { allowNull: true });
 	put(out, document, "description", pyStr, { allowNull: true });
 	put(out, document, "episode", pyInt, { required: false });

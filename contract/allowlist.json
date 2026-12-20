@@ -84,6 +84,47 @@
 			],
 			"reason": "schedules also report when the task last finished, since last_run_at is only the scheduler anchor that saving a schedule resets",
 			"decision": "accepted 2026-12-11"
+		},
+		{
+			"match": "GET /api/channel/*",
+			"ignore": [
+				"/json/kind",
+				"/json/data/*/kind"
+			],
+			"reason": "Archive items report their kind independently of the source.",
+			"decision": "classify owners and their videos by library kind"
+		},
+		{
+			"match": "GET /api/video/*",
+			"ignore": [
+				"/json/kind",
+				"/json/channel/kind",
+				"/json/data/*/kind",
+				"/json/data/*/channel/kind",
+				"/json/*/kind",
+				"/json/*/channel/kind"
+			],
+			"reason": "Archive items report their kind independently of the source.",
+			"decision": "classify owners and their videos by library kind"
+		},
+		{
+			"match": "GET /api/download/*",
+			"ignore": [
+				"/json/kind",
+				"/json/data/*/kind"
+			],
+			"reason": "Archive items report their kind independently of the source.",
+			"decision": "classify owners and their videos by library kind"
+		},
+		{
+			"match": "GET /api/search/",
+			"ignore": [
+				"/json/results/channel_results/*/kind",
+				"/json/results/video_results/*/kind",
+				"/json/results/video_results/*/channel/kind"
+			],
+			"reason": "Archive items report their kind independently of the source.",
+			"decision": "classify owners and their videos by library kind"
 		}
 	]
 }

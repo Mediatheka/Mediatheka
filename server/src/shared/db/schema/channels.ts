@@ -13,6 +13,7 @@ import {
 	uniqueIndex,
 	varchar,
 } from "drizzle-orm/pg-core";
+import { channelKinds } from "../../kinds.ts";
 import { MAX_ID_LENGTH } from "../../sources/index.ts";
 import { appUser } from "./auth.ts";
 import { safeInteger } from "./safe-integer.ts";
@@ -23,6 +24,7 @@ export const channel = pgTable(
 		// The channel ID as its source stores it (shared/sources), also the media folder name.
 		id: varchar("id", { length: MAX_ID_LENGTH }).primaryKey(),
 		source: varchar("source", { length: 32 }).notNull().default("youtube"),
+		kind: varchar("kind", { length: 32, enum: channelKinds }).notNull().default("channel"),
 		name: text("name").notNull(),
 		description: text("description"),
 		active: boolean("active").notNull(),
@@ -37,6 +39,7 @@ export const channel = pgTable(
 		checkPolicy: varchar("check_policy", { length: 128 }).notNull(),
 	},
 	(t) => [
+		check("channel_kind_check", sql`${t.kind} IN ('channel', 'series', 'films')`),
 		safeInteger("channel", t.lastRefresh),
 		safeInteger("channel", t.checkGeneration),
 		check("channel_check_generation_check", sql`${t.checkGeneration} >= 0`),

@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { copyFile, link, mkdir, mkdtemp, open, readFile, rename, rm, unlink } from "node:fs/promises";
 import { dirname, join } from "node:path";
+import type { ChannelKind } from "../../shared/kinds.ts";
 import {
 	type ArchiveCover,
 	type Chapter,
@@ -76,7 +77,7 @@ export type ArchiveVideo = {
 	tags?: unknown;
 	category?: unknown;
 	vid_type: string;
-	channel: { channel_id: string; channel_name: string };
+	channel: { channel_id: string; channel_name: string; kind?: ChannelKind };
 	/** The details of a source with a catalog (SOURCE_DETAILS); a YouTube video has none. */
 	variant?: unknown;
 	season?: unknown;
@@ -116,6 +117,7 @@ export function archiveBlock(video: ArchiveVideo, source: Record<string, unknown
 		downloaded_at: isoDatetime(video.date_downloaded),
 		format_id: source.format_id ?? null,
 		yt_dlp_version: ytdlpVersion,
+		kind: channel.kind ?? "channel",
 		...sourceDetails(video),
 	};
 }

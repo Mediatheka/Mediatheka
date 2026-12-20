@@ -643,7 +643,7 @@ describe("indexing ZDF links", () => {
 		`)) as Row[];
 	}
 	async function channels() {
-		return database.rows(sql`SELECT id, source, name, description, metadata FROM channel ORDER BY name`);
+		return database.rows(sql`SELECT id, kind, source, name, description, metadata FROM channel ORDER BY name`);
 	}
 	const thumbPath = (videoId: string) => storage.cachePath({ kind: "video-thumb", videoId });
 	const cached = () => files(storage.cacheDir);
@@ -655,7 +655,7 @@ describe("indexing ZDF links", () => {
 		expect(await cached()).toEqual([]);
 	}
 
-	it("makes the heute-show a channel with all its listed episodes in broadcast order", async () => {
+	it("makes the heute-show a series with all its listed episodes in broadcast order", async () => {
 		const listing = await createZdfCatalog(createZdfClient({ fetch: recorded(), now: clock })).listing(z(HEUTE_SHOW));
 		const recordedEpisodes = listedIn(HEUTE_SHOW, 0);
 		expect(listing.videos.map((video) => video.id)).toEqual(
@@ -671,8 +671,8 @@ describe("indexing ZDF links", () => {
 			id: z(HEUTE_SHOW),
 			source: "zdf",
 			name: "heute-show",
+			kind: "series",
 			metadata: {
-				channel_kind: "show",
 				channel_show_type: "DEFAULT_WITH_SECTIONS",
 				channel_publisher: { id: null, name: "ZDF", partner: null },
 				channel_tabs: ["videos"],
@@ -752,9 +752,7 @@ describe("indexing ZDF links", () => {
 		};
 		expect(await add(link)).toBe(1);
 		expect(await queued()).toMatchObject([expected]);
-		expect(await channels()).toMatchObject([
-			{ id: z(HEUTE_SHOW), name: "heute-show", metadata: { channel_kind: "show" } },
-		]);
+		expect(await channels()).toMatchObject([{ id: z(HEUTE_SHOW), name: "heute-show", kind: "series" }]);
 		const linkFirst = (await queued())[0];
 		expect(await add(`${WEB}/shows/${HEUTE_SHOW}`, { flat: true })).toBe(32);
 		expect((await queued()).find((row) => row.id === z(JANUARY))).toEqual(linkFirst);
@@ -791,7 +789,7 @@ describe("indexing ZDF links", () => {
 		]);
 		const stored = await channels();
 		expect(stored).toMatchObject([
-			{ id: BROADCASTER, source: "zdf", name: "ZDF", metadata: { channel_kind: "broadcaster", channel_tabs: [] } },
+			{ id: BROADCASTER, source: "zdf", name: "ZDF", kind: "films", metadata: { channel_tabs: [] } },
 		]);
 		expect(stored).toHaveLength(1);
 		expect(subscriptionRefusal(BROADCASTER)).toMatch(/^The ZDF broadcaster channel only collects/);

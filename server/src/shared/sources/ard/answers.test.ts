@@ -41,10 +41,11 @@ let database: Database;
 let request: (path: string) => Promise<{ status: number; body: Record<string, unknown> }>;
 
 async function channelRow(id: string, source: string, metadata: Record<string, unknown>) {
+	const kind = id === SHOW ? "series" : id === BROADCASTER ? "films" : "channel";
 	await database.rows(sql`
-		INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
+		INSERT INTO channel (kind, id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
 			subscription_schedule, check_generation, check_policy)
-		VALUES (${id}, ${source}, ${id}, '', true, false, 0, '{}', ${JSON.stringify(metadata)}::jsonb, '{}', 0, 'inherit')
+		VALUES (${kind}, ${id}, ${source}, ${id}, '', true, false, 0, '{}', ${JSON.stringify(metadata)}::jsonb, '{}', 0, 'inherit')
 	`);
 }
 
@@ -92,8 +93,8 @@ beforeAll(async () => {
 		isSuperuser: true,
 		passwordHash: null,
 	});
-	await channelRow(SHOW, "ard", { channel_tabs: ["videos"], channel_kind: "show" });
-	await channelRow(BROADCASTER, "ard", { channel_tabs: [], channel_kind: "broadcaster" });
+	await channelRow(SHOW, "ard", { channel_tabs: ["videos"] });
+	await channelRow(BROADCASTER, "ard", { channel_tabs: [] });
 	await channelRow(YT_CHANNEL, "youtube", { channel_tabs: ["videos"] });
 	await videoRow(EPISODE, SHOW, { variant: "audio_description", season: 2, episode: 5, until: "2027-01-02T03:04:05Z" });
 	// A one-off film whose page named neither season nor end date.
@@ -124,7 +125,7 @@ beforeAll(async () => {
 		metadata: { ...CLASHING, source: "youtube" },
 	});
 	await queueRow(YT_CLASH_QUEUED, YT_CLASH_CHANNEL, CLASHING);
-	await queueRow(ARD_CLASH_QUEUED, SHOW, { ...CLASHING, source: "youtube", failure_reason: "expired" });
+	await queueRow(ARD_CLASH_QUEUED, BROADCASTER, { ...CLASHING, source: "youtube", failure_reason: "expired" });
 	for (const channelId of [SHOW, BROADCASTER, YT_CHANNEL, YT_CLASH_CHANNEL]) {
 		await database.rows(sql`
 			INSERT INTO channel_follow (created_at, user_id, channel_id) VALUES (now(), ${userId}, ${channelId})
@@ -153,17 +154,36 @@ const byId = (list: Record<string, unknown>[], key: string) =>
 	Object.fromEntries(list.map((item) => [item[key], item]));
 
 describe("source in the channel answers", () => {
-	it("names the source, kind and page of an ARD channel and leaves YouTube channels as they were", async () => {
+	it("includes all kinds by default in discover and followed channels", async () => {
+		const kinds = async (path: string) =>
+			items((await request(path)).body)
+				.map((row) => row.kind)
+				.sort();
+		for (const path of ["/api/channel/discover/", "/api/channel/?followed=true"]) {
+			expect(await kinds(path)).toEqual(["channel", "channel", "films", "series"]);
+		}
+		expect(await kinds("/api/channel/discover/?kind=series,films")).toEqual(["films", "series"]);
+		expect((await request("/api/channel/discover/?kind=film")).status).toBe(400);
+	});
+
+	it("names the source, kind and page of an ARD channel and gives YouTube the channel default", async () => {
 		const { status, body } = await request("/api/channel/");
 		expect(status).toBe(200);
 		const channels = byId(items(body), "channel_id");
+		expect(channels[YT_CHANNEL]?.kind).toBe("channel");
 		expect(channels[SHOW]).toMatchObject({
+			kind: "series",
 			source: "ard",
 			channel_kind: "show",
 			channel_url: "https://www.ardmediathek.de/sendung/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
 		});
 		// A broadcaster has no page of its own at ARD.
-		expect(channels[BROADCASTER]).toMatchObject({ source: "ard", channel_kind: "broadcaster", channel_url: null });
+		expect(channels[BROADCASTER]).toMatchObject({
+			source: "ard",
+			kind: "films",
+			channel_kind: "broadcaster",
+			channel_url: null,
+		});
 		for (const key of ["source", "channel_kind", "channel_url"]) expect(channels[YT_CHANNEL]).not.toHaveProperty(key);
 	});
 
@@ -173,6 +193,11 @@ describe("source in the channel answers", () => {
 		expect((await ids("source=ard")).sort()).toEqual([BROADCASTER, SHOW].sort());
 		expect((await ids("source=youtube")).sort()).toEqual([YT_CHANNEL, YT_CLASH_CHANNEL].sort());
 		expect(await ids("source=")).toHaveLength(4);
+		expect((await ids("kind=series,films")).sort()).toEqual([BROADCASTER, SHOW].sort());
+		expect(await ids("kind=series")).toEqual([SHOW]);
+		expect(await ids("kind=films")).toEqual([BROADCASTER]);
+		expect((await request(`/api/channel/${BROADCASTER}/`)).body.kind).toBe("films");
+		expect((await request("/api/channel/?kind=series,film")).status).toBe(400);
 		expect(await request("/api/channel/?source=nosuch")).toEqual({
 			status: 400,
 			body: { source: ['"nosuch" is not a valid choice.'] },
@@ -184,6 +209,7 @@ describe("source in the video answers", () => {
 	it("gives an ARD episode its variant, season, episode, end date and page, null where ARD said nothing", async () => {
 		const episode = (await request(`/api/video/${EPISODE}/`)).body;
 		expect(episode).toMatchObject({
+			kind: "episode",
 			source: "ard",
 			variant: "audio_description",
 			season: 2,
@@ -193,6 +219,7 @@ describe("source in the video answers", () => {
 		});
 		expect(episode.channel).toMatchObject({ source: "ard", channel_kind: "show" });
 		expect((await request(`/api/video/${FILM}/`)).body).toMatchObject({
+			kind: "film",
 			source: "ard",
 			variant: "standard",
 			season: null,
@@ -200,6 +227,7 @@ describe("source in the video answers", () => {
 			available_until: null,
 		});
 		const youtube = (await request(`/api/video/${YT_VIDEO}/`)).body;
+		expect(youtube.kind).toBe("video");
 		for (const key of SOURCE_KEYS) expect(youtube).not.toHaveProperty(key);
 		expect(youtube.channel).not.toHaveProperty("source");
 	});
@@ -210,6 +238,9 @@ describe("source in the video answers", () => {
 		expect((await ids("source=ard")).sort()).toEqual([EPISODE, FILM, ARD_CLASH_VIDEO].sort());
 		expect((await ids("source=youtube")).sort()).toEqual([YT_VIDEO, YT_CLASH_VIDEO].sort());
 		expect(await ids("")).toHaveLength(5);
+		expect(await ids("kind=film")).toEqual([FILM]);
+		expect((await ids("source=ard&kind=episode,film")).sort()).toEqual([EPISODE, FILM, ARD_CLASH_VIDEO].sort());
+		expect((await request("/api/video/?kind=series")).status).toBe(400);
 		expect((await request("/api/video/?source=nosuch")).status).toBe(400);
 	});
 });
@@ -218,6 +249,7 @@ describe("source in the download answers", () => {
 	it("gives an ARD queue row its details and failure reason, null where its metadata has none", async () => {
 		const rows = byId(items((await request("/api/download/")).body), "youtube_id");
 		expect(rows[QUEUED]).toMatchObject({
+			kind: "episode",
 			source: "ard",
 			variant: "original_version",
 			season: 1,
@@ -235,6 +267,22 @@ describe("source in the download answers", () => {
 		});
 		expect(rows[`${QUEUED}x`]).not.toHaveProperty("failure_reason");
 		for (const key of [...SOURCE_KEYS, "failure_reason"]) expect(rows.bbbbbbbbbbb).not.toHaveProperty(key);
+	});
+
+	it("filters the queue by one or several video kinds", async () => {
+		const ids = async (query: string) =>
+			items((await request(`/api/download/?${query}`)).body)
+				.map((item) => item.youtube_id)
+				.sort();
+		expect(await ids("kind=video")).toEqual(["bbbbbbbbbbb", YT_CLASH_QUEUED]);
+		expect(await ids("kind=episode")).toEqual([QUEUED, `${QUEUED}x`].sort());
+		expect(await ids("kind=film")).toEqual([ARD_CLASH_QUEUED]);
+		expect(await ids("kind=episode,film")).toEqual([ARD_CLASH_QUEUED, QUEUED, `${QUEUED}x`].sort());
+		expect(await ids("kind=video,film&source=ard")).toEqual([ARD_CLASH_QUEUED]);
+		expect(await request("/api/download/?kind=film,series")).toEqual({
+			status: 400,
+			body: { kind: ['"series" is not a valid choice.'] },
+		});
 	});
 
 	it("filters the queue by source", async () => {
@@ -295,6 +343,7 @@ describe("stored metadata with the names of the added keys", () => {
 		const rows = byId(items((await request("/api/download/")).body), "youtube_id");
 		for (const key of [...SOURCE_KEYS, "failure_reason"]) expect(rows[YT_CLASH_QUEUED]).not.toHaveProperty(key);
 		expect(rows[ARD_CLASH_QUEUED]).toMatchObject({
+			kind: "film",
 			source: "ard",
 			failure_reason: "expired",
 			video_url: "https://www.ardmediathek.de/video/Y3JpZDovL25kci5kZS9lcGlzb2RlLTQ",

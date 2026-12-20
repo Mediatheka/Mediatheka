@@ -25,10 +25,11 @@ let request: (path: string) => Promise<{ status: number; body: Record<string, un
 const sourceOf = (id: string) => (id.startsWith("zdf.") ? "zdf" : "youtube");
 
 async function channelRow(id: string, metadata: Record<string, unknown>) {
+	const kind = id === SHOW ? "series" : id === BROADCASTER ? "films" : "channel";
 	await database.rows(sql`
-		INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
+		INSERT INTO channel (kind, id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
 			subscription_schedule, check_generation, check_policy)
-		VALUES (${id}, ${sourceOf(id)}, ${id}, '', true, false, 0, '{}', ${JSON.stringify(metadata)}::jsonb, '{}', 0, 'inherit')
+		VALUES (${kind}, ${id}, ${sourceOf(id)}, ${id}, '', true, false, 0, '{}', ${JSON.stringify(metadata)}::jsonb, '{}', 0, 'inherit')
 	`);
 }
 
@@ -68,8 +69,8 @@ beforeAll(async () => {
 		isSuperuser: true,
 		passwordHash: null,
 	});
-	await channelRow(SHOW, { channel_tabs: ["videos"], channel_kind: "show" });
-	await channelRow(BROADCASTER, { channel_tabs: [], channel_kind: "broadcaster" });
+	await channelRow(SHOW, { channel_tabs: ["videos"] });
+	await channelRow(BROADCASTER, { channel_tabs: [] });
 	await channelRow(YT_CHANNEL, { channel_tabs: ["videos"] });
 	await videoRow(EPISODE, SHOW, { variant: "standard", season: 2026, episode: 1, until: "2027-01-30T22:00:00Z" });
 	// A one-off film: no season, no episode number.
@@ -105,21 +106,29 @@ const byId = (list: Record<string, unknown>[], key: string) =>
 	Object.fromEntries(list.map((item) => [item[key], item]));
 
 describe("ZDF in the channel, video and download answers", () => {
-	it("names the source, kind and page of a ZDF channel and leaves YouTube channels as they were", async () => {
+	it("names the source, kind and page of a ZDF channel and gives YouTube the channel default", async () => {
 		const channels = byId(items((await request("/api/channel/")).body), "channel_id");
+		expect(channels[YT_CHANNEL]?.kind).toBe("channel");
 		expect(channels[SHOW]).toMatchObject({
+			kind: "series",
 			source: "zdf",
 			channel_kind: "show",
 			channel_url: "https://www.zdf.de/heute-show-104",
 		});
 		// The broadcaster has no page of its own at ZDF.
-		expect(channels[BROADCASTER]).toMatchObject({ source: "zdf", channel_kind: "broadcaster", channel_url: null });
+		expect(channels[BROADCASTER]).toMatchObject({
+			source: "zdf",
+			kind: "films",
+			channel_kind: "broadcaster",
+			channel_url: null,
+		});
 		for (const key of ["source", "channel_kind", "channel_url"]) expect(channels[YT_CHANNEL]).not.toHaveProperty(key);
 		expect((await request(`/api/channel/${SHOW}/`)).body).toMatchObject({ source: "zdf", channel_kind: "show" });
 	});
 
 	it("gives a ZDF episode and film their season, episode, end date and page", async () => {
 		expect((await request(`/api/video/${EPISODE}/`)).body).toMatchObject({
+			kind: "episode",
 			source: "zdf",
 			variant: "standard",
 			season: 2026,
@@ -129,19 +138,23 @@ describe("ZDF in the channel, video and download answers", () => {
 			channel: { source: "zdf", channel_kind: "show" },
 		});
 		expect((await request(`/api/video/${FILM}/`)).body).toMatchObject({
+			kind: "film",
 			source: "zdf",
 			season: null,
 			episode: null,
 			channel: { source: "zdf", channel_kind: "broadcaster" },
 		});
 		const youtube = (await request(`/api/video/${YT_VIDEO}/`)).body;
+		expect(youtube.kind).toBe("video");
 		for (const key of SOURCE_KEYS) expect(youtube).not.toHaveProperty(key);
 		expect(youtube.channel).not.toHaveProperty("source");
 	});
 
 	it("gives a ZDF queue row its details and leaves YouTube's as it was", async () => {
 		const rows = byId(items((await request("/api/download/")).body), "youtube_id");
+		expect(rows[YT_QUEUED]?.kind).toBe("video");
 		expect(rows[QUEUED]).toMatchObject({
+			kind: "episode",
 			source: "zdf",
 			variant: "standard",
 			season: 2026,

@@ -59,6 +59,7 @@ export type ChannelFilter = Pick<ListQuery, "sort" | "order"> & {
 	q?: string;
 	subscribed?: boolean;
 	source?: string[];
+	kind?: ListQuery["kind"];
 };
 
 /** One page of channels, and how many match. */
@@ -71,6 +72,7 @@ export async function listChannels(
 	if (filter.q) conditions.push(webMatch([channel.name, channel.description], filter.q));
 	if (filter.followed) conditions.push(inArray(channel.id, followedChannels(db, filter.userId)));
 	if (filter.subscribed !== undefined) conditions.push(eq(channel.subscribed, filter.subscribed));
+	if (filter.kind) conditions.push(inArray(channel.kind, filter.kind));
 	if (filter.source) conditions.push(inArray(channel.source, filter.source));
 	const where = conditions.length ? and(...conditions) : undefined;
 	const key =

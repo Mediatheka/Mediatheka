@@ -102,7 +102,7 @@ export function showChannel(show: Collection): CatalogChannel {
 			tvart: imageUrl(layouts.dim1920X1080),
 			banner: imageUrl(layouts.dim1500X600),
 		}),
-		channel_kind: "show",
+		kind: "series",
 		channel_show_type: show.collectionType,
 		channel_publisher: { id: null, name: show.contentOwner?.title?.trim() || null, partner: null },
 	};
@@ -116,7 +116,7 @@ export function broadcasterChannel(): CatalogChannel {
 		channel_tags: [],
 		// A broadcaster has no listing of its own: it only collects the one-off films added to the archive.
 		channel_tabs: [],
-		channel_kind: "broadcaster",
+		kind: "films",
 		channel_publisher: { id: null, name: BROADCASTER_NAME, partner: null },
 	};
 }
@@ -148,7 +148,7 @@ function listedAs(video: CatalogVideo, found: Video): CatalogVideo {
 function ownerOf(found: Video): CatalogChannel {
 	const show = found.smartCollection;
 	if (!show || show.collectionType === MOVIE) return broadcasterChannel();
-	return { channel_id: stored(show.canonical, `episode ${found.canonical}`), channel_name: show.title };
+	return { kind: "series", channel_id: stored(show.canonical, `episode ${found.canonical}`), channel_name: show.title };
 }
 
 /**

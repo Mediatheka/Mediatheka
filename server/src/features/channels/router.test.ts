@@ -292,7 +292,7 @@ describe("channel follows", () => {
 		expect(byId[CH_A]?.channel_followed).toBe(true);
 		expect(byId[CH_B]?.channel_followed).toBe(false);
 		expect(Object.keys(byId[CH_B] ?? {}).sort()).toEqual(
-			["channel_followed", "channel_id", "channel_name", "channel_thumb_url"].sort(),
+			["kind", "channel_followed", "channel_id", "channel_name", "channel_thumb_url"].sort(),
 		);
 	});
 
@@ -432,6 +432,7 @@ describe("channel answers", () => {
 		expect(response.headers.get("content-type")).toBe("application/json");
 		expect(await response.text()).toBe(
 			JSON.stringify({
+				kind: "channel",
 				channel_id: CH_A,
 				channel_active: true,
 				channel_banner_url: null,

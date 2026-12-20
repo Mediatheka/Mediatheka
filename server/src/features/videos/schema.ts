@@ -1,4 +1,5 @@
 import { type Status, statuses } from "../../shared/db/collection.ts";
+import { type VideoKind, videoKinds } from "../../shared/kinds.ts";
 import {
 	booleanField,
 	charField,
@@ -10,7 +11,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { length, type QueryDict, strip } from "../../shared/lib/python.ts";
-import { sourceFilter } from "../../shared/sources/index.ts";
+import { choiceFilter, sourceFilter } from "../../shared/sources/index.ts";
 import type { ChannelWire } from "../channels/index.ts";
 
 // Answers keep Django's shapes (decision 3): video/serializers.py and common/serializers.py, field order included.
@@ -44,6 +45,7 @@ export type VideoWire = {
 	vid_thumb_url: string;
 	vid_type: string;
 	youtube_id: string;
+	kind: VideoKind;
 	// Only videos of a source other than YouTube have these (videos/wire.ts videoSource).
 	source?: string;
 	variant?: string | null;
@@ -113,6 +115,7 @@ export type ListQuery = {
 	height?: number;
 	/** Not in Django: only the videos of these sources (?source=ard or ?source=ard,zdf); every source without it. */
 	source?: string[];
+	kind?: VideoKind[];
 };
 
 // DRF reads an empty query value of an optional field as if the field were missing.
@@ -156,6 +159,12 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 		const parsed = run(field as Field<unknown>, raw, name, errors);
 		// Only validated here; the pagination reads ?page= again on its own.
 		if (parsed !== undefined && name !== "page") value[name] = parsed;
+	}
+	const kind = optional(query, "kind");
+	if (kind !== undefined) {
+		const parsed = choiceFilter(kind, Object.values(videoKinds));
+		if (parsed.ok) value.kind = parsed.names;
+		else errors.kind = [`"${parsed.invalid}" is not a valid choice.`];
 	}
 	const source = optional(query, "source");
 	if (source !== undefined) {

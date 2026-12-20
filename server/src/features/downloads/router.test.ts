@@ -120,6 +120,7 @@ describe("download queue api", () => {
 			"vid_thumb_url",
 			"vid_type",
 			"youtube_id",
+			"kind",
 		]);
 		expect(body.paginate.total_hits).toBe(2);
 	});

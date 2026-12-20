@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { channelKinds } from "../../shared/kinds.ts";
 import { unstorableText } from "../../shared/lib/storable-text.ts";
 import {
 	type Catalog,
@@ -35,6 +36,8 @@ export type ChannelIndexDeps = Readonly<{
 }>;
 
 const CHANNEL_FIELDS = new Set([
+	"kind",
+	"channel_kind",
 	"channel_id",
 	"channel_name",
 	"channel_description",
@@ -46,6 +49,7 @@ const CHANNEL_FIELDS = new Set([
 const RETIRED = new Set(["channel_subs"]);
 
 const rowSchema = z.object({
+	kind: z.enum(channelKinds),
 	id: z.string(),
 	name: z.string(),
 	description: z.string().nullable(),
@@ -67,12 +71,13 @@ function without(data: Record<string, unknown>, drop: Set<string>): Record<strin
 /** get_from_db: channel_data of the stored row, or null. */
 export async function storedChannel(executor: Executor, channelId: string): Promise<ChannelData | null> {
 	const rows = await executor.rows(sql`
-		SELECT id, name, description, active, subscribed, last_refresh, overrides, metadata FROM channel WHERE id = ${channelId}
+		SELECT id, kind, name, description, active, subscribed, last_refresh, overrides, metadata FROM channel WHERE id = ${channelId}
 	`);
 	if (rows.length === 0) return null;
 	const row = rowSchema.parse(rows[0]);
 	return {
 		...indexMetadata(without(row.metadata, new Set([...RETIRED, "podcasts"]))),
+		kind: row.kind,
 		channel_id: row.id,
 		channel_name: row.name,
 		channel_description: row.description,
@@ -95,9 +100,9 @@ export async function saveChannel(database: Database, data: ChannelData): Promis
 		data.channel_overwrites && typeof data.channel_overwrites === "object" ? data.channel_overwrites : {};
 	await database.transaction(async (tx) => {
 		await tx.rows(sql`
-			INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
+			INSERT INTO channel (id, source, kind, name, description, active, subscribed, last_refresh, overrides, metadata,
 				subscription_schedule, check_generation, check_policy)
-			VALUES (${data.channel_id}, ${sourceName(data.channel_id)}, ${name}, ${description}, ${active}, ${subscribed},
+			VALUES (${data.channel_id}, ${sourceName(data.channel_id)}, ${data.kind ?? "channel"}, ${name}, ${description}, ${active}, ${subscribed},
 				${lastRefresh}, ${JSON.stringify(overrides)}::jsonb, ${JSON.stringify(metadata)}::jsonb, '{}'::jsonb, 0, 'inherit')
 			ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, description = EXCLUDED.description,
 				active = EXCLUDED.active, subscribed = EXCLUDED.subscribed, last_refresh = EXCLUDED.last_refresh,

@@ -134,6 +134,20 @@
       "when": 1797725972057,
       "tag": "0018_video_source_details",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1797774953279,
+      "tag": "0019_channel_kind",
+      "breakpoints": true
+    },
+    {
+      "idx": 20,
+      "version": "7",
+      "when": 1797774953732,
+      "tag": "0020_channel_kind_backfill",
+      "breakpoints": true
     }
   ]
 }

@@ -6,6 +6,7 @@ import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts"
 import { videoStatus } from "../../shared/db/collection.ts";
 import { channel, playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
 import { webMatch } from "../../shared/db/search.ts";
+import { channelKinds, videoKinds } from "../../shared/kinds.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
@@ -213,6 +214,12 @@ export async function listVideos(
 			),
 		);
 	if (query.channel) conditions.push(eq(video.channelId, query.channel));
+	if (query.kind) {
+		const owners = channelKinds.filter((kind) => query.kind?.includes(videoKinds[kind]));
+		conditions.push(
+			inArray(video.channelId, db.select({ id: channel.id }).from(channel).where(inArray(channel.kind, owners))),
+		);
+	}
 	if (query.source) conditions.push(inArray(video.source, query.source));
 	if (query.playlist) {
 		const listId = query.playlist;

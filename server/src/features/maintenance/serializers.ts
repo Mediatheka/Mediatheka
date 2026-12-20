@@ -1,3 +1,4 @@
+import { channelKinds } from "../../shared/kinds.ts";
 import {
 	booleanField,
 	charField,
@@ -9,6 +10,7 @@ import {
 	pyStr,
 	pyStrip,
 } from "../../shared/lib/drf-fields.ts";
+import { sourceName } from "../../shared/sources/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { EmbedError } from "./embed-error.ts";
 
@@ -102,6 +104,7 @@ const optional = (field: Field<unknown>): Spec => ({ field, required: false });
 // ChannelSerializer without channel_overwrites, which IndexFromEmbed never takes from a file.
 const CHANNEL: Record<string, Spec> = {
 	channel_id: required(char()),
+	kind: optional(choiceField(channelKinds, { allowNull: false })),
 	channel_active: required(booleanField()),
 	channel_banner_url: optional(char(true)),
 	channel_thumb_url: optional(char(true)),
@@ -205,7 +208,13 @@ export function channelFromEmbed(data: Record<string, Json>): ChannelData {
 				].includes(key),
 		),
 	);
-	return checked<ChannelData>("channel", CHANNEL, { ...kept, channel_subscribed: false });
+	const channel = checked<ChannelData>("channel", CHANNEL, { ...kept, channel_subscribed: false });
+	if (channel.kind === undefined) {
+		if (data.channel_kind === "broadcaster") channel.kind = "films";
+		else if (data.channel_kind === "show") channel.kind = "series";
+		else channel.kind = sourceName(channel.channel_id) === "youtube" ? "channel" : "series";
+	}
+	return channel;
 }
 
 /** VideoSerializer(data=...) of the block's video; its serializer.data. */

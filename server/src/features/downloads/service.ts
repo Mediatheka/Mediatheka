@@ -1,6 +1,7 @@
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { channelKinds, videoKinds } from "../../shared/kinds.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
@@ -50,6 +51,7 @@ const rowSchema = z.object({
 	timestamp: z.coerce.number(),
 	metadata: z.unknown(),
 	source: z.string(),
+	owner_kind: z.enum(channelKinds),
 });
 type Row = z.infer<typeof rowSchema>;
 
@@ -82,7 +84,7 @@ export function downloadWire(row: Row): DownloadWire {
 	const data: Record<string, Json> = downloadData(row);
 	delete data._index;
 	delete data._score;
-	return { ...representItem(data), ...downloadSource(row, data) };
+	return { ...representItem(data), ...downloadSource(row, data), kind: videoKinds[row.owner_kind] };
 }
 
 /**
@@ -107,7 +109,8 @@ function downloadSource(row: Row, data: Record<string, Json>): DownloadWire {
 	};
 }
 
-const COLUMNS = sql`id, channel_id, title, status, video_type, timestamp, metadata, source`;
+const OWNER_KIND = sql`coalesce((SELECT c.kind FROM channel c WHERE c.id = download.channel_id), 'channel')`;
+const COLUMNS = sql`id, channel_id, title, status, video_type, timestamp, metadata, source, ${OWNER_KIND} AS owner_kind`;
 
 async function selectRows(executor: Executor, query: SQL): Promise<Row[]> {
 	return (await executor.rows(query)).map((row) => rowSchema.parse(row));
@@ -147,6 +150,15 @@ function listFilter(query: ListQuery): SQL {
 	const parts: SQL[] = [sql`TRUE`];
 	if (query.filter) parts.push(sql`status = ${query.filter}`);
 	if (query.channel) parts.push(sql`channel_id = ${query.channel}`);
+	if (query.kind) {
+		const owners = channelKinds.filter((kind) => query.kind?.includes(videoKinds[kind]));
+		parts.push(
+			sql`${OWNER_KIND} IN (${sql.join(
+				owners.map((kind) => sql`${kind}`),
+				sql`, `,
+			)})`,
+		);
+	}
 	if (query.source)
 		parts.push(
 			sql`source IN (${sql.join(

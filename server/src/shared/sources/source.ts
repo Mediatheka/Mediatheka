@@ -1,3 +1,4 @@
+import type { ChannelKind } from "../kinds.ts";
 import type { Json } from "../lib/drf-fields.ts";
 import type { ParsedUrl, ResolveChannel, ResolveKind, Split } from "../lib/url-parser.ts";
 
@@ -7,7 +8,7 @@ import type { ParsedUrl, ResolveChannel, ResolveKind, Split } from "../lib/url-p
 // media_url and the filesystem rescan read the names back as IDs, so a source decides them through its ID shapes.
 
 /** A channel as a catalog describes it, in the domain shape saveChannel stores (channel_data). */
-export type CatalogChannel = Record<string, Json> & { channel_id: string; channel_name: string };
+export type CatalogChannel = Record<string, Json> & { kind?: ChannelKind; channel_id: string; channel_name: string };
 
 /** One video as a catalog describes it, all IDs stored ones. */
 export type CatalogVideo = Readonly<{

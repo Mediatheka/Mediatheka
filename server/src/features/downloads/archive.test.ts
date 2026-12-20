@@ -84,6 +84,7 @@ describe("archive block", () => {
 			downloaded_at: "2026-01-01T00:00:00Z",
 			format_id: "137+140",
 			yt_dlp_version: "2026.08.19",
+			kind: "channel",
 		});
 		expect(Object.keys(archiveBlock(VIDEO, {}, null))[5]).toBe("channel_handle");
 		expect(archiveBlock(VIDEO, { uploader_id: "UCx" }, null).channel_handle).toBeNull();

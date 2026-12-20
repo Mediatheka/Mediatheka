@@ -12,6 +12,7 @@ import {
 	type ErrorBody,
 	type FollowAllSummary,
 	type FollowState,
+	parseChannelKinds,
 	parseListQuery,
 	parseSearchQuery,
 } from "./schema.ts";
@@ -86,6 +87,7 @@ export function channelsRouter({
 						sort: parsed.value.sort,
 						order: parsed.value.order,
 						source: parsed.value.source,
+						kind: parsed.value.kind,
 					},
 					window,
 				);
@@ -118,11 +120,15 @@ export function channelsRouter({
 			// Every indexed channel, name and thumbnail only: users need to see channels to follow them.
 			.get("/api/channel/discover/", auth, async (c) => {
 				const userId = c.get("userId");
-				const window = pageWindow(QueryDict.fromUrl(c.req.url), await pageSizeOf(db, userId));
-				const { rows, count } = await listChannels(db, { userId, followed: false }, window);
+				const query = QueryDict.fromUrl(c.req.url);
+				const kind = parseChannelKinds(query);
+				if (!kind.ok) return c.json({ kind: [`"${kind.invalid}" is not a valid choice.`] }, 400);
+				const window = pageWindow(query, await pageSizeOf(db, userId));
+				const { rows, count } = await listChannels(db, { userId, followed: false, kind: kind.names }, window);
 				const wires = await channelWires(db, userId, rows);
 				return c.json({
-					data: wires.map(({ channel_id, channel_name, channel_thumb_url, channel_followed }) => ({
+					data: wires.map(({ kind, channel_id, channel_name, channel_thumb_url, channel_followed }) => ({
+						kind,
 						channel_id,
 						channel_name,
 						channel_thumb_url,

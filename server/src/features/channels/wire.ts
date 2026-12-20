@@ -1,4 +1,5 @@
 import type { channel } from "../../shared/db/schema/index.ts";
+import { legacyKind } from "../../shared/kinds.ts";
 import { isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import {
@@ -131,6 +132,7 @@ export function channelWire(row: ChannelRow, followed: boolean): ChannelWire {
 	const art = (key: string, name: string) =>
 		truthy(metadata[key]) ? `/media/thumb/channel/${row.id}/${name}.jpg` : null;
 	return {
+		kind: row.kind,
 		channel_id: row.id,
 		channel_active: row.active,
 		channel_banner_url: art("channel_banner_url", "banner"),
@@ -146,16 +148,16 @@ export function channelWire(row: ChannelRow, followed: boolean): ChannelWire {
 			? { channel_tags: pyList(metadata.channel_tags, pyStr) as (string | null)[] | null }
 			: {}),
 		channel_tabs: "channel_tabs" in metadata ? pyList(metadata.channel_tabs, (tab) => tab) : ["videos"],
-		...channelSource(row, metadata),
+		...channelSource(row),
 	};
 }
 
 /** The source keys of a channel of any source but YouTube, whose answers keep their shape without them. */
-export function channelSource(row: ChannelRow, metadata: Record<string, unknown>): Partial<ChannelWire> {
+export function channelSource(row: ChannelRow): Partial<ChannelWire> {
 	if (row.source === youtube.name) return {};
 	return {
 		source: row.source,
-		channel_kind: typeof metadata.channel_kind === "string" ? metadata.channel_kind : null,
+		channel_kind: legacyKind(row.kind),
 		channel_url: channelPageUrl(row.id),
 	};
 }

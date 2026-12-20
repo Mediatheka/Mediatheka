@@ -187,7 +187,7 @@ export function showChannel(show: Grouping): CatalogChannel {
 			tvart: imageUrl(images.aspect16x9 ?? show.image),
 			banner: imageUrl(images.aspect16x7 ?? show.heroImage),
 		}),
-		channel_kind: "show",
+		kind: "series",
 		channel_show_type: show.coreAssetType,
 		channel_publisher: publisher(show.publicationService),
 	};
@@ -205,7 +205,7 @@ export function broadcasterChannel(service: PublicationService | null | undefine
 		// A broadcaster has no listing of its own: it only collects the one-off films added to the archive.
 		channel_tabs: [],
 		...art({ thumb: logo, tvart: logo, banner: null }),
-		channel_kind: "broadcaster",
+		kind: "films",
 		channel_publisher: publisher(service),
 	};
 }
@@ -248,7 +248,7 @@ function ownerOf(found: Player, what: string): CatalogChannel {
 	if (found.show.coreAssetType === "SINGLE") return broadcasterChannel(found.publicationService, what);
 	// Only a one-off film is filed under a broadcaster, and then under its publication service, never its show ID.
 	if (looksLikeBroadcasterId(found.show.id)) throw conflict(what, `names the broadcaster ${found.show.id} as its show`);
-	return { channel_id: stored(found.show.id, what), channel_name: found.show.title };
+	return { kind: "series", channel_id: stored(found.show.id, what), channel_name: found.show.title };
 }
 
 export function createArdCatalog(client: ArdClient, now: () => number = Date.now): Catalog {

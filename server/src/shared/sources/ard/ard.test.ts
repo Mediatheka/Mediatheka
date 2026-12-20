@@ -491,7 +491,7 @@ describe("indexing ARD links", () => {
 		`)) as Row[];
 	}
 	async function channels() {
-		return database.rows(sql`SELECT id, source, name, description, metadata FROM channel ORDER BY name`);
+		return database.rows(sql`SELECT id, kind, source, name, description, metadata FROM channel ORDER BY name`);
 	}
 	const thumbPath = (videoId: string) => storage.cachePath({ kind: "video-thumb", videoId });
 	const cached = () => files(storage.cacheDir);
@@ -503,7 +503,7 @@ describe("indexing ARD links", () => {
 		expect(await cached()).toEqual([]);
 	}
 
-	it("makes the Reschke show a channel with all its listed episodes and their artwork", async () => {
+	it("makes the Reschke show a series with all its listed episodes and their artwork", async () => {
 		expect(await add(RESCHKE)).toBe(22);
 		const [show, ...others] = await channels();
 		expect(others).toEqual([]);
@@ -511,8 +511,8 @@ describe("indexing ARD links", () => {
 			id: ard_(RESCHKE_ID),
 			source: "ard",
 			name: "Reschke Fernsehen",
+			kind: "series",
 			metadata: {
-				channel_kind: "show",
 				channel_show_type: "INFINITE_SERIES",
 				channel_publisher: { id: "b3JnYW5pemF0aW9uX05EUg", name: "NDR", partner: "ndr" },
 				channel_tabs: ["videos"],
@@ -609,7 +609,7 @@ describe("indexing ARD links", () => {
 		expect(row).toMatchObject({ id: ard_(RABIAT_EPISODE), source: "ard", channel_id: ard_(RABIAT_SHOW) });
 		expect(row?.metadata.channel_name).toBe("Rabiat by Y-Kollektiv");
 		expect(await channels()).toMatchObject([
-			{ id: ard_(RABIAT_SHOW), source: "ard", name: "Rabiat by Y-Kollektiv", metadata: { channel_kind: "show" } },
+			{ id: ard_(RABIAT_SHOW), source: "ard", name: "Rabiat by Y-Kollektiv", kind: "series" },
 		]);
 	});
 
@@ -621,7 +621,7 @@ describe("indexing ARD links", () => {
 		expect(rows.map((row) => row.metadata.channel_name)).toEqual(["WDR", "WDR"]);
 		const stored = await channels();
 		expect(stored).toMatchObject([
-			{ id: WDR, source: "ard", name: "WDR", metadata: { channel_kind: "broadcaster", channel_tabs: [] } },
+			{ id: WDR, source: "ard", name: "WDR", kind: "films", metadata: { channel_tabs: [] } },
 		]);
 		expect(stored).toHaveLength(1);
 		expect(stored.some((row) => row.id === ard_(HELLS_SHOW) || String(row.name).startsWith("Geheime"))).toBe(false);

@@ -279,6 +279,8 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 			channel: {
 				channel_id: channelId,
 				channel_name: block.channel_name ?? null,
+				kind: block.kind,
+				channel_kind: block.channel_kind,
 				channel_active: true,
 				channel_last_refresh: stamp || 0,
 				channel_subscribed: false,

@@ -63,3 +63,37 @@ it("0017 marks the existing channels, videos and downloads as YouTube's and keep
 		await database.close();
 	}
 });
+
+it("classifies existing shows and film holders without losing publisher details or changing YouTube", async () => {
+	const database = await createPgliteDatabase();
+	try {
+		const migrations = readMigrationFiles(MIGRATIONS);
+		const at = journal.entries.findIndex((entry) => entry.tag === "0019_channel_kind");
+		expect(at).toBeGreaterThan(0);
+		for (const [index, migration] of migrations.entries()) {
+			if (index === at) {
+				await database.rows(sql`
+					INSERT INTO channel (id, source, name, active, subscribed, last_refresh, overrides, metadata,
+						subscription_schedule, check_generation, check_policy)
+					SELECT id, source, id, true, false, 0, '{}', jsonb_build_object('channel_kind', legacy, 'publisher', id),
+						'{}', 0, 'inherit'
+					FROM (VALUES ('ard.show', 'ard', 'show'), ('ard.station', 'ard', 'broadcaster'),
+						('zdf.show', 'zdf', 'show'), ('zdf.station', 'zdf', 'broadcaster'), ('yt', 'youtube', 'show'))
+						AS old(id, source, legacy)
+				`);
+			}
+			for (const statement of migration.sql) await database.rows(sql.raw(statement));
+		}
+		expect(await database.rows(sql`SELECT id,kind,metadata FROM channel ORDER BY id`)).toEqual(
+			[
+				["ard.show", "series"],
+				["ard.station", "films"],
+				["yt", "channel"],
+				["zdf.show", "series"],
+				["zdf.station", "films"],
+			].map(([id, kind]) => ({ id, kind, metadata: { publisher: id } })),
+		);
+	} finally {
+		await database.close();
+	}
+});

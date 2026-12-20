@@ -20,7 +20,7 @@ import { createSponsorBlockLookup } from "../../../features/videos/index.ts";
 import type { Database } from "../../db/client.ts";
 import { createMigratedPgliteDatabase } from "../../db/pglite.ts";
 import type { JobContext } from "../../jobs/index.ts";
-import { readArchiveTags } from "../../media-tools/archive-tags.ts";
+import { readArchiveTags, writeArchiveTags } from "../../media-tools/archive-tags.ts";
 import { mediaTools } from "../../media-tools/testing.ts";
 import { createStorage, type Storage } from "../../storage/index.ts";
 import { failure, type YtDlpFailure } from "../../ytdlp/errors.ts";
@@ -728,6 +728,7 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 		const tags = await readArchiveTags(python, published());
 		expect(JSON.parse(tags.block ?? "{}")).toMatchObject({
 			schema_version: 1,
+			kind: "series",
 			video_id: VIDEO,
 			channel_id: SHOW,
 			channel_name: "Hallo Niedersachsen",
@@ -751,6 +752,22 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 		await rescanFilesystem(rescan.deps, true);
 		expect(rescan.calls).toEqual([]);
 		expect(await stored()).toEqual([expected]);
+		const restored = () => database.rows(sql`SELECT kind FROM channel WHERE id = ${SHOW}`);
+		expect(await restored()).toEqual([{ kind: "series" }]);
+
+		const { kind: _, ...legacy } = JSON.parse(tags.block ?? "{}");
+		await database.rows(sql`DELETE FROM video`);
+		await database.rows(sql`DELETE FROM channel`);
+		await writeArchiveTags(python, published(), {
+			title: TITLE,
+			channelName: "Hallo Niedersachsen",
+			description: null,
+			published: null,
+			block: { ...legacy, channel_kind: "broadcaster" },
+			cover: null,
+		});
+		await rescanFilesystem(rescan.deps, true);
+		expect(await restored()).toEqual([{ kind: "films" }]);
 	});
 
 	it("keeps the queued broadcast time and description when the page no longer says them", async () => {

@@ -1,6 +1,7 @@
+import { type ChannelKind, channelKinds } from "../../shared/kinds.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { parseInt10, type QueryDict, strip } from "../../shared/lib/python.ts";
-import { sourceFilter } from "../../shared/sources/index.ts";
+import { choiceFilter, sourceFilter } from "../../shared/sources/index.ts";
 
 // Answers keep Django's shapes (decision 3): channel/serializers.py, field order included.
 
@@ -33,6 +34,7 @@ export type ChannelWire = {
 	channel_followed: boolean;
 	channel_tags?: (string | null)[] | null;
 	channel_tabs: unknown[] | null;
+	kind: ChannelKind;
 	// Only channels of a source other than YouTube have these, so the answers for YouTube channels stay as they were.
 	/** The channel's source (shared/sources). */
 	source?: string;
@@ -45,7 +47,10 @@ export type ChannelWire = {
 export type ChannelList = { data: ChannelWire[]; paginate: Paginate };
 
 /** The minimum shown of a channel the caller may not follow yet. */
-export type DiscoverItem = Pick<ChannelWire, "channel_id" | "channel_name" | "channel_thumb_url" | "channel_followed">;
+export type DiscoverItem = Pick<
+	ChannelWire,
+	"kind" | "channel_id" | "channel_name" | "channel_thumb_url" | "channel_followed"
+>;
 export type DiscoverList = { data: DiscoverItem[]; paginate: Paginate };
 
 export type FollowState = { channel_id: string; channel_followed: boolean };
@@ -100,6 +105,11 @@ function optional(query: QueryDict, name: string): string | undefined {
 	return value === "" ? undefined : value;
 }
 
+export function parseChannelKinds(query: QueryDict) {
+	const kind = optional(query, "kind");
+	return kind === undefined ? { ok: true as const, names: undefined } : choiceFilter(kind, channelKinds);
+}
+
 export type ListQuery = {
 	sort?: "name" | "refreshed" | "videos";
 	order?: "asc" | "desc";
@@ -107,6 +117,7 @@ export type ListQuery = {
 	followed: boolean;
 	/** Not in Django: only the channels of these sources (?source=ard or ?source=ard,zdf); every source without it. */
 	source?: string[];
+	kind?: ChannelKind[];
 };
 
 /** ChannelListQuerySerializer: filter, followed, page. */
@@ -124,6 +135,9 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 	if (filter === "subscribed" || filter === "unsubscribed") value.filter = filter;
 	else if (filter !== undefined) errors.filter = [`"${filter}" is not a valid choice.`];
 
+	const kind = parseChannelKinds(query);
+	if (kind.ok) value.kind = kind.names;
+	else errors.kind = [`"${kind.invalid}" is not a valid choice.`];
 	const source = optional(query, "source");
 	if (source !== undefined) {
 		const parsed = sourceFilter(source);

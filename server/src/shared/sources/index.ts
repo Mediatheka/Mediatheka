@@ -118,11 +118,19 @@ export function sourceNames(): string[] {
  * The sources a list's ?source= filter names: one source's name, or several separated by commas in any order. The
  * first word that names no source makes the filter invalid; a single unknown name is reported as it always was.
  */
-export function sourceFilter(raw: string): { ok: true; names: string[] } | { ok: false; invalid: string } {
-	const names: string[] = [];
+export function sourceFilter(raw: string) {
+	return choiceFilter(raw, sourceNames());
+}
+
+export function choiceFilter<T extends string>(
+	raw: string,
+	choices: readonly T[],
+): { ok: true; names: T[] } | { ok: false; invalid: string } {
+	const names: T[] = [];
 	for (const word of raw.split(",")) {
-		if (!sources.has(word)) return { ok: false, invalid: word };
-		if (!names.includes(word)) names.push(word);
+		const name = choices.find((choice) => choice === word);
+		if (name === undefined) return { ok: false, invalid: word };
+		if (!names.includes(name)) names.push(name);
 	}
 	return { ok: true, names };
 }

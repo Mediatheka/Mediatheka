@@ -1,0 +1,2 @@
+ALTER TABLE "channel" ADD COLUMN "kind" varchar(32) DEFAULT 'channel' NOT NULL;--> statement-breakpoint
+ALTER TABLE "channel" ADD CONSTRAINT "channel_kind_check" CHECK ("channel"."kind" IN ('channel', 'series', 'films'));

@@ -1,3 +1,4 @@
+import { type VideoKind, videoKinds } from "../../shared/kinds.ts";
 import {
 	booleanField,
 	charField,
@@ -10,7 +11,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { type QueryDict, strip } from "../../shared/lib/python.ts";
-import { sourceFilter } from "../../shared/sources/index.ts";
+import { choiceFilter, sourceFilter } from "../../shared/sources/index.ts";
 
 // Request and answer shapes of django:download/serializers.py, field order and DRF messages included (decision 3).
 
@@ -99,8 +100,8 @@ function queryValue(query: QueryDict, name: string, { required = false } = {}): 
 type QueryField =
 	| { name: string; kind: "choice"; choices: readonly string[]; required?: boolean }
 	| { name: string; kind: "char" }
-	// One source's name or several separated by commas, each checked like a choice.
-	| { name: string; kind: "sources" }
+	// One name or several separated by commas, each checked like a choice.
+	| { name: string; kind: "sources" | "kinds" }
 	| { name: string; kind: "integer" }
 	| { name: string; kind: "boolean"; allowNull?: boolean };
 
@@ -148,8 +149,9 @@ function parseQuery(
 			continue;
 		}
 		try {
-			if (field.kind === "sources") {
-				const parsed = sourceFilter(got.value);
+			if (field.kind === "sources" || field.kind === "kinds") {
+				const parsed =
+					field.kind === "sources" ? sourceFilter(got.value) : choiceFilter(got.value, Object.values(videoKinds));
 				if (!parsed.ok) throw new FieldError(`"${parsed.invalid}" is not a valid choice.`);
 				value[field.name] = parsed.names;
 			} else if (field.kind === "choice")
@@ -174,6 +176,7 @@ export type ListQuery = {
 	channel?: string;
 	/** Only the rows of these sources; every source without it. */
 	source?: string[];
+	kind?: VideoKind[];
 	q?: string;
 	search?: string;
 	error: boolean | null;
@@ -212,6 +215,7 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 			{ name: "search", kind: "char" },
 			// Not in Django: only the rows of the sources named, one or several separated by commas.
 			{ name: "source", kind: "sources" },
+			{ name: "kind", kind: "kinds" },
 		],
 		{ rejectUnknown: true },
 	);

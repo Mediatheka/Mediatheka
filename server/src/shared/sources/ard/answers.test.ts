@@ -173,9 +173,9 @@ describe("source in the channel answers", () => {
 		expect((await ids("source=ard")).sort()).toEqual([BROADCASTER, SHOW].sort());
 		expect((await ids("source=youtube")).sort()).toEqual([YT_CHANNEL, YT_CLASH_CHANNEL].sort());
 		expect(await ids("source=")).toHaveLength(4);
-		expect(await request("/api/channel/?source=zdf")).toEqual({
+		expect(await request("/api/channel/?source=nosuch")).toEqual({
 			status: 400,
-			body: { source: ['"zdf" is not a valid choice.'] },
+			body: { source: ['"nosuch" is not a valid choice.'] },
 		});
 	});
 });
@@ -210,7 +210,7 @@ describe("source in the video answers", () => {
 		expect((await ids("source=ard")).sort()).toEqual([EPISODE, FILM, ARD_CLASH_VIDEO].sort());
 		expect((await ids("source=youtube")).sort()).toEqual([YT_VIDEO, YT_CLASH_VIDEO].sort());
 		expect(await ids("")).toHaveLength(5);
-		expect((await request("/api/video/?source=zdf")).status).toBe(400);
+		expect((await request("/api/video/?source=nosuch")).status).toBe(400);
 	});
 });
 
@@ -242,7 +242,7 @@ describe("source in the download answers", () => {
 			items((await request(`/api/download/?${query}`)).body).map((item) => item.youtube_id);
 		expect((await ids("source=youtube")).sort()).toEqual(["bbbbbbbbbbb", YT_CLASH_QUEUED]);
 		expect(await ids("source=ard")).toHaveLength(3);
-		expect((await request("/api/download/?source=zdf")).status).toBe(400);
+		expect((await request("/api/download/?source=nosuch")).status).toBe(400);
 	});
 });
 

@@ -3,8 +3,12 @@
 // YouTube's (`source`); an item without one is YouTube's, as every item was before there were other sources.
 // The texts are English and kept together so that they can be localised in one place.
 
+// The sources of the source filter. ZDF is not among them yet: the filter holds one source or all of them, which a
+// third source needs reworked for; its items are listed under all sources until then.
 export const SOURCE_NAMES = ['youtube', 'ard'] as const;
 export type SourceName = (typeof SOURCE_NAMES)[number];
+/** Every source this UI describes. */
+type DescribedName = SourceName | 'zdf';
 
 const VARIANTS = [
   'standard',
@@ -27,7 +31,7 @@ type LinkedChannel = Sourced & { channel_id: string; channel_url?: string | null
 type LinkedVideo = Sourced & { youtube_id: string; video_url?: string | null };
 
 export type SourceDescriptor = Readonly<{
-  name: SourceName;
+  name: DescribedName;
   /** The source's own name, as in "Open … on ARD Mediathek". */
   label: string;
   /** The one word of the source filter. */
@@ -47,6 +51,8 @@ export type SourceDescriptor = Readonly<{
   gone: string;
   /** What refreshing a channel fetches again. */
   refreshHelp: string;
+  /** Why the source's shows can only be followed for now; absent where they can be subscribed. */
+  showsFollowOnly?: string;
   /** How the rolling window names what it keeps, where that is not a channel's regular videos. */
   keep?: Readonly<{ title: string; help: string; unit: string }>;
   channelUrl(channel: LinkedChannel): string | null;
@@ -96,6 +102,27 @@ const ard: SourceDescriptor = {
   videoUrl: video => video.video_url ?? null,
 };
 
+// ZDF's links come from the server too. Its episodes are indexed but not yet downloaded or subscribed, and audio
+// description and sign language are renditions of one episode there, so it has no variants to choose.
+const zdf: SourceDescriptor = {
+  name: 'zdf',
+  label: 'ZDF Mediathek',
+  filterLabel: 'ZDF',
+  sections: [],
+  uploadTypes: ['videos'],
+  sponsorBlock: false,
+  playlistIndexing: false,
+  variants: [],
+  seasons: true,
+  gone: 'No longer in the Mediathek',
+  refreshHelp:
+    'Fetches the name, description and pictures from the ZDF Mediathek again. Settings and episodes stay.',
+  showsFollowOnly:
+    'Subscriptions to ZDF Mediathek shows are not available yet. You can follow this show and add its episodes by their links.',
+  channelUrl: channel => channel.channel_url ?? null,
+  videoUrl: video => video.video_url ?? null,
+};
+
 /** An outbound link as given, or null unless it is an absolute https URL; anything else renders as no link. */
 function httpsOnly(url: string | null | undefined): string | null {
   if (!url) return null;
@@ -117,16 +144,17 @@ function checked(source: SourceDescriptor): SourceDescriptor {
   };
 }
 
-const descriptors: Record<SourceName, SourceDescriptor> = {
+const descriptors: Record<DescribedName, SourceDescriptor> = {
   youtube: checked(youtube),
   ard: checked(ard),
+  zdf: checked(zdf),
 };
 
 /** The descriptor of an item's source; YouTube's for an item that names none (or one this UI does not know). */
 export function sourceOf(item?: Sourced | null): SourceDescriptor {
   const name = item?.source;
   return name && Object.hasOwn(descriptors, name)
-    ? descriptors[name as SourceName]
+    ? descriptors[name as DescribedName]
     : descriptors.youtube;
 }
 
@@ -141,14 +169,22 @@ export const sourceFilterLabels = Object.fromEntries(
 
 /** The links the add dialogs accept, one example per source and kind. */
 export const linkExamples = {
-  video: ['https://www.youtube.com/watch?v=…', 'https://www.ardmediathek.de/video/…'],
-  channel: ['https://www.youtube.com/@channel', 'https://www.ardmediathek.de/sendung/…'],
+  video: [
+    'https://www.youtube.com/watch?v=…',
+    'https://www.ardmediathek.de/video/…',
+    'https://www.zdf.de/video/…',
+  ],
+  channel: [
+    'https://www.youtube.com/@channel',
+    'https://www.ardmediathek.de/sendung/…',
+    'https://www.zdf.de/shows/…',
+  ],
 };
 export const linkHelp = {
   queue:
-    'Paste links or IDs of videos, channels or playlists, one per line: from YouTube, or episodes and shows from the ARD Mediathek.',
+    'Paste links or IDs of videos, channels or playlists, one per line: from YouTube, or episodes and shows from the ARD Mediathek or the ZDF Mediathek.',
   channels:
-    'One YouTube channel ID, channel URL or video URL, or one ARD Mediathek show or episode link, per line.',
+    'One YouTube channel ID, channel URL or video URL, one ARD Mediathek show or episode link, or one ZDF Mediathek show or episode link, per line.',
 };
 
 type ChannelKind = 'channel' | 'show' | 'broadcaster';
@@ -177,9 +213,10 @@ export function channelProfile(
       kind: 'broadcaster',
       noun: 'broadcaster',
       subscribable: false,
-      followOnly:
-        'This broadcaster collects the one-off films you added from the ARD Mediathek. It has no listing to check, so it can be followed but not subscribed.',
+      followOnly: `This broadcaster collects the one-off films you added from the ${source.label}. It has no listing to check, so it can be followed but not subscribed.`,
     };
+  if (source.showsFollowOnly)
+    return { source, kind: 'show', noun: 'show', subscribable: false, followOnly: source.showsFollowOnly };
   return { source, kind: 'show', noun: 'show', subscribable: true };
 }
 

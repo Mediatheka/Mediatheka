@@ -4,6 +4,7 @@ import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { countOf } from "../../shared/lib/plural.ts";
+import { unstorableText } from "../../shared/lib/storable-text.ts";
 import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import { getMessage } from "../../shared/runtime/messages.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
@@ -325,6 +326,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	 * catalog's answer is complete or fails, so a row the queue cannot take fails the URL instead of being skipped.
 	 */
 	async function catalogEntry(video: CatalogVideo): Promise<ToAdd> {
+		storable(video.id, video);
 		if (!described.has(video.channel.channel_id)) described.set(video.channel.channel_id, video.channel);
 		allChannels.add(video.channel.channel_id);
 		const toAdd = await parseEntry(video.id, { ...video.info });
@@ -337,10 +339,18 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	 * add reads the page too, since a listing alone cannot say whose episode it is or which variant; it only leaves
 	 * the thumbnail out.
 	 */
-	async function catalogVideo(catalog: Catalog, videoId: string, listed?: CatalogVideo): Promise<ToAdd> {
-		const toAdd = await catalogEntry(await catalog.video(videoId, listed));
+	async function catalogVideo(catalog: Catalog, videoId: string, listed?: CatalogVideo): Promise<ToAdd | null> {
+		const video = await catalog.video(videoId, listed);
+		// An alias can name an episode already stored under its canonical ID.
+		if (video.id !== videoId && (await known(video.id))) return null;
+		const toAdd = await catalogEntry(video);
 		if (!flat) catalogThumbs.push([toAdd.youtube_id, toAdd.vid_thumb_url as string | null]);
 		return toAdd;
+	}
+
+	function storable(id: string, described: unknown): void {
+		const where = unstorableText(described);
+		if (where) throw new CatalogError(`${id}: its source sent text the archive cannot store (${where})`, "incomplete");
 	}
 
 	/**
@@ -400,7 +410,10 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			check: entry.check ? { ...entry.check, pause: () => randSleep(deps, sleepInterval) } : null,
 		});
 		if (entry.check) checkCursor = listing.cursor ?? null;
-		if (listing.channel) described.set(listing.channel.channel_id, listing.channel);
+		if (listing.channel) {
+			storable(listing.channel.channel_id, listing.channel);
+			described.set(listing.channel.channel_id, listing.channel);
+		}
 		if (observeChannel) {
 			channelEntries.set(
 				entry.vid_type,
@@ -420,6 +433,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			if (read > 0) await randSleep(deps, sleepInterval);
 			read += 1;
 			const toAdd = await catalogVideo(catalog, listed.id, listed);
+			if (!toAdd) continue;
 			missing.push(toAdd);
 			await notifyAdd("channel", name, index + 1, total);
 		}
@@ -503,16 +517,16 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		await progress(lines, { progress: idx / total });
 	}
 
-	/** _add_video */
-	async function addVideo(url: string, vidType: string): Promise<ToAdd | null> {
+	/** Whether a video is indexed, queued or ignored already, so adding it changes nothing (or only its priority). */
+	async function known(url: string): Promise<boolean> {
 		if (autoStart && allPending.some((item) => item.youtube_id === url)) {
 			await updateStatus(deps.database, url, "priority");
-			return null;
+			return true;
 		}
 		const isMissing = missing.some((item) => item.youtube_id === url);
 		if (!force && (isMissing || (toSkip.has(url) && membersRechecks.get(url) !== IGNORE_MEMBERS_ONLY))) {
 			console.log(`${url}: skipped adding already indexed video to download.`);
-			return null;
+			return true;
 		}
 		// Python's precedence: (force and ignored) or pending.
 		if (
@@ -520,8 +534,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			allPending.some((item) => item.youtube_id === url)
 		) {
 			console.log(`${url}: skipped adding force video already in queue.`);
-			return null;
+			return true;
 		}
+		return false;
+	}
+
+	/** _add_video */
+	async function addVideo(url: string, vidType: string): Promise<ToAdd | null> {
+		if (await known(url)) return null;
 		const toAdd = await parseVideo(url, vidType);
 		if (toAdd) missing.push(toAdd);
 		return toAdd;
@@ -626,6 +646,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		await progress(bulkAddLines(missing.length));
 		if (missing.length === 0) return 0;
 		let added = 0;
+		// Saved rows are valid. Adding the link again completes it, while deleting data risks other imports.
 		for (const entry of missing) {
 			const row = { ...entry, status, auto_start: autoStart };
 			const videoId = entry.youtube_id;

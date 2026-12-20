@@ -82,7 +82,7 @@ describe("with the built-in sources", () => {
 
 	it("routes YouTube IDs with Django's slug pattern and refuses other domains", async () => {
 		// Django's slug, optionally after the prefix of a source other than YouTube.
-		expect(idPattern()).toBe("(?:(?:ard)\\.)?[-a-zA-Z0-9_]+");
+		expect(idPattern()).toBe("(?:(?:ard|zdf)\\.)?[-a-zA-Z0-9_]+");
 		const route = new RegExp(`^${idPattern()}$`);
 		for (const id of [YT_CHANNEL, YT_VIDEO]) expect(route.test(id), id).toBe(true);
 		expect(route.test(`${NAME}.v1`)).toBe(false);

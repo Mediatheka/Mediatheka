@@ -17,6 +17,7 @@ import type {
 } from "./source.ts";
 import { CatalogError } from "./source.ts";
 import { youtube } from "./youtube/index.ts";
+import { zdf } from "./zdf/index.ts";
 
 // The registry of sources and the one place that maps a stored ID to its source. A YouTube ID never holds a dot,
 // so every other source stores "<name>.<native id>": IDs of two sources cannot collide, existing YouTube rows,
@@ -36,7 +37,7 @@ export type {
 	ListingOptions,
 	Source,
 };
-export { ard, CatalogError, MAX_ID_LENGTH, toNativeId, youtube };
+export { ard, CatalogError, MAX_ID_LENGTH, toNativeId, youtube, zdf };
 
 const NAME = /^[a-z][a-z0-9]{0,31}$/;
 // Django's <slug:...> converter, which the YouTube routes have always used.
@@ -45,6 +46,7 @@ const SLUG = "[-a-zA-Z0-9_]+";
 const sources = new Map<string, Source>([
 	[youtube.name, youtube],
 	[ard.name, ard],
+	[zdf.name, zdf],
 ]);
 
 /** Adds a source; returns its removal, for tests. Throws on a malformed or taken name. */

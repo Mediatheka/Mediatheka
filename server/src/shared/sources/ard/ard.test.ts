@@ -802,6 +802,42 @@ describe("indexing ARD links", () => {
 		expect(imageRequests).toEqual([]);
 	});
 
+	it.each([
+		["show first", 23],
+		["episode first", 23],
+		["episode twice", 2],
+	] as const)("counts repeated additions in one input (%s)", async (order, count) => {
+		const listing = await createArdCatalog(createArdClient({ fetch: recorded() })).listing(ard_(RESCHKE_ID));
+		const episode = `${WEB}/video/${listing.videos[0]?.id.slice(4)}`;
+		const links = {
+			"show first": `${RESCHKE} ${episode}`,
+			"episode first": `${episode} ${RESCHKE}`,
+			"episode twice": `${episode} ${episode}`,
+		};
+		expect(await add(links[order])).toBe(count);
+		expect(await queued()).toHaveLength(count - 1);
+	});
+
+	it("refuses text the archive cannot store before it stores anything", async () => {
+		const reschke = await createArdCatalog(createArdClient({ fetch: recorded() })).listing(ard_(RESCHKE_ID));
+		const last = String(reschke.videos.at(-1)?.id).slice(4);
+		for (const synopsis of ["Reschke\u0000", "Reschke \ud800"]) {
+			fetch = recorded({
+				[itemUrl(last)]: edited(itemUrl(last), (b) => ({ widgets: [{ ...player(b), synopsis }] })),
+			});
+			for (const link of [RESCHKE, `${WEB}/video/${last}`]) {
+				await expect(add(link)).rejects.toThrow(`${ard_(last)}: its source sent text the archive cannot store`);
+				await storedNothing();
+				expect(imageRequests).toEqual([]);
+			}
+			const page = itemUrl(SMILLA_AD_1);
+			fetch = recorded({ [page]: edited(page, (b) => ({ widgets: [{ ...player(b), synopsis }] })) });
+			await expect(add(SMILLA)).rejects.toThrow(`${ard_(SMILLA_AD_1)}: its source sent text the archive cannot store`);
+			await storedNothing();
+			expect(imageRequests).toEqual([]);
+		}
+	});
+
 	it("keeps listing values the episode page leaves out, its own nulls and refuses malformed times", async () => {
 		const reschke = await createArdCatalog(createArdClient({ fetch: recorded() })).listing(ard_(RESCHKE_ID));
 		const listed = reschke.videos[0] as (typeof reschke.videos)[number];

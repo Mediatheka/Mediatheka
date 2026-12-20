@@ -64,13 +64,14 @@ test('the add dialogs take ARD links and name both sources', async () => {
     );
     assert.match(
       html,
-      /placeholder="https:\/\/www\.youtube\.com\/watch\?v=…\nhttps:\/\/www\.ardmediathek\.de\/video\/…"/,
+      /placeholder="https:\/\/www\.youtube\.com\/watch\?v=…\nhttps:\/\/www\.ardmediathek\.de\/video\/…\nhttps:\/\/www\.zdf\.de\/video\/…"/,
     );
     assert.match(linkHelp.queue, /YouTube[\s\S]*ARD Mediathek/);
     assert.match(linkHelp.channels, /YouTube[\s\S]*ARD Mediathek show/);
     assert.deepEqual(linkExamples.channel, [
       'https://www.youtube.com/@channel',
       'https://www.ardmediathek.de/sendung/…',
+      'https://www.zdf.de/shows/…',
     ]);
     // The UI checks nothing about the host; the server parses ARD links as it does YouTube's.
     const show =

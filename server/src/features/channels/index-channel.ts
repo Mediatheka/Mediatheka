@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { unstorableText } from "../../shared/lib/storable-text.ts";
 import {
 	type Catalog,
 	CatalogError,
@@ -204,6 +205,14 @@ export async function indexDescribedChannel(deps: ChannelIndexDeps, given: Chann
 	// Queue rows name the given ID; a channel stored under another one would leave them without their channel.
 	if (described.channel_id !== given.channel_id) {
 		throw new Error(`${given.channel_id}: its source describes it as channel ${described.channel_id}`);
+	}
+	// Checked before its artwork is fetched, so a channel that cannot be stored leaves nothing behind.
+	const unstorable = unstorableText(described);
+	if (unstorable) {
+		throw new CatalogError(
+			`${given.channel_id}: its source sent text the archive cannot store (${unstorable})`,
+			"incomplete",
+		);
 	}
 	const data = catalogChannelData(deps, described);
 	await deps.channelArt(data.channel_id, {

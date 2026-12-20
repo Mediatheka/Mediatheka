@@ -86,7 +86,7 @@ export default function VideoActions({
       <ResponsiveButton variant="default" className="max-sm:ml-auto" asChild>
         <a download href={playerMediaUrl(video.media_url, getApiUrl())}>
           <Download aria-hidden="true" />
-          <span>Download file</span>
+          <span>Download File</span>
         </a>
       </ResponsiveButton>
       {isAdmin && (
@@ -99,7 +99,7 @@ export default function VideoActions({
           <AlertDialogTrigger asChild>
             <ResponsiveButton variant="destructive" disabled={pending}>
               <Trash2 aria-hidden="true" />
-              <span>Delete video</span>
+              <span>Delete Video</span>
             </ResponsiveButton>
           </AlertDialogTrigger>
           <AlertDialogContent
@@ -149,7 +149,7 @@ export default function VideoActions({
                 }}
               >
                 <Trash2 aria-hidden="true" />
-                Delete and ignore
+                Delete and Ignore
               </AlertDialogAction>
             </AlertDialogFooter>
           </AlertDialogContent>

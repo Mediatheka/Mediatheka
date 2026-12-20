@@ -211,7 +211,7 @@ export function ActivityIndicator() {
         <Button variant="secondary" className="w-full" asChild>
           <Link to={NewRoutes.Activity} onClick={() => setOpen(false)}>
             <ArrowRight aria-hidden="true" />
-            Open activity
+            Open Activity
           </Link>
         </Button>
       </PopoverContent>

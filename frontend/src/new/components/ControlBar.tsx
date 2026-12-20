@@ -23,7 +23,7 @@ function QueryField({
       type="search"
       className="ps-9"
       autoComplete="off"
-      placeholder={label}
+      placeholder={label.toLowerCase().replace(/^search /, 'Search ')}
       value={value}
       onChange={event => edit(event.target.value)}
       onKeyDown={event => {
@@ -61,8 +61,8 @@ export function ControlBar({
     <Button
       size="icon"
       variant="ghost"
-      aria-label="Reset filters and sort"
-      title="Reset filters and sort"
+      aria-label="Reset Filters and Sort"
+      title="Reset Filters and Sort"
       onClick={reset}
     >
       <RotateCcw aria-hidden="true" />
@@ -91,7 +91,7 @@ export function ControlBar({
                       variant={changed ? 'default' : 'secondary'}
                       className="w-full max-w-48 gap-1.5"
                       aria-label={
-                        changed ? `Filter and sort, ${changed} changed` : 'Filter and sort'
+                        changed ? `Filter and Sort, ${changed} Changed` : 'Filter and Sort'
                       }
                     >
                       <SlidersHorizontal aria-hidden="true" />
@@ -110,7 +110,7 @@ export function ControlBar({
                       event.preventDefault();
                       heading.current?.focus();
                     }}
-                    aria-label="Filter and sort"
+                    aria-label="Filter and Sort"
                     className="w-96 max-w-[calc(100vw-1.5rem)] max-h-(--radix-popover-content-available-height) space-y-3 overflow-auto"
                   >
                     <div
@@ -118,13 +118,13 @@ export function ControlBar({
                       tabIndex={-1}
                       className="flex items-center justify-between font-semibold outline-none"
                     >
-                      {sort && compact ? 'Filter and sort' : 'Filters'}
+                      {sort && compact ? 'Filter and Sort' : 'Filters'}
                       {resetButton}
                     </div>
                     <div className="flex flex-col gap-3">{filters}</div>
                     {sort && compact && (
                       <div className="flex flex-wrap items-center justify-between gap-2 border-t pt-3 text-sm">
-                        Sort by{sort}
+                        Sort By{sort}
                       </div>
                     )}
                   </PopoverContent>

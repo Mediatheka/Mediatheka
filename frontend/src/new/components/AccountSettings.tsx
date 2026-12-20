@@ -26,10 +26,10 @@ export function AccountSettings() {
   }
   return (
     <SettingsGroup title="Account">
-      <SettingsRow label="Current session">
+      <SettingsRow label="Current Session">
         <Button type="button" variant="secondary" disabled={loggingOut} onClick={logout}>
           <LogOut aria-hidden="true" />
-          Sign out
+          Sign Out
         </Button>
         {error && <p role="alert">{error}</p>}
       </SettingsRow>

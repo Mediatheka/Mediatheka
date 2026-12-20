@@ -159,8 +159,8 @@ export default function Video() {
                     <CirclePlay aria-hidden="true" />
                   )}
                   {autoplayPlaylist === item.playlist_meta.playlist_id
-                    ? 'Turn off autoplay'
-                    : 'Turn on autoplay'}
+                    ? 'Turn Off Autoplay'
+                    : 'Turn on Autoplay'}
                 </Button>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(['playlist_previous', 'playlist_next'] as const).map(key => {
@@ -196,7 +196,7 @@ export default function Video() {
           {autoplayPlaylist && (
             <Button variant="secondary" onClick={() => setAutoplayPlaylist('')}>
               <CirclePause aria-hidden="true" />
-              Turn off playlist autoplay
+              Turn Off Playlist Autoplay
             </Button>
           )}
           {similar.length > 0 && (

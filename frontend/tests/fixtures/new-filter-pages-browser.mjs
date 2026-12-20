@@ -74,7 +74,7 @@ try {
   assert.equal(await tabs.getByText('Filter & Ignore').count(), 0);
   await page.getByRole('heading', { name: 'Title Filter', exact: true }).waitFor();
   await page.getByRole('link', { name: 'global title filter' }).waitFor();
-  const pattern = page.getByRole('textbox', { name: 'Ignore titles matching' });
+  const pattern = page.getByRole('textbox', { name: 'Ignore Titles Matching' });
   // A pattern that does not compile has no preview, so there is nothing to save yet.
   const saveFilter = page.getByRole('button', { name: 'Save Filter', exact: true });
   const storedPattern = await pattern.inputValue();
@@ -134,7 +134,7 @@ try {
   await page.waitForURL(`${url}/channel/${channelId}/ignored/`);
   // Ignores by hand are listed right away, the other reasons on request.
   await group('By Hand')
-    .getByRole('button', { name: /^Add to queue/ })
+    .getByRole('button', { name: /^Add to Queue/ })
     .first()
     .waitFor();
   assert.equal(await group('By Hand').locator('details').count(), 0);
@@ -167,7 +167,7 @@ try {
   await page.getByRole('heading', { name: 'Global Title Filter', exact: true }).waitFor();
   await text('No global title filter set.').waitFor();
   await page.getByText('Applies in addition to each channel’s own filter.').waitFor();
-  const global = page.getByRole('textbox', { name: 'Ignore titles matching, in every channel' });
+  const global = page.getByRole('textbox', { name: 'Ignore Titles Matching, in Every Channel' });
   await global.fill('^LIVE');
   await text('Matches 12 of 126 titles in 2 of 2 channels.').waitFor();
   await page.getByRole('navigation', { name: 'Title Pages' }).getByText('1–50 of 126').waitFor();
@@ -214,7 +214,7 @@ try {
   const dialog = page.getByRole('alertdialog');
   await dialog.getByText('Delete 10 Videos?').waitFor();
   assert.equal(await dialog.locator('li').count(), 10);
-  await dialog.getByRole('button', { name: 'Delete 10 videos', exact: true }).click();
+  await dialog.getByRole('button', { name: 'Delete 10 Videos', exact: true }).click();
   await text('10 videos deleted.').waitFor();
   await text('Matches 12 of 126 titles in 2 of 2 channels.').waitFor();
   assert.equal(await page.getByRole('button', { name: 'Save Filter & Apply' }).isDisabled(), true);
@@ -231,7 +231,7 @@ try {
   // Every group starts folded: nothing is listed until asked for.
   assert.equal(await page.locator('details').count(), 3);
   assert.equal(await page.locator('details[open]').count(), 0);
-  assert.equal(await page.getByRole('button', { name: /^Add to queue/ }).count(), 0);
+  assert.equal(await page.getByRole('button', { name: /^Add to Queue/ }).count(), 0);
   await shot('settings-ignored');
   await search.fill('stranger channel');
   await text('1 ignored video found.').waitFor();
@@ -243,7 +243,7 @@ try {
   await strangerRow.getByText('Stranger channel', { exact: true }).waitFor();
   assert.equal(await strangerRow.getByRole('link', { name: 'Stranger channel' }).count(), 0);
   await pinned('settings-ignored');
-  await strangerRow.getByRole('button', { name: /^Add to queue/ }).click();
+  await strangerRow.getByRole('button', { name: /^Add to Queue/ }).click();
   await text('No ignored video found.').waitFor();
   await search.fill('');
   await group('Global Filter').getByText('11', { exact: true }).waitFor();

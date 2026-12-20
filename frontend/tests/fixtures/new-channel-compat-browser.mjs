@@ -28,7 +28,7 @@ try {
   const destination = new URL(page.url());
   assert.equal(destination.searchParams.get('t'), bookmark.searchParams.get('t'));
   assert.ok(!destination.searchParams.has('videoId'));
-  await page.getByRole('region', { name: 'Video player' }).waitFor();
+  await page.getByRole('region', { name: 'Video Player' }).waitFor();
   await page
     .getByRole('navigation', { name: 'Video', exact: true })
     .getByRole('link', { name: 'Library' })
@@ -49,13 +49,13 @@ try {
     }
     await route.continue();
   });
-  const indexing = page.getByRole('combobox', { name: 'Playlist indexing', exact: true });
-  const controls = ['Videos', 'Shorts', 'Live streams', 'Video quality', 'SponsorBlock'].map(name =>
+  const indexing = page.getByRole('combobox', { name: 'Playlist Indexing', exact: true });
+  const controls = ['Videos', 'Shorts', 'Live Streams', 'Video Quality', 'SponsorBlock'].map(name =>
     page.getByRole('combobox', { name, exact: true }),
   );
   try {
     assert.equal(await indexing.inputValue(), 'false');
-    await indexing.selectOption({ label: 'Use global setting' });
+    await indexing.selectOption({ label: 'Use Global Setting' });
     await page.waitForFunction(() => document.querySelector('#channel-sponsorblock:disabled'));
     for (const control of controls) assert.ok(await control.isDisabled());
   } finally {

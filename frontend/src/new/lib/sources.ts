@@ -101,7 +101,7 @@ const ard: SourceDescriptor = {
   keep: {
     title: 'Keep Episodes',
     help: 'Which episodes of this show stay in the archive, counting only the variants its subscription takes.',
-    unit: 'episodes',
+    unit: 'Episodes',
   },
   channelUrl: channel => channel.channel_url ?? null,
   videoUrl: video => video.video_url ?? null,
@@ -127,7 +127,7 @@ const zdf: SourceDescriptor = {
   keep: {
     title: 'Keep Episodes',
     help: 'Which episodes of this show stay in the archive.',
-    unit: 'episodes',
+    unit: 'Episodes',
   },
   channelUrl: channel => channel.channel_url ?? null,
   videoUrl: video => video.video_url ?? null,
@@ -164,7 +164,7 @@ const youtubeSeries: SourceDescriptor = checked({
   keep: {
     title: 'Keep Episodes',
     help: 'Keep the most recently published episodes. Higher episode numbers break ties.',
-    unit: 'episodes',
+    unit: 'Episodes',
   },
   refreshHelp:
     'Refreshes playlist details from YouTube. The series title and episode numbers stay the same.',
@@ -256,10 +256,10 @@ export function channelProfile(
 
 const variantLabels: Record<Variant, string> = {
   standard: 'Standard',
-  audio_description: 'Audio description',
-  original_version: 'Original version',
-  original_with_subtitles: 'Original with subtitles',
-  sign_language: 'Sign language',
+  audio_description: 'Audio Description',
+  original_version: 'Original Version',
+  original_with_subtitles: 'Original with Subtitles',
+  sign_language: 'Sign Language',
 };
 
 export function variantLabel(variant: string): string {

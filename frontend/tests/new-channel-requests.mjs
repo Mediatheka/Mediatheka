@@ -31,10 +31,10 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     const requests = await server.ssrLoadModule('/src/new/components/ChannelRequests.tsx');
     assert.equal(requests.CustomApprovalNotice, undefined);
     const html = renderToStaticMarkup(createElement(ChannelRequestForm, { onChange() {} }));
-    assert.match(html, /<label[^>]*>Request a channel<input[^>]*maxLength="300"/);
+    assert.match(html, /<label[^>]*>Request a Channel<input[^>]*maxLength="300"/);
     assert.match(
       html,
-      /<button[^>]*disabled=""[^>]*><svg[^>]*lucide-send[\s\S]*?<\/svg>Request channel<\/button>/,
+      /<button[^>]*disabled=""[^>]*><svg[^>]*lucide-send[\s\S]*?<\/svg>Request Channel<\/button>/,
     );
 
     // Approve is a menu button: labelled per request, announced as a menu, Radix owns the keys.
@@ -72,7 +72,7 @@ test('channel request form is labelled and bounded; actions hit the admin routes
     );
     assert.deepEqual(
       MENU_CHOICES.map(i => i.label),
-      ['Keep everything', 'Keep latest 30'],
+      ['Keep Everything', 'Keep Latest 30'],
     );
     assert.deepEqual(presetBody(), {});
     assert.deepEqual(presetBody({ preset: 'keep_latest' }), {

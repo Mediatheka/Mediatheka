@@ -30,13 +30,13 @@ export type ConfigValues = {
 type KeepMode = 'everything' | 'latest';
 
 const OVERRIDE_OPTIONS = [
-  ['', 'Use global setting'],
+  ['', 'Use Global Setting'],
   ['true', 'On'],
   ['false', 'Off'],
 ] as const;
 
 const videoFiles = (value: number) => countOf(value, 'video file', 'video files');
-const videos = (value: number) => countOf(value, 'video', 'videos');
+const videos = (value: number) => countOf(value, 'Video', 'Videos');
 const entries = (value: number) => countOf(value, 'entry', 'entries');
 
 /** The confirmation of a window that deletes files, naming entries whose files are already gone too. */
@@ -46,7 +46,7 @@ function deletionRequest(files: number, missing: number) {
   const gone = `${entries(missing)} whose ${plural(missing, 'file is', 'files are')} already missing`;
   return {
     description: missing ? `${outside} and remove ${gone}. ${kept}` : `${outside}. ${kept}`,
-    actionLabel: `Delete ${videos(files)} and save`,
+    actionLabel: `Delete ${videos(files)} and Save`,
   };
 }
 
@@ -101,7 +101,7 @@ export function ChannelConfiguration({
   const source = profile?.source;
   const noun = profile?.noun ?? 'channel';
   const subscribable = profile?.subscribable !== false;
-  const keepUnit = source?.keep?.unit ?? 'regular videos';
+  const keepUnit = source?.keep?.unit ?? 'Regular Videos';
   const variants = source?.variants ?? [];
 
   // Download settings save on their own; the page-level alert carries the server's message.
@@ -135,7 +135,7 @@ export function ChannelConfiguration({
           !(await confirm({
             title: 'Keep Everything?',
             description: `This queues ${countOf(queued, 'missing video', 'missing videos')} for download.`,
-            actionLabel: 'Queue and save',
+            actionLabel: 'Queue and Save',
             variant: 'default',
             icon: ListPlus,
           }))
@@ -194,7 +194,7 @@ export function ChannelConfiguration({
                     checked={mode === 'everything'}
                     onChange={() => setMode('everything')}
                   />
-                  Keep everything
+                  Keep Everything
                 </label>
                 <div className="flex flex-wrap items-center gap-2 text-sm">
                   <input
@@ -205,9 +205,9 @@ export function ChannelConfiguration({
                     checked={mode === 'latest'}
                     onChange={() => setMode('latest')}
                   />
-                  <label htmlFor="channel-keep-latest">Keep the latest</label>
+                  <label htmlFor="channel-keep-latest">Keep the Latest</label>
                   <Input
-                    aria-label={`Number of ${keepUnit} to keep`}
+                    aria-label={`Number of ${keepUnit} to Keep`}
                     className="w-20 text-right tabular-nums"
                     inputMode="numeric"
                     value={draft}
@@ -266,7 +266,7 @@ export function ChannelConfiguration({
                 {source?.audioDescription && (
                   <SwitchSetting
                     id="channel-audio-description"
-                    label="Audio description"
+                    label="Audio Description"
                     help="Downloads take the described sound where an episode offers it, otherwise the normal sound. It applies to future downloads; archived episodes stay as they are."
                     checked={values.download_audio_description === true}
                     onSave={value => savedOverride('download_audio_description', value || null)}
@@ -275,7 +275,7 @@ export function ChannelConfiguration({
                 {source?.playlistIndexing !== false && (
                   <SelectSetting
                     id="channel-index-playlists"
-                    label="Playlist indexing"
+                    label="Playlist Indexing"
                     value={override(values.index_playlists)}
                     options={OVERRIDE_OPTIONS}
                     onSave={value => savedOverride('index_playlists', parseOverride(value))}
@@ -365,7 +365,7 @@ function SubscriptionVariants({
   return (
     <div className="space-y-1 px-4 py-3">
       <FilterSwitches
-        label="Subscription takes"
+        label="Subscription Takes"
         options={variants}
         labels={Object.fromEntries(variants.map(variant => [variant, variantLabel(variant)]))}
         selected={selected}

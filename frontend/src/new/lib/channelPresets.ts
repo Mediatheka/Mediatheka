@@ -5,8 +5,8 @@ export type PresetChoice = { preset: ChannelPreset; keep_latest?: number };
 
 export const DEFAULT_KEEP_LATEST = 30;
 export const PRESET_LABELS: Record<ChannelPreset, string> = {
-  archive_all: 'Keep everything',
-  keep_latest: 'Keep latest',
+  archive_all: 'Keep Everything',
+  keep_latest: 'Keep Latest',
 };
 
 export function presetBody(choice?: PresetChoice) {
@@ -20,7 +20,7 @@ export function presetBody(choice?: PresetChoice) {
 export const MENU_CHOICES: { label: string; choice: PresetChoice }[] = [
   { label: PRESET_LABELS.archive_all, choice: { preset: 'archive_all' } },
   {
-    label: `Keep latest ${DEFAULT_KEEP_LATEST}`,
+    label: `Keep Latest ${DEFAULT_KEEP_LATEST}`,
     choice: { preset: 'keep_latest', keep_latest: DEFAULT_KEEP_LATEST },
   },
 ];

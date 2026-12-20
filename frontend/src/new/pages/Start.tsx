@@ -229,12 +229,12 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
         <Stat
           icon={<Clapperboard aria-hidden="true" className="size-5" />}
           value={number.format(stats.videos)}
-          label="Videos, episodes and films"
+          label="Videos, Episodes and Films"
         />
         <Stat
           icon={<Users aria-hidden="true" className="size-5" />}
           value={number.format(stats.channels)}
-          label="Channels and series"
+          label="Channels and Series"
         />
         <Stat
           icon={<Timer aria-hidden="true" className="size-5" />}
@@ -244,13 +244,13 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
         <Stat
           icon={<HardDrive aria-hidden="true" className="size-5" />}
           value={humanFileSize(stats.size)}
-          label="On disk"
+          label="On Disk"
         />
       </dl>
       <div className="space-y-2">
         <div className="flex flex-wrap items-center justify-between gap-2 text-sm">
           <div className="flex items-center gap-2">
-            <ProgressPie value={100 * stats.watched.share} aria-label="Playtime watched" /> of the
+            <ProgressPie value={100 * stats.watched.share} aria-label="Playtime Watched" /> of the
             playtime watched
           </div>
           <span className="text-muted-foreground tabular-nums">
@@ -401,7 +401,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
       <title>Mediatheka</title>
       {intro}
       {!watching.data && !watching.error && (
-        <VideoCollectionSkeleton view="grid" count={2} label="Loading Continue watching…" />
+        <VideoCollectionSkeleton view="grid" count={2} label="Loading Continue Watching…" />
       )}
       {(watching.error || (watching.data?.length ?? 0) > 0) && (
         <Section id="start-watching" title="Continue Watching">
@@ -416,7 +416,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
                 to={NewRoutes.Videos}
                 icon={<Clapperboard aria-hidden="true" className="size-6" />}
                 title="All Videos"
-                detail="Browse videos"
+                detail="Browse Videos"
               />
             </Collection>
           )}
@@ -429,7 +429,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
         </p>
       )}
       {audiobooks && !books.data && !books.error && (
-        <p role="status">Loading Continue listening…</p>
+        <p role="status">Loading Continue Listening…</p>
       )}
       {/* One section: a failed reload shows above the books loaded before. */}
       {audiobooks && (
@@ -487,7 +487,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
                   onClick={() => setPick(anotherIndex(pool.length, shownPick, Math.random()))}
                 >
                   <Shuffle aria-hidden="true" />
-                  Another one
+                  Another One
                 </Button>
               )}
             </div>

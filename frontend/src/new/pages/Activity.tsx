@@ -111,7 +111,7 @@ function HistorySheet({
       <SheetTrigger asChild>
         <Button variant="secondary">
           <HistoryIcon aria-hidden="true" />
-          Show history
+          Show History
         </Button>
       </SheetTrigger>
       <SheetContent className="w-full overflow-y-auto sm:max-w-xl">
@@ -221,7 +221,7 @@ export function HistorySection({
                     <Button
                       variant="secondary"
                       disabled={dismissing !== undefined}
-                      aria-label={`Dismiss ${run.title} error`}
+                      aria-label={`Dismiss ${run.title} Error`}
                       onClick={() => void dismiss(run.task_id)}
                     >
                       <X aria-hidden="true" />
@@ -323,7 +323,7 @@ export function RunVideos({
         {result.error}{' '}
         <Button variant="default" onClick={refreshList}>
           <RotateCcw aria-hidden="true" />
-          Retry loading videos
+          Retry Loading Videos
         </Button>
       </p>
     );
@@ -455,16 +455,17 @@ function ListToggle({
   noun?: 'videos' | 'channels';
 }) {
   if (!onToggle) return null;
+  const action = `${open ? 'Hide' : 'Show'} ${noun === 'videos' ? 'Videos' : 'Channels'}`;
   return (
     <Button
       variant="secondary"
       aria-expanded={open}
       aria-controls={`run-${noun}-${id}`}
-      aria-label={`${open ? 'Hide' : 'Show'} ${noun} of ${title}`}
+      aria-label={`${action} of ${title}`}
       onClick={() => onToggle(id)}
     >
       {open ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-      {open ? `Hide ${noun}` : `Show ${noun}`}
+      {action}
     </Button>
   );
 }
@@ -657,7 +658,7 @@ function EditSchedule({ name, title }: { name: string; title: string }) {
     <Button variant="secondary" asChild>
       <Link to={path}>
         <CalendarCog aria-hidden="true" />
-        Edit schedule<span className="sr-only">: {title}</span>
+        Edit Schedule<span className="sr-only">: {title}</span>
       </Link>
     </Button>
   );
@@ -688,7 +689,7 @@ export function ScheduledSection({ runs, runsError, open, onToggle, revision = 0
                   {!!run.videos?.total && (
                     <ListToggle
                       id={run.task_id}
-                      title={`the next ${run.title}`}
+                      title={`the Next ${run.title}`}
                       open={open === run.task_id}
                       onToggle={onToggle}
                     />
@@ -803,7 +804,7 @@ function ActivityPage() {
             }
           >
             <BellRing aria-hidden="true" />
-            Check subscriptions now
+            Check Subscriptions Now
           </Button>
           <Button
             variant="default"
@@ -813,7 +814,7 @@ function ActivityPage() {
             }
           >
             <DownloadIcon aria-hidden="true" />
-            Start download
+            Start Download
           </Button>
         </div>
       </header>

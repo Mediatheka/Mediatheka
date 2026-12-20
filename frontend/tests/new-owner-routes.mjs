@@ -81,12 +81,12 @@ test('owner routes and primary navigation', async t => {
   Object.assign(useUserAccountStore.getInitialState(), {
     userAccount: { can_manage_app: true, can_administer: true },
   });
-  await t.test('header ends with Activity, Search and primary Add media', () => {
+  await t.test('header ends with Activity, Search and primary Add Media', () => {
     const header = render('/videos/').match(/<header\b[\s\S]*?<\/header>/)[0];
-    assert.doesNotMatch(header, /Sign out|Theme|Appearance/i);
+    assert.doesNotMatch(header, /Sign Out|Theme|Appearance/i);
     assert.match(
       header,
-      /aria-label="Activity:[^"]*"[\s\S]*aria-label="Search"[\s\S]*data-variant="default"[^>]*>[\s\S]*Add media/,
+      /aria-label="Activity:[^"]*"[\s\S]*aria-label="Search"[\s\S]*data-variant="default"[^>]*>[\s\S]*Add Media/,
     );
   });
   await t.test('both sections link every tab and mark only the current address', () => {
@@ -123,8 +123,8 @@ test('owner routes and primary navigation', async t => {
         assert.ok(active(section)[0].endsWith(label + '</a>'));
         for (const href of Object.keys(tabs))
           assert.ok(nav(section).includes('href="' + href + '"'));
-        assert.doesNotMatch(html, /Continue watching/i);
-        assert.equal((html.match(/Add media/g) ?? []).length, 1);
+        assert.doesNotMatch(html, /Continue Watching/i);
+        assert.equal((html.match(/Add Media/g) ?? []).length, 1);
         if (section === 'Video' || label !== 'Podcasts')
           assert.ok(
             html.includes('>' + (label === 'Library' ? section + ' Library' : label) + '</h1>'),
@@ -132,7 +132,7 @@ test('owner routes and primary navigation', async t => {
           );
         assert.doesNotMatch(
           html,
-          />(Add to queue|Add audiobook|Add channels|Add playlists)<|Continue listening/i,
+          />(Add to Queue|Add Audiobook|Add Channels|Add Playlists)<|Continue Listening/i,
         );
         if (label === 'Podcasts') assert.match(html, /Podcasts are not available yet/);
         else if (section === 'Audio') assert.match(html, /Loading audiobooks/);
@@ -163,7 +163,14 @@ test('owner routes and primary navigation', async t => {
       );
       if (parent) {
         const label = parent === 'Series' ? 'Series Sections' : 'Channel Sections';
-        assert.ok(html.indexOf('aria-label="' + label + '"') > rows[0].index, path);
+        const local = html.match(new RegExp('<nav aria-label="' + label + '"[^>]*>.*?</nav>', 's'));
+        assert.ok(local && local.index > rows[0].index, path);
+        assert.match(local[0], /overflow-x-auto/);
+        const current = local[0].match(/<a [^>]*aria-current="page"[^>]*>/g) ?? [];
+        assert.equal(current.length, 1, path);
+        assert.match(current[0], /border-b-2/);
+        assert.ok(current[0].includes('aria-[current=page]:border-primary'));
+        assert.doesNotMatch(current[0], /rounded-|bg-muted/);
       }
     }
   });
@@ -189,16 +196,16 @@ test('owner routes and primary navigation', async t => {
     ]) {
       assert.doesNotMatch(
         render(path),
-        />(Add to queue|Add audiobook|Add channels|Add playlists)</i,
+        />(Add to Queue|Add Audiobook|Add Channels|Add Playlists)</i,
       );
       Object.assign(account, { can_manage_app: false, can_administer: false });
-      assert.doesNotMatch(render(path), /Add media/);
+      assert.doesNotMatch(render(path), /Add Media/);
       Object.assign(account, { can_manage_app: true, can_administer: true });
       feature.enabled = undefined;
-      assert.match(render(path), /Add media/);
+      assert.match(render(path), /Add Media/);
       feature.enabled = false;
       const html = render(path);
-      assert.match(html, /Add media/);
+      assert.match(html, /Add Media/);
       assert.doesNotMatch(html, /aria-label="Audio"|Podcasts are not available/);
       if (path.startsWith('/audiobooks')) assert.match(html, /Audiobooks are turned off/);
       feature.enabled = true;
@@ -235,6 +242,6 @@ test('owner routes and primary navigation', async t => {
     assert.equal(safeReturnTo(link), link);
     const html = render(link, owner);
     assert.match(html, /<a [^>]*aria-current="page"[^>]*>Playlists<\/a>/);
-    assert.doesNotMatch(html, /Search episodes/);
+    assert.doesNotMatch(html, /Search Episodes/);
   });
 });

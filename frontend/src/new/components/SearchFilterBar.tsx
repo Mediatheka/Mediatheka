@@ -50,7 +50,7 @@ export function SearchFilterBar({
   return (
     <div
       role="group"
-      aria-label="Search filters"
+      aria-label="Search Filters"
       className="grid w-full min-w-0 grid-cols-2 items-center gap-2 sm:flex sm:w-auto sm:flex-wrap [&>[data-slot=native-select-wrapper]]:max-w-full max-sm:[&>[data-slot=native-select-wrapper]]:w-full"
     >
       <div className="col-span-2 w-full">
@@ -113,10 +113,10 @@ export function SearchFilterBar({
       {scope === 'full' && (
         <>
           {menu(
-            'Subtitle language',
+            'Subtitle Language',
             values.lang ?? '',
             {
-              '': 'Subtitle language',
+              '': 'Subtitle Language',
               en: 'English',
               de: 'German',
               fr: 'French',
@@ -128,9 +128,9 @@ export function SearchFilterBar({
             v => changeQuery(filters.set('lang', v)),
           )}
           {menu(
-            'Subtitle source',
+            'Subtitle Source',
             values.source ?? '',
-            { '': 'Subtitle source', auto: 'Automatic', user: 'Uploaded' },
+            { '': 'Subtitle Source', auto: 'Automatic', user: 'Uploaded' },
             v => changeQuery(filters.set('source', v)),
           )}
         </>

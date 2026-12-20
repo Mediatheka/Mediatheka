@@ -72,9 +72,9 @@ const settingNames: Partial<Record<ConfigKey, string>> = {
   show_followed_only: 'Following',
   show_subed_only: 'Subscribed',
   show_subed_only_playlists: 'Subscribed',
-  vid_type_filter: 'Video type',
-  sort_by: 'Sort by',
-  sort_order: 'Sort direction',
+  vid_type_filter: 'Video Type',
+  sort_by: 'Sort By',
+  sort_order: 'Sort Direction',
 };
 
 function CollectionToolbar({
@@ -330,11 +330,11 @@ function CollectionToolbar({
   const label =
     'Search ' +
     {
-      videos: 'videos',
-      books: 'audiobooks',
-      channels: 'channels',
-      playlists: 'playlists',
-      archive: 'the archive',
+      videos: 'Videos',
+      books: 'Audiobooks',
+      channels: 'Channels',
+      playlists: 'Playlists',
+      archive: 'the Archive',
     }[kind];
   return (
     <div className="space-y-2">
@@ -346,7 +346,7 @@ function CollectionToolbar({
           edit,
           commit: value => write(value, true),
         }}
-        label="Filter, sort and view"
+        label="Filter, Sort and View"
         changed={filtered}
         reset={resetAll}
         filters={filters}
@@ -375,7 +375,7 @@ function CollectionToolbar({
             </Alert>
             <Button
               variant="default"
-              aria-label={`Retry saving ${label}`}
+              aria-label={`Retry Saving ${label}`}
               disabled={pending.has(key)}
               onClick={retry}
             >
@@ -444,7 +444,7 @@ export function SortControl({
   return (
     <div className="flex items-center gap-2">
       <NativeSelect
-        aria-label="Sort by"
+        aria-label="Sort By"
         value={by}
         disabled={pendingBy}
         onChange={e => setBy(e.target.value)}
@@ -460,7 +460,7 @@ export function SortControl({
           variant="outline"
           size="icon"
           aria-label={
-            ascending ? 'Ascending, switch to descending' : 'Descending, switch to ascending'
+            ascending ? 'Ascending, Switch to Descending' : 'Descending, Switch to Ascending'
           }
           title={ascending ? 'Ascending' : 'Descending'}
           disabled={pendingOrder}

@@ -60,13 +60,13 @@ function Subtitles({ downloads }: { downloads: Downloads }) {
         value={downloads.subtitle_source || 'user'}
         options={[
           ['user', 'Uploaded'],
-          ['auto', 'Auto-generated fallback'],
+          ['auto', 'Auto-Generated Fallback'],
         ]}
         onSave={save('subtitle_source')}
       />
       <SwitchSetting
         id="subtitle-index"
-        label="Index subtitles"
+        label="Index Subtitles"
         help="Makes subtitle text searchable."
         checked={downloads.subtitle_index}
         onSave={save('subtitle_index')}
@@ -80,7 +80,7 @@ function Limits({ downloads }: { downloads: Downloads }) {
     <SettingsGroup title="Limits">
       <TextSetting
         id="limit-speed"
-        label="Download speed"
+        label="Download Speed"
         help="0 or blank for no limit."
         unit="MB/s"
         numeric
@@ -91,7 +91,7 @@ function Limits({ downloads }: { downloads: Downloads }) {
       />
       <TextSetting
         id="throttled-rate"
-        label="Restart when slower than"
+        label="Restart When Slower Than"
         help="Restarts a download that YouTube throttles below this rate. 0 or blank to ignore."
         unit="kB/s"
         numeric
@@ -102,7 +102,7 @@ function Limits({ downloads }: { downloads: Downloads }) {
       />
       <TextSetting
         id="sleep-interval"
-        label="Pause between requests"
+        label="Pause between Requests"
         help="Randomized by ±50%. At least 10 seconds is recommended."
         unit="s"
         numeric
@@ -137,7 +137,7 @@ export default function SettingsDownloads() {
               <>
                 <ScheduleRow
                   id={scheduleAnchor('channel_checks')}
-                  label="Channel checks"
+                  label="Channel Checks"
                   help="Off stops automatic checks without unsubscribing. Manual checks stay available."
                   scope="global"
                   endpoint="/api/task/channel-checks/"
@@ -146,7 +146,7 @@ export default function SettingsDownloads() {
                   reload={schedules.reload}
                 />
                 <TaskScheduleRow
-                  label="Playlist checks"
+                  label="Playlist Checks"
                   name="update_subscribed"
                   tasks={schedules.data.tasks}
                   zone={schedules.data.zone}
@@ -155,14 +155,14 @@ export default function SettingsDownloads() {
                 {settings && (
                   <SwitchSetting
                     id="auto-start"
-                    label="Auto download"
+                    label="Auto Download"
                     help="Downloads new videos as soon as a check finds them. Off leaves them waiting in the queue."
                     checked={settings.subscriptions.auto_start}
                     onSave={value => saveApplicationSetting('subscriptions', 'auto_start', value)}
                   />
                 )}
                 <TaskScheduleRow
-                  label="Download everything waiting"
+                  label="Download Everything Waiting"
                   help="Catches up on the whole queue, including videos added by hand without starting them. Failed videos are retried once a day for a week."
                   name="download_pending"
                   tasks={schedules.data.tasks}
@@ -188,7 +188,7 @@ export default function SettingsDownloads() {
               <CookieSetting />
               <TextSetting
                 id="pot-provider-url"
-                label="PO token provider"
+                label="PO Token Provider"
                 help="URL of an externally hosted PO token provider. Only use one you trust."
                 value={downloads.pot_provider_url ?? ''}
                 parse={optionalText}

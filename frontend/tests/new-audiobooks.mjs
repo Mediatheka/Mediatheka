@@ -130,7 +130,7 @@ test('each status reads as the page shows it', () => {
   const labels = library.map(item => plain(audiobooks.statusView(item)));
   assert.deepEqual(
     labels.map(view => view.label),
-    ['Ready', 'Downloading 3/8', 'Needs details', 'Error', 'Ready', 'Queued'],
+    ['Ready', 'Downloading 3/8', 'Needs Details', 'Error', 'Ready', 'Queued'],
   );
   assert.deepEqual(labels[1].ready, { done: 3, total: 8 });
   assert.equal(labels[2].tone, 'destructive');
@@ -396,7 +396,7 @@ test('the library grid shows cover, title, people, series and status', async () 
     assert.match(cards[1], /aria-label="Resume Fall of Civilizations"/);
     assert.match(cards[1], /aria-label="Listened"/);
     assert.match(cards[1], /conic-gradient.* 1%, transparent 0/);
-    assert.match(cards[4], /aria-label="Listen again /);
+    assert.match(cards[4], /aria-label="Listen Again /);
     assert.doesNotMatch(cards[4], /aria-label="Listened"/);
     const unavailable = renderToStaticMarkup(
       createElement(page.BookCard, {
@@ -406,7 +406,7 @@ test('the library grid shows cover, title, people, series and status', async () 
       }),
     );
     assert.doesNotMatch(unavailable, /aria-pressed/);
-    assert.match(cards[2], /Needs details[\s\S]*Unknown author/);
+    assert.match(cards[2], /Needs Details[\s\S]*Unknown author/);
     assert.match(cards[3], /Error[\s\S]*Classics/);
     assert.match(cards[4], /Finished/);
     assert.match(cards[5], /Queued/);
@@ -434,7 +434,7 @@ test('the library grid shows cover, title, people, series and status', async () 
       createElement(MemoryRouter, {}, createElement(page.default)),
     );
     assert.match(unknown, /Checking whether audiobooks are turned on…/);
-    assert.doesNotMatch(unknown, /Add audiobook|Loading audiobooks/);
+    assert.doesNotMatch(unknown, /Add Audiobook|Loading audiobooks/);
     Object.assign(useAudiobooksFeature.getInitialState(), { error: 'Request failed (502)' });
     const failed = renderToStaticMarkup(
       createElement(MemoryRouter, {}, createElement(page.default)),
@@ -443,7 +443,7 @@ test('the library grid shows cover, title, people, series and status', async () 
       failed,
       /role="alert"[^>]*>Could not check[\s\S]*Request failed \(502\)[\s\S]*Retry/,
     );
-    assert.doesNotMatch(failed, /Add audiobook/);
+    assert.doesNotMatch(failed, /Add Audiobook/);
     Object.assign(useAudiobooksFeature.getInitialState(), { enabled: true, error: '' });
     Object.assign(useUserAccountStore.getInitialState(), {
       userAccount: { can_manage_app: false, can_administer: false },
@@ -452,14 +452,14 @@ test('the library grid shows cover, title, people, series and status', async () 
       createElement(MemoryRouter, {}, createElement(page.default)),
     );
     assert.match(ordinary, /Loading audiobooks…/);
-    assert.doesNotMatch(ordinary, /Add audiobook/);
+    assert.doesNotMatch(ordinary, /Add Audiobook/);
     Object.assign(useUserAccountStore.getInitialState(), {
       userAccount: { can_manage_app: true, can_administer: true },
     });
     const admin = renderToStaticMarkup(
       createElement(MemoryRouter, {}, createElement(page.default)),
     );
-    assert.doesNotMatch(admin, /Add audiobook/);
+    assert.doesNotMatch(admin, /Add Audiobook/);
   } finally {
     await server.close();
     globalThis.window = previous;
@@ -667,7 +667,7 @@ test('a lookup belongs to its links: a change drops it, also while it runs', asy
       lookUp: links => new Promise((resolve, reject) => pending.push({ links, resolve, reject })),
     },
   });
-  const hook = () => runtime.render(() => useLookup('Look up'));
+  const hook = () => runtime.render(() => useLookup('Look Up'));
   hook().setLinks('a');
   let looking = hook().look();
   // Changed while the lookup runs: its answer is dropped, an error too.
@@ -705,7 +705,7 @@ test('links handed over in the address are filled in and looked up once', async 
     },
   });
   const handed = 'https://www.youtube.com/playlist?list=PL1';
-  const hook = () => runtime.render(() => useLookup('Look up', undefined, handed));
+  const hook = () => runtime.render(() => useLookup('Look Up', undefined, handed));
   assert.equal(hook().links, handed);
   for (const effect of effects.splice(0)) await effect();
   hook();
@@ -722,7 +722,7 @@ test('links handed over in the address are filled in and looked up once', async 
     './settingsRow': { useRowSave: () => row },
     './audiobooks': { lookUp: async links => (asked.push(links), {}) },
   });
-  plainRuntime.render(() => empty.useLookup('Look up'));
+  plainRuntime.render(() => empty.useLookup('Look Up'));
   for (const effect of none) await effect();
   assert.equal(asked.length, 1);
 });
@@ -1024,7 +1024,7 @@ test('a connection test answered after the address changed is dropped', async ()
       AudiobookshelfRows({ connection, onChange: value => changes.push(value) }),
     );
   const tree = render();
-  const testButton = find(tree, node => text(node.props?.children).includes('Test connection'));
+  const testButton = find(tree, node => text(node.props?.children).includes('Test Connection'));
   const urlField = find(tree, node => node.props?.id === 'abs-url');
   testButton.props.onClick();
   // The address changes while Audiobookshelf is asked.
@@ -1042,7 +1042,7 @@ test('a connection test answered after the address changed is dropped', async ()
   const select = find(render(), node => node.props?.id === 'abs-library');
   assert.doesNotMatch(JSON.stringify(select.props.children), /Old server books/);
   // A test of an unchanged connection fills the list.
-  find(render(), node => text(node.props?.children).includes('Test connection')).props.onClick();
+  find(render(), node => text(node.props?.children).includes('Test Connection')).props.onClick();
   tests.shift()({ libraries: [{ id: 'lib2', name: 'New books' }], settings: connection });
   await new Promise(resolve => setImmediate(resolve));
   assert.equal(rows.Connection.state.phase, 'saved');
@@ -1135,13 +1135,13 @@ test('parts carry their number as a badge; administrators remove one after a des
   );
   const trash = row => elements(row).find(node => node.props?.['aria-label']?.startsWith('Remove'));
   const bronze = trash(rows[1]);
-  assert.equal(bronze.props['aria-label'], 'Remove part 2, 2. The Bronze Age Collapse');
-  assert.equal(trash(rows[2]).props['aria-label'], 'Remove part 3, 2. The Bronze Age Collapse');
+  assert.equal(bronze.props['aria-label'], 'Remove Part 2, 2. The Bronze Age Collapse');
+  assert.equal(trash(rows[2]).props['aria-label'], 'Remove Part 3, 2. The Bronze Age Collapse');
   await bronze.props.onClick();
   assert.deepEqual(removed, []);
   assert.equal(asked[0].variant, 'destructive');
   assert.equal(asked[0].icon, 'Trash2');
-  assert.equal(asked[0].actionLabel, 'Remove part');
+  assert.equal(asked[0].actionLabel, 'Remove Part');
   assert.match(asked[0].description, /file is deleted/);
   answer = true;
   await bronze.props.onClick();
@@ -1168,7 +1168,7 @@ test('the order editor moves parts by their grip with drag or arrow keys and ann
       .filter(node => node.type === 'li')
       .map(node => node.props['data-part']);
   const grips = () =>
-    elements(editor()).filter(node => node.props?.['aria-label']?.startsWith('Move part'));
+    elements(editor()).filter(node => node.props?.['aria-label']?.startsWith('Move Part'));
   const announced = () =>
     text(elements(editor()).find(node => node.props?.['aria-live'] === 'polite'));
   // Only grips move parts: no arrow buttons.
@@ -1248,7 +1248,7 @@ test('the order editor moves parts by their grip with drag or arrow keys and ann
   list().props.onLostPointerCapture();
   list().props.onPointerMove(pointer(20));
   assert.deepEqual(ids(), ['prlK8iY7blk', 'B965f8AcNbw', 'fallofmaya1', 'fallofrome1']);
-  const save = elements(editor()).find(node => text(node).trim() === 'Save order');
+  const save = elements(editor()).find(node => text(node).trim() === 'Save Order');
   save.props.onClick();
   assert.deepEqual(plain(saved), [['prlK8iY7blk', 'B965f8AcNbw', 'fallofmaya1', 'fallofrome1']]);
 });
@@ -1283,7 +1283,7 @@ test('a released row glides into its place, and lands even when its transition n
     currentTarget: { closest: () => ({ setPointerCapture: () => {}, children: boxes }) },
   });
   const grip = () =>
-    elements(editor()).find(node => node.props?.['aria-label']?.startsWith('Move part 1'));
+    elements(editor()).find(node => node.props?.['aria-label']?.startsWith('Move Part 1'));
   const before = ['fallofrome1', 'B965f8AcNbw', 'prlK8iY7blk', 'fallofmaya1'];
   assert.deepEqual(ids(), before);
 
@@ -1303,7 +1303,7 @@ test('a released row glides into its place, and lands even when its transition n
 
   // With transitionend, the row lands then and the fallback is cancelled.
   const held = elements(editor()).find(node =>
-    node.props?.['aria-label']?.startsWith('Move part 2'),
+    node.props?.['aria-label']?.startsWith('Move Part 2'),
   );
   held.props.onPointerDown(pointer(60));
   list().props.onPointerMove(pointer(5));
@@ -1381,7 +1381,7 @@ test('the book panel plays, resumes or plays again, and marks the book finished 
   const buttons = node => elements(node).filter(item => item.props?.onClick);
   const label = node => text(node).trim();
   let shown = panel(detail);
-  assert.deepEqual(buttons(shown).map(label), ['Resume', 'Mark finished']);
+  assert.deepEqual(buttons(shown).map(label), ['Resume', 'Mark Finished']);
   assert.match(text(shown), /0:04:10 of 0:16:40/);
   assert.match(text(shown), /25%/);
   assert.equal(buttons(shown)[0].props['aria-description'], undefined);
@@ -1391,13 +1391,13 @@ test('the book panel plays, resumes or plays again, and marks the book finished 
   // Playing in the bar: the same button pauses it, as the card does.
   playing = 2;
   shown = panel(detail);
-  assert.deepEqual(buttons(shown).map(label), ['Pause', 'Mark finished']);
+  assert.deepEqual(buttons(shown).map(label), ['Pause', 'Mark Finished']);
   assert.equal(buttons(shown)[0].props['aria-pressed'], true);
   buttons(shown)[0].props.onClick();
   assert.deepEqual([played, paused], [[2], [2]]);
   // Another book playing does not change this one's button.
   playing = 3;
-  assert.deepEqual(buttons(panel(detail)).map(label), ['Resume', 'Mark finished']);
+  assert.deepEqual(buttons(panel(detail)).map(label), ['Resume', 'Mark Finished']);
   playing = null;
   const changed = [];
   buttons(panel(detail, value => changed.push(value)))[1].props.onClick();
@@ -1405,9 +1405,9 @@ test('the book panel plays, resumes or plays again, and marks the book finished 
   assert.deepEqual(plain(saved), [[2, { finished: true }]]);
   assert.equal(changed[0].progress.finished, true);
   shown = panel({ ...detail, progress: { ...detail.progress, finished: true } });
-  assert.deepEqual(buttons(shown).map(label), ['Listen again', 'Mark unfinished']);
+  assert.deepEqual(buttons(shown).map(label), ['Listen Again', 'Mark Unfinished']);
   shown = panel({ ...detail, progress: null });
-  assert.deepEqual(buttons(shown).map(label), ['Play', 'Mark finished']);
+  assert.deepEqual(buttons(shown).map(label), ['Play', 'Mark Finished']);
   // Nothing downloaded yet: nothing to play.
   shown = panel({
     ...detail,
@@ -1636,19 +1636,19 @@ test('the player bar keeps a seek made while a part loads, and goes on playing a
   audio().props.ref.current = element;
 
   // Forward 30 seconds before the first part loaded: the seek waits for it instead of being lost.
-  button('Forward 30 seconds').props.onClick();
+  button('Forward 30 Seconds').props.onClick();
   assert.equal(element.currentTime, 0);
   audio().props.onLoadedMetadata({ currentTarget: element });
   assert.equal(element.currentTime, 130);
   assert.deepEqual(played, [130]);
 
   // Loaded: seeks go straight to the element.
-  button('Back 30 seconds').props.onClick();
+  button('Back 30 Seconds').props.onClick();
   assert.equal(element.currentTime, 100);
 
   // Skipping to the next part while playing changes the source; the pause that may come with it does not stop
   // playback, and the next part plays once loaded.
-  button('Next part').props.onClick();
+  button('Next Part').props.onClick();
   assert.equal(audio().props.src, '/api/audiobooks/7/parts/bbbbbbbbbbb/audio/');
   element.paused = true;
   element.currentTime = 0;

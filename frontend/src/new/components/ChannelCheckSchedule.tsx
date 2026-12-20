@@ -134,7 +134,7 @@ export function ChannelCheckSchedule({
           {current && typeof current.timezone === 'string' ? (
             <ScheduleControl
               key={loaded}
-              label="Channel checks"
+              label="Channel Checks"
               scope="channel"
               zone={current.timezone}
               schedule={schedule}
@@ -151,7 +151,7 @@ export function ChannelCheckSchedule({
         </SettingsRow>
         {effective && (
           <div aria-live="polite" className="divide-y">
-            <SettingsRow label="Next check">
+            <SettingsRow label="Next Check">
               <span className="text-sm text-muted-foreground tabular-nums">{status}</span>
             </SettingsRow>
             {why && (
@@ -160,7 +160,7 @@ export function ChannelCheckSchedule({
               </SettingsRow>
             )}
             {result && (
-              <SettingsRow label="Last check">
+              <SettingsRow label="Last Check">
                 <span className="text-sm text-muted-foreground">{result}</span>
               </SettingsRow>
             )}

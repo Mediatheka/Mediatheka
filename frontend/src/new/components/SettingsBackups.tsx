@@ -56,7 +56,7 @@ export function SettingsBackups({ onList }: { onList?: (list: BackupListType) =>
         </span>
         <Button
           variant="secondary"
-          aria-label="Reload backups"
+          aria-label="Reload Backups"
           onClick={() => setRevision(value => value + 1)}
         >
           <RefreshCw aria-hidden="true" />
@@ -72,7 +72,7 @@ export function SettingsBackups({ onList }: { onList?: (list: BackupListType) =>
       {!!backups?.length && (
         <div className="max-h-80 overflow-auto">
           <table className="w-full text-left">
-            <caption className="sr-only">Available database backups</caption>
+            <caption className="sr-only">Available Database Backups</caption>
             <thead>
               <tr className="text-muted-foreground">
                 <th className="py-1 pr-3 font-medium">Created</th>

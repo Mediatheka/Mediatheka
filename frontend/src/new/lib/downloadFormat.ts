@@ -14,7 +14,7 @@ const LONG_SIDE = {
 const MAX_ABR = { '128': 135, '64': 80 } as const;
 
 export const videoQualities = [
-  ['best', 'Best available'],
+  ['best', 'Best Available'],
   ['2160', '4K (2160p)'],
   ['1440', '2K (1440p)'],
   ['1080', '1080p'],
@@ -23,7 +23,7 @@ export const videoQualities = [
   ['360', '360p'],
 ] as const;
 export const audioQualities = [
-  ['best', 'Best available'],
+  ['best', 'Best Available'],
   ['128', 'Up to 128 kbit/s'],
   ['64', 'Up to 64 kbit/s'],
 ] as const;

@@ -70,7 +70,7 @@ export function ActionRow({
                   checked={ignoreErrors}
                   onCheckedChange={value => setIgnoreErrors(value === true)}
                 />
-                Ignore missing metadata errors
+                Ignore Missing Metadata Errors
               </label>
             </div>
           )}

@@ -19,7 +19,7 @@ another account's request does not make the approving administrator follow the c
 and `channel.0011` made every administrator follow, once, each channel subscribed at that time and each indexed
 owner of a subscribed playlist.
 
-*Follow all* (`POST /api/channel/follow-all/`, every account) follows every indexed channel. *Subscribe all*
+*Follow All* (`POST /api/channel/follow-all/`, every account) follows every indexed channel. *Subscribe All*
 (`POST /api/channel/subscribe-all/`, administrators) subscribes every unsubscribed channel that is not marked gone,
 with the global default preset; it accepts no preset, because a rolling window for all channels would delete most of
 an imported library. `GET` on both returns what they cover. A subscribed channel without a tab list looks its tabs
@@ -36,17 +36,17 @@ missing and no account has watch history for it.
 Presets are shortcuts over a channel's overrides; the preset a channel shows is derived from its stored overrides, so
 the channel stores no preset of its own.
 
-- **Keep everything** (`archive_all`): no `rolling_window_size`; every regular video is queued once through the normal
-  queue (the ignore list and Auto download apply; Shorts and live streams are not queued). Later checks keep picking up
+- **Keep Everything** (`archive_all`): no `rolling_window_size`; every regular video is queued once through the normal
+  queue (the ignore list and Auto Download apply; Shorts and live streams are not queued). Later checks keep picking up
   uploads at the regular-video page size.
-- **Keep latest N** (`keep_latest`): sets `rolling_window_size` (default 30).
+- **Keep Latest N** (`keep_latest`): sets `rolling_window_size` (default 30).
 
-The Subscribe and Approve menus offer Keep everything and Keep latest 30. The API still accepts the retired `custom`
+The Subscribe and Approve menus offer Keep Everything and Keep Latest 30. The API still accepts the retired `custom`
 preset, which changes no override, and the API still reports a channel with other overrides as `custom`.
 
-A channel's **Settings** tab (administrators) has two parts. **Keep videos** chooses Keep everything or Keep the latest
+A channel's **Settings** tab (administrators) has two parts. **Keep Videos** chooses Keep Everything or Keep the Latest
 N regular videos; **Save** is enabled once the choice differs from the saved one. Before saving, the server counts
-what the choice does (`GET /api/channel/{id}/retention/?keep_latest=N`, empty for Keep everything):
+what the choice does (`GET /api/channel/{id}/retention/?keep_latest=N`, empty for Keep Everything):
 
 - A window counts the downloaded regular videos outside it with the rolling window's own rule below:
   `delete_count` is the media files that exist, `missing_count` the videos whose file is already gone, and
@@ -60,11 +60,11 @@ what the choice does (`GET /api/channel/{id}/retention/?keep_latest=N`, empty fo
   cannot be checked for another reason (permissions, an I/O error), the preview and the save refuse with 500 and
   change nothing. The save unlinks only the files its recount found, so a file that appears afterwards for a video
   counted as missing stays.
-- Keep everything counts the listed regular videos that are neither archived, queued nor ignored, confirms that it
+- Keep Everything counts the listed regular videos that are neither archived, queued nor ignored, confirms that it
   queues them, then clears the window and queues the channel.
 
-**Download settings for this channel** (upload types and their page sizes, playlist indexing, format, SponsorBlock)
-start at Use global setting and each saves on its own.
+**Download Settings for This Channel** (upload types and their page sizes, playlist indexing, format, SponsorBlock)
+start at Use Global Setting and each saves on its own.
 
 Deleting by a window (the save and the cleanup) commits the rows and ignore entries first and unlinks the files after
 the commit, so a failed transaction keeps every file. An unlink that fails after the commit leaves an orphan file,
@@ -76,8 +76,8 @@ so a playlist subscribed or extended meanwhile keeps the videos it pins.
 
 The application settings `subscriptions.default_preset` and `subscriptions.default_keep_latest` (default 30)
 apply to subscriptions made without an explicit preset, from the Activity page or the API. A stored `custom`
-default, which leaves new subscriptions unchanged, shows as No default until another is chosen. The default never opens
-a window over a channel that already has overrides or, for Keep latest, downloaded videos. Approving a channel request
+default, which leaves new subscriptions unchanged, shows as No Default until another is chosen. The default never opens
+a window over a channel that already has overrides or, for Keep Latest, downloaded videos. Approving a channel request
 stores the administrator's preset on the request; it applies once the channel is indexed.
 
 ## Title filters
@@ -97,7 +97,7 @@ Verbose patterns with `(?x)` and named groups such as `(?P<word>...)` are suppor
 inherited from an older server, review its highlights before applying it. PCRE2's `\w` includes combining marks,
 and `\z` requires the absolute end of the title. A filter the matcher cannot evaluate leaves its download pending.
 
-## Rolling window
+## Rolling Window
 
 Set the channel override `channel_overwrites.rolling_window_size` to a whole number N from 1 to 2147483647 to keep
 the newest N regular videos; N is also the regular-video page size of the channel's checks. The check trusts the
@@ -133,7 +133,7 @@ videos to the next cleanup.
 ## Subscribed playlists
 
 The playlists of a subscribed channel that hold an archived video are indexed whenever the channel is refreshed: on
-the schedule "Refresh channels and playlists", or with "Refresh channel" in the channel's settings. They appear on
+the schedule "Refresh Channels and Playlists", or with "Refresh Channel" in the channel's settings. They appear on
 the channel's Playlists tab, where an administrator subscribes to one with its Subscribe button.
 
 Subscribing a playlist downloads every entry; there is no playlist page size. Subscribing queues the whole playlist
@@ -142,33 +142,33 @@ since. Archived, pending and ignored entries are skipped. Unavailable, private o
 downloaded and leave the playlist short.
 
 Each ignored queue entry records why it is ignored: `rolling_window` (pruned by a channel's window),
-`title_filter` (the channel's auto-ignore filter), `global_title_filter` (the global title filter), `members_only` (a members-only video, shown as "Members-only"; a
+`title_filter` (the channel's auto-ignore filter), `global_title_filter` (the global title filter), `members_only` (a members-only video, shown as "Members-Only"; a
 later lookup with a YouTube cookie can bring it back) or no reason (ignored by a user). A subscribed playlist queues its entries again that only the rolling window ignored; once downloaded they are
 pinned by the playlist and survive the window. User and title-filter ignores stay skipped, and channel checks keep
 skipping window ignores, so videos outside the window are not downloaded again. Changing an entry's status by hand
 makes it a user decision and drops the reason. Entries ignored before reasons existed count as user ignores;
 un-ignore them by hand to let a playlist restore them.
 
-Administrators find a channel's ignored entries on its **Ignored videos** tab, grouped by reason. Entries ignored by
-hand are listed one by one, each with **Add to queue** and **Forget**. Global filter, Channel filter, Rolling window
-and Members-only show their count and what the reason means; their entries, with the same actions, sit in a closed
-list below. Settings → Ignored videos shows the ignored entries of all channels the same way, every group closed at
+Administrators find a channel's ignored entries on its **Ignored Videos** tab, grouped by reason. Entries ignored by
+hand are listed one by one, each with **Add to Queue** and **Forget**. Global Filter, Channel Filter, Rolling Window
+and Members-Only show their count and what the reason means; their entries, with the same actions, sit in a closed
+list below. Settings → Ignored Videos shows the ignored entries of all channels the same way, every group closed at
 first, including those of channels that are not indexed yet and so have no page. Both pages have a search: on a
 channel it reads that channel's titles, across channels also the channel names. The queue on the Activity page shows only what waits to download; ignoring a pending entry there moves it to its
 channel's list. Deleting a channel forgets its queue entries, pending and ignored.
 
-## Podcast detection
+## Podcast Detection
 
-Podcast detection (Settings → Downloads → Subscriptions, off by default) uses YouTube's own label: the playlists a
+Podcast Detection (Settings → Downloads → Subscriptions, off by default) uses YouTube's own label: the playlists a
 creator lists on the channel's Podcasts tab. Each channel check, and one pass after you turn the setting on, reads
 that tab and its playlists, stores the result with the channel, and marks the channel's archived videos in them as
 podcasts; videos archived later get the mark when they are indexed. A channel without the tab marks nothing, and a
 failed lookup keeps the previous marks. While the setting is on, channel pages show a Podcasts tab, and the Videos,
-Live streams and Shorts tabs leave podcasts out. Downloads, title filters and rolling windows are unchanged.
+Live Streams and Shorts tabs leave podcasts out. Downloads, title filters and rolling windows are unchanged.
 
 ## Existing media
 
-Rescan filesystem (Settings → System → Library) reads channel files at
+Rescan Filesystem (Settings → System → Library) reads channel files at
 `channels/<channel_id>/<video_id>.mp4` and uses embedded archive IDs to restore series and films.
 Keep the MP4 tags intact. The rescan also recognizes older ID-based folders.
 

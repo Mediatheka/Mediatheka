@@ -118,7 +118,7 @@ const exempt = entry =>
   (!entry.text && entry.icon) ||
   /^(Previous|Next|Last|\{(previous|next)Page\})/.test(entry.text) ||
   (entry.file === 'components/CollectionToolbar.tsx' &&
-    entry.attrs['aria-label'] === '"Filter and sort"') ||
+    entry.attrs['aria-label'] === '"Filter and Sort"') ||
   (entry.file === 'components/VideoDetails.tsx' && entry.attrs['aria-expanded'] === '{expanded}') ||
   (entry.file === 'components/ActivityIndicator.tsx' && entry.attrs['aria-label'] === '{label}') ||
   (entry.file === 'components/SearchSpotlight.tsx' && entry.attrs['aria-label'] === '"Search"');
@@ -171,7 +171,7 @@ test('one icon per action across the app', () => {
     [/^(?!Watched$).*[Ww]atched/, /<Check |<Undo2 /],
     [/^Watched$/, /<CircleCheck |<Circle /],
     [/autoplay/, /CirclePlay|CirclePause/],
-    [/^(Download file|Download now|Download|Start download)\b/, /Download/],
+    [/^(Download File|Download Now|Download|Start Download)\b/, /Download/],
     [/\bShow (more|less)|advanced/, /Chevron(Up|Down)/],
     [/\bRevoke\b/, /ShieldOff/],
   ];
@@ -191,21 +191,21 @@ test('toggles keep one variant in both states; primary actions stay primary', ()
     ['components/ChannelDiscover.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
     ['components/VideoDetails.tsx', "channel.channel_followed ? 'Unfollow' : 'Follow'"],
     ['components/ChannelsList.tsx', "followed ? 'Unfollow' : 'Follow'"],
-    ['pages/Activity.tsx', 'Check subscriptions now'],
-    ['pages/Activity.tsx', 'Start download'],
-    ['pages/Login.tsx', "'Sign in'"],
-    ['components/VideoActions.tsx', 'Download file'],
+    ['pages/Activity.tsx', 'Check Subscriptions Now'],
+    ['pages/Activity.tsx', 'Start Download'],
+    ['pages/Login.tsx', "'Sign In'"],
+    ['components/VideoActions.tsx', 'Download File'],
   ])
     assert.equal(button(file, text).attrs.variant, '"default"', file + ': ' + text);
-  assert.equal(button('components/AddMedia.tsx', 'Add media').attrs.variant, '"default"');
-  assert.equal(button('components/AddMedia.tsx', "'Add to queue'").attrs.variant, '"default"');
-  const autoplay = button('pages/Video.tsx', "'Turn off autoplay'");
+  assert.equal(button('components/AddMedia.tsx', 'Add Media').attrs.variant, '"default"');
+  assert.equal(button('components/AddMedia.tsx', "'Add to Queue'").attrs.variant, '"default"');
+  const autoplay = button('pages/Video.tsx', "'Turn Off Autoplay'");
   assert.equal(autoplay.attrs.variant, '"default"');
   assert.match(autoplay.attrs['aria-pressed'], /autoplayPlaylist ===/);
   assert.equal(branch(autoplay.icon, true), '<CirclePause aria-hidden="true" />');
   assert.equal(branch(autoplay.icon, false), '<CirclePlay aria-hidden="true" />');
-  assert.equal(branch(autoplay.text, true), "'Turn off autoplay'");
-  assert.equal(branch(autoplay.text, false), "'Turn on autoplay'");
+  assert.equal(branch(autoplay.text, true), "'Turn Off Autoplay'");
+  assert.equal(branch(autoplay.text, false), "'Turn on Autoplay'");
 });
 
 // The branch of a `{condition ? a : b}` expression that applies when the condition is `state`.
@@ -227,14 +227,14 @@ test('only the video page keeps the muted watched toggle in both states', () => 
   assert.equal(toggle.attrs['aria-pressed'], '{video.player.watched}', file);
   assert.equal(branch(toggle.icon, true), '<CircleCheck aria-hidden="true" />', file);
   assert.equal(branch(toggle.icon, false), '<Circle aria-hidden="true" />', file);
-  assert.doesNotMatch(read(file), /Mark as (un)?watched/, file);
+  assert.doesNotMatch(read(file), /Mark as (Un)?watched/, file);
   assert.doesNotMatch(read('components/VideoCard.tsx'), /updateWatchedState/);
 });
 
 test('replacing the cookie is destructive; adding it is not', () => {
   const trigger = button('components/CookieSetting.tsx', "{replace ? 'Replace' : 'Add'}");
   assert.equal(trigger.attrs.variant, "{replace ? 'destructive' : 'secondary'}");
-  const submit = button('components/CookieSetting.tsx', "'Replace cookie' : 'Save cookie'");
+  const submit = button('components/CookieSetting.tsx', "'Replace Cookie' : 'Save Cookie'");
   assert.equal(submit.attrs.variant, "{replace ? 'destructive' : 'default'}");
   assert.equal(branch(submit.icon, true), '<Replace aria-hidden="true" />');
   assert.equal(branch(submit.icon, false), '<Save aria-hidden="true" />');
@@ -275,18 +275,18 @@ test('secondary and admin actions share the muted secondary variant', () => {
   for (const [file, text] of [
     ['components/VideoDetails.tsx', "channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'"],
     ['components/PlaylistList.tsx', "playlist.playlist_subscribed ? 'Unsubscribe' : 'Subscribe'"],
-    ['pages/Playlist.tsx', "'Unsubscribe channel' : 'Subscribe channel'"],
-    ['pages/Playlist.tsx', "'Unsubscribe playlist' : 'Subscribe playlist'"],
+    ['pages/Playlist.tsx', "'Unsubscribe Channel' : 'Subscribe Channel'"],
+    ['pages/Playlist.tsx', "'Unsubscribe Playlist' : 'Subscribe Playlist'"],
     ['pages/Channel.tsx', "'Saving…' : 'Unsubscribe'"],
     ['components/ChannelsList.tsx', "'Saving…' : 'Unsubscribe'"],
-    ['pages/Channels.tsx', 'Follow all'],
-    ['pages/Channels.tsx', 'Subscribe all'],
+    ['pages/Channels.tsx', 'Follow All'],
+    ['pages/Channels.tsx', 'Subscribe All'],
     ['components/ChannelRequests.tsx', 'Reject'],
     ['components/DownloadItem.tsx', 'Ignore <span'],
     ['components/SettingsBackups.tsx', 'Download'],
-    ['pages/Activity.tsx', 'Show history'],
+    ['pages/Activity.tsx', 'Show History'],
     ['pages/Activity.tsx', 'Dismiss'],
-    ['components/ActivityIndicator.tsx', 'Open activity'],
+    ['components/ActivityIndicator.tsx', 'Open Activity'],
     ['components/TaskItem.tsx', "'Stopping…' : 'Stop'"],
   ])
     assert.equal(button(file, text).attrs.variant, '"secondary"', file + ': ' + text);
@@ -308,21 +308,21 @@ test('secondary and admin actions share the muted secondary variant', () => {
 
 test('destructive actions are red and confirmed; reversible ones are not', () => {
   for (const [file, text] of [
-    ['pages/Playlist.tsx', 'Mark as unwatched'],
-    ['pages/Channel.tsx', 'Delete channel'],
-    ['components/VideoActions.tsx', 'Delete video'],
+    ['pages/Playlist.tsx', 'Mark as Unwatched'],
+    ['pages/Channel.tsx', 'Delete Channel'],
+    ['components/VideoActions.tsx', 'Delete Video'],
     ['components/SettingsBackups.tsx', "'Working…' : 'Delete'"],
     ['components/ApiTokenSetting.tsx', 'Revoke'],
     ['components/CookieSetting.tsx', 'Revoke'],
   ])
     assert.equal(button(file, text).attrs.variant, '"destructive"', file + ': ' + text);
-  assert.doesNotMatch(read('pages/Channel.tsx'), /updateWatchedState|Mark all as/);
+  assert.doesNotMatch(read('pages/Channel.tsx'), /updateWatchedState|Mark All as/);
   // Each destructive confirm states its own destructive variant.
   for (const [file, label] of [
     ['components/VideoCollection.tsx', "actionLabel: 'Remove', variant: 'destructive'"],
     [
       'pages/Playlist.tsx',
-      "actionLabel: 'Mark as unwatched',\n                    variant: 'destructive'",
+      "actionLabel: 'Mark as Unwatched',\n                    variant: 'destructive'",
     ],
   ])
     assert.ok(
@@ -338,7 +338,7 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
   );
   assert.match(
     read('components/ChannelConfiguration.tsx'),
-    /actionLabel: 'Queue and save',\s+variant: 'default',\s+icon: ListPlus,/,
+    /actionLabel: 'Queue and Save',\s+variant: 'default',\s+icon: ListPlus,/,
   );
   assert.match(read('components/LibrarySettings.tsx'), /action="Rescan"[\s\S]*?\bdanger\b/);
   assert.match(
@@ -364,7 +364,7 @@ test('a confirm dialog repeats the variant and icon of the action it confirms', 
   );
   assert.match(
     read('lib/bulkChannels.ts'),
-    /actionLabel: 'Follow all',\s+variant: 'secondary' as const,\s+icon: UserPlus,/,
+    /actionLabel: 'Follow All',\s+variant: 'secondary' as const,\s+icon: UserPlus,/,
   );
 });
 

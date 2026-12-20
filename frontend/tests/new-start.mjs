@@ -143,8 +143,8 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     assert.match(loading, /<h1[^>]*>Good (Morning|Afternoon|Evening)<\/h1>|<h1[^>]*>Up Late<\/h1>/);
     assert.match(loading, /\d{4}-\d{2}-\d{2}/);
     assert.match(loading, /role="status"[^>]*>Loading the archive…/);
-    assert.match(loading, /Loading Continue watching…/);
-    assert.doesNotMatch(loading, /Continue listening/);
+    assert.match(loading, /Loading Continue Watching…/);
+    assert.doesNotMatch(loading, /Continue Listening/);
     assert.doesNotMatch(loading, /Fresh Arrivals|Your Channels|From the Vault|Your Archive/);
 
     const stats = (await server.ssrLoadModule('/src/new/lib/start.ts')).validateStart(raw);
@@ -166,10 +166,10 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
 
     const archive = render(createElement(page.ArchiveStats, { stats, today }));
     for (const label of [
-      'Videos, episodes and films',
-      'Channels and series',
+      'Videos, Episodes and Films',
+      'Channels and Series',
       'Playtime',
-      'On disk',
+      'On Disk',
     ])
       assert.match(archive, new RegExp(`<dt[^>]*>${label}</dt>`), label);
     assert.match(archive, />200 h</);
@@ -198,7 +198,7 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
   }
 });
 
-test('Start requests Continue listening only after a positive feature answer', async () => {
+test('Start requests Continue Listening only after a positive feature answer', async () => {
   const { loader, mount, jsxRuntime, react, text } = await import('./fixtures/interactive.mjs');
   const answer = Promise.withResolvers();
   let requests = 0;
@@ -225,7 +225,7 @@ test('Start requests Continue listening only after a positive feature answer', a
   const { loadAudiobooksFeature, useAudiobooksFeature } = get('new/lib/audiobooks.ts');
   const view = mount(() => jsxRuntime.jsx(Start, {}));
   const silent = () => {
-    assert.doesNotMatch(text(view.render()), /Continue listening|Audiobooks are turned off/);
+    assert.doesNotMatch(text(view.render()), /Continue Listening|Audiobooks are turned off/);
     assert.equal(requests, 0);
   };
   const pending = loadAudiobooksFeature();
@@ -237,6 +237,6 @@ test('Start requests Continue listening only after a positive feature answer', a
   useAudiobooksFeature.setState({ enabled: false, error: '' });
   silent();
   useAudiobooksFeature.setState({ enabled: true });
-  assert.match(text(view.render()), /Loading Continue listening/);
+  assert.match(text(view.render()), /Loading Continue Listening/);
   assert.equal(requests, 1);
 });

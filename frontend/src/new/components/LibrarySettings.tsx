@@ -12,19 +12,19 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
       ) : (
         <>
           <TaskScheduleRow
-            label="Refresh channels and playlists"
+            label="Refresh Channels and Playlists"
             name="check_reindex"
             tasks={schedules.data.tasks}
             config={{
               key: 'days',
-              label: 'Refresh after days (90 recommended)',
+              label: 'Refresh after Days (90 recommended)',
               unit: ['day', 'days'],
             }}
             zone={schedules.data.zone}
             reload={schedules.reload}
           />
           <TaskScheduleRow
-            label="Check video availability"
+            label="Check Video Availability"
             help="Checks whether archived videos are still on YouTube. It keeps the archived details and files."
             name="check_video_availability"
             tasks={schedules.data.tasks}
@@ -32,7 +32,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
             reload={schedules.reload}
           />
           <TaskScheduleRow
-            label="Artwork repair"
+            label="Artwork Repair"
             name="thumbnail_check"
             tasks={schedules.data.tasks}
             zone={schedules.data.zone}
@@ -41,7 +41,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
         </>
       )}
       <ActionRow
-        label="Manual import"
+        label="Manual Import"
         help="Imports files from /cache/import, starting with the metadata inside each MP4."
         action="Import"
         icon={Import}
@@ -49,7 +49,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
         options
       />
       <ActionRow
-        label="Rescan filesystem"
+        label="Rescan Filesystem"
         help="Indexes the media folder from the files and removes missing entries without watch history."
         action="Rescan"
         icon={FolderSync}

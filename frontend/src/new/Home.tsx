@@ -192,7 +192,7 @@ export function Home() {
         <p>No videos match these filters.</p>
         <Button
           variant="secondary"
-          aria-label="Reset filters"
+          aria-label="Reset Filters"
           disabled={resetting}
           onClick={() => void resetFilters()}
         >
@@ -208,7 +208,7 @@ export function Home() {
       <Button variant="secondary" asChild>
         <Link to={NewRoutes.Channels}>
           <Users aria-hidden="true" />
-          Browse channels
+          Browse Channels
         </Link>
       </Button>
     </div>

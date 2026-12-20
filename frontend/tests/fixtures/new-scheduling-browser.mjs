@@ -32,10 +32,10 @@ try {
   );
   const settings = '/settings/downloads/';
   const channel = `/channel/${encodeURIComponent(SCHEDULE_TEST_CHANNEL)}/configuration/`;
-  const checks = 'Channel checks';
-  const playlists = 'Playlist checks';
+  const checks = 'Channel Checks';
+  const playlists = 'Playlist Checks';
   // Settings: each schedule is edited in its row and saves on change.
-  const row = title => page.getByRole('combobox', { name: `${title} schedule`, exact: true });
+  const row = title => page.getByRole('combobox', { name: `${title} Schedule`, exact: true });
   const saved = title =>
     page
       .getByRole('status')
@@ -45,7 +45,7 @@ try {
     await row(playlists).waitFor();
     assert.equal(await row(playlists).inputValue(), 'custom');
     assert.equal(
-      await page.getByRole('textbox', { name: /^Playlist checks cron/ }).inputValue(),
+      await page.getByRole('textbox', { name: /^Playlist Checks Cron/ }).inputValue(),
       '15 8,21 1-5',
     );
   }
@@ -53,11 +53,11 @@ try {
   const panel = title =>
     page.locator('[data-slot="channel-checks"]').filter({
       has: page.getByRole('heading', {
-        name: title === checks ? 'Channel Checks' : title,
+        name: title,
         exact: true,
       }),
     });
-  const mode = title => panel(title).getByRole('combobox', { name: `${title} schedule` });
+  const mode = title => panel(title).getByRole('combobox', { name: `${title} Schedule` });
   const save = async title => {
     await panel(title).getByText('Schedule saved.', { exact: true }).waitFor();
   };
@@ -65,13 +65,13 @@ try {
     await mode(title).waitFor();
     assert.equal(await mode(title).inputValue(), value);
   }
-  const cron = title => panel(title).getByRole('textbox', { name: /cron/ });
+  const cron = title => panel(title).getByRole('textbox', { name: /Cron/ });
   await page.goto(new URL('/login/', base).href);
   await page.getByLabel('Username').fill(SCHEDULE_TEST_USER);
   await page.getByLabel('Password').fill(SCHEDULE_TEST_PASSWORD);
   await Promise.all([
     page.waitForResponse(response => response.url().endsWith('/api/user/login/') && response.ok()),
-    page.getByRole('button', { name: 'Sign in' }).click(),
+    page.getByRole('button', { name: 'Sign In' }).click(),
   ]);
   await page.waitForURL(url => !url.pathname.startsWith('/login'));
   await page.goto(new URL(settings, base).href);
@@ -92,14 +92,14 @@ try {
   await page.goto(new URL(settings, base).href);
   await row(checks).selectOption('daily');
   await saved(checks);
-  const time = page.getByRole('textbox', { name: /^Channel checks time/ });
+  const time = page.getByRole('textbox', { name: /^Channel Checks Time/ });
   await time.fill('19:45');
   await time.press('Enter');
   await saved(checks);
   await page.reload();
   assert.equal(await row(checks).inputValue(), 'daily');
   assert.equal(
-    await page.getByRole('textbox', { name: /^Channel checks time/ }).inputValue(),
+    await page.getByRole('textbox', { name: /^Channel Checks Time/ }).inputValue(),
     '19:45',
   );
   await checkPlaylists();

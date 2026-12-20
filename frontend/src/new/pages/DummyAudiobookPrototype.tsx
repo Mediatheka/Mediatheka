@@ -615,7 +615,7 @@ const statusBadge: Record<Status, { label: string; icon: typeof CircleCheck }> =
   ready: { label: 'Ready', icon: CircleCheck },
   downloading: { label: 'Downloading', icon: Download },
   queued: { label: 'Queued', icon: Clock },
-  review: { label: 'Needs details', icon: AlertTriangle },
+  review: { label: 'Needs Details', icon: AlertTriangle },
 };
 function StatusBadge({ book }: { book: Book }) {
   const { label, icon: Icon } = statusBadge[book.status];
@@ -844,14 +844,14 @@ function BookSheet({
           <div className="flex flex-wrap gap-2">
             <Button onClick={() => play(book)} disabled={book.status !== 'ready'}>
               <Play aria-hidden="true" />
-              {state(book) === 'progress' ? 'Resume' : book.finished ? 'Listen again' : 'Play'}
+              {state(book) === 'progress' ? 'Resume' : book.finished ? 'Listen Again' : 'Play'}
             </Button>
             <Button variant="secondary">
               <CircleCheck aria-hidden="true" />{' '}
-              {book.finished ? 'Mark unfinished' : 'Mark finished'}
+              {book.finished ? 'Mark Unfinished' : 'Mark Finished'}
             </Button>
             <Button variant="secondary" onClick={() => setEditing(!editing)}>
-              <Pencil aria-hidden="true" /> Edit details
+              <Pencil aria-hidden="true" /> Edit Details
             </Button>
           </div>
           {editing && (
@@ -868,7 +868,7 @@ function BookSheet({
             <div className="space-y-3 rounded-md border p-3">
               <label className="flex items-center justify-between gap-3">
                 <span>
-                  <span className="block font-medium">Add new videos from the playlist</span>
+                  <span className="block font-medium">Add New Videos from the Playlist</span>
                   <span className="text-sm text-muted-foreground">
                     They become new parts at the end of the book.
                   </span>
@@ -876,9 +876,9 @@ function BookSheet({
                 <Switch defaultChecked={book.follow} />
               </label>
               <label className="flex items-center justify-between gap-3">
-                <span className="font-medium">Part order</span>
+                <span className="font-medium">Part Order</span>
                 <NativeSelect defaultValue={book.newestFirst ? 'reverse' : 'playlist'}>
-                  <option value="playlist">As in the playlist</option>
+                  <option value="playlist">As in the Playlist</option>
                   <option value="reverse">Reversed (playlist lists newest first)</option>
                 </NativeSelect>
               </label>
@@ -887,12 +887,12 @@ function BookSheet({
           <Parts book={book} play={() => play(book)} />
           {book.source === 'list' && (
             <Button variant="secondary">
-              <ListPlus aria-hidden="true" /> Add videos
+              <ListPlus aria-hidden="true" /> Add Videos
             </Button>
           )}
           <div className="flex flex-wrap gap-2 border-t pt-4">
             <Button variant="secondary">
-              <Download aria-hidden="true" /> Download again
+              <Download aria-hidden="true" /> Download Again
             </Button>
             <Button variant="destructive">
               <Trash2 aria-hidden="true" /> Delete
@@ -928,7 +928,7 @@ function AddSheet({ close }: { close: () => void }) {
           >
             <Textarea
               rows={5}
-              aria-label="YouTube links"
+              aria-label="YouTube Links"
               placeholder={
                 'https://www.youtube.com/watch?v=…  (part 1)\nhttps://www.youtube.com/watch?v=…  (part 2)\n…'
               }
@@ -936,7 +936,7 @@ function AddSheet({ close }: { close: () => void }) {
               onChange={e => setLinks(e.target.value)}
             />
             <Button type="submit" variant="secondary">
-              <Search aria-hidden="true" /> Look up
+              <Search aria-hidden="true" /> Look Up
             </Button>
           </form>
           {proposal && (
@@ -976,7 +976,7 @@ function PlayerBar({ book }: { book: Book }) {
           <Progress className="mt-1 h-1" value={percent(book)} aria-label="Position" />
         </div>
         <div className="flex items-center gap-1">
-          <Button variant="ghost" size="icon" aria-label="Back 30 seconds">
+          <Button variant="ghost" size="icon" aria-label="Back 30 Seconds">
             <RotateCcw aria-hidden="true" />
           </Button>
           <Button
@@ -986,7 +986,7 @@ function PlayerBar({ book }: { book: Book }) {
           >
             {playing ? <Pause aria-hidden="true" /> : <Play aria-hidden="true" />}
           </Button>
-          <Button variant="ghost" size="icon" aria-label="Forward 30 seconds">
+          <Button variant="ghost" size="icon" aria-label="Forward 30 Seconds">
             <RotateCw aria-hidden="true" />
           </Button>
         </div>
@@ -997,7 +997,7 @@ function PlayerBar({ book }: { book: Book }) {
             </option>
           ))}
         </NativeSelect>
-        <Button variant="ghost" size="icon" aria-label="Sleep timer">
+        <Button variant="ghost" size="icon" aria-label="Sleep Timer">
           <Moon aria-hidden="true" />
         </Button>
       </div>
@@ -1051,7 +1051,7 @@ export function Component() {
         </span>
         <div className="ml-auto">
           <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" /> Add audiobook
+            <Plus aria-hidden="true" /> Add Audiobook
           </Button>
         </div>
       </header>
@@ -1101,12 +1101,12 @@ export function Component() {
             onValueChange={v => v && setFilter(v)}
           >
             <ToggleGroupItem value="all">All</ToggleGroupItem>
-            <ToggleGroupItem value="new">Not started</ToggleGroupItem>
-            <ToggleGroupItem value="progress">In progress</ToggleGroupItem>
+            <ToggleGroupItem value="new">Not Started</ToggleGroupItem>
+            <ToggleGroupItem value="progress">In Progress</ToggleGroupItem>
             <ToggleGroupItem value="finished">Finished</ToggleGroupItem>
           </ToggleGroup>
           <NativeSelect aria-label="Sort" value={sort} onChange={e => setSort(e.target.value)}>
-            <option value="recent">Recently added</option>
+            <option value="recent">Recently Added</option>
             <option value="title">Title</option>
             <option value="author">Author</option>
             <option value="length">Length</option>
@@ -1119,7 +1119,7 @@ export function Component() {
             <Input
               className="w-60 pl-8"
               type="search"
-              aria-label="Search audiobooks"
+              aria-label="Search Audiobooks"
               placeholder="Title, author, narrator, series"
               value={query}
               onChange={e => setQuery(e.target.value)}

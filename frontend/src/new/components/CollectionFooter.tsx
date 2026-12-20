@@ -60,7 +60,7 @@ function CollectionFooter<T>({
           {hasMore && !loading && !list.error && (
             <Button variant="secondary" onClick={loadMore}>
               <ChevronsDown aria-hidden="true" />
-              Load more
+              Load More
             </Button>
           )}
         </div>

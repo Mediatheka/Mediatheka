@@ -34,7 +34,7 @@ export function SetupStepper({
 }) {
   const index = steps.findIndex(step => step.id === current);
   return (
-    <ol aria-label="Setup steps" className="flex flex-wrap gap-2 text-sm">
+    <ol aria-label="Setup Steps" className="flex flex-wrap gap-2 text-sm">
       {steps.map((step, position) => (
         <li
           key={step.id}
@@ -193,7 +193,7 @@ export function FoldersStep({
       <div className="flex flex-wrap gap-2">
         <Button type="button" variant="secondary" onClick={onCheck} disabled={checking}>
           <RefreshCw aria-hidden="true" />
-          Check again
+          Check Again
         </Button>
         <Button type="button" variant="default" onClick={onContinue} disabled={!ready || checking}>
           <ArrowRight aria-hidden="true" />
@@ -288,7 +288,7 @@ export function DatabaseStep({
           </p>
           <Button type="button" variant="default" onClick={onKeep} disabled={busy}>
             <ArrowRight aria-hidden="true" />
-            Continue with this database
+            Continue with This Database
           </Button>
         </div>
       )}
@@ -325,7 +325,7 @@ export function DatabaseStep({
               </Field>
             </>
           )}
-          <Field id="setup-db-username" label="Administrator name" error={errors.username}>
+          <Field id="setup-db-username" label="Administrator Name" error={errors.username}>
             <Input
               {...field('username')}
               autoComplete="off"
@@ -333,7 +333,7 @@ export function DatabaseStep({
               aria-describedby={described('setup-db-username', errors.username)}
             />
           </Field>
-          <Field id="setup-db-password" label="Administrator password" error={errors.password}>
+          <Field id="setup-db-password" label="Administrator Password" error={errors.password}>
             <Input
               {...field('password')}
               type="password"
@@ -352,7 +352,7 @@ export function DatabaseStep({
           </p>
           <Button type="submit" variant="default" disabled={busy}>
             <Database aria-hidden="true" />
-            Set up database
+            Set Up Database
           </Button>
         </form>
       )}
@@ -416,7 +416,7 @@ export function AccountStep({
             aria-describedby={described('setup-account-password', errors.password, true)}
           />
         </Field>
-        <Field id="setup-account-confirm" label="Repeat password" error={errors.confirm}>
+        <Field id="setup-account-confirm" label="Repeat Password" error={errors.confirm}>
           <Input
             {...field('confirm')}
             type="password"
@@ -435,7 +435,7 @@ export function AccountStep({
         </p>
         <Button type="submit" variant="default" disabled={busy}>
           <UserRoundPlus aria-hidden="true" />
-          Create account
+          Create Account
         </Button>
       </form>
     </section>
@@ -480,7 +480,7 @@ export function DoneStep({
             ? 'Your administrator account is the one in the container settings (APP_USERNAME). '
             : 'An administrator existed already. '}
           <a href="/login/" className="underline">
-            Sign in
+            Sign In
           </a>{' '}
           with that account
           {mediaHasVideos
@@ -501,7 +501,7 @@ export function DoneStep({
             disabled={rescan === 'starting' || rescan === 'started'}
           >
             <FolderSync aria-hidden="true" />
-            Start the filesystem rescan
+            Start the Filesystem Rescan
           </Button>
           <p role="status" className="text-sm">
             {rescan === 'starting'

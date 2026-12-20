@@ -151,13 +151,13 @@ export default function SettingsInfo() {
               detail={`${number.format(Number((video!.active_false as StatRecord).doc_count))} no longer on YouTube`}
             />
             <Tile
-              label="Watch time"
+              label="Watch Time"
               // Seconds make the tile wrap; the media type rows below keep the exact value.
               value={String(video!.duration_str).replace(/ \d+s$/, '')}
             />
-            <Tile label="Media size" value={humanFileSize(Number(video!.media_size))} />
+            <Tile label="Media Size" value={humanFileSize(Number(video!.media_size))} />
             <Tile
-              label="Channels and series"
+              label="Channels and Series"
               value={number.format(Number(data.channel.doc_count))}
               detail={`${number.format(Number(data.channel.subscribed_true))} subscribed`}
             />
@@ -167,7 +167,7 @@ export default function SettingsInfo() {
               detail={`${number.format(Number(data.playlist.subscribed_true))} subscribed`}
             />
             <Tile
-              label="Download queue"
+              label="Download Queue"
               value={number.format(Number(data.download.pending))}
               detail={`pending · ${number.format(Number(data.download.ignore))} ignored`}
             />
@@ -180,7 +180,7 @@ export default function SettingsInfo() {
                   const row = video![`type_${type}`] as StatRecord;
                   return {
                     key: type,
-                    label: ['Videos', 'Shorts', 'Live streams'][index],
+                    label: ['Videos', 'Shorts', 'Live Streams'][index],
                     value: Number(row.media_size),
                     text: sizeText(row),
                   };
@@ -213,7 +213,7 @@ export default function SettingsInfo() {
             action={
               <ToggleGroup
                 type="single"
-                aria-label="Order channels and series by"
+                aria-label="Order Channels and Series By"
                 value={sort}
                 onValueChange={value => {
                   if (!value) return;
@@ -274,7 +274,7 @@ export default function SettingsInfo() {
                 <Button variant="secondary" asChild>
                   <Link to={NewRoutes.Activity}>
                     <ArrowRight aria-hidden="true" />
-                    Open activity
+                    Open Activity
                   </Link>
                 </Button>
               )
@@ -282,9 +282,9 @@ export default function SettingsInfo() {
           >
             <dl className="grid grid-cols-2 gap-x-6 gap-y-2 text-sm sm:grid-cols-3">
               {[
-                ['Pending videos', data.download.pending_videos],
-                ['Pending shorts', data.download.pending_shorts],
-                ['Pending live streams', data.download.pending_streams],
+                ['Pending Videos', data.download.pending_videos],
+                ['Pending Shorts', data.download.pending_shorts],
+                ['Pending Live Streams', data.download.pending_streams],
                 ['Ignored', data.download.ignore],
               ].map(([label, value]) => (
                 <div key={String(label)}>

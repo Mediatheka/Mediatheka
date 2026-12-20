@@ -27,7 +27,7 @@ test('each item type is a pill with its label in its own chart colour, never cha
     for (const [type, label, colour] of [
       ['videos', 'Video', 'chart-5'],
       ['shorts', 'Short', 'chart-2'],
-      ['streams', 'Live stream', 'chart-1'],
+      ['streams', 'Live Stream', 'chart-1'],
       ['audiobook', 'Audiobook', 'chart-3'],
     ]) {
       const html = renderToStaticMarkup(createElement(TypeBadge, { type }));

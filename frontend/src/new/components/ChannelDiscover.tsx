@@ -48,7 +48,7 @@ export default function ChannelDiscover({ onChange }: { onChange: () => void }) 
   };
 
   return (
-    <section aria-label="Discover channels" className="space-y-2">
+    <section aria-label="Discover Channels" className="space-y-2">
       {error && <p role="alert">{error}</p>}
       {!items ? (
         <p>Loading channels…</p>

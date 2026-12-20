@@ -2,24 +2,24 @@ import { useSearchParams } from 'react-router-dom';
 
 export const channelSorts = [
   ['name', 'Name', 'asc'],
-  ['videos', 'Video count', 'desc'],
-  ['refreshed', 'Last refreshed', 'desc'],
+  ['videos', 'Video Count', 'desc'],
+  ['refreshed', 'Last Refreshed', 'desc'],
 ] as const;
 export const playlistSorts = [...channelSorts, ['channel', 'Channel', 'asc']] as const;
 export const videoSorts = [
   ['published', 'Published', 'desc'],
   ['downloaded', 'Downloaded', 'desc'],
   ['duration', 'Duration', 'desc'],
-  ['mediasize', 'File size', 'desc'],
+  ['mediasize', 'File Size', 'desc'],
   ['height', 'Resolution', 'desc'],
 ] as const;
 export const playlistVideoSorts = [
-  ['position', 'Playlist order', null],
+  ['position', 'Playlist Order', null],
   ['title', 'Title', 'asc'],
   ...videoSorts,
 ] as const;
 export const bookSorts = [
-  ['recent', 'Date added', 'desc'],
+  ['recent', 'Date Added', 'desc'],
   ['title', 'Title', 'asc'],
   ['author', 'Author', 'asc'],
   ['length', 'Length', 'desc'],

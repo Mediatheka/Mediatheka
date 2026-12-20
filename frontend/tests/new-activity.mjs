@@ -143,7 +143,7 @@ test('TaskItem shows every state by icon and text in the line, compact and full 
         const active = ['scheduled', 'waiting', 'running', 'stopping'].includes(state);
         if (active) {
           assert.match(html, /Last step/, where);
-          assert.match(html, /aria-label="Rescan filesystem progress"/, where);
+          assert.match(html, /aria-label="Rescan filesystem Progress"/, where);
           assert.match(html, /aria-valuenow="25"/, where);
           assert.equal(html.split('>25%<').length, 2, where);
           assert.doesNotMatch(html, /Result text/, where);
@@ -161,7 +161,7 @@ test('TaskItem shows every state by icon and text in the line, compact and full 
         // The row's own action sits at the end of the row in every form.
         assert.match(html, /Row action/, where);
         // Error details only in the full form.
-        assert.equal(/Error details/.test(html), detail === 'full' && !active, where);
+        assert.equal(/Error Details/.test(html), detail === 'full' && !active, where);
         if (detail === 'full' && active) assert.match(html, /First step\nLast step/, where);
         if (detail === 'compact') assert.doesNotMatch(html, /First step/, where);
       }
@@ -187,7 +187,7 @@ test('TaskItem shows every state by icon and text in the line, compact and full 
     assert.match(folded, /3 runs/);
     assert.match(
       folded,
-      /<details[^>]*><summary[^>]*>Earlier runs<\/summary>[\s\S]*An earlier run/,
+      /<details[^>]*><summary[^>]*>Earlier Runs<\/summary>[\s\S]*An earlier run/,
     );
   });
 });
@@ -222,8 +222,8 @@ test('the page shows History, Now and Queue in that order, for administrators on
         order,
       );
       assert.match(html, /History<span[^>]*text-destructive[^>]*> · 2 errors<\/span>/);
-      assert.doesNotMatch(html, /Add to queue/);
-      assert.match(html, /Check subscriptions now[\s\S]*Start download/);
+      assert.doesNotMatch(html, /Add to Queue/);
+      assert.match(html, /Check Subscriptions Now[\s\S]*Start Download/);
       assert.doesNotMatch(html, /Fast add/);
       // The queue lists tasks; a download run's videos open inside it.
       assert.match(html, /Loading queue…/);
@@ -240,12 +240,12 @@ test('open errors: administrators dismiss them, other accounts only see them', a
       assert.match(html, /Check subscriptions[\s\S]*Error: YouTube answered 429/);
       assert.match(html, /Downloading[\s\S]*Error: Disk full/);
       assert.match(html, /2 errors/);
-      const buttons = [...html.matchAll(/aria-label="Dismiss ([^"]+) error"/g)].map(m => m[1]);
+      const buttons = [...html.matchAll(/aria-label="Dismiss ([^"]+) Error"/g)].map(m => m[1]);
       assert.deepEqual(buttons, canDismiss ? ['Check subscriptions', 'Downloading'] : []);
       // The newest finished task follows the errors and opens the full history.
       assert.match(
         html,
-        /Disk full[\s\S]*Rescan filesystem[\s\S]*Added 3 videos[\s\S]*Show history/,
+        /Disk full[\s\S]*Rescan filesystem[\s\S]*Added 3 videos[\s\S]*Show History/,
       );
     }
     const quiet = inRouter(
@@ -285,12 +285,12 @@ test('the latest row shows the newest finished run that is not already an open e
     assert.equal(html.match(/disk full again/g).length, 1);
     assert.match(
       html,
-      /disk full again[\s\S]*Rescan filesystem[\s\S]*Added 3 videos[\s\S]*Show history/,
+      /disk full again[\s\S]*Rescan filesystem[\s\S]*Added 3 videos[\s\S]*Show History/,
     );
   });
 });
 
-test('Show history stays when every finished run is an open error', async () => {
+test('Show History stays when every finished run is an open error', async () => {
   await withServer(async (_, load) => {
     const { HistorySection } = await load('/src/new/pages/Activity.tsx');
     const failed = runs.finished[1][0];
@@ -302,7 +302,7 @@ test('Show history stays when every finished run is an open error', async () => 
       }),
     );
     assert.equal(html.match(/Error: disk full/g).length, 1);
-    assert.match(html, /<button[^>]*>.*Show history<\/button>/);
+    assert.match(html, /<button[^>]*>.*Show History<\/button>/);
     assert.doesNotMatch(html, /No finished tasks yet/);
   });
 });
@@ -387,13 +387,13 @@ test('Now lists only running tasks with Stop; a download run shows its videos', 
     );
     assert.match(starting, /0\/5 videos/);
     assert.doesNotMatch(closed, /videos done/);
-    assert.match(closed, /aria-expanded="false"[^>]*aria-label="Show videos of Downloading"/);
+    assert.match(closed, /aria-expanded="false"[^>]*aria-label="Show Videos of Downloading"/);
     assert.doesNotMatch(closed, /Loading videos/);
     // Open: one list of every video of the run, loaded in one request.
     const open = inRouter(
       createElement(NowSection, { runs: downloads, open: 'r1', onToggle: () => {} }),
     );
-    assert.match(open, /aria-expanded="true"[^>]*aria-label="Hide videos of Downloading"/);
+    assert.match(open, /aria-expanded="true"[^>]*aria-label="Hide Videos of Downloading"/);
     assert.match(open, /id="run-videos-r1"[\s\S]*Loading videos…/);
     assert.doesNotMatch(open, /Filter|Loading queue/);
     const empty = renderToStaticMarkup(
@@ -415,8 +415,8 @@ test('Queue lists only the runs that wait, in run order', async () => {
     );
     assert.doesNotMatch(html, /Scheduled|Channel checks|2026-12-11 16:00/);
     assert.deepEqual(
-      [...html.matchAll(/aria-label="(Show videos of [^"]+)"/g)].map(match => match[1]),
-      ['Show videos of Downloading'],
+      [...html.matchAll(/aria-label="(Show Videos of [^"]+)"/g)].map(match => match[1]),
+      ['Show Videos of Downloading'],
     );
     assert.doesNotMatch(html, /Loading videos…/);
     const open = inRouter(
@@ -443,8 +443,8 @@ test('Scheduled lists the next run of every scheduled task with a link to its sc
     );
     // The download run keeps its videos; it alone opens.
     assert.deepEqual(
-      [...html.matchAll(/aria-label="(Show videos of [^"]+)"/g)].map(match => match[1]),
-      ['Show videos of the next Downloading'],
+      [...html.matchAll(/aria-label="(Show Videos of [^"]+)"/g)].map(match => match[1]),
+      ['Show Videos of the Next Downloading'],
     );
     // Edit schedule opens the settings row of each schedule that has one, with the same icon.
     const links = [
@@ -455,7 +455,7 @@ test('Scheduled lists the next run of every scheduled task with a link to its sc
     assert.deepEqual(
       links.map(match => [
         match[1],
-        match[2].match(/Edit schedule<span class="sr-only">: ([^<]+)</)[1],
+        match[2].match(/Edit Schedule<span class="sr-only">: ([^<]+)</)[1],
       ]),
       [
         ['/settings/downloads/#schedule-channel_checks', 'Channel checks'],
@@ -495,7 +495,7 @@ test('the channel pass lists its due channels; an empty run or pass offers no li
     // Show channels sits before Edit schedule, like Show videos.
     assert.match(
       html,
-      /Channel checks[\s\S]*aria-expanded="false" aria-controls="run-channels-scheduled:channel_checks" aria-label="Show channels of Channel checks"[^>]*>[\s\S]*?Show channels<\/button><a[^>]*href="\/settings\/downloads\/#schedule-channel_checks"/,
+      /Channel checks[\s\S]*aria-expanded="false" aria-controls="run-channels-scheduled:channel_checks" aria-label="Show Channels of Channel checks"[^>]*>[\s\S]*?Show Channels<\/button><a[^>]*href="\/settings\/downloads\/#schedule-channel_checks"/,
     );
     assert.doesNotMatch(html, /Loading channels…/);
     const open = inRouter(
@@ -505,7 +505,7 @@ test('the channel pass lists its due channels; an empty run or pass offers no li
         onToggle: () => {},
       }),
     );
-    assert.match(open, /aria-label="Hide channels of Channel checks"/);
+    assert.match(open, /aria-label="Hide Channels of Channel checks"/);
     assert.match(open, /id="run-channels-scheduled:channel_checks"[\s\S]*Loading channels…/);
     // One list open at a time: the download run's videos stay closed.
     assert.doesNotMatch(open, /Loading videos…/);
@@ -531,7 +531,7 @@ test('the channel pass lists its due channels; an empty run or pass offers no li
       [NowSection, 'r1'],
     ]) {
       const empty = inRouter(createElement(section, { runs: none, open: id, onToggle: () => {} }));
-      assert.doesNotMatch(empty, /Show videos|Hide videos|Show channels|Hide channels/, id);
+      assert.doesNotMatch(empty, /Show Videos|Hide Videos|Show Channels|Hide Channels/, id);
       assert.doesNotMatch(empty, /Loading videos|Loading channels/, id);
     }
     assert.match(
@@ -561,7 +561,7 @@ test('the channel pass lists its due channels; an empty run or pass offers no li
   });
 });
 
-test('the settings row of a schedule carries the anchor Edit schedule links to', async () => {
+test('the settings row of a schedule carries the anchor Edit Schedule links to', async () => {
   await withServer(async (_, load) => {
     const { TaskScheduleRow } = await load('/src/new/components/ScheduleRow.tsx');
     const { scheduleSettingsPath } = await load('/src/new/lib/taskRuns.ts');
@@ -647,7 +647,7 @@ test('an open download run lists every video in one list, without filter or page
       /Title done1[\s\S]*Finished[\s\S]*Title done2[\s\S]*Failed[\s\S]*Video unavailable[\s\S]*Title next0[\s\S]*Waiting[\s\S]*Title next29/,
     );
     // Each video still to come keeps its actions; nothing filters or pages the run.
-    assert.match(html, /Download now/);
+    assert.match(html, /Download Now/);
     assert.doesNotMatch(html, /Filter|Previous|Next<|Page \d/);
     assert.match(
       inRouter(createElement(RunVideoList, { done: [], pending: [], refresh: () => {} })),
@@ -827,7 +827,7 @@ test('administrators retry a failed run from History', async () => {
   });
 });
 
-test('the add to queue dialog sends links with Re-download and Download right away', async () => {
+test('the Add to Queue dialog sends links with Re-Download and Download Right Away', async () => {
   await withServer(async (_, load) => {
     const { AddToQueueForm } = await load('/src/new/components/AddMedia.tsx');
     const { queueRequest, libraryKind } = await load('/src/new/lib/download.ts');
@@ -844,10 +844,10 @@ test('the add to queue dialog sends links with Re-download and Download right aw
     const html = renderToStaticMarkup(
       createElement(AddToQueueForm, { pending: false, onSubmit: async () => true }),
     );
-    assert.match(html, /<textarea[^>]*aria-label="Video, channel, or playlist URLs"/);
-    assert.match(html, /Re-download[\s\S]*Download right away/);
-    assert.doesNotMatch(html, /Fast add|Auto download/);
-    assert.match(html, /<button[^>]*type="submit" disabled=""[^>]*>.*Add to queue<\/button>/);
+    assert.match(html, /<textarea[^>]*aria-label="Video, Channel, or Playlist URLs"/);
+    assert.match(html, /Re-Download[\s\S]*Download Right Away/);
+    assert.doesNotMatch(html, /Fast add|Auto Download/);
+    assert.match(html, /<button[^>]*type="submit" disabled=""[^>]*>.*Add to Queue<\/button>/);
     assert.deepEqual(queueRequest('  https://youtu.be/a\nb  ', true, false), {
       youtubeIdStrings: 'https://youtu.be/a\nb',
       flat: false,

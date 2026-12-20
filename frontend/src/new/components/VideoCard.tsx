@@ -1,3 +1,4 @@
+import { playlistActions } from './playlistActions';
 import { PlayOverlay } from './PlaybackControl';
 import { useContext, useId, useState } from 'react';
 import {
@@ -39,17 +40,6 @@ const playlistIcons = {
   bottom: <ArrowDownToLine aria-hidden="true" />,
   remove: <ListX aria-hidden="true" />,
 };
-
-const playlistActions = {
-  top: { label: 'Move top', failure: 'Could not move the video to the top of the playlist.' },
-  up: { label: 'Move up', failure: 'Could not move the video up in the playlist.' },
-  down: { label: 'Move down', failure: 'Could not move the video down in the playlist.' },
-  bottom: {
-    label: 'Move bottom',
-    failure: 'Could not move the video to the bottom of the playlist.',
-  },
-  remove: { label: 'Remove', failure: 'Could not remove the video from the playlist.' },
-} as const;
 
 export default function VideoCard({
   video,
@@ -234,7 +224,7 @@ export default function VideoCard({
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground tabular-nums">
           {video.player.duration > 0 && (
             <ProgressPie
-              aria-label={`Watch progress for ${video.title}`}
+              aria-label={`Watch Progress for ${video.title}`}
               aria-valuetext={`${duration(video.player.position)} / ${duration(video.player.duration)}`}
               value={progress(video.player.position, video.player.duration)}
             />

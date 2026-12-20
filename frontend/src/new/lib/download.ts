@@ -3,10 +3,10 @@ import humanFileSize, { humanRate } from '../../functions/humanFileSize.ts';
 // Why an ignored row is ignored; absent means the user ignored it.
 type IgnoreReason = 'rolling_window' | 'members_only' | 'title_filter' | 'global_title_filter';
 const IGNORE_LABELS: Record<IgnoreReason, string> = {
-  rolling_window: 'Ignored by rolling window',
-  members_only: 'Members-only',
-  title_filter: 'Ignored by channel filter',
-  global_title_filter: 'Ignored by global filter',
+  rolling_window: 'Ignored by Rolling Window',
+  members_only: 'Members-Only',
+  title_filter: 'Ignored by Channel Filter',
+  global_title_filter: 'Ignored by Global Filter',
 };
 
 /** A reason as the server filters and counts it: none is a person's decision or a row from before reasons. */

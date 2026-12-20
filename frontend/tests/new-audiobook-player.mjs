@@ -236,18 +236,18 @@ test('the player bar names every control and links back to the book', async () =
         createElement(PlayerBar, { book: fall, start: { index: 0, time: 150 } }),
       ),
     );
-    assert.match(html, /<section aria-label="Audiobook player"/);
+    assert.match(html, /<section aria-label="Audiobook Player"/);
     assert.match(html, /href="\/audiobooks\/\?book=1"[^>]*>Fall of Civilizations</);
     assert.match(html, /Paul Cooper · Part 1 of 4 · Theseus/);
     for (const label of [
-      'Previous chapter',
-      'Back 30 seconds',
+      'Previous Chapter',
+      'Back 30 Seconds',
       'Play',
-      'Forward 30 seconds',
-      'Next chapter',
+      'Forward 30 Seconds',
+      'Next Chapter',
       'Speed',
       'Chapter',
-      'Close player',
+      'Close Player',
     ])
       assert.match(html, new RegExp(`aria-label="${label}"`), label);
     assert.match(html, /aria-label="Position in Part 1"[^>]*aria-valuetext="0:02:30 of 0:10:00"/);
@@ -262,8 +262,8 @@ test('the player bar names every control and links back to the book', async () =
         createElement(PlayerBar, { book: fall, start: { index: 1, time: 0 } }),
       ),
     );
-    assert.match(second, /aria-label="Previous part"/);
-    assert.match(second, /aria-label="Next part"[^>]*disabled=""/);
+    assert.match(second, /aria-label="Previous Part"/);
+    assert.match(second, /aria-label="Next Part"[^>]*disabled=""/);
     assert.doesNotMatch(second, /aria-label="Chapter"/);
   } finally {
     await server.close();

@@ -49,16 +49,16 @@ try {
   await page.waitForURL(origin + '/audiobooks/library/');
 
   const dialog = page.getByRole('dialog');
-  const mediaType = dialog.getByRole('combobox', { name: 'Media type' });
+  const mediaType = dialog.getByRole('combobox', { name: 'Media Type' });
   for (const [action, target] of [
-    ['Add media', mediaType],
+    ['Add Media', mediaType],
     ['Menu', close(dialog)],
     ['Search', input],
   ]) {
     const trigger = page.getByRole('button', { name: action, exact: true });
     await trigger.click();
     await focused(target);
-    if (action === 'Add media') assert.equal(await mediaType.inputValue(), 'audiobook');
+    if (action === 'Add Media') assert.equal(await mediaType.inputValue(), 'audiobook');
     assert.equal(page.url(), origin + '/audiobooks/library/');
     await painted();
     await page.keyboard.press('Escape');
@@ -76,7 +76,21 @@ try {
   await channel.getByRole('link', { name: 'About' }).waitFor();
   assert.equal(await section.locator('[aria-current="true"]').innerText(), 'Channels');
   assert.equal(await channel.locator('[aria-current="page"]').innerText(), 'About');
+  assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
+  assert.ok(
+    await channel.evaluate(row => {
+      row.scrollLeft = row.scrollWidth;
+      return row.scrollLeft > 0;
+    }),
+    'long channel navigation scrolls within its own row',
+  );
   for (const row of [section, channel]) {
+    const underline = await row.locator('[aria-current]').evaluate(link => {
+      const style = getComputedStyle(link);
+      return [style.borderBottomWidth, style.borderBottomColor];
+    });
+    assert.equal(underline[0], '2px');
+    assert.notEqual(underline[1], 'rgba(0, 0, 0, 0)');
     const box = await row.boundingBox();
     assert.ok(box.height <= 48 && box.x >= 0 && box.x + box.width <= 390);
   }
@@ -95,7 +109,7 @@ try {
       await input.fill('Local fixture video');
       await search.getByText('Local fixture video', { exact: true }).first().click();
     } else {
-      if (path.startsWith('/playlist/')) await page.getByText(/All playlist entries/).click();
+      if (path.startsWith('/playlist/')) await page.getByText(/All Playlist Entries/).click();
       await videoLink.click();
     }
     // Without a Back button to wait for, the video page must be reached before going back.
@@ -131,8 +145,8 @@ try {
   await page.goto(origin + '/videos/');
   const header = page.locator('header').first();
   const trigger = header.getByRole('button', { name: 'Search', exact: true });
-  const add = header.getByRole('button', { name: 'Add media', exact: true });
-  const openPage = search.getByRole('button', { name: 'Open search page' });
+  const add = header.getByRole('button', { name: 'Add Media', exact: true });
+  const openPage = search.getByRole('button', { name: 'Open Search Page' });
   for (const width of [320, 390, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await trigger.waitFor();

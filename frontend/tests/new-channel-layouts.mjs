@@ -107,7 +107,7 @@ test('channel directory renders distinct compact saved views', async t => {
       const html = render('table');
       assert.match(html, /<table/);
       assert.doesNotMatch(html, /Subscribers/);
-      assert.match(html, /<button[^>]*title="Sort by Last refreshed"[^>]*>Last refreshed</);
+      assert.match(html, /<button[^>]*title="Sort by Last Refreshed"[^>]*>Last Refreshed</);
       assert.equal((html.match(/<tr\b/g) ?? []).length, 13);
     });
     await t.test('every channel shows Follow or Unfollow from its own follow state', () => {

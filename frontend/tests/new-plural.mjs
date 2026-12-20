@@ -97,7 +97,7 @@ test('a schedule setting names its unit by the saved value', async () => {
     const unit = days =>
       renderToStaticMarkup(
         createElement(TaskScheduleRow, {
-          label: 'Refresh channels and playlists',
+          label: 'Refresh Channels and Playlists',
           name: 'check_reindex',
           tasks: [
             {
@@ -109,7 +109,7 @@ test('a schedule setting names its unit by the saved value', async () => {
               last_done_at: null,
             },
           ],
-          config: { key: 'days', label: 'Refresh after days', unit: ['day', 'days'] },
+          config: { key: 'days', label: 'Refresh after Days', unit: ['day', 'days'] },
           zone: 'UTC',
           reload: () => {},
         }),

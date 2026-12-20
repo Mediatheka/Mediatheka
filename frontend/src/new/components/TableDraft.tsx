@@ -55,7 +55,7 @@ function activityActions(state: ActivityState, change: (next: ActivityState) => 
     case 'Downloaded':
       return null;
     case 'Ignored':
-      return <Action label="Add to queue" icon={ListPlus} onClick={() => change('Waiting')} />;
+      return <Action label="Add to Queue" icon={ListPlus} onClick={() => change('Waiting')} />;
     case 'Failed':
       return <Action label="Retry" icon={RotateCw} onClick={() => change('Waiting')} />;
     default:
@@ -63,7 +63,7 @@ function activityActions(state: ActivityState, change: (next: ActivityState) => 
         <>
           <Action label="Ignore" icon={EyeOff} onClick={() => change('Ignored')} />
           {state === 'Waiting' && (
-            <Action label="Download now" icon={Download} onClick={() => change('Running')} />
+            <Action label="Download Now" icon={Download} onClick={() => change('Running')} />
           )}
         </>
       );
@@ -97,7 +97,7 @@ export function ActivityDraft({ videos }: { videos: VideoType[] }) {
         Sample download states and progress. Changes stay in this preview.
       </p>
       <label className="flex flex-wrap items-center gap-2 text-sm font-medium">
-        Selected video state
+        Selected Video State
         <NativeSelect
           value={states[0]}
           onChange={event => setStates([event.target.value as ActivityState, ...states.slice(1)])}
@@ -108,7 +108,7 @@ export function ActivityDraft({ videos }: { videos: VideoType[] }) {
         </NativeSelect>
       </label>
       <label id="progress" className="flex scroll-mt-24 items-center gap-3 text-sm font-medium">
-        Download progress
+        Download Progress
         <input
           type="range"
           min="0"
@@ -168,7 +168,7 @@ export function ActivityDraft({ videos }: { videos: VideoType[] }) {
                         <div className="flex items-center gap-2">
                           {grid && activityBadge(state)}
                           {state === 'Running' && (
-                            <ProgressPie aria-label="Download progress" value={sample} />
+                            <ProgressPie aria-label="Download Progress" value={sample} />
                           )}
                           {actions && (
                             <div
@@ -217,7 +217,7 @@ export function ActivityDraft({ videos }: { videos: VideoType[] }) {
                   progress === undefined ? (
                     '—'
                   ) : (
-                    <ProgressPie aria-label="Download progress" value={progress} />
+                    <ProgressPie aria-label="Download Progress" value={progress} />
                   ),
                   state === 'Running' ? 'Downloading' : '',
                   progress,

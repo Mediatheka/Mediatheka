@@ -36,7 +36,7 @@ function ProposalForm({
   const [draft, setDraft] = useState<DetailsDraft>(() => draftOf(proposal.details));
   const [partOrder, setPartOrder] = useState<PartOrder>(proposal.part_order);
   const [follow, setFollow] = useState(false);
-  const row = useRowSave('Add audiobook');
+  const row = useRowSave('Add Audiobook');
   const playlist = proposal.source_kind === 'playlist';
   // Shown and named in reading order; the request keeps the source's order.
   const reading = partOrder === 'reversed' ? [...proposal.parts].reverse() : proposal.parts;
@@ -44,7 +44,7 @@ function ProposalForm({
   return (
     <form
       className="space-y-4"
-      aria-label="Proposed audiobook"
+      aria-label="Proposed Audiobook"
       onSubmit={event => {
         event.preventDefault();
         void row.run(async () =>
@@ -71,7 +71,7 @@ function ProposalForm({
         <div className="space-y-3 rounded-md border p-3">
           <div className="flex items-center justify-between gap-3">
             <label htmlFor="add-follow">
-              <span className="block font-medium">Add new videos from the playlist</span>
+              <span className="block font-medium">Add New Videos from the Playlist</span>
               <span className="text-sm text-muted-foreground">
                 They become new parts at the end of the book.
               </span>
@@ -80,14 +80,14 @@ function ProposalForm({
           </div>
           <div className="flex flex-wrap items-center justify-between gap-3">
             <label htmlFor="add-order" className="font-medium">
-              Part order
+              Part Order
             </label>
             <NativeSelect
               id="add-order"
               value={partOrder}
               onChange={event => setPartOrder(event.target.value as PartOrder)}
             >
-              <option value="playlist">As in the playlist</option>
+              <option value="playlist">As in the Playlist</option>
               <option value="reversed">Reversed (playlist lists newest first)</option>
             </NativeSelect>
           </div>
@@ -171,7 +171,7 @@ export function AudiobookAddForm({
   onCreated: (book: BookDetail) => void;
 }) {
   const { links, setLinks, look, proposal, version, row } = useLookup(
-    'Look up',
+    'Look Up',
     undefined,
     initialLinks,
   );
@@ -186,7 +186,7 @@ export function AudiobookAddForm({
       >
         <Textarea
           rows={5}
-          aria-label="YouTube links"
+          aria-label="YouTube Links"
           placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.youtube.com/watch?v=…'}
           value={links}
           onChange={event => setLinks(event.target.value)}
@@ -196,7 +196,7 @@ export function AudiobookAddForm({
           variant={proposal ? 'secondary' : 'default'}
           disabled={!links.trim() || row.state.phase === 'saving'}
         >
-          <Search aria-hidden="true" /> Look up
+          <Search aria-hidden="true" /> Look Up
         </Button>
         {row.state.phase === 'saving' && (
           <p role="status" className="text-sm text-muted-foreground">

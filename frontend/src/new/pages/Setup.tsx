@@ -218,7 +218,7 @@ export default function Setup() {
                 className="underline"
                 onClick={() => void refresh(state === null)}
               >
-                Try again
+                Try Again
               </button>
             </div>
           )}

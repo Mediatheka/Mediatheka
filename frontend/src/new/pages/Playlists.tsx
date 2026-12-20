@@ -55,11 +55,11 @@ export default function Playlists({ preview }: { preview?: { limit: number } } =
       <ContentHeading title="Playlists" count={list.total}>
         {isAdmin && (
           <AdminFormDialog
-            trigger="New playlist"
+            trigger="New Playlist"
             icon={Plus}
             title="New Playlist"
             description="Create a custom playlist and add videos to it from their pages."
-            label="Playlist name"
+            label="Playlist Name"
             submit="Create"
             pendingSubmit="Creating…"
             failure="Could not create the playlist"

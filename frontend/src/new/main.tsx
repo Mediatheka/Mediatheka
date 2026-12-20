@@ -169,7 +169,7 @@ function App() {
   return (
     <>
       <a className="sr-only focus:not-sr-only focus:block focus:p-2" href="#main">
-        Skip to content
+        Skip to Content
       </a>
       <header className="border-b">
         <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-2 py-2 sm:px-4">

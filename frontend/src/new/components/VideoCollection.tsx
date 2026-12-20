@@ -13,6 +13,7 @@ import { videoRow } from './contentRows';
 import updateWatchedState from '../../api/actions/updateWatchedState';
 import { Circle, CircleCheck } from 'lucide-react';
 import VideoCard from './VideoCard';
+import { playlistActions } from './playlistActions';
 import { Collection, CollectionItem } from './Collection';
 import { errorMessage, assertResponse } from '../videoMetadata';
 import { Button } from '../ui/button';
@@ -207,8 +208,8 @@ export function VideoCollection({
                       variant={direction === 'remove' ? 'destructive' : 'secondary'}
                       size="icon-sm"
                       disabled={pending}
-                      aria-label={direction === 'remove' ? 'Remove' : 'Move ' + direction}
-                      title={direction === 'remove' ? 'Remove' : 'Move ' + direction}
+                      aria-label={playlistActions[direction].label}
+                      title={playlistActions[direction].label}
                       onClick={() => void reorderVideo(video, direction)}
                     >
                       {playlistIcons[direction]}

@@ -9,11 +9,11 @@ import { Switch } from '../ui/switch';
 import { SettingsGroup, SettingsRow, TextField } from './SettingsRows';
 
 function DefaultPreset({ preset, keepLatest }: { preset: string; keepLatest: number }) {
-  const row = useRowSave('Default preset');
-  const keep = useRowSave('Videos to keep');
+  const row = useRowSave('Default Preset');
+  const keep = useRowSave('Videos to Keep');
   return (
     <SettingsRow
-      label="Default preset"
+      label="Default Preset"
       htmlFor="default-preset"
       help="New subscriptions without an explicit choice get this preset. Existing subscriptions keep theirs."
       states={[row.state, keep.state]}
@@ -37,7 +37,7 @@ function DefaultPreset({ preset, keepLatest }: { preset: string; keepLatest: num
             stand in for it; it shows as No default and stays stored until another is chosen. */}
         {!(preset in PRESET_LABELS) && (
           <option value={preset} disabled>
-            No default
+            No Default
           </option>
         )}
       </NativeSelect>
@@ -45,7 +45,7 @@ function DefaultPreset({ preset, keepLatest }: { preset: string; keepLatest: num
         <>
           <TextField
             id="default-keep-latest"
-            label="Videos to keep"
+            label="Videos to Keep"
             numeric
             row={keep}
             value={String(keepLatest)}
@@ -72,7 +72,7 @@ function UploadType({
   value: number | null;
 }) {
   const toggle = useRowSave(label);
-  const size = useRowSave(`${label} per check`);
+  const size = useRowSave(`${label} per Check`);
   const [lastSize, setLastSize] = useState<number | null>(value === 0 ? DEFAULT_PER_CHECK : value);
   const on = value !== 0;
   const save = (next: number | null) => saveApplicationSetting('subscriptions', name, next);
@@ -83,7 +83,7 @@ function UploadType({
           newest
           <TextField
             id={`${name}-count`}
-            label={`Newest ${label.toLowerCase()} per check`}
+            label={`Newest ${label} per Check`}
             numeric
             row={size}
             className="w-16"
@@ -128,7 +128,7 @@ export function SubscriptionSettings({
       >
         <UploadType label="Videos" name="channel_size" value={subscriptions.channel_size} />
         <UploadType
-          label="Live streams"
+          label="Live Streams"
           name="live_channel_size"
           value={subscriptions.live_channel_size}
         />

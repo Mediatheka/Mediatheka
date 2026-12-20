@@ -54,7 +54,7 @@ async function samples() {
 export const loader = samples;
 
 // Let reviewers inspect the sort options without saving account preferences.
-const previewControls = '[data-collection-search], select[aria-label="Sort by"]';
+const previewControls = '[data-collection-search], select[aria-label="Sort By"]';
 function previewRoot(root: HTMLDivElement | null) {
   if (!root) return;
   const restrict = (parent: Element) => {

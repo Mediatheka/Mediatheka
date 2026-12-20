@@ -167,7 +167,7 @@ test('the header LED and its popover name the state and offer one action', async
     assert.equal(focused, 2);
     lib.recoverFocus(null, body);
     const trigger = renderToStaticMarkup(createElement(ExtensionIndicator));
-    assert.match(trigger, /aria-label="Browser extension: checking"/);
+    assert.match(trigger, /aria-label="Browser Extension: checking"/);
     assert.match(trigger, /aria-haspopup="dialog"/);
     assert.match(trigger, /data-led="checking"/);
 
@@ -192,19 +192,19 @@ test('the header LED and its popover name the state and offer one action', async
       assert.ok(html.includes('href="' + releases + '"'));
       assert.match(html, /rel="noreferrer"/);
     }
-    assert.match(missing, /Set up Mediatheka for (<!-- -->)?Firefox/);
+    assert.match(missing, /Set Up Mediatheka for (<!-- -->)?Firefox/);
     assert.match(missing, /browser toolbar.*Connect or Retry/s);
-    assert.match(missing, /Check again/);
-    assert.doesNotMatch(missing, /Connect extension/);
+    assert.match(missing, /Check Again/);
+    assert.doesNotMatch(missing, /Connect Extension/);
     assert.match(panel('missing', 'Safari/605.1.15'), /desktop browser/);
     assert.doesNotMatch(panel('missing', 'Safari/605.1.15'), /href=/);
     const macSafari = panel('missing', 'Mozilla/5.0 (Macintosh) Version/18.2 Safari/605.1.15');
-    assert.match(macSafari, /Set up Mediatheka for (<!-- -->)?Safari/);
+    assert.match(macSafari, /Set Up Mediatheka for (<!-- -->)?Safari/);
     assert.match(macSafari, /Safari settings/);
     assert.match(macSafari, /#chrome-and-safari-development-builds/);
     assert.ok(!macSafari.includes(releases));
     const available = panel('available');
-    assert.match(available, />Connect extension</);
+    assert.match(available, />Connect Extension</);
     assert.match(available, /active server for YouTube/);
     assert.match(
       available,
@@ -213,7 +213,7 @@ test('the header LED and its popover name the state and offer one action', async
     assert.doesNotMatch(available, /href=/);
     assert.match(panel('pending'), /aria-disabled="true"[^>]*>.*Waiting for confirmation…/);
     for (const view of ['error', 'timeout', 'cancelled'])
-      assert.match(panel(view), />Try again</, view);
+      assert.match(panel(view), />Try Again</, view);
     // Lost site access fails every retry, so failures also point to the toolbar recovery.
     const toolbar =
       /If site access changed, open Mediatheka in the browser toolbar and choose Connect or\s+Retry\./;

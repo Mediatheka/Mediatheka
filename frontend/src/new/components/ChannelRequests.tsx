@@ -63,7 +63,7 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
   };
 
   return (
-    <section aria-label="Request a channel" className="space-y-2">
+    <section aria-label="Request a Channel" className="space-y-2">
       <form
         className="flex flex-wrap items-end gap-2"
         onSubmit={e => {
@@ -72,7 +72,7 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
         }}
       >
         <label className="text-sm">
-          Request a channel
+          Request a Channel
           <Input
             className="w-80 max-w-full"
             value={url}
@@ -83,13 +83,13 @@ export function ChannelRequestForm({ onChange }: { onChange: () => void }) {
         </label>
         <Button disabled={pending || !url.trim()}>
           <Send aria-hidden="true" />
-          {pending ? 'Working…' : 'Request channel'}
+          {pending ? 'Working…' : 'Request Channel'}
         </Button>
       </form>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {items && items.length > 0 && (
-        <ul aria-label="Your channel requests" className="divide-y rounded-xl border">
+        <ul aria-label="Your Channel Requests" className="divide-y rounded-xl border">
           {items.map(item => (
             <li key={item.id} className="flex flex-wrap items-center gap-2 p-2 text-sm">
               <span className="min-w-0 flex-1 truncate">{item.url}</span>
@@ -130,7 +130,7 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
 
   if (!items?.length && !error) return null;
   return (
-    <section aria-label="Pending channel requests" className="space-y-2">
+    <section aria-label="Pending Channel Requests" className="space-y-2">
       <h2 className="text-lg font-semibold">Channel Requests</h2>
       {error && <p role="alert">{error}</p>}
       <ul className="divide-y rounded-xl border">

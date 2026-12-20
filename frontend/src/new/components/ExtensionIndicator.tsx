@@ -66,7 +66,7 @@ const copy: Record<ExtensionView, { label: string; detail: string; led: string }
 };
 
 function extensionLabel(view: ExtensionView) {
-  return `Browser extension: ${copy[view].label}`;
+  return `Browser Extension: ${copy[view].label}`;
 }
 
 /** The popover body for one state. @public Rendered by new-browser-extension.mjs. */
@@ -126,8 +126,8 @@ export function ExtensionPanel({
             {waiting
               ? 'Waiting for confirmation…'
               : view === 'available'
-                ? 'Connect extension'
-                : 'Try again'}
+                ? 'Connect Extension'
+                : 'Try Again'}
           </Button>
         </>
       )}
@@ -136,7 +136,7 @@ export function ExtensionPanel({
           {setup ? (
             <details className="text-sm">
               <summary className="cursor-pointer font-medium">
-                Set up Mediatheka for {setup.browser}
+                Set Up Mediatheka for {setup.browser}
               </summary>
               <p className="mt-2">{setup.instructions}</p>
               <a
@@ -157,7 +157,7 @@ export function ExtensionPanel({
           </p>
           <Button variant="secondary" className="w-full" onClick={onCheck}>
             <RotateCcw aria-hidden="true" />
-            Check again
+            Check Again
           </Button>
         </>
       )}

@@ -117,7 +117,7 @@ export default function Login() {
                 }}
               >
                 <RotateCcw aria-hidden="true" />
-                Retry connection
+                Retry Connection
               </Button>
               <p className="text-sm text-muted-foreground">
                 Verify APP_HOST matches {window.location.origin} and PostgreSQL is reachable.
@@ -144,7 +144,7 @@ export default function Login() {
           {authOptions?.oidc_enabled && authOptions.oidc_login_url === '/api/user/oidc/login/' && (
             <Button asChild className="mb-4">
               <a href={`${authOptions.oidc_login_url}?next=${encodeURIComponent(returnTo)}`}>
-                <LogIn aria-hidden="true" /> Sign in with single sign-on
+                <LogIn aria-hidden="true" /> Sign in with Single Sign-On
               </a>
             </Button>
           )}
@@ -180,12 +180,12 @@ export default function Login() {
                   checked={remember}
                   onCheckedChange={value => setRemember(value === true)}
                 />
-                <Label htmlFor="remember">Remember me</Label>
+                <Label htmlFor="remember">Remember Me</Label>
               </div>
               {feedback}
               <Button variant="default" type="submit" disabled={busy || checking}>
                 <LogIn aria-hidden="true" />
-                {busy ? 'Signing in…' : 'Sign in'}
+                {busy ? 'Signing in…' : 'Sign In'}
               </Button>
             </form>
           ) : (

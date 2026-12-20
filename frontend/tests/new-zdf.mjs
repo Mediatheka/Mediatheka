@@ -317,7 +317,7 @@ function configurationTree(sources, props) {
   return find(exports.ChannelConfiguration(props));
 }
 
-test('a ZDF show has an Audio description switch, off by default, for its future downloads', async () => {
+test('a ZDF show has an Audio Description switch, off by default, for its future downloads', async () => {
   await withServer(async load => {
     const sources = await load('/src/new/lib/sources.ts');
     const { ChannelConfiguration } = await load('/src/new/components/ChannelConfiguration.tsx');
@@ -334,7 +334,7 @@ test('a ZDF show has an Audio description switch, off by default, for its future
     const show = page(zdfShow());
     assert.match(
       show,
-      /<label[^>]*for="channel-audio-description"[^>]*>Audio description<\/label>/,
+      /<label[^>]*for="channel-audio-description"[^>]*>Audio Description<\/label>/,
     );
     assert.match(
       show,
@@ -359,7 +359,7 @@ test('a ZDF show has an Audio description switch, off by default, for its future
       return true;
     };
     const control = configurationTree(sources, { ...props(zdfShow()), overwrite });
-    assert.equal(control.props.label, 'Audio description');
+    assert.equal(control.props.label, 'Audio Description');
     assert.equal(control.props.checked, false);
     // The row's help says what it changes and when.
     assert.match(

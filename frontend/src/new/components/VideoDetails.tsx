@@ -69,7 +69,7 @@ export default function VideoDetails({
     resolution ? `${resolution.width}×${resolution.height}` : undefined,
   ].filter(Boolean);
   return (
-    <section className="space-y-3" aria-label="Video details">
+    <section className="space-y-3" aria-label="Video Details">
       <div className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center sm:justify-between">
         <h1 className="text-xl font-bold tracking-tight [overflow-wrap:anywhere] md:text-2xl">
           {video.title}
@@ -85,7 +85,7 @@ export default function VideoDetails({
           <div className="flex items-center gap-3">
             <Link
               to={Routes.Owner(channel.channel_id, video.kind)}
-              aria-label={`${channel.channel_name} ${profile.noun}`}
+              aria-label={`${channel.channel_name} ${capitalizeFirstLetter(profile.noun)}`}
               className="shrink-0"
             >
               <img
@@ -162,7 +162,7 @@ export default function VideoDetails({
             {!!video.streams?.length && (
               <Popover>
                 <PopoverTrigger asChild>
-                  <Button variant="ghost" size="icon-xs" aria-label="Technical details">
+                  <Button variant="ghost" size="icon-xs" aria-label="Technical Details">
                     <Info />
                   </Button>
                 </PopoverTrigger>
@@ -232,7 +232,7 @@ export default function VideoDetails({
                 </dd>
                 {!!video.subtitle_failures?.length && (
                   <>
-                    <dt>Missing subtitles</dt>
+                    <dt>Missing Subtitles</dt>
                     <dd>{video.subtitle_failures.join(', ')}</dd>
                   </>
                 )}
@@ -247,7 +247,7 @@ export default function VideoDetails({
             onClick={() => setExpanded(!expanded)}
           >
             {expanded ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-            {expanded ? 'Show less' : 'Show more'}
+            {expanded ? 'Show Less' : 'Show More'}
           </Button>
         </div>
       </div>

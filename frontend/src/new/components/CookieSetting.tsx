@@ -39,7 +39,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
         <Button
           // Replacing overwrites the stored credential, so that flow is destructive; adding is not.
           variant={replace ? 'destructive' : 'secondary'}
-          aria-label={`${replace ? 'Replace' : 'Add'} cookie`}
+          aria-label={`${replace ? 'Replace' : 'Add'} Cookie`}
         >
           {replace ? <Replace aria-hidden="true" /> : <Plus aria-hidden="true" />}
           {replace ? 'Replace' : 'Add'}…
@@ -77,7 +77,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
           }}
         >
           <Textarea
-            aria-label="Netscape cookie file"
+            aria-label="Netscape Cookie File"
             className={`font-mono ${shown ? '' : '[-webkit-text-security:disc]'}`}
             autoComplete="off"
             spellCheck={false}
@@ -93,7 +93,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
           <DialogFooter>
             <Button type="button" variant="secondary" onClick={() => setShown(!shown)}>
               {shown ? <EyeOff aria-hidden="true" /> : <Eye aria-hidden="true" />}
-              {shown ? 'Hide text' : 'Show text'}
+              {shown ? 'Hide Text' : 'Show Text'}
             </Button>
             <Button
               type="submit"
@@ -101,7 +101,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
               disabled={pending || !draft.trim()}
             >
               {replace ? <Replace aria-hidden="true" /> : <Save aria-hidden="true" />}
-              {pending ? 'Saving…' : replace ? 'Replace cookie' : 'Save cookie'}
+              {pending ? 'Saving…' : replace ? 'Replace Cookie' : 'Save Cookie'}
             </Button>
           </DialogFooter>
         </form>
@@ -118,7 +118,7 @@ function cookieDetail(cookie: CookieStateType) {
 
 export function CookieSetting() {
   const { confirm, dialog } = useConfirm();
-  const row = useRowSave('YouTube cookie');
+  const row = useRowSave('YouTube Cookie');
   const [cookie, setCookie] = useState<CookieStateType>();
   const [error, setError] = useState('');
   const [revision, setRevision] = useState(0);
@@ -141,13 +141,13 @@ export function CookieSetting() {
   if (error || !cookie) return <SettingsLoad name="cookie status" error={error} retry={reload} />;
   const busy = row.state.phase === 'saving';
   return (
-    <SettingsRow label="YouTube cookie" detail={cookieDetail(cookie)} states={[row.state]}>
+    <SettingsRow label="YouTube Cookie" detail={cookieDetail(cookie)} states={[row.state]}>
       {dialog}
       {cookie.cookie_enabled && (
         <>
           <Button
             variant="secondary"
-            aria-label="Validate cookie"
+            aria-label="Validate Cookie"
             disabled={busy}
             onClick={async () => {
               await row.run(() => requestJson(endpoint, { method: 'POST' }), 'Checked');
@@ -159,7 +159,7 @@ export function CookieSetting() {
           </Button>
           <Button
             variant="destructive"
-            aria-label="Revoke cookie"
+            aria-label="Revoke Cookie"
             disabled={busy}
             onClick={async () => {
               if (

@@ -84,7 +84,7 @@ export function InterfaceSettings() {
       {userConfig.paging && (
         <TextSetting
           id="page-size"
-          label="Items per page"
+          label="Items per Page"
           numeric
           value={String(userConfig.page_size)}
           parse={pageSizePayload}
@@ -115,13 +115,13 @@ export function PlaybackSettings() {
       />
       <SwitchSetting
         id="theater-mode"
-        label="Theater mode by default"
+        label="Theater Mode by Default"
         checked={userConfig.theater_mode}
         onSave={async theater_mode => setUserConfig(await saveUserSettings({ theater_mode }))}
       />
       <SelectSetting
         id="playback-speed"
-        label="Default playback speed"
+        label="Default Playback Speed"
         value={String(userConfig.playback_speed)}
         options={speedOptions}
         onSave={async value =>

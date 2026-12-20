@@ -69,9 +69,9 @@ export function AddToQueueForm({
       <Textarea
         aria-label={
           mode === 'video'
-            ? 'Video, channel, or playlist URLs'
+            ? 'Video, Channel, or Playlist URLs'
             : mode === 'channels'
-              ? 'Channel IDs, URLs, or video URLs'
+              ? 'Channel IDs, URLs, or Video URLs'
               : 'Playlist IDs or URLs'
         }
         placeholder={
@@ -90,13 +90,13 @@ export function AddToQueueForm({
       {kind && (
         <label className="flex items-center gap-2 text-sm">
           <Checkbox checked={asLibrary} onCheckedChange={value => setAsLibrary(value === true)} />
-          {series ? 'Add as series' : 'Add as film'}
+          {series ? 'Add as Series' : 'Add as Film'}
         </label>
       )}
       {kind && asLibrary && (
         <div className="grid gap-3 text-sm">
           <label>
-            {series ? 'Series title' : 'Film title'}
+            {series ? 'Series Title' : 'Film Title'}
             <Input
               name="title"
               value={title}
@@ -106,7 +106,7 @@ export function AddToQueueForm({
             />
           </label>
           <label>
-            {series ? 'Season number' : 'Year'}
+            {series ? 'Season Number' : 'Year'}
             <Input
               name="number"
               value={number}
@@ -123,8 +123,8 @@ export function AddToQueueForm({
         <div className="flex flex-wrap gap-4 text-sm">
           {(
             [
-              ['Re-download', force, setForce],
-              ['Download right away', autostart, setAutostart],
+              ['Re-Download', force, setForce],
+              ['Download Right Away', autostart, setAutostart],
             ] as const
           ).map(([label, value, setter]) => (
             <label key={label} className="flex items-center gap-2">
@@ -137,7 +137,7 @@ export function AddToQueueForm({
       <DialogFooter>
         <Button type="submit" variant="default" disabled={pending || !text.trim()}>
           {mode === 'video' ? <ListPlus aria-hidden="true" /> : <BellPlus aria-hidden="true" />}
-          {mode === 'video' ? 'Add to queue' : 'Subscribe'}
+          {mode === 'video' ? 'Add to Queue' : 'Subscribe'}
         </Button>
       </DialogFooter>
     </form>
@@ -187,7 +187,7 @@ export function AddMedia({
       >
         <DialogTrigger asChild>
           <Button variant="default">
-            <Plus aria-hidden="true" /> <span className="sr-only sm:not-sr-only">Add media</span>
+            <Plus aria-hidden="true" /> <span className="sr-only sm:not-sr-only">Add Media</span>
           </Button>
         </DialogTrigger>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
@@ -205,9 +205,9 @@ export function AddMedia({
           </DialogHeader>
           {books && video && (
             <label className="grid gap-1 text-sm">
-              Media type
+              Media Type
               <NativeSelect
-                aria-label="Media type"
+                aria-label="Media Type"
                 value={book ? 'audiobook' : 'video'}
                 disabled={pending}
                 onChange={event => setBookMode(event.target.value === 'audiobook')}
@@ -243,9 +243,9 @@ export function AddMedia({
                       setError('');
                     }}
                   >
-                    <option value="video">Add to queue</option>
-                    <option value="channels">Subscribe to channels</option>
-                    <option value="playlists">Subscribe to playlists</option>
+                    <option value="video">Add to Queue</option>
+                    <option value="channels">Subscribe to Channels</option>
+                    <option value="playlists">Subscribe to Playlists</option>
                   </NativeSelect>
                 )}
                 {error && (

@@ -76,7 +76,7 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
 };
 type Channel = NonNullable<ChannelResponse['data']>;
 
-const episodeSorts = [['season', 'Season and episode', 'asc'], ...videoSorts] as const;
+const episodeSorts = [['season', 'Season and Episode', 'asc'], ...videoSorts] as const;
 export default function Channel({
   preview,
   series = false,
@@ -416,7 +416,7 @@ export default function Channel({
               key={item.key}
               to={item.to}
               aria-current={item.current ? 'page' : undefined}
-              className="flex h-9 shrink-0 items-center rounded-md px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
+              className="-mb-px flex h-9 shrink-0 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
             >
               {item.label}
             </Link>
@@ -458,7 +458,7 @@ export default function Channel({
           ) : seasons && !preview ? (
             <>
               <div className="space-y-3">
-                <CollectionToolbar collection={videos} searchLabel="Search episodes" />
+                <CollectionToolbar collection={videos} searchLabel="Search Episodes" />
                 {seasons.map(group => (
                   <section key={String(group.season)} className="space-y-2">
                     <h2 className="text-lg font-semibold">{group.label}</h2>
@@ -474,7 +474,7 @@ export default function Channel({
                 toolbar={
                   <CollectionToolbar
                     collection={videos}
-                    searchLabel={series ? 'Search episodes' : undefined}
+                    searchLabel={series ? 'Search Episodes' : undefined}
                     previewGrid={Boolean(preview)}
                   />
                 }
@@ -574,7 +574,7 @@ function About({ channel, profile }: { channel: Channel; profile: ChannelProfile
             </p>
             <Button variant="secondary" aria-expanded={desc} onClick={() => setDesc(v => !v)}>
               {desc ? <ChevronUp aria-hidden="true" /> : <ChevronDown aria-hidden="true" />}
-              {desc ? 'Show less' : 'Show more'}
+              {desc ? 'Show Less' : 'Show More'}
             </Button>
           </section>
         )}
@@ -616,7 +616,7 @@ function About({ channel, profile }: { channel: Channel; profile: ChannelProfile
             <dd>
               <code className="[overflow-wrap:anywhere]">{channel.channel_id}</code>
             </dd>
-            <dt className="text-muted-foreground">Last refreshed</dt>
+            <dt className="text-muted-foreground">Last Refreshed</dt>
             <dd>{isoDate(channel.channel_last_refresh)}</dd>
           </dl>
         </section>
@@ -647,18 +647,18 @@ function ChannelActions({
   return (
     <SettingsGroup title="Channel">
       {dialog}
-      <SettingsRow label="Refresh channel" help={profile.source.refreshHelp}>
+      <SettingsRow label="Refresh Channel" help={profile.source.refreshHelp}>
         <Button
           variant="secondary"
           disabled={pending}
           onClick={() => void mutate(() => queueReindex([channel.channel_id], 'channel'))}
         >
           <RefreshCw aria-hidden="true" />
-          Refresh channel
+          Refresh Channel
         </Button>
       </SettingsRow>
       <SettingsRow
-        label="Delete channel"
+        label="Delete Channel"
         help="Removes the channel from this server with all its videos and files, its playlists, and everyone's follows and watch states. This cannot be undone."
       >
         <Button
@@ -674,7 +674,7 @@ function ChannelActions({
                 await confirm({
                   title: 'Delete Channel?',
                   description: `Delete ${name} including all videos?`,
-                  actionLabel: 'Delete channel',
+                  actionLabel: 'Delete Channel',
                   variant: 'destructive',
                   icon: Trash2,
                 })
@@ -689,7 +689,7 @@ function ChannelActions({
           }}
         >
           <Trash2 aria-hidden="true" />
-          Delete channel
+          Delete Channel
         </Button>
       </SettingsRow>
     </SettingsGroup>

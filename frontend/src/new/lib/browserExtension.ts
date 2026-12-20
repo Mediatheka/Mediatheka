@@ -95,7 +95,7 @@ export function extensionView(state: ExtensionState): ExtensionView {
 }
 
 const extensionRepo = 'https://github.com/Mediatheka/mediatheka-browser-extensions';
-const releases = { url: extensionRepo + '/releases', label: 'View extension releases' };
+const releases = { url: extensionRepo + '/releases', label: 'View Extension Releases' };
 
 export function extensionSetup(userAgent: string) {
   if (/Android/.test(userAgent) && /Firefox\//.test(userAgent))
@@ -124,7 +124,7 @@ export function extensionSetup(userAgent: string) {
     return {
       browser: 'Safari',
       url: extensionRepo + '#chrome-and-safari-development-builds',
-      label: 'View macOS build instructions',
+      label: 'View macOS Build Instructions',
       instructions:
         'Build and open the Mediatheka app with Xcode. In Safari settings, open Extensions and enable Mediatheka.',
     };

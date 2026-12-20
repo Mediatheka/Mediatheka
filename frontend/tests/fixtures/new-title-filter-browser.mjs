@@ -45,7 +45,7 @@ try {
     await page.goto(`${url}/channel/${channelId}/filter/`);
     const apply = page.getByRole('button', { name: 'Save Filter & Apply' });
     await apply.click();
-    await page.getByRole('button', { name: 'Delete 1,001 videos', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete 1,001 Videos', exact: true }).click();
     await page.getByText('Channel refresh failed', { exact: true }).waitFor();
     await page
       .getByText('1,000 videos confirmed deleted.', { exact: true })
@@ -53,7 +53,7 @@ try {
     await page.getByText(/outcome of this batch is unknown/).waitFor();
     // Losing access on the next refresh must clear this channel's controls and cached data.
     await apply.click();
-    await page.getByRole('button', { name: 'Delete 1 video', exact: true }).click();
+    await page.getByRole('button', { name: 'Delete 1 Video', exact: true }).click();
     await page.getByText('Forbidden: Access denied.', { exact: true }).waitFor();
     assert.equal(await apply.count(), 0);
     assert.equal(requests, 3);

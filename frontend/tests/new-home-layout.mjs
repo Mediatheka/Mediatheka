@@ -91,7 +91,7 @@ test('Home renders its loading state and Library table without backend writes', 
       assert.match(html, /<h2[^>]*>Library<\/h2>/);
       assert.match(
         html,
-        /lucide-search[\s\S]*<input[^>]*aria-label="Search videos"[\s\S]*aria-label="View"/,
+        /lucide-search[\s\S]*<input[^>]*aria-label="Search Videos"[^>]*placeholder="Search videos"[\s\S]*aria-label="View"/,
       );
       assert.doesNotMatch(html, /aria-label="Select"/);
       assert.match(html, /data-slot="skeleton"[^>]*aspect-video/);
@@ -154,7 +154,7 @@ test('Home renders its loading state and Library table without backend writes', 
   }
 });
 
-test('only Start requests and renders Continue watching; Library requests every kind with saved sort and channel-only types', async () => {
+test('only Start requests and renders Continue Watching; Library requests every kind with saved sort and channel-only types', async () => {
   const effects = [];
   const requests = [];
   const videos = [
@@ -223,7 +223,7 @@ test('only Start requests and renders Continue watching; Library requests every 
     return [initial, text(view.render())];
   }
   const [loading, library] = await loadPage(get('new/Home.tsx').Home);
-  assert.doesNotMatch(loading + library, /Continue watching/i);
+  assert.doesNotMatch(loading + library, /Continue Watching/i);
   assert.match(library, /Channel videoEpisodeFilm/);
   assert.equal(requests.length, 1);
   assert.equal(requests[0].has('watch'), false);
@@ -238,7 +238,7 @@ test('only Start requests and renders Continue watching; Library requests every 
   assert.equal(requests[0].get('sort'), 'published');
   assert.equal(requests[0].get('order'), 'desc');
   const [initial, start] = await loadPage(get('new/pages/Start.tsx').Start);
-  assert.match(initial, /Loading Continue watching/);
+  assert.match(initial, /Loading Continue Watching/);
   assert.match(start, /Continue WatchingChannel video/);
   assert.equal(requests.filter(params => params.get('watch') === 'continue').length, 1);
 });

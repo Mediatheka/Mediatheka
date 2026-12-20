@@ -206,7 +206,7 @@ export function TitleFilter({
           ))}
         </ul>
       ),
-      actionLabel: `Delete ${videosText(targets.length)}`,
+      actionLabel: `Delete ${countOf(targets.length, 'Video', 'Videos')}`,
       variant: 'destructive',
       icon: Trash2,
     });
@@ -248,7 +248,7 @@ export function TitleFilter({
         </h2>
         <Card className="gap-3 p-4">
           <label htmlFor="title-filter" className="text-sm font-medium">
-            {global ? 'Ignore titles matching, in every channel' : 'Ignore titles matching'}
+            {global ? 'Ignore Titles Matching, in Every Channel' : 'Ignore Titles Matching'}
           </label>
           <Textarea
             id="title-filter"
@@ -390,7 +390,7 @@ export function TitleFilter({
                 setPage(1);
               }}
             />
-            Only matching
+            Only Matching
           </label>
         </div>
         {loadError || searchError ? null : !data ? (

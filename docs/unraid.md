@@ -29,7 +29,7 @@ setup and every API request with `503`, and the worker does not run.
 1. **Folders.** The container runs as Unraid's `nobody:users` (`99:100`, the **Extra Parameters** `--user 99:100`), and a
    folder Docker creates on its own belongs to root. The screen shows whether the server can write Media and Cache and,
    for each one it cannot write, the exact command to run in the Unraid terminal, for example
-   `chown -R 99:100 /mnt/user/appdata/mediatheka/cache/`. Run it, then choose Check again; Continue opens once
+   `chown -R 99:100 /mnt/user/appdata/mediatheka/cache/`. Run it, then choose Check Again; Continue opens once
    both folders are writable. Channel folders inside Media the server cannot write are named in a warning: downloads
    into them fail until you run the command for Media.
 2. **Database.** Enter the PostgreSQL server's host and port and its administrator name and password. The setup checks
@@ -46,7 +46,7 @@ setup and every API request with `503`, and the worker does not run.
    filesystem rescan, which adds them to the library; otherwise it opens Home.
 
 The setup accepts requests only from its own page. It records the address you ran it at as an accepted web address;
-add or remove addresses under Settings → System → Web addresses, for example when you add a reverse proxy. This works
+add or remove addresses under Settings → System → Web Addresses, for example when you add a reverse proxy. This works
 on installs configured by environment variables too; their addresses join `APP_HOST`'s. Once the
 first administrator exists, the setup endpoints answer `404` and every later start skips the setup.
 
@@ -179,7 +179,7 @@ Keep the same Media, Cache and Audiobooks paths when updating. If you configured
 environment variables, keep the same database name and credentials. If you used web setup, leave the
 database entries empty and keep the connection settings in Cache.
 
-Each start applies new migrations. Take a native backup (Settings → System → Database backups) before updating the
+Each start applies new migrations. Take a native backup (Settings → System → Database Backups) before updating the
 image, and keep the previous image to roll back; a rollback does not undo migrations, see
 [PostgreSQL backups](postgresql-backup.md). Keep `/cache/config/setup.json` with the Cache folder: it holds the
 database connection the setup created.

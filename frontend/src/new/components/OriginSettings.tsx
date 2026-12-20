@@ -9,7 +9,7 @@ import { SettingsRow } from './SettingsRows';
 
 /** The web addresses the server accepts: the one setup recorded, those added here and APP_HOST's. */
 export function OriginSettings() {
-  const row = useRowSave('Web addresses');
+  const row = useRowSave('Web Addresses');
   const [origins, setOrigins] = useState<Origins | null>(null);
   const [loadError, setLoadError] = useState('');
   const [draft, setDraft] = useState('');
@@ -43,7 +43,7 @@ export function OriginSettings() {
 
   return (
     <SettingsRow
-      label="Web addresses"
+      label="Web Addresses"
       htmlFor="origin-new"
       help="The addresses you open Mediatheka at. Requests sent to any other address fail the host and CSRF checks. Setup recorded the address it ran at."
       states={[row.state]}
@@ -51,7 +51,7 @@ export function OriginSettings() {
     >
       {origins && (
         <div className="flex w-full flex-col gap-2">
-          <ul aria-label="Accepted web addresses" className="space-y-1">
+          <ul aria-label="Accepted Web Addresses" className="space-y-1">
             {origins.environment.map(origin => (
               <li key={`env-${origin}`} className="text-sm">
                 <code>{origin}</code> <span className="text-muted-foreground">(APP_HOST)</span>

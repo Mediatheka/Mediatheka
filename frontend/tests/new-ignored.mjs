@@ -98,7 +98,7 @@ test('ignored entries of channels without a page stay actionable, and untitled e
 
     await t.test('an ignored entry offers its actions, named by the ID when untitled', () => {
       const html = wrap(createElement(DownloadItem, { download: ignored, refresh() {} }));
-      assert.match(html, />Add to queue<span class="sr-only">: untitled-01<\/span><\/button>/);
+      assert.match(html, />Add to Queue<span class="sr-only">: untitled-01<\/span><\/button>/);
       assert.match(html, />Forget<span class="sr-only">: untitled-01<\/span><\/button>/);
       assert.match(html, /aria-label="Open untitled-01 on YouTube"/);
       const titled = wrap(

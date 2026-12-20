@@ -91,7 +91,7 @@ test('the stepper names four steps and marks the current one', () => {
   });
   const tree = nodes(screens.SetupStepper({ current: 'database', steps }));
   const list = tree.find(node => node.type === 'ol');
-  assert.equal(list.props['aria-label'], 'Setup steps');
+  assert.equal(list.props['aria-label'], 'Setup Steps');
   const items = tree.filter(node => node.type === 'li');
   assert.deepEqual(
     items.map(item => text(item).replace(/\s+/g, ' ').trim()),
@@ -128,7 +128,7 @@ test('folders: an unwritable root shows its exact command and blocks Continue', 
   );
   assert(tree.some(node => node.type === 'code' && text(node) === command));
   const buttons = tree.filter(node => node.type === 'Button');
-  assert.deepEqual(buttons.map(text), ['Check again', 'Continue']);
+  assert.deepEqual(buttons.map(text), ['Check Again', 'Continue']);
   assert.equal(buttons[1].props.disabled, true);
   assert.equal(buttons[0].props.disabled, false);
   assert.match(
@@ -200,7 +200,7 @@ test('database: every field has a label, errors are tied to their field and anno
   const fields = labelled(tree);
   assert.deepEqual(
     fields.map(field => field.label),
-    ['Host', 'Port', 'Administrator name', 'Administrator password'],
+    ['Host', 'Port', 'Administrator Name', 'Administrator Password'],
   );
   const password = fields.at(-1).input;
   assert.equal(password.props.type, 'password');
@@ -234,7 +234,7 @@ test('database: a database from an earlier run can be kept', () => {
     }),
   );
   const keep = tree.find(
-    node => node.type === 'Button' && text(node) === 'Continue with this database',
+    node => node.type === 'Button' && text(node) === 'Continue with This Database',
   );
   keep.props.onClick();
   assert.equal(kept, true);
@@ -257,7 +257,7 @@ test('account: three labelled fields with password autocomplete', () => {
   const fields = labelled(tree);
   assert.deepEqual(
     fields.map(field => field.label),
-    ['Username', 'Password', 'Repeat password'],
+    ['Username', 'Password', 'Repeat Password'],
   );
   assert.deepEqual(
     fields.map(field => field.input.props.autoComplete),
@@ -278,7 +278,7 @@ test('done: offers the rescan only for an existing library', () => {
   };
   const withVideos = nodes(screens.DoneStep({ ...props, mediaHasVideos: true }));
   assert(
-    withVideos.some(node => node.type === 'Button' && text(node) === 'Start the filesystem rescan'),
+    withVideos.some(node => node.type === 'Button' && text(node) === 'Start the Filesystem Rescan'),
   );
   assert(
     withVideos.some(
@@ -400,7 +400,7 @@ test('database: the environment fixes the server, setup asks only for the admini
   );
   assert.deepEqual(
     labelled(tree).map(field => field.label),
-    ['Administrator name', 'Administrator password'],
+    ['Administrator Name', 'Administrator Password'],
   );
   const codes = tree.filter(node => node.type === 'code').map(text);
   assert.deepEqual(codes, ['db.example.com:5433', 'mediatheka', 'archive']);

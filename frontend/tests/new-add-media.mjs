@@ -110,7 +110,7 @@ function shell({ admin = true, enabled = true } = {}) {
       ? node
       : { ...node, children: node.props.hidden ? [] : node.children.map(visible) };
   const nodes = type => find(visible(view.render()), n => n.type === type);
-  const trigger = () => nodes('DialogTrigger').find(n => text(n).trim() === 'Add media');
+  const trigger = () => nodes('DialogTrigger').find(n => text(n).trim() === 'Add Media');
   const select = label => nodes('NativeSelect').find(n => n.props['aria-label'] === label)?.props;
   const field = label => nodes('Textarea').find(n => n.props['aria-label'] === label)?.props;
   return {
@@ -154,28 +154,28 @@ test('shell opens in place on every section and keeps both drafts across mode an
     assert.equal(nodes('DialogContent').length, 1);
     assert.deepEqual(
       nodes('Textarea').map(n => n.props['aria-label']),
-      [path.startsWith('/audiobooks') ? 'YouTube links' : 'Video, channel, or playlist URLs'],
+      [path.startsWith('/audiobooks') ? 'YouTube Links' : 'Video, Channel, or Playlist URLs'],
     );
     assert.equal(
-      select('Media type').value,
+      select('Media Type').value,
       path.startsWith('/audiobooks') ? 'audiobook' : 'video',
       path,
     );
   }
-  const book = 'YouTube links',
-    links = 'Video, channel, or playlist URLs';
+  const book = 'YouTube Links',
+    links = 'Video, Channel, or Playlist URLs';
   change(field(book), 'book link');
-  change(select('Media type'), 'video');
+  change(select('Media Type'), 'video');
   const url = 'https://youtu.be/abcdefghijk';
   change(field(links), 'https://www.youtube.com/playlist?list=PLabc');
-  assert.match(text(nodes('DialogContent')[0]), /Add as series/);
+  assert.match(text(nodes('DialogContent')[0]), /Add as Series/);
   change(field(links), url);
-  assert.match(text(nodes('DialogContent')[0]), /Add as film/);
+  assert.match(text(nodes('DialogContent')[0]), /Add as Film/);
   change(select('Action'), 'channels');
-  assert.equal(field('Channel IDs, URLs, or video URLs').value, url);
+  assert.equal(field('Channel IDs, URLs, or Video URLs').value, url);
   change(select('Action'), 'playlists');
   assert.equal(field('Playlist IDs or URLs').value, url);
-  change(select('Media type'), 'audiobook');
+  change(select('Media Type'), 'audiobook');
   assert.equal(field(book).value, 'book link');
   submit(nodes('form')[0]);
   await flush();
@@ -183,7 +183,7 @@ test('shell opens in place on every section and keeps both drafts across mode an
     '/api/audiobooks/lookup/',
     { method: 'POST', body: { links: 'book link' } },
   ]);
-  change(select('Media type'), 'video');
+  change(select('Media Type'), 'video');
   change(select('Action'), 'video');
   assert.equal(field(links).value, url);
   submit(nodes('form').at(-1));
@@ -198,13 +198,13 @@ test('shell opens in place on every section and keeps both drafts across mode an
   assert.ok(nodes('span').some(n => n.props.role === 'status' && !text(n)));
   router.dispose();
 });
-test('shell hides Add media without permission and omits the switch with only video available', () => {
+test('shell hides Add Media without permission and omits the switch with only video available', () => {
   const viewer = shell({ admin: false });
   assert.equal(viewer.trigger(), undefined);
   viewer.router.dispose();
   const admin = shell({ enabled: false });
   admin.trigger().props.onClick();
-  assert.equal(admin.select('Media type'), undefined);
+  assert.equal(admin.select('Media Type'), undefined);
   assert.ok(admin.select('Action'));
   admin.router.dispose();
 });
@@ -223,7 +223,7 @@ test('Browser Back returns from a library video to the filtered tab', async () =
 test('subscription failures stay in the dialog and success sends the existing requests', async () => {
   const { trigger, select, field, nodes, calls, respond, router } = shell({ enabled: false });
   for (const [kind, label, failure] of [
-    ['channel', 'Channel IDs, URLs, or video URLs', 'Could not subscribe'],
+    ['channel', 'Channel IDs, URLs, or Video URLs', 'Could not subscribe'],
     ['playlist', 'Playlist IDs or URLs', 'Could not subscribe to the playlists'],
   ]) {
     trigger().props.onClick();
@@ -270,7 +270,7 @@ test('creating a proposed audiobook opens the new book from Podcasts and posts t
     details,
   };
   respond(200, { ...proposal, files: [], folder: 'Book' });
-  change(field('YouTube links'), 'https://youtu.be/abcdefghijk');
+  change(field('YouTube Links'), 'https://youtu.be/abcdefghijk');
   submit(nodes('form')[0]);
   await flush();
   respond(200, {
@@ -282,7 +282,7 @@ test('creating a proposed audiobook opens the new book from Podcasts and posts t
     parts: [],
     library_folder: 'Book',
   });
-  submit(nodes('form').find(n => n.props['aria-label'] === 'Proposed audiobook'));
+  submit(nodes('form').find(n => n.props['aria-label'] === 'Proposed Audiobook'));
   await flush();
   assert.deepEqual(calls.at(-1), ['/api/audiobooks/', { method: 'POST', body: proposal }]);
   assert.equal(location().pathname + location().search, '/audiobooks/?book=7');
@@ -311,7 +311,7 @@ test('Audio tabs stay visible until confirmed off and mark book parents as curre
   router.dispose();
 });
 
-test('Audio navigation and Add media stay available until confirmed off', async () => {
+test('Audio navigation and Add Media stay available until confirmed off', async () => {
   const { router, get, trigger, select, nodes } = shell();
   const feature = get('new/lib/audiobooks.ts').useAudiobooksFeature;
   for (const path of ['/audiobooks/', '/audiobooks/library/', '/audiobooks/podcasts/']) {
@@ -321,16 +321,16 @@ test('Audio navigation and Add media stay available until confirmed off', async 
       feature.setState({ enabled: undefined, error });
       assert.ok(link());
       trigger().props.onClick();
-      assert.equal(select('Media type').value, 'audiobook');
-      change(select('Media type'), 'video');
+      assert.equal(select('Media Type').value, 'audiobook');
+      change(select('Media Type'), 'video');
       change(select('Action'), 'channels');
       feature.setState({ enabled: true, error: '' });
-      assert.equal(select('Media type').value, 'video');
+      assert.equal(select('Media Type').value, 'video');
       assert.equal(select('Action').value, 'channels');
     }
     feature.setState({ enabled: false });
     assert.equal(link(), undefined);
-    assert.equal(select('Media type'), undefined);
+    assert.equal(select('Media Type'), undefined);
   }
   router.dispose();
 });

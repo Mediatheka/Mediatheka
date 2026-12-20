@@ -18,7 +18,7 @@ function timestamp(value: string) {
 
 function refreshed(value: string): Column {
   const [date, time] = isoDateTime(value).split(' ');
-  return ['Last refreshed', date, time ?? '', timestamp(value)];
+  return ['Last Refreshed', date, time ?? '', timestamp(value)];
 }
 
 export function videoRow(video: VideoType, actions: ReactNode): Row {

@@ -132,12 +132,12 @@ export default function Channels({
           onClick={() => void followAll()}
         >
           <UserPlus aria-hidden="true" />
-          Follow all
+          Follow All
         </Button>
         {!series && !admin && (
           <details className="max-w-full">
             <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-medium">
-              Find channels to follow
+              Find Channels to Follow
             </summary>
             <div className="mt-2 space-y-4">
               <ChannelRequestForm onChange={refresh} />
@@ -152,7 +152,7 @@ export default function Channels({
             onClick={() => void subscribeAll()}
           >
             <BellPlus aria-hidden="true" />
-            Subscribe all
+            Subscribe All
           </Button>
         )}
       </ContentHeading>
@@ -162,7 +162,7 @@ export default function Channels({
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <CollectionToolbar
         collection={collection}
-        searchLabel={series ? 'Search series' : undefined}
+        searchLabel={series ? 'Search Series' : undefined}
         previewGrid={Boolean(preview)}
       />
       {list.loading && list.items.length === 0 ? (

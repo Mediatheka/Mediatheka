@@ -60,7 +60,7 @@ export function ContentTable({
     : rows;
   return (
     <div className="overflow-clip rounded-xl border">
-      <Table className="table-fixed" aria-label={kind + ' table'}>
+      <Table className="table-fixed" aria-label={kind + ' Table'}>
         <TableHeader className="bg-muted/60">
           <TableRow>
             {headings.map((label, index) => {
@@ -169,7 +169,7 @@ function ContentRow({ kind, row, showActions }: { kind: string; row: Row; showAc
                 type="button"
                 variant="secondary"
                 size={coarse ? 'icon-lg' : 'icon-sm'}
-                aria-label={kind + ' details'}
+                aria-label={kind + ' Details'}
                 aria-expanded={open}
                 onClick={() => setOpen(!open)}
               >

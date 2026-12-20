@@ -60,9 +60,13 @@ test('each topic renders one page; navigation and operator topics follow the rol
         const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
         assert.equal(new Set(ids).size, ids.length);
         if (topic === 'system') {
+          if (account.can_manage_app) {
+            assert.match(html, />Manual Import</);
+            assert.match(html, />Rescan Filesystem</);
+          }
           assert.match(
             html,
-            /<h2[^>]*>Account<\/h2>[\s\S]*<button[^>]*type="button"[^>]*>[\s\S]*Sign out<\/button>/,
+            /<h2[^>]*>Account<\/h2>[\s\S]*<button[^>]*type="button"[^>]*>[\s\S]*Sign Out<\/button>/,
           );
           const theme = html.match(/<select[^>]*id="theme"[^>]*>(.*?)<\/select>/)[1];
           assert.deepEqual(
@@ -82,9 +86,9 @@ test('each topic renders one page; navigation and operator topics follow the rol
           }
           assert.doesNotMatch(html, /installation-theme-url/);
         }
-        if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual import/);
+        if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual Import/);
         if (!account.can_administer)
-          assert.doesNotMatch(html, /Database Backups|API token|YouTube Access/);
+          assert.doesNotMatch(html, /Database Backups|API Token|YouTube Access/);
       }
       const nav = render('/settings/downloads/', createElement(SettingsNav));
       if (!account.can_manage_app) {
@@ -142,7 +146,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
           /<h2[^>]*>Podcasts<\/h2>[\s\S]*Loading settings…[\s\S]*<h2[^>]*>Audiobooks<\/h2>[\s\S]*Loading audiobook settings/,
         );
         assert.equal(headings.at(-1), 'Database Backups');
-        assert.match(html, /Stored backups[\s\S]*Show backups[\s\S]*Restore[\s\S]*How to restore/);
+        assert.match(html, /Stored Backups[\s\S]*Show Backups[\s\S]*Restore[\s\S]*How to Restore/);
         assert.doesNotMatch(html, /<details/);
       } else {
         assert.doesNotMatch(html, /audiobook|Audiobook/);
@@ -160,13 +164,13 @@ test('each topic renders one page; navigation and operator topics follow the rol
     assert.doesNotMatch(legacy, /Custom/);
     assert.match(
       presetSelect,
-      /<option value="custom" disabled="" selected="">No default<\/option>/,
+      /<option value="custom" disabled="" selected="">No Default<\/option>/,
     );
-    assert.match(presetSelect, /<option value="archive_all">Keep everything<\/option>/);
-    assert.match(presetSelect, /<option value="keep_latest">Keep latest<\/option>/);
+    assert.match(presetSelect, /<option value="archive_all">Keep Everything<\/option>/);
+    assert.match(presetSelect, /<option value="keep_latest">Keep Latest<\/option>/);
     assert.doesNotMatch(
       renderToStaticMarkup(createElement(SubscriptionSettings, { subscriptions: defaults })),
-      /No default/,
+      /No Default/,
     );
     const { defaultSettingsPath, legacySettingsPath } = await server.ssrLoadModule(
       '/src/new/lib/settingsTopics.ts',
@@ -303,7 +307,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   }
 });
 
-test('Sign out posts only on activation and allows retry after failure', async () => {
+test('Sign Out posts only on activation and allows retry after failure', async () => {
   const calls = [];
   const get = loader({
     'functions/APIClient': {
@@ -316,7 +320,7 @@ test('Sign out posts only on activation and allows retry after failure', async (
   const { AccountSettings } = get('new/components/AccountSettings.tsx');
   const view = mount(() => jsxRuntime.jsx(AccountSettings, {}));
   const button = () =>
-    find(view.render(), node => node.type === 'Button' && text(node).trim() === 'Sign out')[0];
+    find(view.render(), node => node.type === 'Button' && text(node).trim() === 'Sign Out')[0];
   assert.equal(button().props.disabled, false);
   assert.deepEqual(calls, []);
   const pending = button().props.onClick();

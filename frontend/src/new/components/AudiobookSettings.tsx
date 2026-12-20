@@ -85,7 +85,7 @@ export function AudiobookshelfRows({
 }) {
   const { confirm, dialog } = useConfirm();
   const urlRow = useRowSave('Audiobookshelf URL');
-  const keyRow = useRowSave('API key');
+  const keyRow = useRowSave('API Key');
   const libraryRow = useRowSave('Library');
   const testRow = useRowSave('Connection');
   const [libraries, setLibraries] = useState<AudiobookshelfLibrary[]>();
@@ -127,7 +127,7 @@ export function AudiobookshelfRows({
         />
       </SettingsRow>
       <SettingsRow
-        label="API key"
+        label="API Key"
         htmlFor="abs-key"
         help="An Audiobookshelf administrator's API key. Stored encrypted and never shown again."
         detail={connection.api_key_set ? 'set' : 'not set'}
@@ -157,7 +157,7 @@ export function AudiobookshelfRows({
                   title: 'Clear the API Key?',
                   description:
                     'Audiobookshelf hears of no further changes until a key is entered again.',
-                  actionLabel: 'Clear key',
+                  actionLabel: 'Clear Key',
                   variant: 'destructive',
                   icon: Eraser,
                 }))
@@ -167,7 +167,7 @@ export function AudiobookshelfRows({
             }}
           >
             <Eraser aria-hidden="true" />
-            Clear key
+            Clear Key
           </Button>
         )}
       </SettingsRow>
@@ -189,7 +189,7 @@ export function AudiobookshelfRows({
           }}
         >
           <option value="" disabled={options.length > 0}>
-            {options.length ? 'No library' : 'Test the connection to list libraries'}
+            {options.length ? 'No Library' : 'Test the connection to list libraries'}
           </option>
           {options.map(library => (
             <option key={library.id} value={library.id}>
@@ -217,7 +217,7 @@ export function AudiobookshelfRows({
           }
         >
           <PlugZap aria-hidden="true" />
-          Test connection
+          Test Connection
         </Button>
       </SettingsRow>
     </>

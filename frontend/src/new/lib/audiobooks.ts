@@ -355,7 +355,7 @@ export function statusView(book: BookSummary): StatusView {
     case 'error':
       return { label: 'Error', tone: 'destructive' };
     case 'needs_details':
-      return { label: 'Needs details', tone: 'destructive' };
+      return { label: 'Needs Details', tone: 'destructive' };
     default:
       // Ready but not in the library yet: its download still has parts to finish.
       return book.unfinished

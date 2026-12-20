@@ -53,7 +53,7 @@ channels.
 
 Until the setup is done the container answers every page with the setup and every API request with `503`, and the
 worker does not run. The setup accepts requests from its own page only and records the address it ran at; add more
-addresses under Settings → System → Web addresses.
+addresses under Settings → System → Web Addresses.
 
 Environment variables still work and take precedence: each value the setup asks for can come from the environment,
 which skips or pre-fills that screen. With the database (`POSTGRES_*` including `POSTGRES_PASSWORD`), the account
@@ -115,8 +115,8 @@ variable with `_FILE` appended; a non-empty plain value takes precedence, an emp
 `unraid/mediatheka.xml` describes every variable the server reads. Single sign-on through an OIDC provider is optional; [OIDC sign-in](docs/oidc.md)
 describes it.
 
-Everything else is configured in the web UI by an administrator: download formats, subscriptions, channel checks and
-YouTube cookies under Settings → Downloads; database backups and the API token under Settings → System.
+Administrators configure download formats, Subscriptions, Channel Checks and the YouTube Cookie under
+Settings → Downloads. Database Backups and the API Token are under Settings → System.
 [Subscriptions and channels](docs/subscriptions.md) explains presets, rolling windows, follows and podcast detection.
 
 Under Settings → System → Interface, **Appearance** lets each browser follow the system setting or choose Light or
@@ -130,7 +130,7 @@ Choose **Default** to restore the built-in theme for everyone.
 
 Build or pull the newer image and recreate the container with the same configuration. Each start applies new
 database migrations before the web server starts. Before you update, create a database backup under Settings → System
-→ Database backups and keep the previous image.
+→ Database Backups and keep the previous image.
 
 ## Uninstall and rollback
 
@@ -150,7 +150,7 @@ server sends no usage data or telemetry.
 The server connects to:
 
 - YouTube, through yt-dlp, to read metadata, check channels and playlists for new uploads, and download videos.
-  Once an administrator saves a YouTube cookie under Settings → Downloads → YouTube access (or sends one through the
+  Once an administrator saves a YouTube cookie under Settings → Downloads → YouTube Access (or sends one through the
   API), yt-dlp sends it with every request to YouTube, so YouTube sees them as requests of that YouTube account,
   until the cookie is revoked.
 - The SponsorBlock API (`sponsor.ajay.app`) when SponsorBlock is on: it sends the video ID and a user agent with

@@ -108,7 +108,7 @@ export function DownloadItem({
             {!runState && channel}
             {/* The video being downloaded says so once, in its progress line below. */}
             {!task && !runState && <span>{downloadStatusLabel(download)}</span>}
-            {download.auto_start && <span>Auto download</span>}
+            {download.auto_start && <span>Auto Download</span>}
             <SourceBadges item={download} />
           </div>
         </>
@@ -161,7 +161,7 @@ export function DownloadItem({
                 }
               >
                 <ListPlus aria-hidden="true" />
-                Add to queue
+                Add to Queue
                 <span className="sr-only">: {name}</span>
               </Button>
               <Button
@@ -208,7 +208,7 @@ export function DownloadItem({
                   }
                 >
                   <Download aria-hidden="true" />
-                  Download now
+                  Download Now
                   <span className="sr-only">: {name}</span>
                 </Button>
               )}
@@ -249,7 +249,7 @@ export function DownloadItem({
       {task && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {task.progress != null && (
-            <ProgressPie value={taskPercent(task.progress)} aria-label={name + ' progress'} />
+            <ProgressPie value={taskPercent(task.progress)} aria-label={name + ' Progress'} />
           )}
           <span>{downloadStep(task.messages)}</span>
         </div>

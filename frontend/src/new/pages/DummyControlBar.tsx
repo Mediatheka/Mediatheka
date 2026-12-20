@@ -60,7 +60,8 @@ function Example({
   switches = [],
   videoTypes,
   videos,
-  search = 'Search ' + kind,
+  search = 'Search ' +
+    { videos: 'Videos', channels: 'Channels', playlists: 'Playlists', books: 'Books' }[kind],
   archive,
 }: ExampleProps) {
   const mobile = useMobile();
@@ -215,7 +216,7 @@ function Example({
             : undefined
         }
         search={{ label: search, value: query, commit: setQuery, edit: setQuery }}
-        label={title + ' controls'}
+        label={title + ' Controls'}
         changed={changed}
         reset={reset}
         filters={filters}
@@ -307,7 +308,7 @@ export function Component() {
         />
         <Example
           title="Channel · Podcasts or a Single Video Type"
-          search="Search this channel"
+          search="Search This Channel"
           switches={watched}
           sorts={videoSorts}
           videos={channel.filter(v => v.vid_type === 'videos')}
@@ -331,14 +332,14 @@ export function Component() {
 
         <Example
           title="Audiobooks"
-          search="Search audiobooks"
+          search="Search Audiobooks"
           switches={['Unstarted', 'Ongoing', 'Finished']}
           sorts={bookSorts}
           kind="books"
         />
         <Example
           title="Search Results"
-          search="Search the archive"
+          search="Search the Archive"
           archive
           sorts={searchSorts}
           videos={videos}

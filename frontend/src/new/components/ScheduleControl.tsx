@@ -45,7 +45,7 @@ export function ScheduleControl({
   return (
     <div className="flex flex-wrap items-center gap-2">
       <NativeSelect
-        aria-label={`${label} schedule`}
+        aria-label={`${label} Schedule`}
         disabled={disabled}
         value={draft.mode}
         onChange={event => {
@@ -64,7 +64,7 @@ export function ScheduleControl({
       </NativeSelect>
       {draft.mode === 'weekly' && (
         <NativeSelect
-          aria-label={`${label} weekday`}
+          aria-label={`${label} Weekday`}
           disabled={disabled}
           value={draft.weekday}
           onChange={event => commit({ ...draft, weekday: event.target.value })}
@@ -78,7 +78,7 @@ export function ScheduleControl({
       )}
       {(draft.mode === 'daily' || draft.mode === 'weekly') && (
         <Input
-          aria-label={`${label} time (HH:MM, ${zone})`}
+          aria-label={`${label} Time (HH:MM, ${zone})`}
           title={`HH:MM, ${zone}`}
           className="w-20 tabular-nums"
           inputMode="numeric"
@@ -93,7 +93,7 @@ export function ScheduleControl({
       )}
       {draft.mode === 'custom' && (
         <Input
-          aria-label={`${label} cron (minute hour weekday, ${zone}; Sunday is 0)`}
+          aria-label={`${label} Cron (minute hour weekday, ${zone}; Sunday is 0)`}
           title={`minute hour weekday, ${zone}; Sunday is 0`}
           className="w-36 font-mono"
           autoComplete="off"

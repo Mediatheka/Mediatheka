@@ -90,7 +90,7 @@ export function TaskItem({
       ? messages
       : messages.filter(message => !/^\s*\d+(\.\d+)?\s*%\s*$/.test(message));
   const indicator = active && percent !== undefined && (
-    <ProgressPie value={percent} aria-label={title + ' progress'} />
+    <ProgressPie value={percent} aria-label={title + ' Progress'} />
   );
   if (detail === 'line') {
     const finished = !active;
@@ -202,7 +202,7 @@ export function TaskItem({
             )}
             {!compact && traceback && (
               <details className="text-xs">
-                <summary className="cursor-pointer text-muted-foreground">Error details</summary>
+                <summary className="cursor-pointer text-muted-foreground">Error Details</summary>
                 <pre className="mt-1 overflow-x-auto whitespace-pre-wrap">{traceback}</pre>
               </details>
             )}
@@ -210,7 +210,7 @@ export function TaskItem({
         )}
         {!compact && children && (
           <details className="text-xs">
-            <summary className="cursor-pointer text-muted-foreground">Earlier runs</summary>
+            <summary className="cursor-pointer text-muted-foreground">Earlier Runs</summary>
             <div className="mt-2 space-y-3 border-s ps-3">{children}</div>
           </details>
         )}

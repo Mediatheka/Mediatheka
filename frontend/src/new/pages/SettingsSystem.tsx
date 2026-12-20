@@ -35,10 +35,10 @@ import { useSchedules } from '../lib/useSchedules';
 import { Button } from '../ui/button';
 
 function CreateBackup({ onQueued }: { onQueued: () => void }) {
-  const row = useRowSave('Create backup');
+  const row = useRowSave('Create Backup');
   return (
     <SettingsRow
-      label="Create backup"
+      label="Create Backup"
       help="Creates a native PostgreSQL backup in /cache/backup. Media files are not included. Protect downloaded dumps as sensitive data."
       states={[row.state]}
     >
@@ -104,13 +104,13 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
         <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
       ) : (
         <TaskScheduleRow
-          label="Automatic backup"
+          label="Automatic Backup"
           help="Retention applies only to automatic backups after a successful one. Manual and update backups are kept."
           name="run_backup"
           tasks={schedules.data.tasks}
           config={{
             key: 'rotate',
-            label: 'Automatic backups to keep',
+            label: 'Automatic Backups to Keep',
             unit: ['kept', 'kept'],
           }}
           zone={schedules.data.zone}
@@ -119,7 +119,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
       )}
       <CreateBackup onQueued={backups.watchForNew} />
       <SettingsRow
-        label="Stored backups"
+        label="Stored Backups"
         help="Download or delete the backups in /cache/backup."
         detail={backups.detail}
       >
@@ -127,7 +127,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           <DialogTrigger asChild>
             <Button variant="secondary">
               <List aria-hidden="true" />
-              Show backups
+              Show Backups
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-2xl">
@@ -144,7 +144,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           <DialogTrigger asChild>
             <Button variant="secondary">
               <ArchiveRestore aria-hidden="true" />
-              How to restore
+              How to Restore
             </Button>
           </DialogTrigger>
           <DialogContent className="sm:max-w-2xl">
@@ -177,7 +177,7 @@ function Podcasts() {
       {settings ? (
         <SwitchSetting
           id="podcast-detection"
-          label="Podcast detection"
+          label="Podcast Detection"
           help="Use YouTube's podcast label to show podcasts in their own channel tab."
           checked={settings.subscriptions.podcast_detection ?? false}
           onSave={value => saveApplicationSetting('subscriptions', 'podcast_detection', value)}
@@ -197,7 +197,7 @@ function Audiobooks({ schedules }: { schedules: ReturnType<typeof useSchedules> 
         <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
       ) : (
         <TaskScheduleRow
-          label="Check audiobook playlists"
+          label="Check Audiobook Playlists"
           help="Checks the playlists that audiobooks follow."
           name="check_audiobooks"
           tasks={schedules.data.tasks}

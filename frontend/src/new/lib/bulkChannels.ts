@@ -8,7 +8,7 @@ export function followAllConfirmation(count: number, series = false) {
   return {
     title: `Follow ${series ? countOf(count, 'Series', 'Series') : countOf(count, 'Channel', 'Channels')}?`,
     description: 'Their videos appear in your library. Nothing is downloaded.',
-    actionLabel: 'Follow all',
+    actionLabel: 'Follow All',
     variant: 'secondary' as const,
     icon: UserPlus,
   };
@@ -29,7 +29,7 @@ export function subscribeAllConfirmation(summary: SubscribeAllSummary) {
   return {
     title: `Subscribe to ${countOf(summary.count, 'Channel', 'Channels')}?`,
     description: parts.join(' '),
-    actionLabel: 'Subscribe all',
+    actionLabel: 'Subscribe All',
     // Admin actions are secondary; the dialog turns destructive only when checks will delete videos.
     variant: summary.with_window > 0 ? ('destructive' as const) : ('secondary' as const),
     icon: BellPlus,

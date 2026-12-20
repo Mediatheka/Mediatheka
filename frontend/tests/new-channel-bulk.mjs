@@ -35,7 +35,7 @@ test('bulk channel actions state their consequences and use their own routes', a
     assert.equal(plain.title, 'Subscribe to 99 Channels?');
     // Subscribe all is an admin action: its confirm is secondary unless checks will delete videos.
     assert.equal(plain.variant, 'secondary');
-    assert.doesNotMatch(plain.description, /Keep everything|delete/);
+    assert.doesNotMatch(plain.description, /Keep Everything|delete/);
     const risky = subscribeAllConfirmation({
       count: 2,
       with_window: 1,
@@ -76,10 +76,10 @@ test('bulk channel actions state their consequences and use their own routes', a
     assert.ok(calls.every(([, , body]) => !body));
     const page = readFileSync(new URL('../src/new/pages/Channels.tsx', import.meta.url), 'utf8');
     // Subscribe all is admin-only, on the right, in the secondary look; Follow all stays for everyone.
-    assert.match(page, /\{admin && !series && \([\s\S]*?variant="secondary"[\s\S]*?Subscribe all/);
+    assert.match(page, /\{admin && !series && \([\s\S]*?variant="secondary"[\s\S]*?Subscribe All/);
     assert.ok(
-      page.indexOf('Follow all') < page.indexOf('{admin && !series && ('),
-      'Follow all comes first',
+      page.indexOf('Follow All') < page.indexOf('{admin && !series && ('),
+      'Follow All comes first',
     );
   } finally {
     globalThis.fetch = originalFetch;

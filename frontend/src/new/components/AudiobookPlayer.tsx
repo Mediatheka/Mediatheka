@@ -246,11 +246,11 @@ export function PlayerBar({ book, start }: { book: BookDetail; start: Spot }) {
   ]
     .filter(Boolean)
     .join(' · ');
-  const unit = chapters.length > 1 ? 'chapter' : 'part';
+  const unit = chapters.length > 1 ? 'Chapter' : 'Part';
   return (
     <section
       ref={bar}
-      aria-label="Audiobook player"
+      aria-label="Audiobook Player"
       data-audiobook-player=""
       className="fixed inset-x-0 bottom-0 z-[45] border-t bg-background/95 px-4 py-2 shadow-lg backdrop-blur"
     >
@@ -287,7 +287,7 @@ export function PlayerBar({ book, start }: { book: BookDetail; start: Spot }) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`Back ${SKIP_SECONDS} seconds`}
+            aria-label={`Back ${SKIP_SECONDS} Seconds`}
             onClick={() => skip(-SKIP_SECONDS)}
           >
             <RotateCcw aria-hidden="true" />
@@ -300,7 +300,7 @@ export function PlayerBar({ book, start }: { book: BookDetail; start: Spot }) {
           <Button
             variant="ghost"
             size="icon"
-            aria-label={`Forward ${SKIP_SECONDS} seconds`}
+            aria-label={`Forward ${SKIP_SECONDS} Seconds`}
             onClick={() => skip(SKIP_SECONDS)}
           >
             <RotateCw aria-hidden="true" />
@@ -346,7 +346,7 @@ export function PlayerBar({ book, start }: { book: BookDetail; start: Spot }) {
             </option>
           ))}
         </NativeSelect>
-        <Button variant="ghost" size="icon" aria-label="Close player" onClick={closePlayer}>
+        <Button variant="ghost" size="icon" aria-label="Close Player" onClick={closePlayer}>
           <X aria-hidden="true" />
         </Button>
       </div>

@@ -119,15 +119,15 @@ test('ignored downloads name the reason, rows without one are user ignores', asy
   assert.equal(downloadStatusLabel({ status: 'ignore' }), 'Ignored');
   assert.equal(
     downloadStatusLabel({ status: 'ignore', ignore_reason: 'rolling_window' }),
-    'Ignored by rolling window',
+    'Ignored by Rolling Window',
   );
   assert.equal(
     downloadStatusLabel({ status: 'ignore', ignore_reason: 'title_filter' }),
-    'Ignored by channel filter',
+    'Ignored by Channel Filter',
   );
   assert.equal(
     downloadStatusLabel({ status: 'ignore', ignore_reason: 'global_title_filter' }),
-    'Ignored by global filter',
+    'Ignored by Global Filter',
   );
   const item = {
     youtube_id: 'v',
@@ -160,7 +160,7 @@ test('ignored downloads name the reason, rows without one are user ignores', asy
   );
   assert.equal(
     downloadStatusLabel(assertDownloadResponse(response('members_only')).data[0]),
-    'Members-only',
+    'Members-Only',
   );
   assert.throws(() => assertDownloadResponse(response('mystery')), /Invalid download queue item/);
 });

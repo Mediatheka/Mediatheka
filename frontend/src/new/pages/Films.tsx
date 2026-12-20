@@ -29,7 +29,7 @@ export default function Films() {
       <ContentHeading title="Films" count={list.total} />
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <VideoCollection
-        toolbar={<CollectionToolbar collection={collection} searchLabel="Search films" />}
+        toolbar={<CollectionToolbar collection={collection} searchLabel="Search Films" />}
         videos={list.items}
         view={collection.view}
         sort={{ by, order }}

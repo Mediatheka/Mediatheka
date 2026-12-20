@@ -11,7 +11,7 @@ export const weekdays = [
 ];
 
 export const scheduleModes = {
-  inherit: 'Use global setting',
+  inherit: 'Use Global Setting',
   auto: 'Auto',
   daily: 'Daily',
   weekly: 'Weekly',

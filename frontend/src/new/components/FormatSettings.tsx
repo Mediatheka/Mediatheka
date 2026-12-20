@@ -86,8 +86,8 @@ export function FormatSettings({
   inherit?: boolean;
   idPrefix?: string;
 }) {
-  const video = useRowSave('Video quality');
-  const audio = useRowSave('Audio quality');
+  const video = useRowSave('Video Quality');
+  const audio = useRowSave('Audio Quality');
   const codecs = useRowSave('Codecs');
   const inherited = inherit && !format?.trim();
   const stored = inherited
@@ -123,7 +123,7 @@ export function FormatSettings({
     <>
       <ChoiceRow
         id={`${idPrefix}video-quality`}
-        label="Video quality"
+        label="Video Quality"
         help={
           inherit
             ? 'The highest resolution to download for this channel, also for portrait videos. Applies to new downloads.'
@@ -133,7 +133,7 @@ export function FormatSettings({
         busy={busy}
         value={custom ? 'custom' : inherited ? 'inherit' : preset.video}
         options={[
-          ...(inherit ? ([['inherit', 'Use global setting']] as const) : []),
+          ...(inherit ? ([['inherit', 'Use Global Setting']] as const) : []),
           ...videoQualities,
           ['custom', 'Custom'],
         ]}
@@ -159,7 +159,7 @@ export function FormatSettings({
         <>
           <ChoiceRow
             id={`${idPrefix}audio-quality`}
-            label="Audio quality"
+            label="Audio Quality"
             help="The highest audio bitrate to download."
             row={audio}
             busy={busy}
@@ -183,7 +183,7 @@ export function FormatSettings({
       {!inherit && (custom || formatSort) && (
         <TextSetting
           id="format-sort"
-          label="Format sort"
+          label="Format Sort"
           help={
             <>
               Comma-separated yt-dlp sort criteria. See{' '}

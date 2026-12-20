@@ -173,7 +173,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
         !(await confirm({
           title: 'Delete Playlist?',
           description: `Delete ${name}${allVideos ? ' and all downloaded videos' : ' metadata'}?`,
-          actionLabel: allVideos ? 'Delete all' : 'Delete metadata',
+          actionLabel: allVideos ? 'Delete All' : 'Delete Metadata',
           variant: 'destructive',
           icon: Trash2,
         }))
@@ -220,7 +220,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 ) : (
                   <BellPlus aria-hidden="true" />
                 )}
-                {channel.channel_subscribed ? 'Unsubscribe channel' : 'Subscribe channel'}
+                {channel.channel_subscribed ? 'Unsubscribe Channel' : 'Subscribe Channel'}
               </Button>
             )}
             <span>Playlist {playlist.playlist_subscribed ? 'subscribed' : 'not subscribed'}</span>
@@ -239,7 +239,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 ) : (
                   <BellPlus aria-hidden="true" />
                 )}
-                {playlist.playlist_subscribed ? 'Unsubscribe playlist' : 'Subscribe playlist'}
+                {playlist.playlist_subscribed ? 'Unsubscribe Playlist' : 'Subscribe Playlist'}
               </Button>
             )}
             <span>
@@ -276,7 +276,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
               ) : (
                 <ChevronDown aria-hidden="true" />
               )}
-              {descriptionExpanded ? 'Show less' : 'Show more'}
+              {descriptionExpanded ? 'Show Less' : 'Show More'}
             </Button>
           </section>
         )}
@@ -309,7 +309,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
               }
             >
               <Check aria-hidden="true" />
-              Mark as watched
+              Mark as Watched
             </Button>
             <Button
               variant="destructive"
@@ -320,7 +320,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                   !(await confirm({
                     title: 'Mark as Unwatched?',
                     description: `Marks every video of ${playlist.playlist_name} as unwatched for your account. This deletes which of them you watched, when, and where you stopped in each. Other accounts keep theirs.`,
-                    actionLabel: 'Mark as unwatched',
+                    actionLabel: 'Mark as Unwatched',
                     variant: 'destructive',
                     icon: Undo2,
                   }))
@@ -330,7 +330,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
               }}
             >
               <Undo2 aria-hidden="true" />
-              Mark as unwatched
+              Mark as Unwatched
             </Button>
           </>
         )}
@@ -345,12 +345,12 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 onClick={() => void scheduleReindex()}
               >
                 <RefreshCw aria-hidden="true" />
-                Refresh playlist
+                Refresh Playlist
               </Button>
             )}
             {!custom && (
               <label className="flex items-center gap-2">
-                Sort order{' '}
+                Sort Order{' '}
                 <NativeSelect
                   disabled={pending}
                   value={playlist.playlist_sort_order}
@@ -372,18 +372,18 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 onClick={() => setDeleteChoice(true)}
               >
                 <Trash2 aria-hidden="true" />
-                Delete playlist
+                Delete Playlist
               </Button>
             ) : (
               <>
                 <span>Delete {playlist.playlist_name}?</span>
                 <Button variant="destructive" disabled={pending} onClick={() => void remove(false)}>
                   <Trash2 aria-hidden="true" />
-                  Delete metadata
+                  Delete Metadata
                 </Button>
                 <Button variant="destructive" disabled={pending} onClick={() => void remove(true)}>
                   <Trash2 aria-hidden="true" />
-                  Delete all
+                  Delete All
                 </Button>
                 <Button variant="secondary" onClick={() => setDeleteChoice(false)}>
                   <X aria-hidden="true" />
@@ -397,7 +397,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
       <section className="space-y-3">
         <details className="rounded-lg border p-3 text-sm">
           <summary className="cursor-pointer font-medium">
-            All playlist entries ({entries.length.toLocaleString()}) · Missing (
+            All Playlist Entries ({entries.length.toLocaleString()}) · Missing (
             {(entries.length - archived).toLocaleString()})
           </summary>
           <ol className="mt-3 space-y-2">
@@ -422,7 +422,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                   </a>
                 )}
                 <span className="text-muted-foreground">
-                  {entry.downloaded ? 'Downloaded' : 'Not archived'}
+                  {entry.downloaded ? 'Downloaded' : 'Not Archived'}
                 </span>
               </li>
             ))}

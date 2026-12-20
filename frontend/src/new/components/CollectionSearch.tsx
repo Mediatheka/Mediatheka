@@ -3,7 +3,7 @@ import { scopeLabel, useCollectionSearch, type SearchScope } from '../lib/collec
 import { Button } from '../ui/button';
 
 export function CollectionSearch({ scope }: { scope: SearchScope }) {
-  const label = scopeLabel(scope);
+  const label = scopeLabel(scope, true);
   return (
     <Button
       type="button"

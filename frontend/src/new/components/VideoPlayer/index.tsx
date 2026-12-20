@@ -546,9 +546,9 @@ function Player({
       onClick={() => setAdjustment(speedOpen ? null : 'speed')}
       size="sm"
       className="rounded-full bg-transparent text-white tabular-nums hover:bg-transparent hover:text-white hover:opacity-80"
-      aria-label={`Playback speed, ${playerSpeedLabel(speed)}`}
+      aria-label={`Playback Speed, ${playerSpeedLabel(speed)}`}
       aria-keyshortcuts="j k n"
-      title="Playback speed (j / k, n to toggle normal speed)"
+      title="Playback Speed (j / k, n to toggle normal speed)"
     >
       <Gauge aria-hidden="true" />
       <span className="min-w-[4ch]">{playerSpeedLabel(speed)}</span>
@@ -568,7 +568,7 @@ function Player({
       onValueChange={([value]) => {
         if (media.current) media.current.playbackRate = Math.round(value * 10) / 10;
       }}
-      thumbLabel="Playback speed"
+      thumbLabel="Playback Speed"
       thumbValueText={playerSpeedLabel(speed)}
     />
   );
@@ -577,13 +577,13 @@ function Player({
     return (
       <section
         className={cn(styles.player, 'relative aspect-video overflow-hidden rounded-xl bg-black')}
-        aria-label="Video player"
+        aria-label="Video Player"
       >
         <PlaybackFailure message="The video address is missing or invalid." />
       </section>
     );
   return (
-    <section className={styles.player} aria-label="Video player">
+    <section className={styles.player} aria-label="Video Player">
       <div
         ref={container}
         className={
@@ -767,9 +767,9 @@ function Player({
                       variant="ghost"
                       size="icon"
                       className="text-white hover:bg-transparent hover:text-white hover:opacity-80"
-                      aria-label={fullscreenOn ? 'Exit fullscreen' : 'Fullscreen'}
+                      aria-label={fullscreenOn ? 'Exit Fullscreen' : 'Fullscreen'}
                       aria-keyshortcuts="f"
-                      title={fullscreenOn ? 'Exit fullscreen (f)' : 'Fullscreen (f)'}
+                      title={fullscreenOn ? 'Exit Fullscreen (f)' : 'Fullscreen (f)'}
                       onClick={() => void fullscreen()}
                     >
                       {fullscreenOn ? <Minimize /> : <Maximize />}
@@ -781,9 +781,9 @@ function Player({
                         variant="ghost"
                         size="icon"
                         className="text-white hover:bg-transparent hover:text-white hover:opacity-80"
-                        aria-label="Picture-in-picture"
+                        aria-label="Picture-in-Picture"
                         aria-keyshortcuts="p"
-                        title="Picture-in-picture (p)"
+                        title="Picture-in-Picture (p)"
                         onClick={() => void pictureInPicture()}
                       >
                         <PictureInPicture2 />
@@ -796,10 +796,10 @@ function Player({
                         variant="ghost"
                         size="icon"
                         className="text-white hover:bg-transparent hover:text-white hover:opacity-80"
-                        aria-label={theater ? 'Exit theater' : 'Theater'}
+                        aria-label={theater ? 'Exit Theater' : 'Theater'}
                         aria-keyshortcuts="t"
                         aria-pressed={theater}
-                        title={theater ? 'Exit theater (t)' : 'Theater (t)'}
+                        title={theater ? 'Exit Theater (t)' : 'Theater (t)'}
                         onClick={() => setTheater(value => !value)}
                       >
                         <RectangleHorizontal />
@@ -882,8 +882,8 @@ function Player({
                       variant="ghost"
                       size="icon"
                       className="text-white hover:bg-transparent hover:text-white hover:opacity-80"
-                      aria-label={volumeOpen ? 'Close volume' : `Volume, ${volumeLabel}`}
-                      title={volumeOpen ? 'Close volume' : 'Volume'}
+                      aria-label={volumeOpen ? 'Close Volume' : `Volume, ${volumeLabel}`}
+                      title={volumeOpen ? 'Close Volume' : 'Volume'}
                       aria-keyshortcuts="m"
                       aria-expanded={volumeOpen}
                       onClick={() => setAdjustment(volumeOpen ? null : 'volume')}
@@ -976,7 +976,7 @@ function Player({
                   ) : (
                     <span
                       className="flex items-center gap-3 self-stretch pl-4 @lg:pl-6"
-                      title="Playback speed (j / k, n to toggle normal speed)"
+                      title="Playback Speed (j / k, n to toggle normal speed)"
                     >
                       <Gauge aria-hidden="true" className="size-4" />
                       {speedSlider}
@@ -994,7 +994,7 @@ function Player({
           </div>
           {help && (
             <p className="pointer-events-none absolute inset-x-0 bottom-1/4 text-center text-sm text-white drop-shadow-md">
-              Keyboard shortcuts · press ? to hide
+              Keyboard Shortcuts · press ? to hide
               <span className="sr-only">
                 Space play or pause, m mute, c subtitles, p picture-in-picture, t theater, f
                 fullscreen, h or Left back 5 seconds, l or Right forward 5 seconds, j or Down
@@ -1024,8 +1024,8 @@ function Player({
                     variant="ghost"
                     size="icon"
                     className="text-white hover:bg-white/15 hover:text-white"
-                    aria-label="Retry saving progress"
-                    title="Retry saving progress"
+                    aria-label="Retry Saving Progress"
+                    title="Retry Saving Progress"
                     onClick={() => void save(media.current?.currentTime ?? 0)}
                   >
                     <RotateCcw aria-hidden="true" />
@@ -1107,7 +1107,7 @@ const adjustmentSlider =
   'flex-1 self-stretch [&_[data-slot=slider-track]]:bg-white/35 [&_[data-slot=slider-thumb]]:border-white';
 
 function SkipButton({ seconds, seek }: { seconds: number; seek: (seconds: number) => void }) {
-  const label = `${seconds < 0 ? 'Back' : 'Forward'} ${Math.abs(seconds)} seconds`;
+  const label = `${seconds < 0 ? 'Back' : 'Forward'} ${Math.abs(seconds)} Seconds`;
   return (
     <Button
       variant="ghost"

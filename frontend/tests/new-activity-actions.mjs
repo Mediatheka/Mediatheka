@@ -65,7 +65,7 @@ function page({
 const buttons = (tree, label) =>
   find(tree, node => node.type === 'Button' && (node.props['aria-label'] ?? text(node)) === label);
 
-test('Add to queue opens its dialog, sends both options, keeps the dialog open on failure and closes on success', async () => {
+test('Add to Queue opens its dialog, sends both options, keeps the dialog open on failure and closes on success', async () => {
   const calls = [];
   let answer;
   const get = page({
@@ -80,16 +80,16 @@ test('Add to queue opens its dialog, sends both options, keeps the dialog open o
   assert.equal(dialog(), undefined);
   find(
     view.render(),
-    node => node.type === 'DialogTrigger' && text(node).trim() === 'Add media',
+    node => node.type === 'DialogTrigger' && text(node).trim() === 'Add Media',
   )[0].props.onClick();
   assert.match(text(dialog()), /Paste links or IDs of videos, channels or playlists/);
-  const submit = () => buttons(dialog(), 'Add to queue')[0];
+  const submit = () => buttons(dialog(), 'Add to Queue')[0];
   assert.equal(submit().props.type, 'submit');
   assert.equal(submit().props.disabled, true);
   find(dialog(), node => node.type === 'Textarea')[0].props.onChange({
     target: { value: ' https://youtu.be/a\nb ' },
   });
-  for (const label of ['Re-download', 'Download right away'])
+  for (const label of ['Re-Download', 'Download Right Away'])
     find(
       find(dialog(), node => node.type === 'label' && text(node) === label)[0],
       node => node.type === 'Checkbox',
@@ -118,7 +118,7 @@ test('Add to queue opens its dialog, sends both options, keeps the dialog open o
   assert.deepEqual(calls, [request, request]);
   find(
     view.render(),
-    node => node.type === 'DialogTrigger' && text(node).trim() === 'Add media',
+    node => node.type === 'DialogTrigger' && text(node).trim() === 'Add Media',
   )[0].props.onClick();
   find(dialog(), node => node.type === 'Textarea')[0].props.onChange({
     target: { value: 'https://youtu.be/abcdefghijk' },
@@ -146,19 +146,19 @@ test('Dismiss removes the error for an administrator; a failed request keeps it 
   assert.match(history(), /2 errors/);
 
   answer = Promise.resolve(null);
-  buttons(view.render(), 'Dismiss Check subscriptions error')[0].props.onClick();
-  assert.equal(buttons(view.render(), 'Dismiss Downloading error')[0].props.disabled, true);
+  buttons(view.render(), 'Dismiss Check subscriptions Error')[0].props.onClick();
+  assert.equal(buttons(view.render(), 'Dismiss Downloading Error')[0].props.disabled, true);
   await flush();
   assert.deepEqual(calls, ['POST /api/task/errors/e1/dismiss/']);
-  assert.equal(buttons(view.render(), 'Dismiss Check subscriptions error').length, 0);
+  assert.equal(buttons(view.render(), 'Dismiss Check subscriptions Error').length, 0);
   assert.doesNotMatch(history(), /Check subscriptions/);
   assert.match(history(), /1 error/);
 
   answer = Promise.reject(new Error('Request failed (500)'));
   answer.catch(() => {});
-  buttons(view.render(), 'Dismiss Downloading error')[0].props.onClick();
+  buttons(view.render(), 'Dismiss Downloading Error')[0].props.onClick();
   await flush();
-  assert.equal(buttons(view.render(), 'Dismiss Downloading error').length, 1);
+  assert.equal(buttons(view.render(), 'Dismiss Downloading Error').length, 1);
   assert.match(history(), /Disk full/);
   assert.match(
     text(find(view.render(), node => node.props.role === 'alert')[0]),
@@ -329,7 +329,9 @@ test('Library copies are opt-in and submit edited details for one YouTube link',
     change(field('Textarea'), url);
     const option = find(
       view.render(),
-      node => node.type === 'label' && text(node) === 'Add as ' + kind,
+      node =>
+        node.type === 'label' &&
+        text(node) === (kind === 'series' ? 'Add as Series' : 'Add as Film'),
     )[0];
     const checkbox = find(option, node => node.type === 'Checkbox')[0];
     assert.equal(checkbox.props.checked, false);

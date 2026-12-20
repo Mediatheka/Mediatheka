@@ -265,7 +265,7 @@ test('same-video subtitle query changes seek without remounting media or resetti
   };
   walk(search.default());
   // An excerpt opens the video page at its start; on that page a new ?t= seeks the mounted player.
-  const excerpts = nodes.filter(node => buttonText(node) === 'Play excerpt');
+  const excerpts = nodes.filter(node => buttonText(node) === 'Play Excerpt');
   assert.equal(excerpts.length, 2);
   for (const [i, position] of [3.125, 3.875].entries()) {
     const target = new URL(excerpts[i].props.to, 'http://localhost');

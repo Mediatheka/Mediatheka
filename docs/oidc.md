@@ -153,7 +153,7 @@ authorize anything.
 loses the role at its next sign-in. Who may use Mediatheka at all is decided by your provider's access policy for
 the client (for example the dedicated group from the setup above); removing an account there prevents new sign-ins.
 Neither ends existing sessions or revokes separately issued API tokens. A sign-in through the provider lasts two days; a
-password sign-in lasts two days, or a year with "Remember me". No refresh or periodic revalidation at the provider
+password sign-in lasts two days, or a year with "Remember Me". No refresh or periodic revalidation at the provider
 runs. An administrator must end existing sessions and revoke API tokens explicitly when access must end at once. There
 is no automatic relinking by e-mail address or name and no identity management in the web UI.
 

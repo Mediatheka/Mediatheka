@@ -9,7 +9,7 @@ const DEFAULT_PER_CHECK = 50;
 const TYPES = [
   ['Videos', 'subscriptions_channel_size', 'channel_size', 'videos'],
   ['Shorts', 'subscriptions_shorts_channel_size', 'shorts_channel_size', 'shorts'],
-  ['Live streams', 'subscriptions_live_channel_size', 'live_channel_size', 'streams'],
+  ['Live Streams', 'subscriptions_live_channel_size', 'live_channel_size', 'streams'],
 ] as const;
 type UploadKind = (typeof TYPES)[number][3];
 
@@ -42,7 +42,7 @@ function UploadType({
   save: (field: Key, value: number | null) => Promise<unknown>;
 }) {
   const choice = useRowSave(label);
-  const size = useRowSave(`${label} per check`);
+  const size = useRowSave(`${label} per Check`);
   const [lastSize, setLastSize] = useState(value || 0);
   const mode: Mode = value === null ? 'global' : value === 0 ? 'off' : 'on';
   const busy = choice.state.phase === 'saving' || size.state.phase === 'saving';
@@ -55,7 +55,7 @@ function UploadType({
         <span className="flex shrink-0 items-center gap-2 text-sm whitespace-nowrap text-muted-foreground">
           <TextField
             id={`${name}-count`}
-            label={`Newest ${label.toLowerCase()} per check`}
+            label={`Newest ${label} per Check`}
             numeric
             row={size}
             className="w-16"
@@ -84,7 +84,7 @@ function UploadType({
           void choice.run(() => save(name, stored));
         }}
       >
-        <option value="global">Use global setting</option>
+        <option value="global">Use Global Setting</option>
         <option value="on">On</option>
         <option value="off">Off</option>
       </NativeSelect>

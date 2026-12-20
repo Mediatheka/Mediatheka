@@ -11,13 +11,13 @@ import { useConfirm } from './useConfirm';
 /** The token leaves the server only when it is asked for. */
 export function ApiTokenSetting() {
   const { confirm, dialog } = useConfirm();
-  const row = useRowSave('API token');
+  const row = useRowSave('API Token');
   const [token, setToken] = useState('');
   const busy = row.state.phase === 'saving';
   const load = async () => setToken(await loadApiToken());
   return (
     <SettingsRow
-      label="API token"
+      label="API Token"
       help="Gives other apps access to this account. Revoking it creates a new one."
       states={[row.state]}
     >
@@ -25,7 +25,7 @@ export function ApiTokenSetting() {
       {token && (
         <Input
           readOnly
-          aria-label="API token"
+          aria-label="API Token"
           className="w-56 font-mono text-xs"
           value={token}
           onFocus={event => event.target.select()}
@@ -34,7 +34,7 @@ export function ApiTokenSetting() {
       <Button
         variant="secondary"
         disabled={busy}
-        aria-label={token ? 'Hide API token' : 'Show API token'}
+        aria-label={token ? 'Hide API Token' : 'Show API Token'}
         onClick={async () => {
           if (token) setToken('');
           else if (await row.run(load)) row.clear();
@@ -47,7 +47,7 @@ export function ApiTokenSetting() {
         <Button
           variant="destructive"
           disabled={busy}
-          aria-label="Revoke API token"
+          aria-label="Revoke API Token"
           onClick={async () => {
             if (
               !(await confirm({

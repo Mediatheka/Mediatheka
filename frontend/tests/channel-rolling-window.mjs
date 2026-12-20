@@ -221,8 +221,8 @@ test('Keep Videos offers two choices and one Save; Cancel, Reset and Custom are 
   const ui = mount(8);
   assert.equal(ui.checked(), 'latest');
   assert.equal(ui.value(), '8');
-  assert.match(ui.text(), /"Keep everything"/);
-  assert.match(ui.text(), /"Keep the latest"[\s\S]*"regular videos"/);
+  assert.match(ui.text(), /"Keep Everything"/);
+  assert.match(ui.text(), /"Keep the Latest"[\s\S]*"Regular Videos"/);
   assert.deepEqual(
     ui.buttons().filter(text => /Save|Cancel|Reset|Archive all/.test(text)),
     ['Save'],
@@ -285,7 +285,7 @@ test('a window that deletes files asks in red and saves with its confirmation', 
     request.description,
     'This will delete 3 video files that are outside the rolling window. Videos in subscribed playlists are kept.',
   );
-  assert.equal(request.actionLabel, 'Delete 3 videos and save');
+  assert.equal(request.actionLabel, 'Delete 3 Videos and Save');
   assert.equal(request.variant, 'destructive');
   assert.equal(request.icon, 'Trash2');
   // Declining saves and deletes nothing.
@@ -302,7 +302,7 @@ test('a window that deletes files asks in red and saves with its confirmation', 
     one.confirms[0].description,
     'This will delete 1 video file that is outside the rolling window. Videos in subscribed playlists are kept.',
   );
-  assert.equal(one.confirms[0].actionLabel, 'Delete 1 video and save');
+  assert.equal(one.confirms[0].actionLabel, 'Delete 1 Video and Save');
 });
 
 test('missing entries are named beside deleted files, and alone save without a modal', async () => {
@@ -316,7 +316,7 @@ test('missing entries are named beside deleted files, and alone save without a m
     both.confirms[0].description,
     'This will delete 2 video files that are outside the rolling window and remove 1 entry whose file is already missing. Videos in subscribed playlists are kept.',
   );
-  assert.equal(both.confirms[0].actionLabel, 'Delete 2 videos and save');
+  assert.equal(both.confirms[0].actionLabel, 'Delete 2 Videos and Save');
   assert.deepEqual(both.saves, [[5, 'mixed']]);
   assert.equal(both.status(), 'Saved. Deleted 1 video file.');
   // Only entries whose files are already gone: no modal, the confirmation still goes along.
@@ -356,7 +356,7 @@ test('tabbing through the unchanged form selects nothing and leaves Save disable
   }
 });
 
-test('Keep everything names the videos it queues in a primary confirm', async () => {
+test('Keep Everything names the videos it queues in a primary confirm', async () => {
   const ui = mount(8);
   ui.choose('everything');
   ui.preview({ delete_count: 0, missing_count: 0, confirmation: null, queue_count: 12 });

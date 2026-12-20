@@ -94,7 +94,7 @@ export function PlayToggle({
     : state === 'progress'
       ? 'Resume'
       : state === 'finished'
-        ? 'Listen again'
+        ? 'Listen Again'
         : 'Play';
   const replay = state === 'finished';
   const press = () => (playing ? pauseBook() : onPlay());
@@ -143,7 +143,7 @@ export function Cover({ book, className }: { book: BookSummary; className: strin
 const statusIcons = {
   Queued: Clock,
   Error: AlertTriangle,
-  'Needs details': AlertTriangle,
+  'Needs Details': AlertTriangle,
   Unfinished: Clock,
   Ready: CircleCheck,
 } as const;
@@ -222,14 +222,14 @@ export function Parts({
             <Button
               variant="ghost"
               size="icon"
-              aria-label={`Remove part ${part.position}, ${partName(part)}`}
+              aria-label={`Remove Part ${part.position}, ${partName(part)}`}
               disabled={remove.busy}
               onClick={async () => {
                 if (
                   !(await remove.confirm({
                     title: `Remove Part ${part.position}?`,
                     description: `“${partName(part)}” is removed from the book and its file is deleted; the parts after it move up. A followed playlist does not add it again.`,
-                    actionLabel: 'Remove part',
+                    actionLabel: 'Remove Part',
                     variant: 'destructive',
                     icon: Trash2,
                   }))
@@ -331,7 +331,7 @@ export function Reorder({
     settleTimer.current = setTimeout(settle, SETTLE_FALLBACK_MS);
   };
   return (
-    <section className="space-y-2" aria-label="New part order">
+    <section className="space-y-2" aria-label="New Part Order">
       <p id={reorderHint} className="text-sm text-muted-foreground">
         Drag a part by its grip, or focus the grip and press the up and down arrow keys.
       </p>
@@ -378,7 +378,7 @@ export function Reorder({
               variant="ghost"
               size="icon"
               className="cursor-grab touch-none active:cursor-grabbing"
-              aria-label={`Move part ${index + 1}, ${partName(part)}`}
+              aria-label={`Move Part ${index + 1}, ${partName(part)}`}
               aria-describedby={reorderHint}
               onKeyDown={event => onKey(event, part, index)}
               onPointerDown={event => {
@@ -414,7 +414,7 @@ export function Reorder({
           disabled={row.state.phase === 'saving'}
           onClick={() => onSave(order.map(part => part.youtube_id))}
         >
-          <Save aria-hidden="true" /> Save order
+          <Save aria-hidden="true" /> Save Order
         </Button>
         <Button variant="secondary" onClick={() => setOrder([...order].reverse())}>
           <ArrowUpDown aria-hidden="true" /> Reverse
@@ -475,7 +475,7 @@ export function Listening({
             disabled={row.state.phase === 'saving'}
             onClick={() => mark(false)}
           >
-            <CircleDashed aria-hidden="true" /> Mark unfinished
+            <CircleDashed aria-hidden="true" /> Mark Unfinished
           </Button>
         ) : (
           <Button
@@ -483,7 +483,7 @@ export function Listening({
             disabled={row.state.phase === 'saving'}
             onClick={() => mark(true)}
           >
-            <CircleCheck aria-hidden="true" /> Mark finished
+            <CircleCheck aria-hidden="true" /> Mark Finished
           </Button>
         )}
       </div>
@@ -519,7 +519,7 @@ function AddVideos({ book, onDone }: { book: BookDetail; onDone: (book: BookDeta
     look,
     proposal: found,
     row,
-  } = useLookup('Add videos', proposal => {
+  } = useLookup('Add Videos', proposal => {
     if (proposal.source_kind === 'playlist')
       throw new Error('Paste links of videos; a playlist becomes a book of its own.');
   });
@@ -535,7 +535,7 @@ function AddVideos({ book, onDone }: { book: BookDetail; onDone: (book: BookDeta
         }}
       >
         <label htmlFor={`append-${book.id}`} className="text-sm font-medium">
-          Video links, one per line, in reading order
+          Video Links, one per line, in reading order
         </label>
         <Textarea
           id={`append-${book.id}`}
@@ -548,7 +548,7 @@ function AddVideos({ book, onDone }: { book: BookDetail; onDone: (book: BookDeta
           variant="secondary"
           disabled={!links.trim() || row.state.phase === 'saving'}
         >
-          <Search aria-hidden="true" /> Look up
+          <Search aria-hidden="true" /> Look Up
         </Button>
       </form>
       {found && (
@@ -571,7 +571,7 @@ function AddVideos({ book, onDone }: { book: BookDetail; onDone: (book: BookDeta
                 }, 'Added; their download is queued')
               }
             >
-              <ListPlus aria-hidden="true" /> Add videos
+              <ListPlus aria-hidden="true" /> Add Videos
             </Button>
           )}
         </div>
@@ -588,7 +588,7 @@ function EditDetails({ book, onSaved }: { book: BookDetail; onSaved: (book: Book
   return (
     <form
       className="space-y-4 rounded-md border p-3"
-      aria-label="Edit details"
+      aria-label="Edit Details"
       onSubmit={event => {
         event.preventDefault();
         void row.run(async () => onSaved(await updateBook(book.id, detailsOf(draft))), 'Saved');
@@ -631,7 +631,7 @@ export function DownloadAgain({
             title: `Download “${book.title}” Again?`,
             description:
               'Every part is downloaded anew, and each fresh copy replaces the recording on disk. Parts stay playable until their copy arrives.',
-            actionLabel: 'Download again',
+            actionLabel: 'Download Again',
             variant: 'destructive',
             icon: Download,
           }))
@@ -640,11 +640,11 @@ export function DownloadAgain({
         await run();
       }}
     >
-      <Download aria-hidden="true" /> Download again
+      <Download aria-hidden="true" /> Download Again
     </Button>
   ) : (
     <Button variant="secondary" disabled={busy} onClick={() => void run()}>
-      <Download aria-hidden="true" /> Download again
+      <Download aria-hidden="true" /> Download Again
     </Button>
   );
 }
@@ -668,7 +668,7 @@ export function BookSheet({
   const [reordering, setReordering] = useState(false);
   const [adding, setAdding] = useState(false);
   const actions = useRowSave('Book');
-  const order = useRowSave('Part order');
+  const order = useRowSave('Part Order');
   const removal = useRowSave('Part');
   const { confirm, dialog } = useConfirm();
   // Saved progress reads the book again, so its place and Play or Resume stay current.
@@ -781,7 +781,7 @@ export function BookSheet({
               {book && (
                 <>
                   <dt className="text-muted-foreground">
-                    {book.folder === book.library_folder ? 'Folder' : 'Library destination'}
+                    {book.folder === book.library_folder ? 'Folder' : 'Library Destination'}
                   </dt>
                   <dd className="break-all">
                     <code className="text-xs">{book.library_folder}</code>
@@ -828,7 +828,7 @@ export function BookSheet({
                 onClick={() => setEditing(!editing)}
                 aria-expanded={editing}
               >
-                <Pencil aria-hidden="true" /> Edit details
+                <Pencil aria-hidden="true" /> Edit Details
               </Button>
             </div>
           )}
@@ -838,7 +838,7 @@ export function BookSheet({
               {book.source_kind === 'playlist' && (
                 <div className="flex items-center justify-between gap-3">
                   <label htmlFor={`follow-${book.id}`}>
-                    <span className="block font-medium">Add new videos from the playlist</span>
+                    <span className="block font-medium">Add New Videos from the Playlist</span>
                     <span className="text-sm text-muted-foreground">
                       They become new parts at the end of the book.
                     </span>
@@ -855,7 +855,7 @@ export function BookSheet({
               )}
               <div className="flex flex-wrap items-center justify-between gap-3">
                 <label htmlFor={`order-${book.id}`} className="font-medium">
-                  Part order
+                  Part Order
                 </label>
                 <div className="flex flex-wrap gap-2">
                   <NativeSelect
@@ -874,21 +874,21 @@ export function BookSheet({
                     }}
                   >
                     <option value="playlist">
-                      {book.source_kind === 'playlist' ? 'As in the playlist' : 'As pasted'}
+                      {book.source_kind === 'playlist' ? 'As in the Playlist' : 'As Pasted'}
                     </option>
                     <option value="reversed">
                       {book.source_kind === 'playlist'
                         ? 'Reversed (playlist lists newest first)'
                         : 'Reversed'}
                     </option>
-                    <option value="manual">Manual order</option>
+                    <option value="manual">Manual Order</option>
                   </NativeSelect>
                   <Button
                     variant="secondary"
                     disabled={reordering || book.parts.length < 2}
                     onClick={() => setReordering(true)}
                   >
-                    <ArrowUpDown aria-hidden="true" /> Change order
+                    <ArrowUpDown aria-hidden="true" /> Change Order
                   </Button>
                 </div>
               </div>
@@ -926,7 +926,7 @@ export function BookSheet({
           {admin && book?.source_kind === 'list' && (
             <>
               <Button variant="secondary" onClick={() => setAdding(!adding)} aria-expanded={adding}>
-                <ListPlus aria-hidden="true" /> Add videos
+                <ListPlus aria-hidden="true" /> Add Videos
               </Button>
               {adding && <AddVideos book={book} onDone={changed} />}
             </>

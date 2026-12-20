@@ -52,7 +52,7 @@ export function SearchSpotlight() {
   const [globalOpen, setGlobalOpen] = useState(false);
   const { scope, trigger } = useCollectionSearch();
   const open = globalOpen || !!scope;
-  const label = scope ? scopeLabel(scope) : 'Search archive';
+  const label = scope ? scopeLabel(scope, true) : 'Search Archive';
   const [query, setQuery] = useState('');
   const [result, setResult] = useState<{
     query: string;
@@ -184,9 +184,11 @@ export function SearchSpotlight() {
           className="top-[12%] translate-y-0 overflow-hidden p-0 sm:max-w-2xl"
         >
           <DialogHeader className="sr-only">
-            <DialogTitle>{scope ? scopeLabel(scope, true) : 'Search Archive'}</DialogTitle>
+            <DialogTitle>{label}</DialogTitle>
             <DialogDescription>
-              {scope ? label : 'Search titles, channels, playlists and subtitles in your archive.'}
+              {scope
+                ? scopeLabel(scope)
+                : 'Search titles, channels, playlists and subtitles in your archive.'}
             </DialogDescription>
           </DialogHeader>
           <Command
@@ -196,7 +198,7 @@ export function SearchSpotlight() {
           >
             <CommandInput
               aria-label={label}
-              placeholder={scope ? label : 'Search…'}
+              placeholder={scope ? scopeLabel(scope) : 'Search…'}
               className={local ? undefined : 'pr-11'}
               value={query}
               onValueChange={setQuery}
@@ -263,7 +265,7 @@ export function SearchSpotlight() {
                   <CommandGroup>
                     <CommandItem value="all-results" onSelect={() => go(searchPage)}>
                       <Video aria-hidden="true" />
-                      Show all results for “{trimmed}”
+                      Show All Results for “{trimmed}”
                     </CommandItem>
                   </CommandGroup>
                 </>
@@ -276,8 +278,8 @@ export function SearchSpotlight() {
               variant="secondary"
               size="icon"
               className="absolute right-1.5 top-1.5"
-              aria-label="Open search page"
-              title="Open search page"
+              aria-label="Open Search Page"
+              title="Open Search Page"
               onClick={() => go(searchPage)}
             >
               <ArrowUpRight aria-hidden="true" />

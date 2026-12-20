@@ -219,8 +219,8 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
             <Button asChild variant="ghost" size="icon-lg" className="rounded-full">
               <Link
                 to={href}
-                title="Play excerpt"
-                aria-label={'Play excerpt from ' + item.title + ' at ' + item.subtitle_start}
+                title="Play Excerpt"
+                aria-label={'Play Excerpt from ' + item.title + ' at ' + item.subtitle_start}
               >
                 <PlayOverlay compact />
               </Link>
@@ -242,7 +242,7 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
           key={item.subtitle_fragment_id}
           compact={compact}
           media={
-            <Link to={href} aria-label={'Play excerpt from ' + item.title}>
+            <Link to={href} aria-label={'Play Excerpt from ' + item.title}>
               <CollectionImage compact={compact} src={item.vid_thumb_url} />
             </Link>
           }
@@ -259,7 +259,7 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
             <Button variant="default" asChild>
               <Link to={href}>
                 <Play aria-hidden="true" fill="currentColor" strokeWidth={1} />
-                Play excerpt
+                Play Excerpt
               </Link>
             </Button>
           }

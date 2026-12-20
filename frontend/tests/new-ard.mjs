@@ -179,12 +179,12 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
         }),
       );
     const youtubeSettings = settings(youtube);
-    for (const label of ['Shorts', 'Live streams', 'SponsorBlock', 'Playlist indexing'])
+    for (const label of ['Shorts', 'Live Streams', 'SponsorBlock', 'Playlist Indexing'])
       assert.match(youtubeSettings, new RegExp(`>${label}<`), label);
     assert.match(youtubeSettings, /Download Settings for This Channel/);
-    assert.doesNotMatch(youtubeSettings, /Audio description/);
+    assert.doesNotMatch(youtubeSettings, /Audio Description/);
     const showSettings = settings(show);
-    for (const label of ['Shorts', 'Live streams', 'SponsorBlock', 'Playlist indexing'])
+    for (const label of ['Shorts', 'Live Streams', 'SponsorBlock', 'Playlist Indexing'])
       assert.doesNotMatch(showSettings, new RegExp(`>${label}<`), label);
     assert.match(showSettings, /Download Settings for This Show/);
     assert.match(showSettings, /Keep Episodes/);
@@ -194,10 +194,10 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
     ].map(([, label, checked]) => [label, checked]);
     assert.deepEqual(switches, [
       ['Standard', 'true'],
-      ['Audio description', 'false'],
-      ['Original version', 'false'],
-      ['Original with subtitles', 'false'],
-      ['Sign language', 'false'],
+      ['Audio Description', 'false'],
+      ['Original Version', 'false'],
+      ['Original with Subtitles', 'false'],
+      ['Sign Language', 'false'],
     ]);
     const chosen = routed(
       createElement(ChannelConfiguration, {
@@ -210,7 +210,7 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
         saveRetention: async () => null,
       }),
     );
-    assert.match(chosen, />Audio description<button[^>]*aria-checked="true"/);
+    assert.match(chosen, />Audio Description<button[^>]*aria-checked="true"/);
     const broadcasterSettings = settings(broadcaster);
     assert.doesNotMatch(broadcasterSettings, /Download Settings|Keep Episodes|Keep Videos/);
 
@@ -306,7 +306,7 @@ test('outbound links go to the source of each item', async () => {
     const episode = details(ardEpisode());
     assert.ok(episode.includes(`href="/series/${ardIds.show}"`));
     assert.match(episode, /Subscribe/);
-    assert.match(episode, />Audio description</);
+    assert.match(episode, />Audio Description</);
     assert.match(episode, /Season 2, episode 5/);
     // The outbound link sits in the collapsed details and comes from the descriptor checked above.
     const local = details(youtube.videos[0]);
@@ -349,10 +349,10 @@ test('a queued episode shows the date it leaves the Mediathek, marked within a w
     );
     const later = row(ardQueued(Date.now(), 30));
     assert.match(later, /data-expiry="later"[^>]*>.*Available until \d{4}-\d{2}-\d{2}</);
-    assert.match(later, />Original version</);
+    assert.match(later, />Original Version</);
     assert.match(later, /Season 1, episode 3/);
     const bare = row(ardQueuedBare());
-    assert.doesNotMatch(bare, /data-expiry|Season|Original version/);
+    assert.doesNotMatch(bare, /data-expiry|Season|Original Version/);
     assert.match(bare, /Source: /);
     assert.doesNotMatch(row(youtubeQueued), /data-expiry/);
 
@@ -540,7 +540,7 @@ test('a second variant switched on before the channel reloads keeps the first on
       );
       scope('variants');
       const own = component.type({ ...component.props, save });
-      return find(own, node => node.props?.label === 'Subscription takes');
+      return find(own, node => node.props?.label === 'Subscription Takes');
     };
     const toggle = (switches, key) =>
       switches.props.onChange(
@@ -801,7 +801,7 @@ test('variant switches free up once the reload after a save settles, whether it 
             saves.push(value);
           },
         });
-        return find(own, node => node.props?.label === 'Subscription takes');
+        return find(own, node => node.props?.label === 'Subscription Takes');
       };
       const toggle = (switches, key) =>
         switches.props.onChange(
@@ -883,7 +883,7 @@ test('an expiry notice wraps onto its own line instead of squeezing or clipping 
         table,
       );
     assert.ok(titleRow, 'title row');
-    assert.doesNotMatch(titleRow[1], /data-expiry|Source: |Season|Audio description/);
+    assert.doesNotMatch(titleRow[1], /data-expiry|Source: |Season|Audio Description/);
     assert.match(table, /Reschke Fernsehen<\/div>[\s\S]*data-expiry/);
     for (const html of [
       table,
@@ -944,7 +944,7 @@ test('library sections route by kind and keep series and film holders off channe
     ]) {
       const html = routed(createElement(component, props));
       assert.match(html, new RegExp('<h1[^>]*>' + heading));
-      assert.ok(html.includes(`aria-label="Search ${heading.toLowerCase()}"`));
+      assert.ok(html.includes(`aria-label="Search ${heading}"`));
     }
     const { default: Card } = await load('/src/new/components/VideoCard.tsx');
     const film = routed(createElement(Card, { video: ardFilm(), refresh() {} }));

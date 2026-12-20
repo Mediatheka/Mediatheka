@@ -14,6 +14,7 @@ import {
 	videoUrl,
 	youtube,
 } from "../../shared/sources/index.ts";
+import { copyOwner } from "../../shared/sources/youtube/library.ts";
 import { releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
@@ -94,7 +95,7 @@ export function downloadWire(row: Row): DownloadWire {
  * their metadata holds, so their answers keep the shape they always had.
  */
 function downloadSource(row: Row, data: Record<string, Json>): DownloadWire {
-	if (row.source === youtube.name) return {};
+	if (row.source === youtube.name && !copyOwner(row.id)) return {};
 	const number = (value: Json | undefined) => (typeof value === "number" ? Math.trunc(value) : null);
 	return {
 		source: row.source,

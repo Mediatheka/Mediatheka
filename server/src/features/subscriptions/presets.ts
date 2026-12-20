@@ -4,6 +4,7 @@ import { channel, video } from "../../shared/db/schema/index.ts";
 import type { TaskQueue } from "../../shared/jobs/index.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { subscribedVariants, VARIANTS_OVERRIDE } from "../../shared/sources/index.ts";
+import { playlistId } from "../../shared/sources/youtube/library.ts";
 
 // django:channel/src/presets.py: named shortcuts over the per-channel overrides. archive_all and keep_latest only touch
 // rolling_window_size; the shown preset is derived from the stored overrides, so no preset state exists. custom
@@ -78,12 +79,13 @@ export async function setWindow(executor: Executor, channelId: string, size: unk
 }
 
 /**
- * queue_all_videos: one extract_download task for every regular video of the channel; the queue skips ignored and
+ * One extract_download task for the regular videos of the channel; the queue skips ignored and
  * known videos and honours auto start.
  */
-async function queueAllVideos(
+async function queueVideos(
 	{ executor, enqueue, config, variants: chosen }: PresetContext,
 	channelId: string,
+	limit: unknown = null,
 ): Promise<void> {
 	const [row] = await executor.db
 		.select({ overrides: channel.overrides })
@@ -99,9 +101,7 @@ async function queueAllVideos(
 		"extract_download",
 		{
 			// A subscription archives the variants it takes, as its checks queue them.
-			youtube_ids: [
-				{ type: "channel", url: channelId, vid_type: "videos", limit: null, ...(variants ? { variants } : {}) },
-			],
+			youtube_ids: [{ type: "channel", url: channelId, vid_type: "videos", limit, ...(variants ? { variants } : {}) }],
 			auto_start: truthy(get(subscriptionsOf(config), "auto_start", false)),
 		},
 		executor,
@@ -116,10 +116,12 @@ export async function applyPreset(
 	size: unknown,
 ): Promise<void> {
 	if (preset === KEEP_LATEST) {
-		await setWindow(context.executor, channelId, truthy(size) ? size : DEFAULT_KEEP_LATEST);
+		const limit = truthy(size) ? size : DEFAULT_KEEP_LATEST;
+		await setWindow(context.executor, channelId, limit);
+		if (playlistId(channelId)) await queueVideos(context, channelId, limit);
 	} else if (preset === ARCHIVE_ALL) {
 		await setWindow(context.executor, channelId, null);
-		await queueAllVideos(context, channelId);
+		await queueVideos(context, channelId);
 	} else if (preset !== CUSTOM) {
 		throw new Error(`invalid preset: ${String(preset)}`);
 	}

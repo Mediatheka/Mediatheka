@@ -15,6 +15,7 @@ import {
 	subscriptionRefusalOf,
 	videoUrl,
 } from "../../shared/sources/index.ts";
+import { copyOwner } from "../../shared/sources/youtube/library.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { knownKind } from "../channels/stored-kind.ts";
 import { type PlaylistIndexDeps, subscribePlaylist } from "../playlists/index.ts";
@@ -137,6 +138,8 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 	}
 
 	async function videoChannel(videoId: string): Promise<string> {
+		const owner = copyOwner(videoId);
+		if (owner) return owner;
 		const catalog = catalogOf(videoId);
 		if (catalog) return (await catalog.video(videoId)).channel.channel_id;
 		const info = await deps.ytdlp.extractInfo(videoUrl(videoId));

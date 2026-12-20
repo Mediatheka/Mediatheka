@@ -154,7 +154,7 @@ export function channelWire(row: ChannelRow, followed: boolean): ChannelWire {
 
 /** The source keys of a channel of any source but YouTube, whose answers keep their shape without them. */
 export function channelSource(row: ChannelRow): Partial<ChannelWire> {
-	if (row.source === youtube.name) return {};
+	if (row.source === youtube.name && row.kind === "channel") return {};
 	return {
 		source: row.source,
 		channel_kind: legacyKind(row.kind),

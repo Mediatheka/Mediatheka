@@ -4,6 +4,7 @@ import { defineJob, type JobContext, type JobDefinition } from "../../shared/job
 import { countOf } from "../../shared/lib/plural.ts";
 import type { ResolveChannel } from "../../shared/lib/url-parser.ts";
 import { sourceOfId } from "../../shared/sources/index.ts";
+import { filmsId, playlistId as seriesPlaylist } from "../../shared/sources/youtube/library.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { keepPlaylistArt, type PlaylistArt, refreshPlaylist } from "../playlists/index.ts";
 import { indexPlaylistsData } from "../tasks/jobs/index-playlists.ts";
@@ -49,6 +50,7 @@ export type SubscriptionJobsDeps = Readonly<{
  * playlist that fails is reported and skipped.
  */
 async function indexChannelPlaylists(deps: SubscriptionJobsDeps, channelId: string, task: JobContext): Promise<null> {
+	if (seriesPlaylist(channelId) || channelId === filmsId) return null;
 	console.log(`${channelId}: index all playlists`);
 	const [row] = await deps.database.rows(sql`SELECT name FROM channel WHERE id = ${channelId}`);
 	if (!row) throw new Error(`channel ${channelId} is not indexed`);

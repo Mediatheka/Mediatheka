@@ -1,6 +1,5 @@
 // Everything the web UI shows differently per source lives here: the source's name, its outbound links, which
-// channel sections and settings apply to it and its words. The server names the source of every item that is not
-// YouTube's (`source`); an item without one is YouTube's, as every item was before there were other sources.
+// channel sections and settings apply to it and its words. Items without an explicit source belong to a YouTube channel.
 // The texts are English and kept together so that they can be localised in one place.
 
 // The sources of the source filter, which can hold any of them.
@@ -24,8 +23,8 @@ type FailureReason = 'expired' | 'geo_blocked' | 'age_restricted';
 type ChannelSection = 'streams' | 'shorts' | 'podcasts' | 'playlists';
 type UploadType = 'videos' | 'shorts' | 'streams';
 
-/** What the server tells of an item's source; every key is absent on YouTube items. */
-type Sourced = { source?: string };
+/** What the server tells of an item's source; plain YouTube channel items omit these keys. */
+type Sourced = { source?: string; kind?: string; channel_kind?: string | null };
 type LinkedChannel = Sourced & { channel_id: string; channel_url?: string | null };
 type LinkedVideo = Sourced & { youtube_id: string; video_url?: string | null };
 
@@ -74,8 +73,13 @@ const youtube: SourceDescriptor = {
   refreshHelp:
     'Fetches the name, description, pictures and tags from YouTube again, corrects which archived videos count as videos, Shorts or live streams, and on a subscribed channel looks for playlists that hold archived videos. Settings and videos stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
   channelUrl: channel =>
-    `https://www.youtube.com/channel/${encodeURIComponent(channel.channel_id)}`,
-  videoUrl: video => `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtube_id)}`,
+    channel.source === 'youtube' && channel.channel_url !== undefined
+      ? (channel.channel_url ?? null)
+      : `https://www.youtube.com/channel/${encodeURIComponent(channel.channel_id)}`,
+  videoUrl: video =>
+    video.source === 'youtube' && video.video_url !== undefined
+      ? (video.video_url ?? null)
+      : `https://www.youtube.com/watch?v=${encodeURIComponent(video.youtube_id)}`,
   playlistUrl: id => `https://www.youtube.com/playlist?list=${encodeURIComponent(id)}`,
 };
 
@@ -150,6 +154,21 @@ function checked(source: SourceDescriptor): SourceDescriptor {
   };
 }
 
+const youtubeSeries: SourceDescriptor = checked({
+  ...youtube,
+  sections: [],
+  uploadTypes: ['videos'],
+  playlistIndexing: false,
+  seasons: true,
+  sponsorBlock: false,
+  keep: {
+    title: 'Keep episodes',
+    help: 'Keep the most recently published episodes. Higher episode numbers break ties.',
+    unit: 'episodes',
+  },
+  refreshHelp:
+    'Refreshes playlist details from YouTube. The series title and episode numbers stay the same.',
+});
 const descriptors: Record<DescribedName, SourceDescriptor> = {
   youtube: checked(youtube),
   ard: checked(ard),
@@ -159,6 +178,17 @@ const descriptors: Record<DescribedName, SourceDescriptor> = {
 /** The descriptor of an item's source; YouTube's for an item that names none (or one this UI does not know). */
 export function sourceOf(item?: Sourced | null): SourceDescriptor {
   const name = item?.source;
+  if (name === 'youtube' && (item?.kind === 'films' || item?.channel_kind === 'broadcaster'))
+    return {
+      ...youtube,
+      sections: [],
+      uploadTypes: [],
+      playlistIndexing: false,
+      sponsorBlock: false,
+      channelUrl: () => null,
+    };
+  if (name === 'youtube' && (item?.kind === 'series' || item?.channel_kind === 'show'))
+    return youtubeSeries;
   return name && Object.hasOwn(descriptors, name)
     ? descriptors[name as DescribedName]
     : descriptors.youtube;
@@ -211,9 +241,7 @@ export function channelProfile(
   channel: Sourced & { channel_kind?: string | null },
 ): ChannelProfile {
   const source = sourceOf(channel);
-  if (source.name === 'youtube')
-    return { source, kind: 'channel', noun: 'channel', subscribable: true };
-  if (channel.channel_kind === 'broadcaster')
+  if (channel.kind === 'films' || channel.channel_kind === 'broadcaster')
     return {
       source,
       kind: 'broadcaster',
@@ -221,6 +249,8 @@ export function channelProfile(
       subscribable: false,
       followOnly: `This broadcaster collects the one-off films you added from the ${source.label}. It has no listing to check, so it can be followed but not subscribed.`,
     };
+  if (source.name === 'youtube' && !source.seasons)
+    return { source, kind: 'channel', noun: 'channel', subscribable: true };
   return { source, kind: 'show', noun: 'show', subscribable: true };
 }
 

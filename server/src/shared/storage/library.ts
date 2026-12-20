@@ -38,6 +38,7 @@ type Item = {
 	season?: unknown;
 	episode?: unknown;
 	variant?: unknown;
+	film_year?: unknown;
 };
 function dateOf(value: unknown) {
 	if (value == null) throw new Error("Missing publication date");
@@ -54,7 +55,7 @@ export function libraryName(item: Item, show: string, collision = false) {
 	const extra = collision ? suffix(item.youtube_id) : "";
 	let title = String(item.title ?? "");
 	if (item.channel.kind === "films") {
-		const base = `${safeName(title, 145) || "Untitled"} (${year})${extra}`;
+		const base = `${safeName(title, 145) || "Untitled"} (${item.film_year ?? year})${extra}`;
 		return `films/${base}/${base}.mp4`;
 	}
 	const label = item.youtube_id.startsWith("ard.") ? variants[String(item.variant)] : undefined;
@@ -264,6 +265,13 @@ export async function writeLibrary(tx: Executor, storage: Storage, id: string, r
 			["fanart", "banner"],
 		] as const)
 			await art(join(folder, `${name}.jpg`), storage.cachePath({ kind: "channel-art", channelId, artType }));
-	} else await save(`${stem(path)}.nfo`, nfo("movie", { ...fields, year: day?.slice(0, 4), premiered: day }, id));
+	} else {
+		// A chosen film year belongs to the fixed name. Keep the upload date only when it agrees.
+		const year = /\((\d{4})\)(?: \[\w+\])?\.mp4$/.exec(url)?.[1] ?? day?.slice(0, 4);
+		await save(
+			`${stem(path)}.nfo`,
+			nfo("movie", { ...fields, year, premiered: year === day?.slice(0, 4) ? day : undefined }, id),
+		);
+	}
 	await art(`${stem(path)}.jpg`, storage.cachePath({ kind: "video-thumb", videoId: id }));
 }

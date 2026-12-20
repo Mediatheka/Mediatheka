@@ -115,6 +115,17 @@ test('Add to queue opens its dialog, sends both options, keeps the dialog open o
   const request =
     '{"youtubeIdStrings":"https://youtu.be/a\\nb","flat":false,"force":true,"autostart":true}';
   assert.deepEqual(calls, [request, request]);
+  find(
+    view.render(),
+    node => node.type === 'DialogTrigger' && text(node) === 'Add to queue',
+  )[0].props.onClick();
+  find(dialog(), node => node.type === 'Textarea')[0].props.onChange({
+    target: { value: 'https://youtu.be/abcdefghijk' },
+  });
+  answer = { status: 200, data: { library_message: 'Already in the archive as Original.' } };
+  send();
+  await flush();
+  assert.match(text(dialog()), /Already in the archive as Original/);
 });
 
 test('Dismiss removes the error for an administrator; a failed request keeps it with the error', async () => {
@@ -293,5 +304,45 @@ test('an open history sheet stays open when the latest run becomes an open error
     };
     assert.ok(sheet(), `open with ${errors.length} open errors`);
     assert.equal(find(view.render(), node => node.type === 'SheetTrigger').length, 1);
+  }
+});
+
+test('Library copies are opt-in and submit edited details for one YouTube link', async () => {
+  for (const [kind, url, number, expected] of [
+    ['series', 'https://www.youtube.com/playlist?list=PL1234567890123456', '3', { season: 3 }],
+    ['film', 'https://youtu.be/abcdefghijk', '1999', { year: 1999 }],
+  ]) {
+    const { AddToQueueForm } = page()('new/pages/Activity.tsx');
+    const calls = [];
+    const view = mount(() =>
+      jsxRuntime.jsx(AddToQueueForm, {
+        pending: false,
+        onSubmit: async request => {
+          calls.push(request);
+          return false;
+        },
+      }),
+    );
+    const field = type => find(view.render(), node => node.type === type)[0];
+    const change = (node, value) => node.props.onChange({ target: { value } });
+    change(field('Textarea'), url);
+    const option = find(
+      view.render(),
+      node => node.type === 'label' && text(node) === 'Add as ' + kind,
+    )[0];
+    const checkbox = find(option, node => node.type === 'Checkbox')[0];
+    assert.equal(checkbox.props.checked, false);
+    checkbox.props.onCheckedChange(true);
+    for (const input of find(view.render(), node => node.type === 'Input'))
+      change(input, input.props.name === 'title' ? 'Example' : number);
+    field('form').props.onSubmit({ preventDefault() {} });
+    await flush();
+    assert.deepEqual(JSON.parse(JSON.stringify(calls[0].library)), {
+      kind,
+      title: 'Example',
+      ...expected,
+    });
+    change(field('Textarea'), url + '\n' + url);
+    assert.doesNotMatch(text(view.render()), /Add as/);
   }
 });

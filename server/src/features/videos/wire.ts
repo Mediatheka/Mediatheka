@@ -4,6 +4,7 @@ import { booleanField, charField, integerField, type Json } from "../../shared/l
 import { durationString, isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { channelPageUrl, videoUrl, youtube } from "../../shared/sources/index.ts";
+import { copyOwner } from "../../shared/sources/youtube/library.ts";
 import type { ChannelWire } from "../channels/index.ts";
 import type { PlayerWire, VideoWire } from "./schema.ts";
 
@@ -107,7 +108,7 @@ export function channelDocument(row: ChannelRow): Doc {
 		channel_overwrites: row.overrides,
 	};
 	// The source and page come from the row; a YouTube channel has neither, whatever its metadata holds.
-	if (row.source !== youtube.name) {
+	if (row.source !== youtube.name || row.kind !== "channel") {
 		data.source = row.source;
 		data.channel_kind = legacyKind(row.kind);
 		data.channel_url = channelPageUrl(row.id);
@@ -158,7 +159,7 @@ export function videoData({ row, channel: channelRow, published, playlists }: Vi
  * their answers keep the shape they always had.
  */
 export function videoSource(row: VideoRow): Doc {
-	if (row.source === youtube.name) return {};
+	if (row.source === youtube.name && !copyOwner(row.id)) return {};
 	return {
 		source: row.source,
 		variant: row.variant,

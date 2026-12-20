@@ -17,6 +17,7 @@ import {
 	catalogOf,
 	type DownloadRefusal,
 } from "../../shared/sources/index.ts";
+import { copyOwner, filmsId, nativeVideo } from "../../shared/sources/youtube/library.ts";
 import { allocate, readable, tryWriteLibrary } from "../../shared/storage/library.ts";
 import { createStorage, mediaFile } from "../../shared/storage/storage.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
@@ -339,6 +340,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		const result = await deps.ytdlp
 			.download(item.youtube_id, {
 				...selection,
+				...(copyOwner(item.youtube_id) ? { outputName: item.youtube_id } : {}),
 				signal: controller.signal,
 				onProgress: (progress) => {
 					void (async () => {
@@ -357,7 +359,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 						}
 						await task?.progress([progress.title ?? item.title, progress.message], {
 							progress: progress.fraction ?? false,
-							youtubeId: progress.videoId ?? item.youtube_id,
+							youtubeId: copyOwner(item.youtube_id) ? item.youtube_id : (progress.videoId ?? item.youtube_id),
 						});
 					})().catch(() => {});
 				},
@@ -396,7 +398,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		const vidType = previous ? previous.video_type : (item.vid_type as string);
 		// yt-dlp names another source's video by an ID of its own; the catalog checks it is this one and names it.
 		const meta = prepared ? prepared.archiveInfo(downloaded) : downloaded;
-		if (meta.id !== videoId) {
+		if (meta.id !== nativeVideo(videoId)) {
 			throw new RangeError(
 				`[reindex][${videoId}] got an unexpected redirect to ${String(meta.id)}, you are probably getting blocked by YT. See FAQ for more details.`,
 			);
@@ -419,8 +421,26 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		for (const key of SOURCE_DETAILS) {
 			if (prepared && Object.hasOwn(prepared.video.metadata, key)) doc[key] = prepared.video.metadata[key];
 		}
-		doc.channel = await deps.indexChannel(tx, String(meta.channel_id), meta);
-		doc.media_url = previousRow?.media_url ?? (await allocate(tx, deps.mediaDir, doc));
+		const owner = copyOwner(videoId);
+		if (owner) {
+			if (owner !== item.channel_id) throw new Error("Incorrect library owner");
+			if (owner === filmsId) {
+				doc.title = item.title;
+			} else {
+				doc.season = item.season;
+				doc.episode = item.episode;
+			}
+		}
+		doc.channel = await deps.indexChannel(tx, owner ?? String(meta.channel_id), meta);
+		if (owner) {
+			meta.channel = doc.channel.channel_name;
+			meta.channel_id = owner;
+			meta.title = doc.title;
+			meta.uploader_id = null;
+		}
+		doc.media_url =
+			previousRow?.media_url ??
+			(await allocate(tx, deps.mediaDir, { ...doc, film_year: owner === filmsId ? item.film_year : undefined }));
 		const path = cachePath(videoId);
 		const probed = await probe(path, { archived: false });
 		doc.player = { duration: probed.duration, duration_str: durationString(probed.duration), watched: false };

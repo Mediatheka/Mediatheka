@@ -6,6 +6,7 @@ import { deleteMessage, getText, setText } from "../../shared/runtime/messages.t
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { STORED_ID } from "../../shared/sources/ids.ts";
 import { catalogOf, sourceOfId, youtube } from "../../shared/sources/index.ts";
+import { filmsId, playlistId } from "../../shared/sources/youtube/library.ts";
 import { tryWriteLibrary } from "../../shared/storage/library.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { type ChannelArt, lookupChannel, saveChannel, storedChannel } from "../channels/index-channel.ts";
@@ -138,7 +139,7 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 	/** _failed_lookup: only YouTube's word deactivates; otherwise last_refresh moves so the queue keeps going. */
 	async function failedLookup(kind: ReindexKind, itemId: string, failure: YtDlpFailure | null): Promise<void> {
 		const table = TABLES[kind];
-		if (sourceOfId(itemId) === youtube && isConfirmedGone(itemId, failure?.message)) {
+		if (sourceOfId(itemId) === youtube && isConfirmedGone(playlistId(itemId) ?? itemId, failure?.message)) {
 			console.log(`${itemId}: deactivate document`);
 			await deps.database.rows(sql`UPDATE ${table} SET active = false WHERE id = ${itemId}`);
 			return;
@@ -153,6 +154,10 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 	async function refreshChannel(channelId: string): Promise<void> {
 		const saved = await storedChannel(deps.database, channelId);
 		if (!saved) return;
+		if (channelId === filmsId) {
+			await deps.database.rows(sql`UPDATE channel SET last_refresh=${now} WHERE id=${channelId}`);
+			return;
+		}
 		const found = await lookupChannel(
 			{ ytdlp: deps.ytdlp, sizes: async () => (await getSettings(deps.database)).subscriptions, now: deps.now },
 			channelId,
@@ -165,6 +170,10 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 			return;
 		}
 		const data = found.data;
+		if (playlistId(channelId)) {
+			data.channel_name = saved.channel_name;
+			data.kind = "series";
+		}
 		await deps.channelArt(channelId, {
 			thumb: data.channel_thumb_url as string | undefined,
 			banner: data.channel_banner_url as string | undefined,
@@ -184,7 +193,7 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 		// sync_to_videos re-saves each video's channel relation, which changes nothing in PostgreSQL.
 		await fullScan(deps, channelId);
 		processed.channels += 1;
-		if (sourceOfId(channelId) !== youtube) return;
+		if (playlistId(channelId) || sourceOfId(channelId) !== youtube) return;
 		// Read now, not before the lookup: an unsubscribe during the scan stops the indexing too.
 		const [current] = await deps.database.rows(sql`SELECT subscribed FROM channel WHERE id = ${channelId}`);
 		if (current?.subscribed === true) await deps.indexPlaylists?.(channelId);

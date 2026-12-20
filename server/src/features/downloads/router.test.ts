@@ -190,6 +190,56 @@ describe("download queue api", () => {
 		expect(h.enqueued).toEqual([{ name: "extract_download", data: { youtube_ids: "ccccccccccc", status: "ignore" } }]);
 	});
 
+	it("passes library choices to extraction only for a matching single link", async () => {
+		const post = (data: unknown[]) => h.request("/api/download/", { method: "POST", body: JSON.stringify({ data }) });
+		const film = {
+			youtube_id: "https://youtu.be/abcdefghijk",
+			status: "pending",
+			library: { kind: "film", title: "Example", year: 2020 },
+		};
+		const series = {
+			youtube_id: "https://www.youtube.com/playlist?list=PL1234567890123456",
+			status: "pending",
+			library: { kind: "series", season: 2 },
+		};
+		for (const youtube_id of [
+			"yt_series_PL1234567890123456",
+			"yt_film_abcdefghijk",
+			"yt_episode_PL1234567890123456_abcdefghijk",
+			"yt_films_holder",
+		]) {
+			const response = await post([{ youtube_id, status: "pending" }]);
+			expect(response.status).toBe(400);
+			expect(await response.text()).toContain("original YouTube link");
+		}
+		expect((await post([film, series])).status).toBe(400);
+		expect((await post([{ ...film, library: series.library }])).status).toBe(400);
+		expect((await post([{ ...film, library: { kind: "film", year: -1 } }])).status).toBe(400);
+		for (const item of [film, series]) expect((await post([item])).status).toBe(200);
+		expect(h.enqueued).toMatchObject(
+			[film, series].map((item) => ({
+				name: "extract_download",
+				data: { youtube_ids: item.youtube_id, library: item.library },
+			})),
+		);
+	});
+	it("reports the stored library names on re-add", async () => {
+		await addRow(h.database, "yt_film_abcdefghijk", "pending");
+		await h.database.rows(
+			sql`INSERT INTO channel(id,source,kind,name,active,subscribed,last_refresh,overrides,metadata,subscription_schedule,check_generation,check_policy) VALUES ('yt_series_PLabc','youtube','series','Original',true,false,0,'{}','{}','{}',0,'inherit')`,
+		);
+		for (const [kind, youtube_id, expected] of [
+			["series", "https://www.youtube.com/playlist?list=PLabc", "Original”. The name and season were kept"],
+			["film", "https://youtu.be/abcdefghijk", "Title yt_film_abcdefghijk”. The name and year were kept"],
+		] as const) {
+			const response = await h.request("/api/download/", {
+				method: "POST",
+				body: JSON.stringify({ data: [{ youtube_id, status: "pending", library: { kind, title: "Changed" } }] }),
+			});
+			expect(response.status).toBe(200);
+			expect(await response.json()).toMatchObject({ library_message: expect.stringContaining(expected) });
+		}
+	});
 	it("adds pending IDs as one extraction task with the query flags", async () => {
 		const response = await h.request("/api/download/?autostart=true&flat=1", {
 			method: "POST",

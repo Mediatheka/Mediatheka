@@ -1,7 +1,9 @@
+import type { LibraryAdd } from '../../new/lib/download';
 import APIClient from '../../functions/APIClient';
 
 type UpdateDownloadQueueType = {
   youtubeIdStrings: string;
+  library?: LibraryAdd;
   autostart?: boolean;
   flat?: boolean;
   force?: boolean;
@@ -20,7 +22,11 @@ const updateDownloadQueue = async (params: UpdateDownloadQueueType) => {
       }
     });
   } else {
-    urls.push({ youtube_id: params.youtubeIdStrings, status: 'pending' });
+    urls.push({
+      youtube_id: params.youtubeIdStrings,
+      status: 'pending',
+      ...(params.library ? { library: params.library } : {}),
+    });
   }
 
   const searchParams = new URLSearchParams();

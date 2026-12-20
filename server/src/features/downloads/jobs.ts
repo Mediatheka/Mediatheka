@@ -5,6 +5,7 @@ import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
 import { parseLinks, resolveKindThrough, sourceOfId } from "../../shared/sources/index.ts";
+import { libraryLink } from "../../shared/sources/youtube/library.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import { buildChannel, type ChannelIndexDeps, indexChannel, indexDescribedChannel } from "../channels/index-channel.ts";
@@ -130,8 +131,13 @@ export function downloadJobs(deps: DownloadJobsDeps): JobDefinition[] {
 		"extract_download",
 		extractDownloadData,
 		async (data, context) => {
-			const entries =
-				typeof data.youtube_ids === "string"
+			const libraryEntry =
+				data.library && typeof data.youtube_ids === "string" ? libraryLink(data.youtube_ids, data.library.kind) : null;
+			if (data.library && typeof data.youtube_ids === "string" && !libraryEntry)
+				throw new Error("Invalid YouTube library link");
+			const entries = libraryEntry
+				? [libraryEntry]
+				: typeof data.youtube_ids === "string"
 					? await parseLinks(
 							data.youtube_ids,
 							(url) => resolveChannelId(deps.database, deps.ytdlp, url),
@@ -141,7 +147,7 @@ export function downloadJobs(deps: DownloadJobsDeps): JobDefinition[] {
 			const autoStart = data.auto_start ?? false;
 			const added = await createPendingList(
 				pendingDeps,
-				{ autoStart, flat: data.flat ?? false, force: data.force ?? false },
+				{ autoStart, library: data.library, flat: data.flat ?? false, force: data.force ?? false },
 				context,
 			).parseUrlList(entries, data.status ?? "pending");
 			if (autoStart) await deps.enqueue("download_pending", { auto_only: true });

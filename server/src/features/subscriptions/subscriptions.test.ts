@@ -215,6 +215,30 @@ describe("presets (test_presets.py)", () => {
 		expect(derivePreset({ rolling_window_size: 5, index_playlists: true }).preset).toBe("custom");
 	});
 
+	it("refuses unknown library IDs before subscribing", async () => {
+		for (const id of [
+			"yt_series_PL1234567890123456",
+			"yt_film_abcdefghijk",
+			"yt_episode_PL1234567890123456_abcdefghijk",
+			"yt_films_holder",
+		])
+			await expect(subscribe(id)).rejects.toThrow("original YouTube link");
+		expect(await database.rows(sql`SELECT id FROM channel WHERE subscribed`)).toEqual([]);
+	});
+	it("subscribes the playlist series under both presets without resolving its uploader", async () => {
+		const id = "yt_series_PL1234567890123456";
+		await addChannel(id);
+		await database.rows(sql`UPDATE channel SET kind='series' WHERE id=${id}`);
+		await subscribe(id, { preset: "keep_latest", keep_latest: 3 });
+		expect(await window(id)).toBe(3);
+		await subscribe(id, { preset: "archive_all" });
+		expect(await window(id)).toBeNull();
+		expect(await queued("extract_download")).toMatchObject([
+			{ youtube_ids: [{ type: "channel", url: id, vid_type: "videos", limit: 3 }] },
+			{ youtube_ids: [{ type: "channel", url: id, vid_type: "videos", limit: null }] },
+		]);
+		expect(await database.rows(sql`SELECT id FROM channel WHERE subscribed`)).toEqual([{ id }]);
+	});
 	it("keep_latest sets the window", async () => {
 		await subscribe(CH, { preset: "keep_latest", keep_latest: 7 });
 		expect(await window()).toBe(7);

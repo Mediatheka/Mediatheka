@@ -1,0 +1,1 @@
+ALTER TABLE "channel" ADD COLUMN "playlist_order" jsonb;

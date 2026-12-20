@@ -14,6 +14,7 @@ import {
 	type FetchedEntries,
 	pendingDownloads,
 	pinned,
+	planWindow,
 	type RollingWindowDeps,
 	reconcileWindow,
 	reconcileWindows,
@@ -189,6 +190,20 @@ afterEach(async () => {
 });
 
 const outcome = () => lines.filter((line) => line.includes("rolling"));
+
+it("ranks series by publication and breaks ties by higher episode number", async () => {
+	const owner = "yt_series_PLabc";
+	await addChannel(owner);
+	for (const episode of [1, 2, 3]) {
+		const id = `yt_episode_PLabc_abcdefghij${episode}`;
+		await addVideo(id, owner, { published: episode === 3 ? "2024-01-01" : "2025-01-01" });
+		await database.rows(sql`UPDATE video SET episode=${episode} WHERE id=${id}`);
+	}
+	expect(await planWindow(database, owner, [], { size: 1, overrides: {} })).toMatchObject({
+		blocked: false,
+		stale: ["yt_episode_PLabc_abcdefghij1", "yt_episode_PLabc_abcdefghij3"],
+	});
+});
 
 describe("the recorded scenario", () => {
 	it("deletes, ignores and reports exactly what Django did", async () => {

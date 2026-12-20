@@ -1,4 +1,5 @@
 import type { Source } from "../source.ts";
+import { copyOwner, filmsId, nativeVideo, playlistId } from "./library.ts";
 import { BASE, isYoutubeHost, parseYoutubeLink } from "./links.ts";
 
 // YouTube, the first source: its IDs are stored as they are and name the media folders and files.
@@ -54,12 +55,17 @@ export const youtube = {
 	downloads: true,
 	ytdlpSession: true,
 	sponsorBlock: true,
+	subscriptionRefusal: (id) =>
+		id === filmsId || copyOwner(id) === filmsId ? "YouTube films have no playlist to subscribe to." : null,
 	// yt-dlp takes a bare YouTube ID as the video.
-	downloadTarget: (videoId) => videoId,
-	isChannelId: (id) => CHANNEL_ID.test(id),
-	isVideoId: (id) => VIDEO_ID.test(id),
-	channelUrl: (channelId, listing) => `${BASE}channel/${channelId}${listing ? `/${listing}` : ""}`,
-	videoUrl: (videoId) => `${BASE}watch?v=${videoId}`,
+	downloadTarget: (videoId) => nativeVideo(videoId),
+	isChannelId: (id) => id === filmsId || !!playlistId(id) || CHANNEL_ID.test(id),
+	isVideoId: (id) => VIDEO_ID.test(nativeVideo(id)),
+	channelUrl: (channelId, listing) =>
+		playlistId(channelId)
+			? `${BASE}playlist?list=${playlistId(channelId)}`
+			: `${BASE}channel/${channelId}${listing ? `/${listing}` : ""}`,
+	videoUrl: (videoId) => `${BASE}watch?v=${nativeVideo(videoId)}`,
 	videoIdOfUrl,
 	playlistUrl: (playlistId) => `${BASE}playlist?list=${playlistId}`,
 	channelPlaylistsUrl: (channelId) => `${BASE}channel/${channelId}/playlists?view=1&sort=dd&shelf_id=0`,

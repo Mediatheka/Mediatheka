@@ -8,9 +8,10 @@ import { UrlParseError } from "../../shared/lib/url-parser.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { parseLinks as parseYoutubeUrls } from "../../shared/sources/index.ts";
 import { buildChannel } from "../channels/index-channel.ts";
+import { knownKind } from "../channels/stored-kind.ts";
 import { addedLines, bulkAddLines, createPendingList, extractPublished, type PendingDeps } from "./pending.ts";
 import { PENDING_QUEUE } from "./service.ts";
-import { FIXTURES, recordedYtDlp } from "./testing.ts";
+import { answers, FIXTURES, recordedYtDlp } from "./testing.ts";
 
 // The extract task against Django: Django's PendingList (v2026.12.07.1) ran on the same recorded yt-dlp
 // answers and scenarios and wrote expected-rows.json; every scenario must leave the same rows and queue here.
@@ -150,4 +151,154 @@ describe("queue task lines", () => {
 			"Added 4 videos.",
 		]);
 	});
+});
+
+it("numbers a playlist once and keeps the channel and film copies separate", async () => {
+	await database.rows(sql`DELETE FROM download`);
+	const list = "PL1234567890123456";
+	const a = "jNQXAC9IVRw",
+		b = "abcdefghijk",
+		c = "shortsvid01";
+	const playlist = { id: list, title: "Original", entries: [{ id: a }, { id: b }] };
+	const d = deps(recordedYtDlp({ ...answers(), [`https://www.youtube.com/playlist?list=${list}`]: playlist }));
+	const parse = (word: string) => parseYoutubeUrls(word, async () => "", knownKind(database));
+	expect(await createPendingList(d).parseUrlList(await parse(a))).toBe(1);
+	expect(
+		await createPendingList(d, { library: { kind: "film", title: "Film", year: 1998 } }).parseUrlList(await parse(a)),
+	).toBe(1);
+	expect(
+		await createPendingList(d, { library: { kind: "series", title: "Series" } }).parseUrlList(await parse(list)),
+	).toBe(2);
+	playlist.entries = [{ id: c }, { id: a }];
+	expect(await createPendingList(d, { observeChannel: true }).parseUrlList(await parse(`yt_series_${list}`))).toBe(1);
+	const rows = await database.rows(sql`SELECT id,channel_id,title,metadata FROM download ORDER BY id`);
+	expect(rows.find((r) => r.id === a)).toMatchObject({
+		title: "Me at the zoo",
+		channel_id: "UC4QobU6STFB0P71PMvOGN5A",
+	});
+	expect(rows.find((r) => r.id === `yt_film_${a}`)).toMatchObject({ title: "Film", metadata: { film_year: 1998 } });
+	for (const [i, id] of [a, b, c].entries())
+		expect(rows.find((r) => r.id === `yt_episode_${list}_${id}`)).toMatchObject({
+			channel_id: `yt_series_${list}`,
+			metadata: { season: 2005, episode: i + 1, channel_name: "Series" },
+		});
+});
+
+it("queues an old Archive all episode even when the archive exceeds the listing size", async () => {
+	const owner = "yt_series_PLarchive";
+	const id = "jNQXAC9IVRw";
+	const d = deps(
+		recordedYtDlp({
+			...answers(),
+			"https://www.youtube.com/playlist?list=PLarchive": { id: "PLarchive", entries: [{ id }] },
+		}),
+	);
+	await database.rows(sql`INSERT INTO channel(id,source,kind,name,active,subscribed,last_refresh,overrides,metadata,subscription_schedule,check_generation,check_policy,playlist_order)
+		VALUES (${owner},'youtube','series','Series',true,true,0,'{}','{}','{}',0,'inherit',
+			'{"season":2025,"numbers":{"yt_episode_PLarchive_aaaaaaaaaaa":1,"yt_episode_PLarchive_bbbbbbbbbbb":2}}')`);
+	await database.rows(sql`INSERT INTO video(id,title,published,last_refresh,video_type,active,duration,media_url,media_size,tags,metadata,channel_id,podcast,season,episode)
+		SELECT id,id,'2025-01-01',0,'videos',true,1,id,1,'[]','{}',${owner},false,2025,n
+		FROM (VALUES ('yt_episode_PLarchive_aaaaaaaaaaa',1),('yt_episode_PLarchive_bbbbbbbbbbb',2)) AS episodes(id,n)`);
+	expect(
+		await createPendingList(d, { observeChannel: true }).parseUrlList([
+			{ type: "channel", url: owner, vid_type: "videos", limit: 1 },
+		]),
+	).toBe(1);
+	expect(await database.rows(sql`SELECT id FROM download WHERE channel_id=${owner}`)).toEqual([
+		{ id: `yt_episode_PLarchive_${id}` },
+	]);
+});
+
+it.each(["newest", "oldest"])("queues only the latest two episodes with %s first", async (direction) => {
+	const list = `PL${direction}`;
+	const owner = `yt_series_${list}`;
+	const ids = ["aaaaaaaaaaa", "bbbbbbbbbbb", "ccccccccccc", "ddddddddddd"];
+	const recorded = answers();
+	const playlist = { id: list, title: "Series", entries: ids.map((id) => ({ id })) };
+	recorded[`https://www.youtube.com/playlist?list=${list}`] = playlist;
+	for (const [i, id] of ids.entries())
+		recorded[`https://www.youtube.com/watch?v=${id}`] = {
+			id,
+			title: id,
+			channel: "Uploader",
+			channel_id: "UC4QobU6STFB0P71PMvOGN5A",
+			timestamp: direction === "newest" ? 400 - i : 100 + i,
+		};
+	const ytdlp = recordedYtDlp(recorded);
+	const d = deps(ytdlp);
+	await database.rows(sql`INSERT INTO channel(id,source,kind,name,active,subscribed,last_refresh,overrides,metadata,subscription_schedule,check_generation,check_policy,playlist_order)
+ VALUES (${owner},'youtube','series','Series',true,true,0,'{"rolling_window_size":2}','{}','{}',0,'inherit','{"season":2025,"numbers":{}}')`);
+	const scan = async () => {
+		ytdlp.calls.length = 0;
+		const pending = createPendingList(d, { observeChannel: true });
+		const added = await pending.parseUrlList([{ type: "channel", url: owner, vid_type: "videos", limit: 2 }]);
+		return {
+			added,
+			discovered: [...pending.observation(added).discovered],
+			extracted: ytdlp.calls.filter((url) => url.includes("watch?v=")),
+		};
+	};
+	expect((await scan()).added).toBe(2);
+	expect(await scan()).toEqual({ added: 0, discovered: [], extracted: [] });
+	const queued = async () =>
+		database.rows(sql`SELECT id,metadata->'episode' AS episode FROM download WHERE channel_id=${owner} ORDER BY id`);
+	const expected = direction === "newest" ? [1, 2] : [3, 4];
+	expect(await queued()).toEqual(expected.map((n) => ({ id: `yt_episode_${list}_${ids[n - 1]}`, episode: n })));
+	const id = "eeeeeeeeeee";
+	playlist.entries.unshift({ id });
+	recorded[`https://www.youtube.com/watch?v=${id}`] = {
+		id,
+		title: id,
+		channel: "Uploader",
+		channel_id: "UC4QobU6STFB0P71PMvOGN5A",
+		timestamp: direction === "newest" ? 400 : 103,
+	};
+	expect(await scan()).toEqual({
+		added: 1,
+		discovered: [`yt_episode_${list}_${id}`],
+		extracted: [`https://www.youtube.com/watch?v=${id}`],
+	});
+	const old = "fffffffffff";
+	playlist.entries.push({ id: old });
+	const url = `https://www.youtube.com/watch?v=${old}`;
+	recorded[url] = { ...recorded[`https://www.youtube.com/watch?v=${id}`], id: old, timestamp: 1 };
+	const oldId = `yt_episode_${list}_${old}`;
+	expect(await scan()).toEqual({ added: 0, discovered: [oldId], extracted: [url] });
+	expect(await scan()).toEqual({ added: 0, discovered: [], extracted: [] });
+	expect(
+		await database.rows(
+			sql`SELECT playlist_order->'numbers'->${oldId}::text AS episode FROM channel WHERE id=${owner}`,
+		),
+	).toEqual([{ episode: 6 }]);
+	expect((await queued()).at(-1)).toMatchObject({ episode: 5 });
+	await database.rows(sql`UPDATE channel SET overrides='{}' WHERE id=${owner}`);
+	expect(await scan()).toEqual({ added: 3, discovered: [], extracted: [] });
+	expect((await queued()).at(-1)).toEqual({ id: oldId, episode: 6 });
+	expect(await database.rows(sql`SELECT id FROM video WHERE channel_id=${owner}`)).toEqual([]);
+});
+
+it("leaves no empty series on failed extraction and refuses unstorable default titles", async () => {
+	const list = "PLbad";
+	const id = "badbadbad01";
+	const playlist = { id: list, title: "Test", entries: [{ id }] };
+	const recorded = answers();
+	recorded[`https://www.youtube.com/playlist?list=${list}`] = playlist;
+	const d = deps(recordedYtDlp(recorded));
+	const add = () =>
+		createPendingList(d, { library: { kind: "series", season: 2 } }).parseUrlList([
+			{ type: "playlist", url: list, vid_type: "videos" },
+		]);
+	await expect(add()).rejects.toThrow("No episodes could be queued");
+	playlist.title = "Bad\0title";
+	await expect(add()).rejects.toThrow("cannot store");
+	expect(await database.rows(sql`SELECT id FROM channel WHERE id='yt_series_PLbad'`)).toEqual([]);
+	recorded[`https://www.youtube.com/watch?v=${id}`] = {
+		id,
+		title: "Film\u0001",
+		channel: "Uploader",
+		channel_id: "UC4QobU6STFB0P71PMvOGN5A",
+	};
+	await expect(
+		createPendingList(d, { library: { kind: "film" } }).parseUrlList([{ type: "video", url: id, vid_type: "videos" }]),
+	).rejects.toThrow("cannot store");
 });

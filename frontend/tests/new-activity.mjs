@@ -830,7 +830,17 @@ test('administrators retry a failed run from History', async () => {
 test('the add to queue dialog sends links with Re-download and Download right away', async () => {
   await withServer(async (_, load) => {
     const { AddToQueueForm } = await load('/src/new/pages/Activity.tsx');
-    const { queueRequest } = await load('/src/new/lib/download.ts');
+    const { queueRequest, libraryKind } = await load('/src/new/lib/download.ts');
+    const film = 'https://youtu.be/abcdefghijk';
+    const series = 'https://www.youtube.com/playlist?list=PL1234567890123456';
+    assert.equal(libraryKind(film), 'film');
+    assert.equal(libraryKind(series), 'series');
+    assert.equal(libraryKind(film + '\n' + series), undefined);
+    assert.equal(libraryKind('https://example.com/watch?v=abcdefghijk'), undefined);
+    assert.deepEqual(queueRequest(film, false, true, { kind: 'film', year: 1999 }).library, {
+      kind: 'film',
+      year: 1999,
+    });
     const html = renderToStaticMarkup(
       createElement(AddToQueueForm, { pending: false, onSubmit: async () => true }),
     );

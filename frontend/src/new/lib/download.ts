@@ -308,7 +308,45 @@ export function pollWhileActive<T>(
   };
 }
 
-/** The request Add to queue sends; fast add is gone, so the server always looks each link up. */
-export function queueRequest(text: string, force: boolean, autostart: boolean) {
-  return { youtubeIdStrings: text.trim(), flat: false, force, autostart };
+/** Only a single YouTube link offers a library copy. */
+export function libraryKind(text: string) {
+  if (/\s/.test(text.trim())) return;
+  try {
+    const url = new URL(text.trim());
+    if (!['http:', 'https:'].includes(url.protocol) || url.username || url.password) return;
+    const short = url.host === 'youtu.be';
+    if (!short && !/^(?:(?:www|m|music)\.)?youtube\.com$/.test(url.host)) return;
+    const video = short
+      ? url.pathname.slice(1)
+      : (url.searchParams.get('v') ?? /^\/(?:shorts|live)\/([\w-]+)$/.exec(url.pathname)?.[1]);
+    if (video) return /^[\w-]{11}$/.test(video) ? 'film' : undefined;
+    if (
+      !short &&
+      url.pathname === '/playlist' &&
+      /^[\w-]{2,128}$/.test(url.searchParams.get('list') ?? '')
+    )
+      return 'series';
+  } catch {
+    return;
+  }
+}
+export type LibraryAdd = {
+  kind: 'series' | 'film';
+  title?: string;
+  year?: number;
+  season?: number;
+};
+export function queueRequest(
+  text: string,
+  force: boolean,
+  autostart: boolean,
+  library?: LibraryAdd,
+) {
+  return {
+    youtubeIdStrings: text.trim(),
+    flat: false,
+    force,
+    autostart,
+    ...(library ? { library } : {}),
+  };
 }

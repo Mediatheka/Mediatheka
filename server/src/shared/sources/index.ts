@@ -17,6 +17,7 @@ import type {
 } from "./source.ts";
 import { CatalogError } from "./source.ts";
 import { youtube } from "./youtube/index.ts";
+import { copyOwner, filmsId, internalId, internalIdMessage, playlistId } from "./youtube/library.ts";
 import { zdf } from "./zdf/index.ts";
 
 // The registry of sources and the one place that maps a stored ID to its source. A YouTube ID never holds a dot,
@@ -105,6 +106,7 @@ export function videoUrl(videoId: string): string {
 
 /** The page a person opens for a channel, or null when its source has none for it. */
 export function channelPageUrl(channelId: string): string | null {
+	if (channelId === filmsId) return null;
 	const source = requireSource(channelId);
 	return source.channelPageUrl ? source.channelPageUrl(channelId) : source.channelUrl(channelId);
 }
@@ -136,6 +138,8 @@ export function choiceFilter<T extends string>(
 }
 
 export function channelListings(channelId: string): readonly ChannelListing[] {
+	if (playlistId(channelId)) return ["videos"];
+	if (channelId === filmsId) return [];
 	return requireSource(channelId).listings;
 }
 
@@ -214,6 +218,7 @@ const noLookup: ResolveChannel = async () => {
  * the request instead of letting the rest of it go ahead. Null when the source has no objection.
  */
 export async function subscriptionRefusalOf(word: string, resolveKind?: ResolveKind): Promise<string | null> {
+	if (internalId(word) && !(playlistId(word) && (await resolveKind?.(word)) === "channel")) return internalIdMessage;
 	const link = urlparse(word);
 	const source = link.netloc ? [...sources.values()].find((candidate) => candidate.recognises(link)) : sourceOfId(word);
 	if (!source?.subscriptionRefusal) return null;
@@ -253,6 +258,7 @@ export function ytdlpSessionOf(id: string): boolean {
 
 /** Whether SponsorBlock may be asked about this video: only the IDs of a source it knows ever reach it. */
 export function sponsorBlockKnows(videoId: string): boolean {
+	if (copyOwner(videoId)) return false;
 	return sourceOfId(videoId)?.sponsorBlock ?? false;
 }
 
@@ -322,6 +328,12 @@ export async function parseLinks(
 ): Promise<ParsedUrl[]> {
 	const ids: ParsedUrl[] = [];
 	for (const word of split(input)) {
+		if (internalId(word)) {
+			if (word === filmsId || (await resolveKind?.(word)) !== (copyOwner(word) ? "video" : "channel"))
+				throw new UrlParseError(internalIdMessage);
+			ids.push({ type: copyOwner(word) ? "video" : "channel", url: word, vid_type: "videos" });
+			continue;
+		}
 		const link = urlparse(word);
 		if (!link.netloc) refuseUnknownPrefix(word);
 		const source = link.netloc
@@ -331,6 +343,7 @@ export async function parseLinks(
 		const parsed = await source.parseLink(word, link, resolveChannel, resolveKind);
 		// A source's link may carry an ID of another source in its place, as a short video link to "ard.0123456" would.
 		if (sourceOfId(parsed.url) !== source) throw new UrlParseError(`not a ${source.name} ID: ${parsed.url}`);
+		if (internalId(parsed.url)) throw new UrlParseError(internalIdMessage);
 		ids.push(parsed);
 	}
 	return ids;

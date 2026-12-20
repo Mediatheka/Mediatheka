@@ -18,6 +18,7 @@ import {
 	storedIdFrom,
 	videoUrl,
 } from "../../shared/sources/index.ts";
+import { copyOwner, filmsId, nativeVideo, playlistId } from "../../shared/sources/youtube/library.ts";
 import { diagnosticReason, type YtDlp, YtDlpAbortError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
@@ -31,6 +32,15 @@ import {
 	saveDownload,
 	updateStatus,
 } from "./service.ts";
+import {
+	checkTitle,
+	episodeDetails,
+	type LibraryAdd,
+	latestEpisodes,
+	numberEpisodes,
+	prepareLibrary,
+	saveEpisodeDetails,
+} from "./youtube-library.ts";
 
 // django:download/src/queue.py PendingList as the extract_download task runs it: every URL becomes queue rows,
 // skipping what is indexed, queued or ignored; flat (fast add) takes channel and playlist listings as they are.
@@ -74,6 +84,7 @@ export type PendingDeps = Readonly<{
 
 export type PendingOptions = {
 	autoStart?: boolean;
+	library?: LibraryAdd;
 	flat?: boolean;
 	force?: boolean;
 	restoreWindowIgnores?: boolean;
@@ -94,7 +105,7 @@ export type ChannelObservation = {
 	/** The listed entries per video type, in listing order. */
 	entries: Map<string, Record<string, unknown>[]>;
 	failure: ChannelFailure | null;
-	/** Listed IDs that were neither archived, queued nor ignored when the check started. */
+	/** Listed IDs not already archived, queued, ignored or remembered by the series. */
 	discovered: Set<string>;
 	/** A catalog's bounded check: where its next one goes on (ListingCheck.cursor). */
 	cursor?: ListingCursor | null;
@@ -196,9 +207,13 @@ function extractThumb(data: Entry): string | null {
 }
 
 export function createPendingList(deps: PendingDeps, options: PendingOptions = {}, task?: JobContext) {
+	let fresh: Awaited<ReturnType<typeof prepareLibrary>>["fresh"] = null;
+	let initial: Entry[] | undefined;
+	let firstInfo: Awaited<ReturnType<PendingDeps["ytdlp"]["extractInfo"]>> | undefined;
+	let numbering: Awaited<ReturnType<typeof numberEpisodes>> | undefined;
 	const autoStart = options.autoStart ?? false;
 	const flat = options.flat ?? false;
-	const force = options.force ?? false;
+	const force = !options.library && (options.force ?? false);
 	const restoreWindowIgnores = options.restoreWindowIgnores ?? false;
 	const observeChannel = options.observeChannel ?? false;
 	const now = deps.now ?? (() => Date.now() / 1000);
@@ -456,7 +471,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		const checkedAt = now();
 		let info: Awaited<ReturnType<PendingDeps["ytdlp"]["extractInfo"]>>;
 		try {
-			info = await deps.ytdlp.extractInfo(videoUrl(videoId));
+			info = firstInfo && initial?.[0]?.id === videoId ? firstInfo : await deps.ytdlp.extractInfo(videoUrl(videoId));
 		} catch (error) {
 			if (!observeChannel || !(error instanceof YtDlpAbortError)) throw error;
 			recordChannelFailure("video_details", diagnosticReason(error.message));
@@ -465,7 +480,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		if (!(!info.ok && info.failure.reason === "invalid_cookie")) await randSleep(deps, sleepInterval);
 		if (!info.ok) {
 			const reason = info.failure.reason === "invalid_cookie" ? "auth" : info.failure.reason;
-			if (reason === "members") {
+			if (reason === "members" && !fresh) {
 				await ignoreMembersVideo(deps.database, {
 					videoId,
 					vidType,
@@ -501,9 +516,28 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 				if (key in meta) entry[key] = meta[key];
 			}
 		}
-		meta.vid_type = vidType;
+		const owner = copyOwner(videoId);
+		if (owner) {
+			if (meta.id !== nativeVideo(videoId)) throw new Error("Unexpected YouTube redirect");
+			const name = entry?.channel_id === owner ? entry.channel : (await deps.channel(owner)).channel_name;
+			meta.id = videoId;
+			meta.channel_id = owner;
+			meta.channel = name;
+			if (options.library?.kind === "film" && options.library.title) meta.title = options.library.title;
+			if (owner === filmsId) checkTitle(meta.title);
+		}
+		meta.vid_type = owner ? "videos" : vidType;
 		const toAdd = await parseEntry(videoId, meta);
 		if (!toAdd) return null;
+		if (owner === filmsId && options.library?.kind === "film" && options.library.year)
+			toAdd.film_year = options.library.year;
+		if (owner && playlistId(owner)) {
+			const order = numbering ?? (await numberEpisodes(deps.database, owner, []));
+			const number = order.numbers.get(videoId);
+			if (!number) throw new Error("Episode not in series");
+			toAdd.season = order.season;
+			toAdd.episode = number;
+		}
 		await deps.videoThumb(videoId, toAdd.vid_thumb_url as string | null);
 		if (membersRechecks.has(videoId)) toSkip.add(videoId);
 		return toAdd;
@@ -556,19 +590,67 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		}
 		let channel: ChannelData;
 		try {
-			channel = await deps.channel(entry.url);
+			channel = fresh?.channel ?? (await deps.channel(entry.url));
 		} catch (error) {
 			if (!observeChannel) throw error;
 			recordChannelFailure("channel_details", diagnosticReason(error instanceof Error ? error.message : error));
 			return;
 		}
+		numbering = playlistId(entry.url)
+			? (fresh?.numbering ??
+				(await numberEpisodes(
+					deps.database,
+					entry.url,
+					videos.map((v) => String(v.id)),
+				)))
+			: undefined;
+		const limit = numbering?.limit;
+		const extracted = new Map<string, z.infer<typeof episodeDetails>>();
+		const candidates: ToAdd[] = limit ? [] : missing;
 		const total = videos.length;
-		for (const [index, video] of videos.entries()) {
-			const toAdd = await parseChannelVideo(video, entry.vid_type, channel);
-			if (await stopped()) break;
-			if (!toAdd) continue;
-			missing.push(toAdd);
-			await notifyAdd("channel", channel.channel_name, index + 1, total);
+		try {
+			for (const [index, video] of videos.entries()) {
+				const id = String(video.id);
+				const cached = numbering?.details.get(id);
+				if (cached) {
+					channelDiscovered.delete(id);
+					if (cached.published !== null) video.timestamp = cached.published;
+				}
+				if (toSkip.has(id)) continue;
+				if (cached?.title && numbering) {
+					const episode = numbering.numbers.get(id);
+					if (!episode) throw new Error("Episode not in series");
+					candidates.push({
+						...cached,
+						title: cached.title,
+						youtube_id: id,
+						channel_id: entry.url,
+						channel_name: channel.channel_name,
+						channel_indexed: true,
+						vid_type: "videos",
+						timestamp: Math.trunc(Date.now() / 1000),
+						season: numbering.season,
+						episode,
+					});
+					continue;
+				}
+				const toAdd = await parseChannelVideo(video, entry.vid_type, channel);
+				if (await stopped()) break;
+				if (!toAdd) continue;
+				if (numbering) {
+					const details = episodeDetails.parse(toAdd);
+					if (fresh) numbering.details.set(id, details);
+					else extracted.set(id, details);
+				}
+				candidates.push(toAdd);
+				await notifyAdd("channel", channel.channel_name, index + 1, total);
+			}
+		} finally {
+			if (extracted.size) await saveEpisodeDetails(deps.database, entry.url, extracted);
+		}
+		if (limit && candidates.length) {
+			const keep = await latestEpisodes(deps.database, entry.url, limit, candidates);
+			for (const candidate of candidates) if (keep.has(candidate.youtube_id)) missing.push(candidate);
 		}
 	}
 
@@ -576,12 +658,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	async function channelResults(entry: QueueEntry): Promise<Entry[] | null> {
 		let videos: Entry[];
 		try {
-			videos = await lastChannelVideos(deps.ytdlp, entry.url, {
-				limit: entry.limit ?? null,
-				queryFilter: entry.vid_type,
-				sizes,
-				strict: observeChannel,
-			});
+			videos =
+				initial ??
+				(await lastChannelVideos(deps.ytdlp, entry.url, {
+					limit: entry.limit ?? null,
+					queryFilter: entry.vid_type,
+					sizes,
+					strict: observeChannel,
+				}));
 		} catch (error) {
 			if (!observeChannel) throw error;
 			if (error instanceof ChannelListingError) recordChannelFailure("listing", error.reason);
@@ -601,8 +685,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 
 	async function parseChannelVideo(video: Entry, vidType: string, channel: ChannelData): Promise<ToAdd | null> {
 		const videoId = String(video.id);
-		if (toSkip.has(videoId)) return null;
-		if (flat && !membersRechecks.has(videoId)) {
+		if (flat && !copyOwner(videoId) && !membersRechecks.has(videoId)) {
 			const data = { ...video };
 			if (!data.channel) data.channel = channel.channel_name;
 			if (!data.channel_id) data.channel_id = channel.channel_id;
@@ -627,7 +710,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			if (toSkip.has(videoId)) continue;
 			if (await stopped()) break;
 			let toAdd: ToAdd | null;
-			if (flat && !membersRechecks.has(videoId)) {
+			if (flat && !copyOwner(videoId) && !membersRechecks.has(videoId)) {
 				const data = { ...video };
 				if (!data.channel) data.channel = playlist.channel;
 				if (!data.channel_id) data.channel_id = playlist.channel_id;
@@ -656,10 +739,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 				} else if ((await saveDownload(tx, row, { restoreWindowIgnore: restoreWindowIgnores })) !== status) {
 					return false;
 				}
+				if (fresh && !(await tx.rows(fresh.insert)).length)
+					throw new Error("Series added concurrently. Retry the playlist.");
+				if (fresh) await saveEpisodeDetails(tx, fresh.channel.channel_id, fresh.numbering.details);
 				await runtimeQueue(tx, PENDING_QUEUE).add(videoId, tx);
 				return true;
 			});
 			if (!saved) continue;
+			fresh = null;
 			membersRechecks.delete(videoId);
 			added += 1;
 		}
@@ -671,10 +758,19 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		/** parse_url_list: returns how many rows were added. */
 		async parseUrlList(entries: readonly QueueEntry[], status = "pending") {
 			targetStatus = status;
+			if (options.library) {
+				if (entries.length !== 1 || !entries[0]) throw new Error("Expected one YouTube link");
+				const prepared = await prepareLibrary(deps, entries[0], options.library);
+				fresh = prepared.fresh;
+				initial = prepared.entries;
+				firstInfo = prepared.firstInfo;
+				entries = [prepared.target];
+			}
 			const settings = await deps.settings();
 			sleepInterval = settings.sleepInterval;
 			sizes = settings.sizes;
 			await load();
+			if (fresh) allChannels.add(fresh.channel.channel_id);
 			let added = 0;
 			const total = entries.length;
 			for (const [index, entry] of entries.entries()) {
@@ -705,6 +801,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 				if (await stopped()) break;
 				if (entry.type !== "video") await randSleep(deps, sleepInterval);
 			}
+			if (fresh) throw new Error("No episodes could be queued. The series was not added.");
 			return added;
 		},
 		/** What an observed check saw, after parseUrlList. */

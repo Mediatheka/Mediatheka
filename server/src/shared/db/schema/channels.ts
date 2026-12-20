@@ -27,6 +27,7 @@ export const channel = pgTable(
 		kind: varchar("kind", { length: 32, enum: channelKinds }).notNull().default("channel"),
 		name: text("name").notNull(),
 		showFolder: text("show_folder").unique(),
+		playlistOrder: jsonb("playlist_order"),
 		description: text("description"),
 		active: boolean("active").notNull(),
 		subscribed: boolean("subscribed").notNull(),

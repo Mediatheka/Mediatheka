@@ -11,17 +11,21 @@ import type { JobContext } from "../../shared/jobs/index.ts";
 import { readArchiveTags } from "../../shared/media-tools/archive-tags.ts";
 import { mediaTools } from "../../shared/media-tools/testing.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
-import { parseLinks as parseYoutubeUrls } from "../../shared/sources/index.ts";
+import { downloadTargetOf, parseLinks as parseYoutubeUrls } from "../../shared/sources/index.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { failure } from "../../shared/ytdlp/errors.ts";
 import { DOWNLOAD_SETTINGS_DEFAULTS, type DownloadSettings } from "../../shared/ytdlp/index.ts";
+import { insertAccount } from "../auth/accounts.ts";
 import { type ChannelIndexDeps, indexChannel } from "../channels/index-channel.ts";
+import { rescanFilesystem } from "../maintenance/rescan.ts";
+import { changeWatched, deleteVideo, findVideoRecords, videoWires } from "../videos/service.ts";
 import { CHANNEL_QUEUE, createDownloader, type DownloaderDeps, RETRY_GAP_SECONDS, VIDEO_QUEUE } from "./downloader.ts";
 import { createPendingList } from "./pending.ts";
 import { claimRunVideos } from "./runs.ts";
 import { PENDING_QUEUE } from "./service.ts";
 import { answers, recordedYtDlp } from "./testing.ts";
 import { videoThumbs } from "./thumbnails.ts";
+import { type LibraryAdd, numberEpisodes } from "./youtube-library.ts";
 
 // django:download/src/yt_dlp_handler.py VideoDownloader with recorded yt-dlp answers: the download itself copies
 // a generated MP4 where yt-dlp would write it. ffmpeg, ffprobe and a Python with mutagen run for real
@@ -190,12 +194,19 @@ function harness(options: { download?: Download; settings?: Partial<DownloadSett
 	return { base, storage, deps, ytdlp, thumbs };
 }
 
-async function queueVideo(ids = VIDEO, autoStart = false) {
+async function queueVideo(ids = VIDEO, autoStart = false, library?: LibraryAdd) {
 	const entries = await parseYoutubeUrls(ids, async () => "");
 	await createPendingList(
 		{
 			database,
-			ytdlp: recordedYtDlp(),
+			ytdlp: recordedYtDlp({
+				...answers(),
+				"https://www.youtube.com/playlist?list=PL1234567890123456": {
+					id: "PL1234567890123456",
+					title: "Example series",
+					entries: [{ id: VIDEO }],
+				},
+			}),
 			settings: async () => ({
 				sleepInterval: null,
 				sizes: { channel_size: 1, live_channel_size: 1, shorts_channel_size: 1 },
@@ -206,7 +217,7 @@ async function queueVideo(ids = VIDEO, autoStart = false) {
 			isShorts: async () => false,
 			timeZone: "UTC",
 		},
-		{ autoStart },
+		{ autoStart, library },
 	).parseUrlList(entries);
 }
 
@@ -216,6 +227,103 @@ async function pendingRow(id = VIDEO) {
 }
 
 describe.runIf(available)("download pending", () => {
+	it("archives one native video independently as a channel video, film and episode", async () => {
+		await queueVideo();
+		await queueVideo(VIDEO, false, { kind: "film", title: "Zoo", year: 1998 });
+		await queueVideo("PL1234567890123456", false, { kind: "series", season: 2 });
+		const h = harness({
+			download: (id) => ({
+				ok: true,
+				value: answers()[`https://www.youtube.com/watch?v=${downloadTargetOf(id)}`] ?? {},
+			}),
+		});
+		expect(await createDownloader(h.deps, task()).runQueue()).toEqual([3, 0]);
+		const rows = await database.rows(sql`SELECT id,channel_id,media_url FROM video ORDER BY media_url`);
+		expect(rows.map((r) => r.media_url)).toEqual([
+			`channels/${CH}/${VIDEO}.mp4`,
+			"films/Zoo (1998)/Zoo (1998).mp4",
+			"series/Example series/Season 02/Example series - S02E01 - Me at the zoo.mp4",
+		]);
+		for (const row of rows) {
+			const path = join(h.storage.mediaDir, String(row.media_url));
+			expect(existsSync(path)).toBe(true);
+			const block = JSON.parse((await readArchiveTags(python, path)).block ?? "{}");
+			expect(block).toMatchObject({
+				video_id: row.id,
+				channel_id: row.channel_id,
+				video_url: `https://www.youtube.com/watch?v=${VIDEO}`,
+			});
+			if (row.id !== VIDEO) {
+				const nfo = readFileSync(path.replace(/\.mp4$/, ".nfo"), "utf8");
+				if (block.kind === "series") {
+					expect(block).toMatchObject({ season: 2, episode: 1, channel_name: "Example series" });
+					expect(nfo).toContain("<episode>1</episode>");
+				} else expect(nfo).toContain("<year>1998</year>");
+			}
+		}
+
+		// Restore from the files into an empty index, with no source lookup.
+		const restored = await createMigratedPgliteDatabase();
+		try {
+			await rescanFilesystem(
+				{
+					database: restored,
+					storage: h.storage,
+					python,
+					tools: {},
+					thumbs: h.thumbs,
+					subtitleSettings: h.deps.settings,
+					settings: async () => ({ downloads: await h.deps.settings() }),
+					ytdlp: {
+						extractInfo: async () => {
+							throw new Error("Unexpected lookup");
+						},
+					},
+					indexChannel: async () => {
+						throw new Error("Unexpected channel lookup");
+					},
+				},
+				false,
+			);
+			expect(await restored.rows(sql`SELECT id,channel_id,media_url FROM video ORDER BY media_url`)).toEqual(rows);
+			const recovered = await numberEpisodes(restored, String(rows[2]?.channel_id), ["next"]);
+			expect(recovered.numbers.get(String(rows[2]?.id))).toBe(1);
+			expect(recovered.numbers.get("next")).toBe(2);
+			const userId = await insertAccount(restored.db, {
+				username: "viewer",
+				isStaff: false,
+				isSuperuser: false,
+				passwordHash: null,
+			});
+			const film = String(rows[1]?.id);
+			await changeWatched(restored, async () => "", { youtubeId: film, isWatched: true, userId });
+			const records = await findVideoRecords(
+				restored.db,
+				rows.map((r) => String(r.id)),
+			);
+			const wires = await videoWires(restored, userId, records);
+			expect(wires.find((w) => w.youtube_id === film)).toMatchObject({
+				kind: "film",
+				source: "youtube",
+				player: { watched: true },
+			});
+			expect(wires.find((w) => w.youtube_id === VIDEO)).toMatchObject({ kind: "video", player: { watched: false } });
+			expect(wires.find((w) => w.youtube_id === rows[2]?.id)).toMatchObject({
+				kind: "episode",
+				source: "youtube",
+				season: 2,
+				episode: 1,
+				player: { watched: false },
+			});
+			expect(await deleteVideo(restored, h.storage.mediaDir, film)).toBe(true);
+			expect(existsSync(join(h.storage.mediaDir, String(rows[1]?.media_url)))).toBe(false);
+			expect(existsSync(join(h.storage.mediaDir, String(rows[0]?.media_url)))).toBe(true);
+			expect(await restored.rows(sql`SELECT id FROM video WHERE id=${VIDEO}`)).toEqual([{ id: VIDEO }]);
+		} finally {
+			await restored.close();
+		}
+	});
+
 	it("works only on the videos it took on when it started; a video added meanwhile waits for the next run", async () => {
 		await queueVideo();
 		const h = harness();

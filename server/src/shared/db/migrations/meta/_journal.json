@@ -162,6 +162,13 @@
       "when": 1797779838679,
       "tag": "0022_show_folder",
       "breakpoints": true
+    },
+    {
+      "idx": 23,
+      "version": "7",
+      "when": 1797783666797,
+      "tag": "0023_playlist_order",
+      "breakpoints": true
     }
   ]
 }

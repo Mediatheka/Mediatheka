@@ -10,6 +10,7 @@ import {
 	videoUrl,
 	ytdlpDescribedSources,
 } from "../../shared/sources/index.ts";
+import { nativeVideo } from "../../shared/sources/youtube/library.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { getSettings } from "../settings/index.ts";
 import { randSleep } from "../subscriptions/scan.ts";
@@ -242,8 +243,8 @@ async function checkVideo(
 ): Promise<void> {
 	const info = await deps.ytdlp.extractInfo(videoUrl(videoId));
 	let nextActive = active;
-	if (active && !info.ok && isConfirmedUnavailable(videoId, info.failure.message)) nextActive = false;
-	else if (!active && info.ok && info.value.id === videoId && (info.value._type ?? "video") === "video")
+	if (active && !info.ok && isConfirmedUnavailable(nativeVideo(videoId), info.failure.message)) nextActive = false;
+	else if (!active && info.ok && info.value.id === nativeVideo(videoId) && (info.value._type ?? "video") === "video")
 		nextActive = true;
 	await deps.database.rows(sql`
 		UPDATE video SET availability_checked_at = ${now().toISOString()}::timestamptz, active = ${nextActive}

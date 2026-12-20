@@ -42,6 +42,7 @@ import {
 	titleFilterConfirmation,
 	titleFilterQuery,
 } from "./title-filter.ts";
+import { libraryMessage } from "./youtube-library.ts";
 
 export type DownloadsDeps = {
 	database: Database;
@@ -136,14 +137,18 @@ export function downloadsRouter({
 				if (!flags.ok) return c.json(flags.errors, 400);
 				const pending = items.value.filter((item) => item.status === "pending").map((item) => item.youtube_id);
 				console.info(`Download queue addition requested: items=${pending.length}`);
+				const library = items.value[0]?.library;
+				const message = library && pending[0] ? await libraryMessage(database, pending[0], library.kind) : undefined;
 				const taskId = await enqueue("extract_download", {
 					youtube_ids: pending.join(" "),
+					...(library ? { library } : {}),
 					auto_start: flags.value.autostart ?? null,
 					flat: flags.value.flat ?? false,
 					force: flags.value.force ?? false,
 				});
 				return c.json({
 					message: "add to queue task started",
+					...(message ? { library_message: message } : {}),
 					task_id: taskId,
 					status: "PENDING",
 				} satisfies StartedTask);

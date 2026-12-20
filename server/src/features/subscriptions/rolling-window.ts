@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { catalogOf, listedVariant, subscribedVariants } from "../../shared/sources/index.ts";
+import { playlistId } from "../../shared/sources/youtube/library.ts";
 import { removeEmptyFilm } from "../../shared/storage/library.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
@@ -249,7 +250,11 @@ export async function planWindow(
 	rule: WindowRule,
 ): Promise<WindowPlan> {
 	const { downloadable: pending, errored } = await pendingDownloads(executor, channelId);
-	const ranked = catalogOf(channelId) ? await catalogWindow(executor, channelId, entries, rule) : null;
+	const ranked = playlistId(channelId)
+		? await seriesWindow(executor, channelId, rule.size)
+		: catalogOf(channelId)
+			? await catalogWindow(executor, channelId, entries, rule)
+			: null;
 	const targets = ranked?.window ?? new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
 	// The video model's ordering (newest published first, then ID) decides the deletion order.
 	const archived =
@@ -270,6 +275,15 @@ export async function planWindow(
 		stale: outside.filter((id) => !pins.has(id)),
 		errored,
 	};
+}
+
+// Only numbered, archived episodes can prove that another episode is older.
+async function seriesWindow(executor: Executor, channelId: string, size: number) {
+	const rows = await executor.rows(
+		sql`SELECT id FROM video WHERE channel_id=${channelId} AND episode IS NOT NULL ORDER BY published DESC NULLS LAST, episode DESC`,
+	);
+	const archived = rows.map((row) => String(row.id));
+	return { archived, window: new Set(archived.slice(0, size)) };
 }
 
 /**

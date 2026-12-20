@@ -5,6 +5,7 @@ import type { JobContext, JobResult } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { sourceOfId } from "../../shared/sources/index.ts";
+import { filmsId, playlistId as seriesPlaylist } from "../../shared/sources/youtube/library.ts";
 import {
 	diagnosticReason,
 	NO_PODCASTS_TAB,
@@ -75,7 +76,7 @@ async function lookup(deps: PodcastDeps, channelId: string, task?: JobContext): 
 	// A source that is not available here says nothing: the marks and the stored lookup stay as they are.
 	if (!source) return null;
 	// A source without a Podcasts tab has no podcasts.
-	if (!source.podcastsUrl || !source.playlistUrl) return [];
+	if (seriesPlaylist(channelId) || channelId === filmsId || !source.podcastsUrl || !source.playlistUrl) return [];
 	const tab = await deps.ytdlp.listEntries(source.podcastsUrl(channelId));
 	if (noPodcastsTab(tab)) return [];
 	const playlists: PodcastPlaylist[] = [];

@@ -115,6 +115,19 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
     };
     const youtube = channelProfile(previewData().channel);
     const show = channelProfile(ardShow());
+    const holder = channelProfile({
+      source: 'youtube',
+      kind: 'films',
+      channel_kind: 'broadcaster',
+    });
+    assert.equal(holder.subscribable, false);
+    assert.equal(holder.kind, 'broadcaster');
+    assert.deepEqual(channelTabs(holder, everything, true), [
+      'videos',
+      'ignored',
+      'configuration',
+      'about',
+    ]);
     const broadcaster = channelProfile(ardBroadcaster());
     assert.deepEqual(channelTabs(youtube, everything, true), [
       'videos',
@@ -917,7 +930,7 @@ test('library sections route by kind and keep series and film holders off channe
       sectionRedirect('id', 'series', false, '/about/?query=text'),
       '/series/id/about/?query=text',
     );
-    assert.equal(sectionRedirect('id', 'films', false, ''), '/films/');
+    assert.equal(sectionRedirect('yt_films_holder', 'films', false, '/streams/'), '/films/');
     assert.equal(sectionRedirect('id', 'series', true, ''), null);
     assert.equal(sectionRedirect('id', 'channel', true, ''), '/channel/id');
     assert.equal(routes.Owner('id', 'episode'), '/series/id');

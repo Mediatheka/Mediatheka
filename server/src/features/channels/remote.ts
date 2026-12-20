@@ -6,6 +6,7 @@ import {
 	channelUrl,
 	storedIdFrom,
 } from "../../shared/sources/index.ts";
+import { playlistId, seriesEntries } from "../../shared/sources/youtube/library.ts";
 import { diagnosticReason, type YtDlp } from "../../shared/ytdlp/index.ts";
 
 // django:channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs, as its source has them.
@@ -103,12 +104,21 @@ export async function lastChannelVideos(
 			continue;
 		}
 		const listing = await ytdlp.listEntries(channelUrl(channelId, query.tab), {
-			...(limit !== null ? { playlistItems: `:${query.limit ?? ""}:1` } : {}),
+			...(limit !== null && !playlistId(channelId) ? { playlistItems: `:${query.limit ?? ""}:1` } : {}),
 		});
 		if (!listing.ok) {
 			if (!strict) continue;
 			const { reason, message } = listing.failure;
 			throw new ChannelListingError(reason === "incomplete" ? reason : diagnosticReason(message));
+		}
+		const list = playlistId(channelId);
+		if (list) {
+			if (listing.value.id !== list) {
+				if (strict) throw new ChannelListingError("incomplete");
+				continue;
+			}
+			entries.push(...seriesEntries(channelId, listing.value.entries));
+			continue;
 		}
 		for (const entry of listing.value.entries) {
 			entries.push({ ...entry, id: storedIdFrom(channelId, entry.id), vid_type: query.tab });

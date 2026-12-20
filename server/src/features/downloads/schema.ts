@@ -10,8 +10,10 @@ import {
 	ServerError,
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
-import { type QueryDict, strip } from "../../shared/lib/python.ts";
+import { type QueryDict, split, strip } from "../../shared/lib/python.ts";
 import { choiceFilter, sourceFilter } from "../../shared/sources/index.ts";
+import { internalId, internalIdMessage, libraryLink } from "../../shared/sources/youtube/library.ts";
+import { type LibraryAdd, libraryAdd } from "./youtube-library.ts";
 
 // Request and answer shapes of django:download/serializers.py, field order and DRF messages included (decision 3).
 
@@ -348,7 +350,7 @@ export function parseBulkUpdate(data: Json): Parsed<{ status: "pending" | "ignor
 		: { ok: true, value: { status: status.value } };
 }
 
-export type AddItem = { youtube_id: string; status: "pending" | "ignore-force" };
+export type AddItem = { library?: LibraryAdd; youtube_id: string; status: "pending" | "ignore-force" };
 
 const ADD_STATUS = choiceField(["pending", "ignore-force"], { allowNull: false });
 const YOUTUBE_ID = charField({ allowNull: false });
@@ -382,7 +384,27 @@ export function parseAddList(data: Json): Parsed<AddItem[]> {
 		if ("errors" in youtubeId) errors.youtube_id = youtubeId.errors;
 		const status = bodyField(record, "status", ADD_STATUS);
 		if ("errors" in status) errors.status = status.errors;
-		if ("value" in youtubeId && "value" in status) items.push({ youtube_id: youtubeId.value, status: status.value });
+		if ("value" in youtubeId && split(youtubeId.value).some(internalId)) {
+			return { ok: false, errors: { error: internalIdMessage } };
+		}
+		const library = libraryAdd.optional().safeParse(record.library);
+		if (
+			!library.success ||
+			(library.data &&
+				(list.length !== 1 ||
+					record.status !== "pending" ||
+					typeof record.youtube_id !== "string" ||
+					!libraryLink(record.youtube_id, library.data.kind)))
+		) {
+			itemErrors[index] = { library: ["Expected one YouTube link and valid library settings."] };
+			continue;
+		}
+		if ("value" in youtubeId && "value" in status)
+			items.push({
+				...(library.data ? { library: library.data } : {}),
+				youtube_id: youtubeId.value,
+				status: status.value,
+			});
 		else itemErrors[index] = errors;
 	}
 	return Object.keys(itemErrors).length > 0 ? { ok: false, errors: { data: itemErrors } } : { ok: true, value: items };
@@ -399,4 +421,4 @@ export type DownloadAggs = {
 export type IgnoredSummary = { total: number; reasons: Record<IgnoreReasonKey, number> };
 
 /** AsyncTaskResponseSerializer of a started task. */
-export type StartedTask = { message: string; task_id: string; status: "PENDING" };
+export type StartedTask = { library_message?: string; message: string; task_id: string; status: "PENDING" };

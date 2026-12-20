@@ -1,4 +1,4 @@
-// The Filter and Ignored videos pages in both scopes, one channel and all channels.
+// The Filter and Ignored Videos pages in both scopes, one channel and all channels.
 // Run against the built UI with the browser paths used by new-scheduling-browser.
 import assert from 'node:assert/strict';
 import { createPreviewServer } from '../new-ui-browser-server.mjs';
@@ -68,11 +68,11 @@ try {
 
   // One channel: Filter.
   await page.goto(`${url}/channel/${channelId}/filter/`);
-  const tabs = page.getByRole('navigation', { name: 'Channel sections' });
+  const tabs = page.getByRole('navigation', { name: 'Channel Sections' });
   await tabs.getByRole('link', { name: 'Filter', exact: true }).waitFor();
-  await tabs.getByRole('link', { name: 'Ignored videos', exact: true }).waitFor();
+  await tabs.getByRole('link', { name: 'Ignored Videos', exact: true }).waitFor();
   assert.equal(await tabs.getByText('Filter & Ignore').count(), 0);
-  await page.getByRole('heading', { name: 'Title filter', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Title Filter', exact: true }).waitFor();
   await page.getByRole('link', { name: 'global title filter' }).waitFor();
   const pattern = page.getByRole('textbox', { name: 'Ignore titles matching' });
   // A pattern that does not compile has no preview, so there is nothing to save yet.
@@ -92,7 +92,7 @@ try {
   await text('Matches 55 of 125 titles.').waitFor();
   const rows = page.locator('main ul.divide-y > li');
   assert.equal(await rows.count(), 50);
-  const pager = page.getByRole('navigation', { name: 'Title pages' });
+  const pager = page.getByRole('navigation', { name: 'Title Pages' });
   await pager.getByText('1–50 of 125').waitFor();
   await pager.getByRole('button', { name: 'Next' }).click();
   await pager.getByText('51–100 of 125').waitFor();
@@ -129,23 +129,23 @@ try {
   await pager.getByText('1–50 of 55').waitFor();
   assert.equal(await rows.filter({ hasText: 'Matches' }).count(), 50);
 
-  // One channel: Ignored videos.
-  await tabs.getByRole('link', { name: 'Ignored videos', exact: true }).click();
+  // One channel: Ignored Videos.
+  await tabs.getByRole('link', { name: 'Ignored Videos', exact: true }).click();
   await page.waitForURL(`${url}/channel/${channelId}/ignored/`);
   // Ignores by hand are listed right away, the other reasons on request.
-  await group('By hand')
+  await group('By Hand')
     .getByRole('button', { name: /^Add to queue/ })
     .first()
     .waitFor();
-  assert.equal(await group('By hand').locator('details').count(), 0);
-  await group('Global filter').getByText('1', { exact: true }).waitFor();
-  await group('Global filter').getByText('Their titles match the global title filter').waitFor();
-  await group('Rolling window').waitFor();
+  assert.equal(await group('By Hand').locator('details').count(), 0);
+  await group('Global Filter').getByText('1', { exact: true }).waitFor();
+  await group('Global Filter').getByText('Their titles match the global title filter').waitFor();
+  await group('Rolling Window').waitFor();
   assert.equal(await page.locator('details[open]').count(), 0);
   assert.equal(await page.getByText('LIVE: stranger stream').count(), 0);
   await search.fill('hand');
   await text('2 ignored videos found.').waitFor();
-  assert.equal(await group('Global filter').count(), 0);
+  assert.equal(await group('Global Filter').count(), 0);
   // Only this channel's titles: neither its own name nor another channel's video is found.
   for (const other of [channelName, 'stranger']) {
     await search.fill(other);
@@ -161,16 +161,16 @@ try {
     'System',
     'Downloads',
     'Filter',
-    'Ignored videos',
-    'System information',
+    'Ignored Videos',
+    'System Information',
   ]);
-  await page.getByRole('heading', { name: 'Global title filter', exact: true }).waitFor();
+  await page.getByRole('heading', { name: 'Global Title Filter', exact: true }).waitFor();
   await text('No global title filter set.').waitFor();
   await page.getByText('Applies in addition to each channel’s own filter.').waitFor();
   const global = page.getByRole('textbox', { name: 'Ignore titles matching, in every channel' });
   await global.fill('^LIVE');
   await text('Matches 12 of 126 titles in 2 of 2 channels.').waitFor();
-  await page.getByRole('navigation', { name: 'Title pages' }).getByText('1–50 of 126').waitFor();
+  await page.getByRole('navigation', { name: 'Title Pages' }).getByText('1–50 of 126').waitFor();
   await pinned('settings-filter');
   // Titles and channel names; an indexed channel links to its page.
   await search.fill('stranger');
@@ -212,21 +212,21 @@ try {
   assert.equal(await page.getByRole('alertdialog').count(), 0);
   release();
   const dialog = page.getByRole('alertdialog');
-  await dialog.getByText('Delete 10 videos?').waitFor();
+  await dialog.getByText('Delete 10 Videos?').waitFor();
   assert.equal(await dialog.locator('li').count(), 10);
   await dialog.getByRole('button', { name: 'Delete 10 videos', exact: true }).click();
   await text('10 videos deleted.').waitFor();
   await text('Matches 12 of 126 titles in 2 of 2 channels.').waitFor();
   assert.equal(await page.getByRole('button', { name: 'Save Filter & Apply' }).isDisabled(), true);
 
-  // All channels: Ignored videos.
-  await topics.getByRole('link', { name: 'Ignored videos' }).click();
+  // All channels: Ignored Videos.
+  await topics.getByRole('link', { name: 'Ignored Videos' }).click();
   await page.waitForURL(`${url}/settings/ignored/`);
-  await group('Global filter').getByText('12', { exact: true }).waitFor();
+  await group('Global Filter').getByText('12', { exact: true }).waitFor();
   assert.deepEqual(await groups.locator('h3').allTextContents(), [
-    'By hand2',
-    'Global filter12',
-    'Rolling window1',
+    'By Hand2',
+    'Global Filter12',
+    'Rolling Window1',
   ]);
   // Every group starts folded: nothing is listed until asked for.
   assert.equal(await page.locator('details').count(), 3);
@@ -236,9 +236,9 @@ try {
   await search.fill('stranger channel');
   await text('1 ignored video found.').waitFor();
   assert.equal(await groups.count(), 1);
-  await group('Global filter').getByText('List 1 video').click();
+  await group('Global Filter').getByText('List 1 video').click();
   // A channel that is not indexed has no page to link to, and its rows are still actionable.
-  const strangerRow = group('Global filter');
+  const strangerRow = group('Global Filter');
   await strangerRow.getByRole('link', { name: 'LIVE: stranger stream', exact: true }).waitFor();
   await strangerRow.getByText('Stranger channel', { exact: true }).waitFor();
   assert.equal(await strangerRow.getByRole('link', { name: 'Stranger channel' }).count(), 0);
@@ -246,21 +246,21 @@ try {
   await strangerRow.getByRole('button', { name: /^Add to queue/ }).click();
   await text('No ignored video found.').waitFor();
   await search.fill('');
-  await group('Global filter').getByText('11', { exact: true }).waitFor();
-  await group('By hand').getByText('List 2 videos').click();
-  await group('By hand')
+  await group('Global Filter').getByText('11', { exact: true }).waitFor();
+  await group('By Hand').getByText('List 2 videos').click();
+  await group('By Hand')
     .getByRole('button', { name: /^Forget/ })
     .first()
     .click();
   await page.getByRole('alertdialog').getByRole('button', { name: 'Forget' }).click();
-  await group('By hand').getByText('List 1 video').waitFor();
-  const indexed = group('By hand').getByRole('link', { name: channelName });
+  await group('By Hand').getByText('List 1 video').waitFor();
+  const indexed = group('By Hand').getByRole('link', { name: channelName });
   assert.equal(await indexed.first().getAttribute('href'), `/channel/${channelId}`);
 
   // The totals left Settings → Downloads.
   await topics.getByRole('link', { name: 'Downloads' }).click();
-  await page.getByRole('heading', { name: 'Checks and downloads' }).waitFor();
-  assert.equal(await page.getByRole('heading', { name: 'Ignored videos' }).count(), 0);
+  await page.getByRole('heading', { name: 'Checks and Downloads' }).waitFor();
+  assert.equal(await page.getByRole('heading', { name: 'Ignored Videos' }).count(), 0);
 
   // Other accounts get neither the topics nor the tabs.
   const state = await fetch(url + '/__preview__/state', {
@@ -275,10 +275,10 @@ try {
   }
   await page.goto(`${url}/channel/${channelId}/ignored/`);
   await tabs.getByRole('link', { name: 'About' }).waitFor();
-  assert.equal(await tabs.getByRole('link', { name: 'Ignored videos' }).count(), 0);
+  assert.equal(await tabs.getByRole('link', { name: 'Ignored Videos' }).count(), 0);
   assert.equal(await page.getByRole('searchbox', { name: 'Search' }).count(), 0);
   console.log(
-    'Filter and Ignored videos work for one channel and for all: live matches, search, paging, apply, folded groups, row actions, admin gating.',
+    'Filter and Ignored Videos work for one channel and for all: live matches, search, paging, apply, folded groups, row actions, admin gating.',
   );
 } finally {
   await browser?.close();

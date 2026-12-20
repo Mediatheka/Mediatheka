@@ -53,7 +53,7 @@ export function PresetMenu({
         </Button>
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end">
-        <DropdownMenuLabel>Channel preset</DropdownMenuLabel>
+        <DropdownMenuLabel>Channel Preset</DropdownMenuLabel>
         {MENU_CHOICES.map(({ label: text, choice }) => (
           <DropdownMenuItem key={choice.preset} onSelect={() => onSelect(choice)}>
             {text}

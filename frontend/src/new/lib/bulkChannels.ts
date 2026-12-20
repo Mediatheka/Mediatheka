@@ -6,7 +6,7 @@ const channels = (count: number) => countOf(count, 'channel', 'channels');
 
 export function followAllConfirmation(count: number, series = false) {
   return {
-    title: `Follow ${series ? countOf(count, 'series', 'series') : channels(count)}?`,
+    title: `Follow ${series ? countOf(count, 'Series', 'Series') : countOf(count, 'Channel', 'Channels')}?`,
     description: 'Their videos appear in your library. Nothing is downloaded.',
     actionLabel: 'Follow all',
     variant: 'secondary' as const,
@@ -27,7 +27,7 @@ export function subscribeAllConfirmation(summary: SubscribeAllSummary) {
       `Of these, ${channels(summary.with_window)} still ${plural(summary.with_window, 'has', 'have')} Keep latest set, so checks delete older regular videos there.`,
     );
   return {
-    title: `Subscribe to ${channels(summary.count)}?`,
+    title: `Subscribe to ${countOf(summary.count, 'Channel', 'Channels')}?`,
     description: parts.join(' '),
     actionLabel: 'Subscribe all',
     // Admin actions are secondary; the dialog turns destructive only when checks will delete videos.

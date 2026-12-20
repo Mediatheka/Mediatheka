@@ -394,7 +394,7 @@ export default function Channel({
         </div>
       </header>
       <nav
-        aria-label={series ? 'Series sections' : 'Channel sections'}
+        aria-label={series ? 'Series Sections' : 'Channel Sections'}
         className="flex gap-1 overflow-x-auto border-b text-sm font-medium"
       >
         {tabs
@@ -405,7 +405,7 @@ export default function Channel({
               t === 'videos' && series
                 ? 'Episodes'
                 : t === 'ignored'
-                  ? 'Ignored videos'
+                  ? 'Ignored Videos'
                   : t === 'configuration'
                     ? 'Settings'
                     : t[0].toUpperCase() + t.slice(1),
@@ -416,7 +416,7 @@ export default function Channel({
               key={item.key}
               to={item.to}
               aria-current={item.current ? 'page' : undefined}
-              className="-mb-px flex h-9 shrink-0 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
+              className="flex h-9 shrink-0 items-center rounded-md px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:bg-muted aria-[current=page]:text-foreground"
             >
               {item.label}
             </Link>
@@ -425,11 +425,11 @@ export default function Channel({
       {loadError && <p role="alert">{loadError}</p>}
       {error && <p role="alert">{error}</p>}
       {tab === 'filter' && admin && loaded?.has_pending && (
-        <nav aria-label="Channel download queue" className="flex flex-wrap gap-2">
+        <nav aria-label="Channel Download Queue" className="flex flex-wrap gap-2">
           <Button asChild variant="secondary">
             <Link to={NewRoutes.ActivityByChannelId(channelId)}>
               <Download aria-hidden="true" />
-              Pending downloads
+              Pending Downloads
             </Link>
           </Button>
         </nav>
@@ -672,7 +672,7 @@ function ChannelActions({
             try {
               if (
                 await confirm({
-                  title: 'Delete channel?',
+                  title: 'Delete Channel?',
                   description: `Delete ${name} including all videos?`,
                   actionLabel: 'Delete channel',
                   variant: 'destructive',

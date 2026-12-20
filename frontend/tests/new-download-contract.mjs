@@ -93,7 +93,7 @@ test('ignored summary contract requires every reason count', async () => {
   );
   assert.deepEqual(
     IGNORE_GROUPS.map(group => group.label),
-    ['By hand', 'Global filter', 'Channel filter', 'Rolling window', 'Members-only'],
+    ['By Hand', 'Global Filter', 'Channel Filter', 'Rolling Window', 'Members-Only'],
   );
   assert.equal(
     IGNORE_GROUPS.find(group => group.reason === 'global_title_filter').help,

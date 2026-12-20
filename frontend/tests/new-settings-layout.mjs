@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs';
 import { runInNewContext } from 'node:vm';
 import ts from 'typescript';
 import test from 'node:test';
+import { find, jsxRuntime, loader, mount, text } from './fixtures/interactive.mjs';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
@@ -59,6 +60,15 @@ test('each topic renders one page; navigation and operator topics follow the rol
         const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
         assert.equal(new Set(ids).size, ids.length);
         if (topic === 'system') {
+          assert.match(
+            html,
+            /<h2[^>]*>Account<\/h2>[\s\S]*<button[^>]*type="button"[^>]*>[\s\S]*Sign out<\/button>/,
+          );
+          const theme = html.match(/<select[^>]*id="theme"[^>]*>(.*?)<\/select>/)[1];
+          assert.deepEqual(
+            [...theme.matchAll(/value="([^"]+)"/g)].map(match => match[1]),
+            ['system', 'light', 'dark'],
+          );
           assert.match(html, /<label[^>]*for="theme"[^>]*>Appearance<\/label>/);
           if (account.can_administer) {
             assert.match(
@@ -74,11 +84,11 @@ test('each topic renders one page; navigation and operator topics follow the rol
         }
         if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual import/);
         if (!account.can_administer)
-          assert.doesNotMatch(html, /Database backups|API token|YouTube access/);
+          assert.doesNotMatch(html, /Database Backups|API token|YouTube Access/);
       }
       const nav = render('/settings/downloads/', createElement(SettingsNav));
       if (!account.can_manage_app) {
-        // Everyone has System and System information, so the row shows only those two.
+        // Everyone has System and System Information, so the row shows only those two.
         assert.equal((nav.match(/<a /g) || []).length, 2);
         assert.match(nav, /href="\/settings\/info\/"/);
         assert.doesNotMatch(nav, /href="\/settings\/downloads\/"/);
@@ -125,13 +135,13 @@ test('each topic renders one page; navigation and operator topics follow the rol
       const headings = [...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1]);
       assert.equal(headings[0], 'Podcasts');
       if (account.can_administer) {
-        // Each feature has its own group at the top; Database backups close the right column.
+        // Each feature has its own group at the top; Database Backups close the right column.
         assert.equal(headings[1], 'Audiobooks');
         assert.match(
           html,
           /<h2[^>]*>Podcasts<\/h2>[\s\S]*Loading settings…[\s\S]*<h2[^>]*>Audiobooks<\/h2>[\s\S]*Loading audiobook settings/,
         );
-        assert.equal(headings.at(-1), 'Database backups');
+        assert.equal(headings.at(-1), 'Database Backups');
         assert.match(html, /Stored backups[\s\S]*Show backups[\s\S]*Restore[\s\S]*How to restore/);
         assert.doesNotMatch(html, /<details/);
       } else {
@@ -255,13 +265,13 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     walk(node.props?.children);
   };
   walk(shell);
-  // The Dashboard moved into Settings as System information; /dashboard/ only redirects.
+  // The Dashboard moved into Settings as System Information; /dashboard/ only redirects.
   assert.ok(!nodes.some(node => node.props?.to === '/dashboard/'));
   assert.ok(
     nodes.some(node => node.props?.to === '/settings/' && node.props.children.includes('Settings')),
   );
   assert.ok(!nodes.some(node => node.props?.to === '/about/'));
-  // The version moved to Settings → System information; the shell has no footer.
+  // The version moved to Settings → System Information; the shell has no footer.
   assert.ok(!nodes.some(node => node.type === 'footer'));
   // The Videos page lives at /videos/; "/" is the start page and sends its old links on to /videos/.
   assert.ok(
@@ -291,4 +301,28 @@ test('actual router redirects legacy sections, removes product About, keeps chan
       `legacy:${section}`,
     );
   }
+});
+
+test('Sign out posts only on activation and allows retry after failure', async () => {
+  const calls = [];
+  const get = loader({
+    'functions/APIClient': {
+      default: async (url, options) => {
+        calls.push([url, options.method]);
+        return { status: 500 };
+      },
+    },
+  });
+  const { AccountSettings } = get('new/components/AccountSettings.tsx');
+  const view = mount(() => jsxRuntime.jsx(AccountSettings, {}));
+  const button = () =>
+    find(view.render(), node => node.type === 'Button' && text(node).trim() === 'Sign out')[0];
+  assert.equal(button().props.disabled, false);
+  assert.deepEqual(calls, []);
+  const pending = button().props.onClick();
+  assert.equal(button().props.disabled, true);
+  await pending;
+  assert.deepEqual(calls, [['/api/user/logout/', 'POST']]);
+  assert.match(text(view.render()), /Sign-out failed/);
+  assert.equal(button().props.disabled, false);
 });

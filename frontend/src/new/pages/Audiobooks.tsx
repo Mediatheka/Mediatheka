@@ -165,7 +165,7 @@ export function ContinueListening({
   return (
     <section className="space-y-3" aria-labelledby="audiobooks-continue">
       <h2 id="audiobooks-continue" className="text-xl font-semibold">
-        Continue listening
+        Continue Listening
       </h2>
       {failure}
       {books.length > 0 && (

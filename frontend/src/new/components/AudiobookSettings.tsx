@@ -154,7 +154,7 @@ export function AudiobookshelfRows({
             onClick={async () => {
               if (
                 !(await confirm({
-                  title: 'Clear the API key?',
+                  title: 'Clear the API Key?',
                   description:
                     'Audiobookshelf hears of no further changes until a key is entered again.',
                   actionLabel: 'Clear key',

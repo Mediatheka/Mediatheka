@@ -371,7 +371,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
       </div>
       {stats.error && <Failed error={stats.error} retry={stats.retry} />}
       {(fresh.error || (fresh.data?.length ?? 0) > 0) && (
-        <Section id="start-fresh" title="Fresh arrivals">
+        <Section id="start-fresh" title="Fresh Arrivals">
           {fresh.error && <Failed error={fresh.error} retry={fresh.retry} />}
           {mobile ? (
             <Collection grid horizontalOnMobile>
@@ -404,7 +404,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
         <VideoCollectionSkeleton view="grid" count={2} label="Loading Continue watching…" />
       )}
       {(watching.error || (watching.data?.length ?? 0) > 0) && (
-        <Section id="start-watching" title="Continue watching">
+        <Section id="start-watching" title="Continue Watching">
           {watching.error && <Failed error={watching.error} retry={watching.retry} />}
           {(watching.data?.length ?? 0) > 0 && (
             <Collection grid singleRow>
@@ -415,7 +415,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
                 key="more"
                 to={NewRoutes.Videos}
                 icon={<Clapperboard aria-hidden="true" className="size-6" />}
-                title="All videos"
+                title="All Videos"
                 detail="Browse videos"
               />
             </Collection>
@@ -442,7 +442,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
             <MoreCard
               to={NewRoutes.Audiobooks}
               icon={<BookHeadphones aria-hidden="true" className="size-6" />}
-              title="All audiobooks"
+              title="All Audiobooks"
               detail={`${duration(left)} left to listen`}
             />
           }
@@ -450,7 +450,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
       )}
 
       {(channels.error || (channels.data?.length ?? 0) > 0) && (
-        <Section id="start-channels" title="Your channels and series">
+        <Section id="start-channels" title="Your Channels and Series">
           {channels.error && <Failed error={channels.error} retry={channels.retry} />}
           <ul className="flex gap-5 overflow-x-auto pb-2">
             {channels.data?.map(channel => (
@@ -472,7 +472,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
               <div>
                 <h2 id="start-vault" className="flex items-center gap-2 text-xl font-semibold">
                   <Sparkles aria-hidden="true" className="size-5 text-primary" />
-                  From the vault
+                  From the Vault
                 </h2>
                 {chosen && (
                   <p className="text-sm text-muted-foreground">
@@ -505,7 +505,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
             className="space-y-5 rounded-2xl border bg-card p-5"
           >
             <h2 id="start-archive" className="text-xl font-semibold">
-              Your archive
+              Your Archive
             </h2>
             <ArchiveStats stats={stats.data} today={today} />
           </section>

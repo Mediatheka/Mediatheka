@@ -127,7 +127,7 @@ export function VideoCollection({
       if (
         direction === 'remove' &&
         !(await confirm({
-          title: 'Remove video?',
+          title: 'Remove Video?',
           description: `Remove ${title} from playlist?`,
           actionLabel: 'Remove',
           variant: 'destructive',

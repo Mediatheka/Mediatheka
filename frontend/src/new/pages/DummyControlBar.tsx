@@ -262,24 +262,24 @@ export function Component() {
   const subscribed = ['Subscribed', 'Unsubscribed'];
   return (
     <div className="space-y-6 pb-10">
-      <title>Control bars | Mediatheka</title>
+      <title>Control Bars | Mediatheka</title>
       <header className="space-y-2">
         <Link
           to="/dummy/"
           className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
         >
           <ArrowLeft aria-hidden="true" className="size-4" />
-          Library components
+          Library Components
         </Link>
-        <h1 className="text-2xl font-semibold">Control bars</h1>
+        <h1 className="text-2xl font-semibold">Control Bars</h1>
         <p className="text-sm text-muted-foreground">
           Each bar controls up to three read-only examples. The preview mixes library items with
           illustrative data. Changes stay on this page.
         </p>
         <nav className="flex flex-wrap gap-x-5 gap-y-2 text-sm font-medium text-primary">
           <a href="#collections">Collections</a>
-          <a href="#custom">Page-specific controls</a>
-          <Link to="/dummy/headers/">Current headers →</Link>
+          <a href="#custom">Page-Specific Controls</a>
+          <Link to="/dummy/headers/">Current Headers →</Link>
         </nav>
       </header>
       <section id="collections">
@@ -299,14 +299,14 @@ export function Component() {
           kind="playlists"
         />
         <Example
-          title="Channel · Videos, live streams and shorts"
+          title="Channel · Videos, Live Streams and Shorts"
           videoTypes
           switches={watched}
           sorts={videoSorts}
           videos={channel}
         />
         <Example
-          title="Channel · Podcasts or a single video type"
+          title="Channel · Podcasts or a Single Video Type"
           search="Search this channel"
           switches={watched}
           sorts={videoSorts}
@@ -327,7 +327,7 @@ export function Component() {
         />
       </section>
       <section id="custom">
-        <h2 className="mb-3 text-xl font-semibold">Page-specific controls</h2>
+        <h2 className="mb-3 text-xl font-semibold">Page-Specific Controls</h2>
 
         <Example
           title="Audiobooks"
@@ -337,7 +337,7 @@ export function Component() {
           kind="books"
         />
         <Example
-          title="Search results"
+          title="Search Results"
           search="Search the archive"
           archive
           sorts={searchSorts}

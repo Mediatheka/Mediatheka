@@ -23,8 +23,18 @@ const names = {
   playlistVideos: 'this playlist',
 };
 
-export function scopeLabel(scope: SearchScope) {
-  return 'Search ' + names[typeof scope === 'string' ? scope : scope.kind];
+const titles = {
+  video: 'Videos',
+  channel: 'Channels',
+  playlist: 'Playlists',
+  books: 'Audiobooks',
+  channelVideos: 'Videos on This Page',
+  channelPlaylists: 'Playlists on This Page',
+  playlistVideos: 'This Playlist',
+};
+
+export function scopeLabel(scope: SearchScope, heading = false) {
+  return 'Search ' + (heading ? titles : names)[typeof scope === 'string' ? scope : scope.kind];
 }
 
 export const useCollectionSearch = create<{ scope?: SearchScope; trigger?: HTMLButtonElement }>(

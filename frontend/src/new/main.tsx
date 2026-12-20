@@ -1,4 +1,4 @@
-import { StrictMode, useEffect, useState, type ReactElement } from 'react';
+import { StrictMode, useEffect, useState } from 'react';
 import '@fontsource/roboto/400.css';
 import '@fontsource/roboto/500.css';
 import '@fontsource/roboto/600.css';
@@ -8,13 +8,8 @@ import {
   ListVideo,
   Activity as ActivityIcon,
   Settings as SettingsIcon,
-  Monitor,
-  Sun,
-  Moon,
-  LogOut,
   BookHeadphones,
 } from 'lucide-react';
-import { Tooltip } from 'radix-ui';
 import { createRoot } from 'react-dom/client';
 import {
   createBrowserRouter,
@@ -32,17 +27,15 @@ import loadAuth from '../api/loader/loadAuth';
 import loadUserConfig from '../api/loader/loadUserConfig';
 import loadUserAccount from '../api/loader/loadUserAccount';
 import loadAppsettingsConfig from '../api/loader/loadAppsettingsConfig';
-import logOut from '../api/actions/logOut';
 import { useAuthStore } from '../stores/AuthDataStore';
 import { useUserConfigStore } from '../stores/UserConfigStore';
 import { useUserAccountStore } from '../stores/UserAccountStore';
 import { useAppSettingsStore } from '../stores/AppSettingsStore';
 import useCanManageApp from '../functions/useCanManageApp';
 import type { AuthenticationType } from '../pages/Base';
-import NewRoutes from './routes';
+import NewRoutes, { videoTabs } from './routes';
 import { activityRedirect, indexRedirect, loginHref } from './lib/navigation';
 import { applyTheme, readTheme } from './lib/theme';
-import { chooseTheme, useThemeStore } from './lib/themeStore';
 import { applyCustomTheme, restoreCustomTheme } from './lib/customTheme';
 import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
@@ -124,30 +117,6 @@ function ThemeRoot() {
   return <Outlet />;
 }
 
-function HeaderAction({ label, children }: { label: string; children: ReactElement }) {
-  return (
-    <Tooltip.Root>
-      <Tooltip.Trigger asChild className="focus-visible:ring-foreground">
-        {children}
-      </Tooltip.Trigger>
-      <Tooltip.Portal>
-        <Tooltip.Content
-          sideOffset={6}
-          className="z-50 rounded-md border bg-popover px-2 py-1 text-sm text-popover-foreground shadow-md"
-        >
-          {label}
-        </Tooltip.Content>
-      </Tooltip.Portal>
-    </Tooltip.Root>
-  );
-}
-
-const videoTabs = [
-  { label: 'Library', href: NewRoutes.Videos },
-  { label: 'Channels', href: NewRoutes.Channels },
-  { label: 'Series', href: NewRoutes.Series },
-  { label: 'Films', href: NewRoutes.Films },
-];
 const audioTabs = [
   { label: 'Library', href: NewRoutes.Audio },
   { label: 'Audiobooks', href: NewRoutes.Audiobooks },
@@ -158,23 +127,20 @@ function App() {
   const admin = useIsAdmin();
   const canManageApp = useCanManageApp();
   const location = useLocation();
-  const [error, setError] = useState('');
-  const [loggingOut, setLoggingOut] = useState(false);
+  const loggingOut = useAuthStore(state => state.loggingOut);
   const [menuOpen, setMenuOpen] = useState(false);
-  const theme = useThemeStore(state => state.theme);
   useEffect(() => (canManageApp ? startTaskPolling() : undefined), [canManageApp]);
   const audiobooks = useAudiobooksFeature(state => state.enabled !== false);
   useEffect(() => {
     // Only an explicit off setting hides Audio. Its pages handle their own load errors.
     loadAudiobooksFeature().catch(() => {});
   }, []);
-  const nextTheme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
-  const ThemeIcon = { system: Monitor, light: Sun, dark: Moon }[theme];
-  const themeLabel = `Theme: ${theme}. Switch to ${nextTheme}`;
   const path = location.pathname.replace(/\/?$/, '/');
   const audio = path.startsWith(NewRoutes.Audiobooks);
   const bookOpen = audio && new URLSearchParams(location.search).has('book');
-  const video = path.startsWith('/video/') || videoTabs.some(tab => path.startsWith(tab.href));
+  const watching = path.startsWith('/video/');
+  const section = videoTabs.find(tab => path.startsWith(tab.href));
+  const video = watching || Boolean(section);
   const links = [
     { label: 'Video', href: NewRoutes.Videos, icon: VideoIcon, active: video },
     ...(audiobooks
@@ -200,31 +166,16 @@ function App() {
       </Link>
     );
   });
-  async function logout() {
-    setLoggingOut(true);
-    setError('');
-    try {
-      const response = await logOut();
-      if (response.status < 200 || response.status >= 300 || response.error)
-        throw new Error('Sign-out failed.');
-      // Federated accounts also end the provider session.
-      const url = response.data?.logout_url;
-      window.location.assign(url?.startsWith('https://') ? url : NewRoutes.Login);
-    } catch {
-      setError('Sign-out failed. Try again.');
-      setLoggingOut(false);
-    }
-  }
   return (
     <>
       <a className="sr-only focus:not-sr-only focus:block focus:p-2" href="#main">
         Skip to content
       </a>
       <header className="border-b">
-        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-4 py-2">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-2 py-2 sm:px-4">
           <Link
             to={NewRoutes.Home}
-            className="mr-2 inline-flex items-center gap-2 font-semibold tracking-tight"
+            className="sm:mr-2 inline-flex items-center gap-2 font-semibold tracking-tight"
           >
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
             <span className="sr-only sm:not-sr-only">Mediatheka</span>
@@ -252,6 +203,10 @@ function App() {
             </Sheet>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1">
+            {/* Unmounting removes the extension's meta element as soon as sign-out starts. */}
+            {!loggingOut && <ExtensionIndicator />}
+            {canManageApp && <ActivityIndicator />}
+            <SearchSpotlight />
             {(canManageApp || admin) && (
               <AddMedia
                 key={path}
@@ -260,41 +215,15 @@ function App() {
                 books={Boolean(admin && audiobooks)}
               />
             )}
-            <SearchSpotlight />
-            {canManageApp && <ActivityIndicator />}
-            {/* Unmounting removes the extension's meta element as soon as sign-out starts. */}
-            {!loggingOut && <ExtensionIndicator />}
-            <Tooltip.Provider>
-              <HeaderAction label={themeLabel}>
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label={themeLabel}
-                  onClick={() => chooseTheme(nextTheme)}
-                >
-                  <ThemeIcon aria-hidden="true" />
-                </Button>
-              </HeaderAction>
-              <HeaderAction label="Sign out">
-                <Button
-                  variant="ghost"
-                  size="icon"
-                  aria-label="Sign out"
-                  disabled={loggingOut}
-                  onClick={logout}
-                >
-                  <LogOut aria-hidden="true" />
-                </Button>
-              </HeaderAction>
-            </Tooltip.Provider>
           </div>
         </div>
       </header>
       {location.pathname.startsWith(NewRoutes.Settings) && <SettingsNav />}
-      {videoTabs.some(tab => path === tab.href) && <SectionNav label="Video" links={videoTabs} />}
+      {(section || path.startsWith(NewRoutes.Playlists)) && (
+        <SectionNav label="Video" links={videoTabs} parent={section?.href} />
+      )}
       {audio && audiobooks && <SectionNav detail={bookOpen} label="Audio" links={audioTabs} />}
-      <main id="main" className="mx-auto max-w-screen-2xl space-y-4 p-4">
-        {error && <p role="alert">{error}</p>}
+      <main id="main" className={`mx-auto max-w-screen-2xl ${watching ? '' : 'space-y-4 p-4'}`}>
         {audio && !audiobooks ? <Audiobooks /> : <Outlet />}
       </main>
       <AudiobookPlayer />

@@ -151,7 +151,7 @@ export function AddSheet({
     <Sheet open onOpenChange={open => !open && onClose()}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
         <SheetHeader>
-          <SheetTitle>Add audiobook</SheetTitle>
+          <SheetTitle>Add Audiobook</SheetTitle>
           <SheetDescription>
             One YouTube link per line: a video, a playlist, or several videos in reading order. Only
             the audio is downloaded.

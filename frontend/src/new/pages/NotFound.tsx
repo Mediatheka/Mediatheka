@@ -6,9 +6,9 @@ import { Button } from '../ui/button';
 export default function NotFound() {
   return (
     <section className="space-y-4" aria-labelledby="not-found-title">
-      <title>Mediatheka | Not found</title>
+      <title>Mediatheka | Not Found</title>
       <h1 id="not-found-title" className="text-2xl font-semibold">
-        Page not found
+        Page Not Found
       </h1>
       <p>This address does not match a Mediatheka page.</p>
       <Button variant="secondary" asChild>

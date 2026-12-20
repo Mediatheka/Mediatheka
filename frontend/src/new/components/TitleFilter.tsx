@@ -185,7 +185,7 @@ export function TitleFilter({
       return;
     }
     const accepted = await confirm({
-      title: `Delete ${videosText(targets.length)}?`,
+      title: `Delete ${countOf(targets.length, 'Video', 'Videos')}?`,
       description:
         'Saves the filter, then permanently deletes these archived videos with their files and ignores them, so they are not downloaded again.' +
         (targets.length < matching
@@ -244,7 +244,7 @@ export function TitleFilter({
       {/* In Settings the pinned topic row covers the top of the page, so the card pins beneath it. */}
       <section className={`space-y-2 lg:sticky ${global ? 'lg:top-13' : 'lg:top-4'}`}>
         <h2 className="px-1 text-sm font-semibold">
-          {global ? 'Global title filter' : 'Title filter'}
+          {global ? 'Global Title Filter' : 'Title Filter'}
         </h2>
         <Card className="gap-3 p-4">
           <label htmlFor="title-filter" className="text-sm font-medium">
@@ -380,7 +380,7 @@ export function TitleFilter({
         />
         <div className="flex flex-wrap items-center justify-between gap-2 px-1">
           <h2 className="text-sm font-semibold">
-            {global ? 'Titles of all channels' : 'Titles of this channel'}
+            {global ? 'Titles of All Channels' : 'Titles of This Channel'}
           </h2>
           <label className="flex items-center gap-2 text-sm">
             <Switch
@@ -459,7 +459,7 @@ export function TitleFilter({
         )}
         {data && !loadError && data.found > data.page_size && (
           <nav
-            aria-label="Title pages"
+            aria-label="Title Pages"
             className="flex flex-wrap items-center justify-between gap-2 px-1 text-sm text-muted-foreground"
           >
             <span className="tabular-nums" role="status">

@@ -239,6 +239,6 @@ test('only Start requests and renders Continue watching; Library requests every 
   assert.equal(requests[0].get('order'), 'desc');
   const [initial, start] = await loadPage(get('new/pages/Start.tsx').Start);
   assert.match(initial, /Loading Continue watching/);
-  assert.match(start, /Continue watchingChannel video/);
+  assert.match(start, /Continue WatchingChannel video/);
   assert.equal(requests.filter(params => params.get('watch') === 'continue').length, 1);
 });

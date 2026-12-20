@@ -50,7 +50,7 @@ export function SettingsBackups({ onList }: { onList?: (list: BackupListType) =>
     <div className="space-y-1 px-4 py-2 text-sm">
       {dialog}
       <div className="flex flex-wrap items-center gap-2">
-        <span className="flex-1 font-medium">Stored backups</span>
+        <span className="flex-1 font-medium">Stored Backups</span>
         <span role="status" className="text-muted-foreground">
           {message || (!backups && !error ? 'Loading backups…' : '')}
         </span>
@@ -112,7 +112,7 @@ export function SettingsBackups({ onList }: { onList?: (list: BackupListType) =>
                           act(backup.filename, async () => {
                             if (
                               !(await confirm({
-                                title: `Delete database backup ${backup.filename}?`,
+                                title: `Delete Database Backup ${backup.filename}?`,
                                 description:
                                   'Permanently delete this backup file. The running database and media files are unchanged.',
                                 actionLabel: 'Delete',

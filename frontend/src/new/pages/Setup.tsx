@@ -204,7 +204,7 @@ export default function Setup() {
         <CardHeader>
           <CardTitle className="flex items-center gap-2">
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
-            <h1>Set up Mediatheka</h1>
+            <h1>Set Up Mediatheka</h1>
           </CardTitle>
           <CardDescription>A few short steps, then your library is ready.</CardDescription>
         </CardHeader>

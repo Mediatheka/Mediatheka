@@ -137,7 +137,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
   if (currentLoadError && playlist?.playlist_id !== playlistId)
     return (
       <section className="space-y-3">
-        <h1 className="text-xl font-semibold">Playlist unavailable</h1>
+        <h1 className="text-xl font-semibold">Playlist Unavailable</h1>
         <p role="alert">{currentLoadError.message}</p>
         <Button variant="default" onClick={refresh}>
           <RotateCcw aria-hidden="true" />
@@ -171,7 +171,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
     try {
       if (
         !(await confirm({
-          title: 'Delete playlist?',
+          title: 'Delete Playlist?',
           description: `Delete ${name}${allVideos ? ' and all downloaded videos' : ' metadata'}?`,
           actionLabel: allVideos ? 'Delete all' : 'Delete metadata',
           variant: 'destructive',
@@ -318,7 +318,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 if (pending) return;
                 if (
                   !(await confirm({
-                    title: 'Mark as unwatched?',
+                    title: 'Mark as Unwatched?',
                     description: `Marks every video of ${playlist.playlist_name} as unwatched for your account. This deletes which of them you watched, when, and where you stopped in each. Other accounts keep theirs.`,
                     actionLabel: 'Mark as unwatched',
                     variant: 'destructive',

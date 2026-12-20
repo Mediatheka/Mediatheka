@@ -114,16 +114,16 @@ export function Component() {
   }, []);
   return (
     <div className="space-y-9 pb-10">
-      <title>Content page headers | Mediatheka</title>
+      <title>Content Page Headers | Mediatheka</title>
       <header className="space-y-2">
         <Link
           to="/dummy/"
           className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
         >
           <ArrowLeft className="size-4" aria-hidden="true" />
-          Library components
+          Library Components
         </Link>
-        <h1 className="text-2xl font-semibold">Content page headers</h1>
+        <h1 className="text-2xl font-semibold">Content Page Headers</h1>
         <p className="text-sm text-muted-foreground">
           Try the search buttons or open a sort menu to inspect its options. Sorting is read-only
           here.
@@ -162,7 +162,7 @@ export function Component() {
         <div className="space-y-4">
           <CollectionToolbar collection={archive} previewGrid />
           <section className="space-y-2">
-            <h2 className="text-lg font-semibold">Video results</h2>
+            <h2 className="text-lg font-semibold">Video Results</h2>
             <VideoCollection videos={results.slice(0, limit)} refresh={noop} view="grid" />
           </section>
         </div>

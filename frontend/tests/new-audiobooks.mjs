@@ -1453,7 +1453,7 @@ test('continue listening shows library cards with a play button on the cover', (
     ['BookCard'],
   );
   const heading = elements(row).find(node => node.type === 'h2');
-  assert.equal(text(heading), 'Continue listening');
+  assert.equal(text(heading), 'Continue Listening');
   // The same heading as the Library's, and the same grid and card as the library.
   assert.equal(heading.props.className, 'text-xl font-semibold');
   const grid = elements(row).find(node => node.type === 'ul');

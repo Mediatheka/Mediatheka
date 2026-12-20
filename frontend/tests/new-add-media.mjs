@@ -55,7 +55,6 @@ function shell({ admin = true, enabled = true } = {}) {
           userConfig: { view_style_home: 'grid', page_size: 24 },
         })),
       },
-      'new/lib/navigation': { hasAppHistory: () => router.state.historyAction === 'PUSH' },
       'new/lib/usePagedList': { usePagedList: () => ({ items: [video], total: 1 }) },
       'new/lib/buttonSize': { useMobile: () => false, useCoarsePointer: () => false },
       'new/components/Collection': {
@@ -209,7 +208,7 @@ test('shell hides Add media without permission and omits the switch with only vi
   assert.ok(admin.select('Action'));
   admin.router.dispose();
 });
-test('Library card and video Back control preserve the filtered tab', async () => {
+test('Browser Back returns from a library video to the filtered tab', async () => {
   const { router, page, location, video } = shell();
   const path = '/videos/?view=grid&query=example';
   await router.navigate(path);
@@ -217,8 +216,7 @@ test('Library card and video Back control preserve the filtered tab', async () =
   const link = find(view.render(), n => n.type === 'a' && n.props['data-video-link'])[0];
   await link.props.onClick();
   assert.equal(location().pathname, '/video/' + video.youtube_id);
-  const item = mount(page);
-  await find(item.render(), n => n.type === 'Button' && text(n) === 'Back')[0].props.onClick();
+  await router.navigate(-1);
   assert.equal(location().pathname + location().search, path);
   router.dispose();
 });

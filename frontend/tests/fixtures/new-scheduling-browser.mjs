@@ -51,9 +51,12 @@ try {
   }
   // Channel page: the schedule group, saving on change as well.
   const panel = title =>
-    page
-      .locator('[data-slot="channel-checks"]')
-      .filter({ has: page.getByRole('heading', { name: title, exact: true }) });
+    page.locator('[data-slot="channel-checks"]').filter({
+      has: page.getByRole('heading', {
+        name: title === checks ? 'Channel Checks' : title,
+        exact: true,
+      }),
+    });
   const mode = title => panel(title).getByRole('combobox', { name: `${title} schedule` });
   const save = async title => {
     await panel(title).getByText('Schedule saved.', { exact: true }).waitFor();

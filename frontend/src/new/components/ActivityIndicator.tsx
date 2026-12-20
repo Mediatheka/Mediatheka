@@ -120,7 +120,11 @@ export function ActivityIndicator() {
           ) : (
             <Activity />
           )}
-          {tasks.length > 0 && <span aria-hidden="true">{tasks.length}</span>}
+          {tasks.length > 0 && (
+            <span className="max-[22rem]:hidden" aria-hidden="true">
+              {tasks.length}
+            </span>
+          )}
         </Button>
       </PopoverTrigger>
       <PopoverContent align="end" className="w-80 space-y-3 p-3">
@@ -137,7 +141,7 @@ export function ActivityIndicator() {
           </p>
         )}
         {errors.length > 0 && (
-          <section aria-label="Open errors" className="space-y-3">
+          <section aria-label="Open Errors" className="space-y-3">
             {errors.map(run => (
               <TaskItem
                 key={run.task_id}
@@ -151,7 +155,7 @@ export function ActivityIndicator() {
           </section>
         )}
         <section
-          aria-label="Running tasks"
+          aria-label="Running Tasks"
           className={errors.length > 0 ? 'space-y-3 border-t pt-3' : 'space-y-3'}
         >
           {(loadError || error) && (
@@ -171,9 +175,9 @@ export function ActivityIndicator() {
             />
           ))}
         </section>
-        <section aria-label="Up next" className="space-y-2 border-t pt-3">
+        <section aria-label="Up Next" className="space-y-2 border-t pt-3">
           <h2 className="text-sm font-medium">
-            Up next{queue.total !== undefined ? ` · ${queue.total} queued` : ''}
+            Up Next{queue.total !== undefined ? ` · ${queue.total} queued` : ''}
           </h2>
           {queue.error && (
             <p role="alert" className="text-sm text-destructive">

@@ -95,7 +95,7 @@ export function IgnoredVideos({
         }
       />
       <h2 id={headingId} className="px-1 text-sm font-semibold">
-        Ignored videos
+        Ignored Videos
       </h2>
       {error && (
         <p role="alert" className="text-sm">

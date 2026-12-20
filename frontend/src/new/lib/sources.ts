@@ -99,7 +99,7 @@ const ard: SourceDescriptor = {
   refreshHelp:
     'Fetches the name, description and pictures from the ARD Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
   keep: {
-    title: 'Keep episodes',
+    title: 'Keep Episodes',
     help: 'Which episodes of this show stay in the archive, counting only the variants its subscription takes.',
     unit: 'episodes',
   },
@@ -125,7 +125,7 @@ const zdf: SourceDescriptor = {
   refreshHelp:
     'Fetches the name, description and pictures from the ZDF Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
   keep: {
-    title: 'Keep episodes',
+    title: 'Keep Episodes',
     help: 'Which episodes of this show stay in the archive.',
     unit: 'episodes',
   },
@@ -162,7 +162,7 @@ const youtubeSeries: SourceDescriptor = checked({
   seasons: true,
   sponsorBlock: false,
   keep: {
-    title: 'Keep episodes',
+    title: 'Keep Episodes',
     help: 'Keep the most recently published episodes. Higher episode numbers break ties.',
     unit: 'episodes',
   },
@@ -319,7 +319,7 @@ function seasonGroups<T extends { season?: number | null; published?: string | n
     if (!group) {
       group = {
         season,
-        label: season === null ? 'Without season' : `Season ${season}`,
+        label: season === null ? 'Without Season' : `Season ${season}`,
         videos: [],
       };
       groups.push(group);

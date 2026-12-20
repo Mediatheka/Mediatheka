@@ -912,7 +912,7 @@ function AddSheet({ close }: { close: () => void }) {
     <Sheet open onOpenChange={o => !o && close()}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
         <SheetHeader>
-          <SheetTitle>Add audiobook</SheetTitle>
+          <SheetTitle>Add Audiobook</SheetTitle>
           <SheetDescription>
             One YouTube link per line: a video, a playlist, or several videos in reading order. Only
             the audio is downloaded.
@@ -1033,9 +1033,9 @@ export function Component() {
 
   return (
     <div className="space-y-6">
-      <title>Audiobook prototype | Mediatheka</title>
+      <title>Audiobook Prototype | Mediatheka</title>
       <Link to="/dummy/" className="text-sm text-primary hover:underline">
-        Library components
+        Library Components
       </Link>
       <p
         role="note"
@@ -1062,7 +1062,7 @@ export function Component() {
       </p>
       {inProgress.length > 0 && (
         <section className="space-y-2">
-          <h2 className="font-semibold">Continue listening</h2>
+          <h2 className="font-semibold">Continue Listening</h2>
           <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             {inProgress.map(b => (
               <li key={b.id} className="flex items-center gap-3 rounded-lg border p-2">

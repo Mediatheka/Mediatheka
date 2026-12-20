@@ -91,7 +91,7 @@ export function ExtensionPanel({
   return (
     <div className="space-y-3">
       <h2 id="extension-heading" className="text-sm font-semibold">
-        Browser extension
+        Browser Extension
       </h2>
       <p
         ref={statusRef}

@@ -57,7 +57,7 @@ test('counts in confirmations and labels read 0, 1 and several correctly', async
     );
     assert.deepEqual(
       [0, 1, 2].map(count => followAllConfirmation(count).title),
-      ['Follow 0 channels?', 'Follow 1 channel?', 'Follow 2 channels?'],
+      ['Follow 0 Channels?', 'Follow 1 Channel?', 'Follow 2 Channels?'],
     );
     for (const [withWindow, text] of [
       [1, '1 channel still has Keep latest set'],

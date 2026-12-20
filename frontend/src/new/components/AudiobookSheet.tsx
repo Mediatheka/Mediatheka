@@ -227,7 +227,7 @@ export function Parts({
               onClick={async () => {
                 if (
                   !(await remove.confirm({
-                    title: `Remove part ${part.position}?`,
+                    title: `Remove Part ${part.position}?`,
                     description: `“${partName(part)}” is removed from the book and its file is deleted; the parts after it move up. A followed playlist does not add it again.`,
                     actionLabel: 'Remove part',
                     variant: 'destructive',
@@ -628,7 +628,7 @@ export function DownloadAgain({
       onClick={async () => {
         if (
           !(await confirm({
-            title: `Download “${book.title}” again?`,
+            title: `Download “${book.title}” Again?`,
             description:
               'Every part is downloaded anew, and each fresh copy replaces the recording on disk. Parts stay playable until their copy arrives.',
             actionLabel: 'Download again',

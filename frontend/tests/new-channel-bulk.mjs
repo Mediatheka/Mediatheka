@@ -25,14 +25,14 @@ test('bulk channel actions state their consequences and use their own routes', a
     const { followAllConfirmation, subscribeAllConfirmation } = await server.ssrLoadModule(
       '/src/new/lib/bulkChannels.ts',
     );
-    assert.equal(followAllConfirmation(1).title, 'Follow 1 channel?');
+    assert.equal(followAllConfirmation(1).title, 'Follow 1 Channel?');
     assert.match(followAllConfirmation(3).description, /Nothing is downloaded/);
     const plain = subscribeAllConfirmation({
       count: 99,
       with_window: 0,
       default_preset: 'keep_latest',
     });
-    assert.equal(plain.title, 'Subscribe to 99 channels?');
+    assert.equal(plain.title, 'Subscribe to 99 Channels?');
     // Subscribe all is an admin action: its confirm is secondary unless checks will delete videos.
     assert.equal(plain.variant, 'secondary');
     assert.doesNotMatch(plain.description, /Keep everything|delete/);

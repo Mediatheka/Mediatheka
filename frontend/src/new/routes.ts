@@ -50,4 +50,11 @@ const NewRoutes = {
     `/video/${segment(id)}/?t=${segment(timestamp)}`,
 };
 
+export const videoTabs = [
+  { label: 'Library', href: NewRoutes.Videos },
+  { label: 'Channels', href: NewRoutes.Channels },
+  { label: 'Series', href: NewRoutes.Series },
+  { label: 'Films', href: NewRoutes.Films },
+];
+
 export default NewRoutes;

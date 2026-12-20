@@ -133,7 +133,7 @@ export function ChannelConfiguration({
         const queued = preview.queue_count ?? 0;
         if (
           !(await confirm({
-            title: 'Keep everything?',
+            title: 'Keep Everything?',
             description: `This queues ${countOf(queued, 'missing video', 'missing videos')} for download.`,
             actionLabel: 'Queue and save',
             variant: 'default',
@@ -146,7 +146,7 @@ export function ChannelConfiguration({
         // still bound to the preview's confirmation.
         if (
           !(await confirm({
-            title: 'Delete videos outside the window?',
+            title: 'Delete Videos Outside the Window?',
             ...deletionRequest(preview.delete_count, preview.missing_count),
             variant: 'destructive',
             icon: Trash2,
@@ -178,14 +178,14 @@ export function ChannelConfiguration({
           {/* A channel that cannot be subscribed is never checked, so nothing is kept or downloaded by rule. */}
           {subscribable && (
             <SettingsGroup
-              title={source?.keep?.title ?? 'Keep videos'}
+              title={source?.keep?.title ?? 'Keep Videos'}
               help={
                 source?.keep?.help ??
                 'Which regular videos of this channel stay in the archive. Shorts and live streams follow their own settings.'
               }
             >
               <fieldset className="space-y-2 px-4 py-3" disabled={pending}>
-                <legend className="sr-only">Keep videos</legend>
+                <legend className="sr-only">Keep Videos</legend>
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="radio"
@@ -242,7 +242,11 @@ export function ChannelConfiguration({
           {subscribable && (
             <fieldset disabled={pending} className="min-w-0">
               <SettingsGroup
-                title={`Download settings for this ${noun}`}
+                title={
+                  noun === 'show'
+                    ? 'Download Settings for This Show'
+                    : 'Download Settings for This Channel'
+                }
                 help={`These replace the global settings for this ${noun}. Use global setting follows the global value, also when that changes.`}
               >
                 <ChannelUploadTypes

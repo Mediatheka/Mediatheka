@@ -197,7 +197,7 @@ test('toggles keep one variant in both states; primary actions stay primary', ()
     ['components/VideoActions.tsx', 'Download file'],
   ])
     assert.equal(button(file, text).attrs.variant, '"default"', file + ': ' + text);
-  assert.equal(button('components/AddMedia.tsx', 'Add media').attrs.variant, '"secondary"');
+  assert.equal(button('components/AddMedia.tsx', 'Add media').attrs.variant, '"default"');
   assert.equal(button('components/AddMedia.tsx', "'Add to queue'").attrs.variant, '"default"');
   const autoplay = button('pages/Video.tsx', "'Turn off autoplay'");
   assert.equal(autoplay.attrs.variant, '"default"');

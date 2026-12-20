@@ -45,13 +45,13 @@ const raw = {
 test('the day, the greeting and the backlog follow the local calendar', () => {
   assert.equal(start.localDate(new Date(2026, 0, 2, 23, 59)), '2026-01-02');
   assert.deepEqual([3, 5, 11, 12, 17, 18, 23].map(start.greeting), [
-    'Up late',
-    'Good morning',
-    'Good morning',
-    'Good afternoon',
-    'Good afternoon',
-    'Good evening',
-    'Good evening',
+    'Up Late',
+    'Good Morning',
+    'Good Morning',
+    'Good Afternoon',
+    'Good Afternoon',
+    'Good Evening',
+    'Good Evening',
   ]);
   // 30 hours unwatched at an hour a day, across the turn of the year.
   assert.equal(start.backlogEnd(3600 * 30, today), '2027-01-10');
@@ -140,12 +140,12 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     const render = element => renderToStaticMarkup(createElement(MemoryRouter, {}, element));
     // Before anything has loaded: the greeting and loading states, no empty sections.
     const loading = render(createElement(page.Start));
-    assert.match(loading, /<h1[^>]*>Good (morning|afternoon|evening)<\/h1>|<h1[^>]*>Up late<\/h1>/);
+    assert.match(loading, /<h1[^>]*>Good (Morning|Afternoon|Evening)<\/h1>|<h1[^>]*>Up Late<\/h1>/);
     assert.match(loading, /\d{4}-\d{2}-\d{2}/);
     assert.match(loading, /role="status"[^>]*>Loading the archive…/);
     assert.match(loading, /Loading Continue watching…/);
     assert.doesNotMatch(loading, /Continue listening/);
-    assert.doesNotMatch(loading, /Fresh arrivals|Your channels|From the vault|Your archive/);
+    assert.doesNotMatch(loading, /Fresh Arrivals|Your Channels|From the Vault|Your Archive/);
 
     const stats = (await server.ssrLoadModule('/src/new/lib/start.ts')).validateStart(raw);
     const chart = render(

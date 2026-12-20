@@ -4,8 +4,8 @@ export const settingsTopics = [
   { slug: 'system', label: 'System', manage: false },
   { slug: 'downloads', label: 'Downloads', manage: true },
   { slug: 'filter', label: 'Filter', manage: true },
-  { slug: 'ignored', label: 'Ignored videos', manage: true },
-  { slug: 'info', label: 'System information', manage: false },
+  { slug: 'ignored', label: 'Ignored Videos', manage: true },
+  { slug: 'info', label: 'System Information', manage: false },
 ] as const;
 
 export type SettingsTopic = (typeof settingsTopics)[number]['slug'];

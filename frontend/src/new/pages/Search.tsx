@@ -115,7 +115,7 @@ export default function Search() {
             ['simple', 'video'].includes(data.queryType) && (
               <section className="space-y-2">
                 <VideoCollection
-                  toolbar={<h2 className="text-lg font-semibold">Video results</h2>}
+                  toolbar={<h2 className="text-lg font-semibold">Video Results</h2>}
                   view={view}
                   videos={videos}
                   refresh={refresh}
@@ -126,14 +126,14 @@ export default function Search() {
             selected.includes('channel') &&
             ['simple', 'channel'].includes(data.queryType) && (
               <section className="space-y-2">
-                <h2 className="text-lg font-semibold">Channel and series results</h2>
+                <h2 className="text-lg font-semibold">Channel and Series Results</h2>
                 {!data.results.channel_results.length && <p>No channels or series found.</p>}
                 <ChannelsList view={view} channels={channels} refresh={refresh} />
               </section>
             )}
           {selected.includes('playlist') && ['simple', 'playlist'].includes(data.queryType) && (
             <section className="space-y-2">
-              <h2 className="text-lg font-semibold">Playlist results</h2>
+              <h2 className="text-lg font-semibold">Playlist Results</h2>
               {!data.results.playlist_results.length && <p>No playlists found.</p>}
               <PlaylistList view={view} playlists={playlists} refresh={refresh} />
             </section>
@@ -142,7 +142,7 @@ export default function Search() {
             (data.queryType === 'full' || (!explicit && !subscription)) &&
             ['simple', 'full'].includes(data.queryType) && (
               <section className="space-y-2">
-                <h2 className="text-lg font-semibold">Subtitle results</h2>
+                <h2 className="text-lg font-semibold">Subtitle Results</h2>
                 {!data.results.fulltext_results.length && <p>No subtitle matches found.</p>}
                 <SubtitleResults view={view} items={subtitles} />
               </section>
@@ -171,7 +171,7 @@ function AudiobookResults({ books, view }: { books: BookSummary[]; view: ViewSty
   };
   return (
     <section className="space-y-2">
-      <h2 className="text-lg font-semibold">Audiobook results</h2>
+      <h2 className="text-lg font-semibold">Audiobook Results</h2>
       {error && <p role="alert">{error}</p>}
       {!books.length ? (
         <p>No audiobooks found.</p>

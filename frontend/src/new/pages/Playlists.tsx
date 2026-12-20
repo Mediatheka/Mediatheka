@@ -57,7 +57,7 @@ export default function Playlists({ preview }: { preview?: { limit: number } } =
           <AdminFormDialog
             trigger="New playlist"
             icon={Plus}
-            title="New playlist"
+            title="New Playlist"
             description="Create a custom playlist and add videos to it from their pages."
             label="Playlist name"
             submit="Create"

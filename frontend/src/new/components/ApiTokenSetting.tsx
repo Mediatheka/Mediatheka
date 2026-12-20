@@ -51,7 +51,7 @@ export function ApiTokenSetting() {
           onClick={async () => {
             if (
               !(await confirm({
-                title: 'Revoke the API token?',
+                title: 'Revoke the API Token?',
                 description: 'Apps that use this token lose access. A new token replaces it.',
                 actionLabel: 'Revoke',
                 variant: 'destructive',

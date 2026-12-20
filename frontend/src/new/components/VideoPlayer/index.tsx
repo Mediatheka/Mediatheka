@@ -1079,7 +1079,7 @@ function PlaybackFailure({ message, retry }: { message: string; retry?: () => vo
       <div className="space-y-1">
         <h2 className="flex items-center justify-center gap-2 font-semibold">
           <CircleAlert className="size-5" aria-hidden="true" />
-          Video unavailable
+          Video Unavailable
         </h2>
         <p className="text-sm text-neutral-300">{message}</p>
       </div>

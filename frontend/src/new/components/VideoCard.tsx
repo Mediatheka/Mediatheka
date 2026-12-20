@@ -201,7 +201,7 @@ export default function VideoCard({
                     if (
                       action === 'remove' &&
                       !(await confirm({
-                        title: 'Remove video?',
+                        title: 'Remove Video?',
                         description: `Remove ${video.title} from playlist?`,
                         actionLabel: 'Remove',
                         variant: 'destructive',

@@ -48,7 +48,7 @@ test('ignored entries of channels without a page stay actionable, and untitled e
           html,
           /<input[^>]*type="search"[^>]*id="ignored-search"|id="ignored-search"[^>]*type="search"/,
         );
-        assert.match(html, /<h2[^>]*>Ignored videos<\/h2>/);
+        assert.match(html, /<h2[^>]*>Ignored Videos<\/h2>/);
         assert.match(html, /Loading ignored videos…/);
         assert.doesNotMatch(html, /<details/);
       }

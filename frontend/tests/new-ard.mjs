@@ -181,13 +181,13 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
     const youtubeSettings = settings(youtube);
     for (const label of ['Shorts', 'Live streams', 'SponsorBlock', 'Playlist indexing'])
       assert.match(youtubeSettings, new RegExp(`>${label}<`), label);
-    assert.match(youtubeSettings, /Download settings for this channel/);
+    assert.match(youtubeSettings, /Download Settings for This Channel/);
     assert.doesNotMatch(youtubeSettings, /Audio description/);
     const showSettings = settings(show);
     for (const label of ['Shorts', 'Live streams', 'SponsorBlock', 'Playlist indexing'])
       assert.doesNotMatch(showSettings, new RegExp(`>${label}<`), label);
-    assert.match(showSettings, /Download settings for this show/);
-    assert.match(showSettings, /Keep episodes/);
+    assert.match(showSettings, /Download Settings for This Show/);
+    assert.match(showSettings, /Keep Episodes/);
     // The variant switches sit with the download settings; only the standard episodes are taken by default.
     const switches = [
       ...showSettings.matchAll(/<label[^>]*>([^<]+)<button[^>]*aria-checked="(true|false)"/g),
@@ -212,7 +212,7 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
     );
     assert.match(chosen, />Audio description<button[^>]*aria-checked="true"/);
     const broadcasterSettings = settings(broadcaster);
-    assert.doesNotMatch(broadcasterSettings, /Download settings|Keep episodes|Keep videos/);
+    assert.doesNotMatch(broadcasterSettings, /Download Settings|Keep Episodes|Keep Videos/);
 
     await asAdmin(load);
     const { ChannelsList } = await load('/src/new/components/ChannelsList.tsx');
@@ -248,7 +248,7 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
       [
         ['Season 2', ['a', 'c']],
         ['Season 1', ['b']],
-        ['Without season', ['d']],
+        ['Without Season', ['d']],
       ],
     );
     assert.equal(episodeGroups(show.source, [{ season: null }, {}], byDefault, videoSorts), null);

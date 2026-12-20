@@ -173,7 +173,7 @@ export default function SettingsInfo() {
             />
           </div>
           <div className="grid gap-4 lg:grid-cols-2">
-            <Section title="Media types">
+            <Section title="Media Types">
               <BarList
                 measure="media size"
                 rows={(['videos', 'shorts', 'streams'] as const).map((type, index) => {
@@ -187,7 +187,7 @@ export default function SettingsInfo() {
                 })}
               />
             </Section>
-            <Section title="Recent additions">
+            <Section title="Recent Additions">
               <p className="text-xs text-muted-foreground">
                 Videos added today and the seven days before that are still in the library.
               </p>
@@ -209,7 +209,7 @@ export default function SettingsInfo() {
             </Section>
           </div>
           <Section
-            title="Channels and series"
+            title="Channels and Series"
             action={
               <ToggleGroup
                 type="single"
@@ -268,7 +268,7 @@ export default function SettingsInfo() {
       <div className="grid gap-4 lg:grid-cols-2">
         {data && (
           <Section
-            title="Download queue"
+            title="Download Queue"
             action={
               canManageApp && (
                 <Button variant="secondary" asChild>

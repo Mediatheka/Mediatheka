@@ -131,7 +131,7 @@ export function PendingChannelRequests({ onChange }: { onChange: () => void }) {
   if (!items?.length && !error) return null;
   return (
     <section aria-label="Pending channel requests" className="space-y-2">
-      <h2 className="text-lg font-semibold">Channel requests</h2>
+      <h2 className="text-lg font-semibold">Channel Requests</h2>
       {error && <p role="alert">{error}</p>}
       <ul className="divide-y rounded-xl border">
         {items?.map(item => (

@@ -184,7 +184,7 @@ export function SearchSpotlight() {
           className="top-[12%] translate-y-0 overflow-hidden p-0 sm:max-w-2xl"
         >
           <DialogHeader className="sr-only">
-            <DialogTitle>{label}</DialogTitle>
+            <DialogTitle>{scope ? scopeLabel(scope, true) : 'Search Archive'}</DialogTitle>
             <DialogDescription>
               {scope ? label : 'Search titles, channels, playlists and subtitles in your archive.'}
             </DialogDescription>
@@ -329,7 +329,7 @@ export function SpotlightItems({
         </CommandGroup>
       )}
       {channels.length > 0 && (
-        <CommandGroup heading="Channels and series">
+        <CommandGroup heading="Channels and Series">
           {channels.map(channel => (
             <CommandItem
               key={channel.channel_id}

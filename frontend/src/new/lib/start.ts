@@ -9,10 +9,10 @@ export function localDate(date: Date): string {
 
 /** The greeting for the hour of the day, 0 to 23. */
 export function greeting(hour: number): string {
-  if (hour < 5) return 'Up late';
-  if (hour < 12) return 'Good morning';
-  if (hour < 18) return 'Good afternoon';
-  return 'Good evening';
+  if (hour < 5) return 'Up Late';
+  if (hour < 12) return 'Good Morning';
+  if (hour < 18) return 'Good Afternoon';
+  return 'Good Evening';
 }
 
 export type Arrival = { date: string; count: number };

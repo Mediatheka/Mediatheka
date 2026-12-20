@@ -21,27 +21,27 @@ export type IgnoredSummary = {
 export const IGNORE_GROUPS: readonly { reason: IgnoreReasonKey; label: string; help: string }[] = [
   {
     reason: 'none',
-    label: 'By hand',
+    label: 'By Hand',
     help: 'Ignored by someone, or before reasons were recorded. Checks and playlists skip them until they go back to the queue.',
   },
   {
     reason: 'global_title_filter',
-    label: 'Global filter',
+    label: 'Global Filter',
     help: 'Their titles match the global title filter, so they are not downloaded.',
   },
   {
     reason: 'title_filter',
-    label: 'Channel filter',
+    label: 'Channel Filter',
     help: 'Their titles match the channel’s title filter, so they are not downloaded.',
   },
   {
     reason: 'rolling_window',
-    label: 'Rolling window',
+    label: 'Rolling Window',
     help: 'Fell out of the channel’s rolling window and were deleted. A subscribed playlist can queue them again; channel checks skip them.',
   },
   {
     reason: 'members_only',
-    label: 'Members-only',
+    label: 'Members-Only',
     help: 'Only channel members can watch these. A later check with the YouTube cookie of a member can bring them back.',
   },
 ];

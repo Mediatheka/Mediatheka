@@ -29,7 +29,10 @@ try {
   assert.equal(destination.searchParams.get('t'), bookmark.searchParams.get('t'));
   assert.ok(!destination.searchParams.has('videoId'));
   await page.getByRole('region', { name: 'Video player' }).waitFor();
-  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page
+    .getByRole('navigation', { name: 'Video', exact: true })
+    .getByRole('link', { name: 'Library' })
+    .click();
   await page.waitForURL(`${origin}/videos/`);
 
   await page.goto(`${channelUrl}configuration/`);
@@ -62,7 +65,7 @@ try {
   assert.deepEqual(reset, { channel_overwrites: { index_playlists: null } });
   for (const control of controls) assert.ok(await control.isEnabled());
   console.log(
-    'Bookmarked channel video playback, Back navigation and playlist indexing reset passed.',
+    'Bookmarked channel video playback, Library navigation and playlist indexing reset passed.',
   );
 } finally {
   await browser?.close();

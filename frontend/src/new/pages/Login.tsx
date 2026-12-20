@@ -131,7 +131,7 @@ export default function Login() {
   );
   return (
     <main className="mx-auto max-w-md space-y-4 p-6">
-      <title>Mediatheka | Sign in</title>
+      <title>Mediatheka | Sign In</title>
       <Card>
         <CardHeader>
           <CardTitle className="flex items-center gap-2">

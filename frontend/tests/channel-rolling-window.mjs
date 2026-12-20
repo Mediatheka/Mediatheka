@@ -217,7 +217,7 @@ function mount(saved) {
   };
 }
 
-test('Keep videos offers two choices and one Save; Cancel, Reset and Custom are gone', () => {
+test('Keep Videos offers two choices and one Save; Cancel, Reset and Custom are gone', () => {
   const ui = mount(8);
   assert.equal(ui.checked(), 'latest');
   assert.equal(ui.value(), '8');
@@ -228,8 +228,8 @@ test('Keep videos offers two choices and one Save; Cancel, Reset and Custom are 
     ['Save'],
   );
   assert.doesNotMatch(ui.text(), /Custom|Preset|Reset \(off\)|Apply Archive all|Cancel/);
-  // Download settings for this channel are always shown.
-  assert.match(ui.text(), /"title":"Download settings for this channel"/);
+  // Download Settings for This Channel are always shown.
+  assert.match(ui.text(), /"title":"Download Settings for This Channel"/);
   assert.equal(mount().checked(), 'everything');
   assert.equal(mount().value(), '30');
 });

@@ -186,13 +186,13 @@ export function AddMedia({
         }}
       >
         <DialogTrigger asChild>
-          <Button variant="secondary">
-            <Plus aria-hidden="true" /> Add media
+          <Button variant="default">
+            <Plus aria-hidden="true" /> <span className="sr-only sm:not-sr-only">Add media</span>
           </Button>
         </DialogTrigger>
         <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
           <DialogHeader>
-            <DialogTitle>Add media</DialogTitle>
+            <DialogTitle>Add Media</DialogTitle>
             <DialogDescription>
               {book
                 ? 'Enter YouTube links in reading order. Only the audio is downloaded.'

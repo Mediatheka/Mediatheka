@@ -1,5 +1,5 @@
-import { hasAppHistory } from '../lib/navigation';
-import { ArrowLeft, CirclePause, CirclePlay, RotateCcw } from 'lucide-react';
+import { SectionNav } from '../components/SettingsNav';
+import { CirclePause, CirclePlay, RotateCcw } from 'lucide-react';
 import { Collection } from '../components/Collection';
 import VideoCard from '../components/VideoCard';
 import { useEffect, useState } from 'react';
@@ -10,12 +10,14 @@ import loadSimilarVideosById from '../../api/loader/loadSimilarVideosById';
 import getApiUrl from '../../configuration/getApiUrl';
 import type { ApiResponseType } from '../../functions/APIClient';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
-import Routes from '../routes';
+import Routes, { videoTabs } from '../routes';
 import VideoPlayer from '../components/VideoPlayer';
 import VideoDetails from '../components/VideoDetails';
 import { Button } from '../ui/button';
 import { Card, CardContent, CardHeader, CardTitle } from '../ui/card';
 import { playerMediaUrl } from '../lib/player';
+
+const videoParents = { video: Routes.Channels, episode: Routes.Series, film: Routes.Films };
 
 function dataOrThrow<T>(response: ApiResponseType<T>): T | undefined {
   if (response.error || response.status < 200 || response.status >= 300)
@@ -80,22 +82,9 @@ export default function Video() {
   }, [autoplayPlaylist]);
 
   const current = video?.youtube_id === videoId ? video : undefined;
-  const tab =
-    current?.kind === 'film'
-      ? Routes.Films
-      : current?.kind === 'episode'
-        ? Routes.Series
-        : Routes.Videos;
-  return (
+  const parent = current?.kind && videoParents[current.kind];
+  const content = (
     <div className="mx-auto w-full max-w-7xl space-y-4 sm:space-y-6 sm:p-4 md:p-6">
-      <Button
-        variant="secondary"
-        disabled={!current && !errors.video && !hasAppHistory()}
-        onClick={() => (hasAppHistory() ? navigate(-1) : navigate(tab, { replace: true }))}
-      >
-        <ArrowLeft aria-hidden="true" />
-        Back
-      </Button>
       {Object.entries(errors).map(([key, error]) => (
         <div key={key} role="alert" className="rounded-lg border border-destructive p-4">
           <p>
@@ -213,7 +202,7 @@ export default function Video() {
           {similar.length > 0 && (
             <section className="space-y-3" aria-labelledby="similar-heading">
               <h2 id="similar-heading" className="text-xl font-semibold">
-                Similar videos
+                Similar Videos
               </h2>
               <Collection grid horizontalOnMobile>
                 {similar.map(item => (
@@ -225,5 +214,11 @@ export default function Video() {
         </>
       )}
     </div>
+  );
+  return (
+    <>
+      <SectionNav label="Video" links={videoTabs} parent={parent} />
+      <div className="p-4">{content}</div>
+    </>
   );
 }

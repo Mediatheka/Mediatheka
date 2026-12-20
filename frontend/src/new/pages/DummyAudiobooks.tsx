@@ -31,15 +31,15 @@ export function Component() {
   const ordered = [...books.slice(index), ...books.slice(0, index)];
   return (
     <div className="space-y-7 pb-10">
-      <title>Audiobook components | Mediatheka</title>
+      <title>Audiobook Components | Mediatheka</title>
       <header className="space-y-2">
         <Link
           to="/dummy/"
           className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
         >
-          <ArrowLeft className="size-4" aria-hidden="true" /> Library components
+          <ArrowLeft className="size-4" aria-hidden="true" /> Library Components
         </Link>
-        <h1 className="text-2xl font-semibold">Audiobook components</h1>
+        <h1 className="text-2xl font-semibold">Audiobook Components</h1>
         <p className="text-sm text-muted-foreground">
           Compare grid, list and table layouts. Playback is disabled in this preview.
         </p>
@@ -72,7 +72,7 @@ export function Component() {
           ) : (
             <div inert className="grid max-w-2xl items-start gap-6 border-t pt-5 sm:grid-cols-2">
               <section className="min-w-0 space-y-3">
-                <h2 className="text-xl font-semibold">Library card</h2>
+                <h2 className="text-xl font-semibold">Library Card</h2>
                 <BookCard book={book} onResume={noop} onOpen={noop} />
               </section>
               <div className="min-w-0 [&_ul]:grid-cols-1">

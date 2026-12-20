@@ -121,7 +121,7 @@ export function ChannelCheckSchedule({
   return (
     <div data-slot="channel-checks" className="space-y-2">
       <SettingsGroup
-        title="Channel checks"
+        title="Channel Checks"
         help="Off stops automatic checks without unsubscribing. Manual checks stay available."
       >
         <SettingsRow

@@ -1,3 +1,4 @@
+import { AccountSettings } from '../components/AccountSettings';
 import { ArchiveRestore, DatabaseBackup, List } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { AudiobookSettings } from '../components/AudiobookSettings';
@@ -98,7 +99,7 @@ function useBackupList() {
 function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) {
   const backups = useBackupList();
   return (
-    <SettingsGroup title="Database backups">
+    <SettingsGroup title="Database Backups">
       {schedules.error || !schedules.data ? (
         <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
       ) : (
@@ -131,7 +132,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           </DialogTrigger>
           <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Stored backups</DialogTitle>
+              <DialogTitle>Stored Backups</DialogTitle>
               <DialogDescription>Native PostgreSQL backups in /cache/backup.</DialogDescription>
             </DialogHeader>
             <SettingsBackups onList={backups.setList} />
@@ -148,7 +149,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
           </DialogTrigger>
           <DialogContent className="sm:max-w-2xl">
             <DialogHeader>
-              <DialogTitle>Restore a backup</DialogTitle>
+              <DialogTitle>Restore a Backup</DialogTitle>
               <DialogDescription>Steps for an offline restore.</DialogDescription>
             </DialogHeader>
             <RestoreGuide />
@@ -224,6 +225,7 @@ function ManagedSystem() {
         <>
           <InterfaceSettings />
           <PlaybackSettings />
+          <AccountSettings />
           {admin && <Application />}
           {admin && <Backups schedules={schedules} />}
         </>
@@ -238,6 +240,7 @@ export default function SettingsSystem() {
     <div className="max-w-2xl space-y-5">
       <InterfaceSettings />
       <PlaybackSettings />
+      <AccountSettings />
     </div>
   );
 }

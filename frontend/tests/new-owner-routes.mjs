@@ -81,6 +81,14 @@ test('owner routes and primary navigation', async t => {
   Object.assign(useUserAccountStore.getInitialState(), {
     userAccount: { can_manage_app: true, can_administer: true },
   });
+  await t.test('header ends with Activity, Search and primary Add media', () => {
+    const header = render('/videos/').match(/<header\b[\s\S]*?<\/header>/)[0];
+    assert.doesNotMatch(header, /Sign out|Theme|Appearance/i);
+    assert.match(
+      header,
+      /aria-label="Activity:[^"]*"[\s\S]*aria-label="Search"[\s\S]*data-variant="default"[^>]*>[\s\S]*Add media/,
+    );
+  });
   await t.test('both sections link every tab and mark only the current address', () => {
     for (const [section, tabs] of Object.entries({
       Video: {
@@ -128,6 +136,34 @@ test('owner routes and primary navigation', async t => {
         );
         if (label === 'Podcasts') assert.match(html, /Podcasts are not available yet/);
         else if (section === 'Audio') assert.match(html, /Loading audiobooks/);
+      }
+    }
+  });
+  await t.test('Video tabs contain channel and series pages and stay neutral on playlists', () => {
+    const channel = previewData().channel;
+    const show = ardShow();
+    for (const [path, owner, parent] of [
+      ['/channel/' + channel.channel_id, channel, 'Channels'],
+      ['/channel/' + channel.channel_id + '/about/', channel, 'Channels'],
+      ['/series/' + show.channel_id, show, 'Series'],
+      ['/series/' + show.channel_id + '/about/', show, 'Series'],
+      ['/playlist/'],
+      ['/playlist/abc'],
+    ]) {
+      const html = render(path, owner);
+      const rows = [...html.matchAll(/<nav aria-label="Video"[^>]*>(.*?)<\/nav>/gs)];
+      assert.equal(rows.length, 1, path);
+      const row = rows[0][1];
+      assert.match(row, />Library<.*>Channels<.*>Series<.*>Films</s);
+      const marked = [...row.matchAll(/aria-current="([^"]+)"[^>]*>([^<]+)/g)];
+      assert.deepEqual(
+        marked.map(([, value, label]) => [value, label]),
+        parent ? [['true', parent]] : [],
+        path,
+      );
+      if (parent) {
+        const label = parent === 'Series' ? 'Series Sections' : 'Channel Sections';
+        assert.ok(html.indexOf('aria-label="' + label + '"') > rows[0].index, path);
       }
     }
   });
@@ -187,7 +223,7 @@ test('owner routes and primary navigation', async t => {
     const html = render(series, show);
     assert.doesNotMatch(html, /data-redirect/);
     assert.ok(html.includes(show.channel_name));
-    assert.match(html, /aria-label="Series sections"/);
+    assert.match(html, /aria-label="Series Sections"/);
     assert.match(html, />Episodes<\/a>/);
     assert.match(html, /<a [^>]*aria-current="true"[^>]*href="\/videos\/"[^>]*>.*?Video<\/a>/s);
   });

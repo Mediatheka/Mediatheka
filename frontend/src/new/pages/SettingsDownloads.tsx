@@ -130,7 +130,7 @@ export default function SettingsDownloads() {
               <SettingsLoad name="settings" error={error} retry={retry} />
             </SettingsGroup>
           )}
-          <SettingsGroup title="Checks and downloads">
+          <SettingsGroup title="Checks and Downloads">
             {schedules.error || !schedules.data ? (
               <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
             ) : (
@@ -184,7 +184,7 @@ export default function SettingsDownloads() {
             </>
           )}
           {admin && downloads && (
-            <SettingsGroup title="YouTube access">
+            <SettingsGroup title="YouTube Access">
               <CookieSetting />
               <TextSetting
                 id="pot-provider-url"

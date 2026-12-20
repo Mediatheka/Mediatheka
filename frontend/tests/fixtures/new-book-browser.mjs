@@ -24,7 +24,7 @@ try {
     page.evaluate(
       () => new Promise(done => requestAnimationFrame(() => requestAnimationFrame(done))),
     );
-  const search = page.getByRole('dialog', { name: 'Search archive' });
+  const search = page.getByRole('dialog', { name: 'Search Archive' });
   const input = search.locator('input');
   await book.locator(':focus').waitFor({ state: 'attached' });
   await book.locator('a').first().focus();
@@ -70,7 +70,17 @@ try {
   await close(book).click();
   await page.waitForURL(origin + '/audiobooks/');
 
-  const back = page.getByRole('button', { name: 'Back', exact: true });
+  await page.goto(origin + '/channel/UC_LOCAL_FIXTURE/about/');
+  const section = page.getByRole('navigation', { name: 'Video', exact: true });
+  const channel = page.getByRole('navigation', { name: 'Channel Sections' });
+  await channel.getByRole('link', { name: 'About' }).waitFor();
+  assert.equal(await section.locator('[aria-current="true"]').innerText(), 'Channels');
+  assert.equal(await channel.locator('[aria-current="page"]').innerText(), 'About');
+  for (const row of [section, channel]) {
+    const box = await row.boundingBox();
+    assert.ok(box.height <= 48 && box.x >= 0 && box.x + box.width <= 390);
+  }
+
   const videoLink = page.locator('a[href^="/video/"]').first();
   await page.request.post(origin + '/__preview__/state', { data: { taskMode: 'running' } });
   for (const path of [
@@ -88,13 +98,15 @@ try {
       if (path.startsWith('/playlist/')) await page.getByText(/All playlist entries/).click();
       await videoLink.click();
     }
+    // Without a Back button to wait for, the video page must be reached before going back.
+    await page.waitForURL(origin + '/video/local-video');
     if (path.startsWith('/playlist/')) {
       await page.getByRole('link', { name: /Next.*Local second video/ }).click();
       await page.waitForURL(origin + '/video/local-second');
-      await back.click();
+      await page.goBack();
       await page.waitForURL(origin + '/video/local-video');
     }
-    await back.click();
+    await page.goBack();
     await page.waitForURL(origin + path);
   }
 
@@ -112,8 +124,46 @@ try {
     );
     await page.goto(origin + '/video/local-video');
     await page.getByText('Local fixture video', { exact: true }).first().waitFor();
-    await back.click();
+    await page.locator(`nav[aria-label="Video"] a[aria-current="true"][href="${tab}"]`).click();
     await page.waitForURL(origin + tab);
+  }
+
+  await page.goto(origin + '/videos/');
+  const header = page.locator('header').first();
+  const trigger = header.getByRole('button', { name: 'Search', exact: true });
+  const add = header.getByRole('button', { name: 'Add media', exact: true });
+  const openPage = search.getByRole('button', { name: 'Open search page' });
+  for (const width of [320, 390, 1440]) {
+    await page.setViewportSize({ width, height: 844 });
+    await trigger.waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    const buttons = await header.locator('button:visible').all();
+    const [activityBox, searchBox, addBox] = await Promise.all(
+      buttons.slice(-3).map(button => button.boundingBox()),
+    );
+    assert.equal(await buttons.at(-2).getAttribute('aria-label'), 'Search');
+    assert.deepEqual(await add.boundingBox(), addBox);
+    assert.ok(activityBox.x < searchBox.x && searchBox.x < addBox.x);
+    assert.equal(activityBox.y, searchBox.y);
+    assert.equal(searchBox.y, addBox.y);
+    assert.ok(addBox.x + addBox.width <= width);
+    const field = await page.locator('main input[type="search"]').first().boundingBox();
+    assert.equal(field.height, searchBox.height);
+    if (width >= 640) {
+      const hint = await trigger.locator('kbd').boundingBox();
+      assert.ok(hint.y >= searchBox.y && hint.y + hint.height <= searchBox.y + searchBox.height);
+    }
+    await trigger.click();
+    await focused(input);
+    await openPage.focus();
+    await search.evaluate(el =>
+      Promise.all(el.getAnimations().map(animation => animation.finished)),
+    );
+    const row = await search.locator('[data-slot="command-input-wrapper"]').boundingBox();
+    const button = await openPage.boundingBox();
+    assert.ok(button.y >= row.y + 3 && button.y + button.height + 3 <= row.y + row.height);
+    await page.keyboard.press('Escape');
+    await search.waitFor({ state: 'detached' });
   }
 } finally {
   await browser?.close();

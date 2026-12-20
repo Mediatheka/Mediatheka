@@ -123,7 +123,7 @@ export function SubscriptionSettings({
         />
       </SettingsGroup>
       <SettingsGroup
-        title="Downloaded from channels"
+        title="Downloaded from Channels"
         help="Each check looks at the newest uploads of a channel and queues those not archived yet. Raise the number if a channel can publish more between two checks; blank goes through the whole channel every time. Channels with Keep latest use their own number for videos, and channels can override all of this."
       >
         <UploadType label="Videos" name="channel_size" value={subscriptions.channel_size} />

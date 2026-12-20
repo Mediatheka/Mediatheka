@@ -47,7 +47,7 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
       </DialogTrigger>
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
-          <DialogTitle>YouTube cookie</DialogTitle>
+          <DialogTitle>YouTube Cookie</DialogTitle>
           <DialogDescription>
             Paste a Netscape cookie file with its line breaks. Its contents are never shown again
             after saving.
@@ -164,7 +164,7 @@ export function CookieSetting() {
             onClick={async () => {
               if (
                 !(await confirm({
-                  title: 'Revoke the YouTube cookie?',
+                  title: 'Revoke the YouTube Cookie?',
                   description:
                     'Deletes the stored cookie. Downloads continue without a YouTube session.',
                   actionLabel: 'Revoke',

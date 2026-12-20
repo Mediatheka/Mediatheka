@@ -107,7 +107,7 @@ export default function VideoActions({
             aria-describedby="delete-video-description"
           >
             <AlertDialogHeader>
-              <AlertDialogTitle id="delete-video-title">Delete video?</AlertDialogTitle>
+              <AlertDialogTitle id="delete-video-title">Delete Video?</AlertDialogTitle>
               <AlertDialogDescription id="delete-video-description">
                 Delete {video.title} ({video.youtube_id}) from archive. This cannot be undone.
                 Delete and ignore also prevents future downloads.

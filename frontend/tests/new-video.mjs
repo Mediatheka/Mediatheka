@@ -12,26 +12,36 @@ const source = ts.transpileModule(
   readFileSync(new URL('../src/new/pages/Video.tsx', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
 ).outputText;
+const nav = {};
+runInNewContext(
+  ts.transpileModule(
+    readFileSync(new URL('../src/new/components/SettingsNav.tsx', import.meta.url), 'utf8'),
+    { compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX } },
+  ).outputText,
+  {
+    exports: nav,
+    require: path => {
+      if (path === 'react-router-dom')
+        return { Link: 'a', useLocation: () => ({ pathname: '/video/item' }) };
+      if (path === '../routes') return require('../src/new/routes.ts');
+      if (path.startsWith('react')) return require(path);
+      return {};
+    },
+  },
+);
 const videoMetadata = require('../src/new/videoMetadata.ts');
 const routes = require('../src/new/routes.ts');
 
 // Exercise page rendering with loaded API state; effects/network stay outside this seam.
-function renderVideo(video, similar = [], userConfig = previewData().user, query = '', navigation) {
+function renderVideo(video, similar = [], userConfig = previewData().user, query = '') {
   const exports = {};
   let state = 0;
   runInNewContext(source, {
     exports,
     localStorage: { getItem: () => null },
     require: path => {
-      if (path === '../lib/navigation') return { hasAppHistory: () => navigation?.history };
-      if (path === '../ui/button')
-        return {
-          Button: ({ children, onClick }) => {
-            if (navigation && Array.isArray(children) && children.includes('Back'))
-              navigation.back = onClick;
-            return null;
-          },
-        };
+      if (path === '../ui/button') return { Button: 'button' };
+      if (path === '../components/SettingsNav') return nav;
       if (path === 'react/jsx-runtime') return require(path);
       if (path === 'react')
         return {
@@ -47,9 +57,9 @@ function renderVideo(video, similar = [], userConfig = previewData().user, query
       if (path === 'react-router-dom')
         return {
           Link: ({ children }) => children,
-          useParams: () => ({ videoId: video.youtube_id }),
+          useParams: () => ({ videoId: video?.youtube_id ?? 'loading' }),
           useSearchParams: () => [new URLSearchParams(query)],
-          useNavigate: () => navigation?.navigate,
+          useNavigate: () => () => {},
           useLocation: () => ({}),
         };
       if (path.endsWith('/UserConfigStore'))
@@ -82,7 +92,7 @@ test('video page renders without a comments section', () => {
   assert.doesNotMatch(html, /Comments/);
 });
 
-// Similar videos render as the shared VideoCard, which has its own tests for lengths and state.
+// Similar Videos render as the shared VideoCard, which has its own tests for lengths and state.
 test('video page leaves the length to the player and lists similar videos', () => {
   const [video] = previewData().videos;
   const current = {
@@ -96,8 +106,8 @@ test('video page leaves the length to the player and lists similar videos', () =
   };
   const html = renderVideo(current, [similar]);
   assert.doesNotMatch(html, /Duration/);
-  assert.match(html, /Similar videos/);
-  assert.doesNotMatch(renderVideo(current), /Similar videos/);
+  assert.match(html, /Similar Videos/);
+  assert.doesNotMatch(renderVideo(current), /Similar Videos/);
 });
 
 test('video page passes personal playback settings even for timestamp links', () => {
@@ -107,21 +117,22 @@ test('video page passes personal playback settings even for timestamp links', ()
   assert.match(renderVideo(video, [], settings, 't=3'), /autoplay=false theater=true speed=1.7/);
 });
 
-test('Back uses history for every video and replaces a direct visit with its kind tab', () => {
+test('video has no Back button and marks only its known parent in Video', () => {
   for (const [kind, tab] of [
-    ['film', '/films/'],
-    ['episode', '/series/'],
-    ['video', '/videos/'],
+    ['film', 'Films'],
+    ['episode', 'Series'],
+    ['video', 'Channels'],
+    [undefined, undefined],
   ]) {
-    for (const history of [false, true]) {
-      const calls = [];
-      const navigation = { history, navigate: (...args) => calls.push(args) };
-      renderVideo({ ...previewData().videos[0], kind }, [], undefined, '', navigation);
-      navigation.back();
-      assert.deepEqual(
-        JSON.parse(JSON.stringify(calls)),
-        history ? [[-1]] : [[tab, { replace: true }]],
-      );
-    }
+    const html = renderVideo(kind ? { ...previewData().videos[0], kind } : undefined);
+    assert.doesNotMatch(html, /\bBack\b/);
+    assert.match(html, /<nav[^>]*aria-label="Video".*Library.*Channels.*Series.*Films.*<\/nav>/);
+    assert.deepEqual(
+      [...html.matchAll(/<a[^>]*aria-current="([^"]+)"[^>]*>([^<]+)/g)].map(([, value, name]) => [
+        value,
+        name,
+      ]),
+      tab ? [['true', tab]] : [],
+    );
   }
 });

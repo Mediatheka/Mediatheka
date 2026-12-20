@@ -95,9 +95,9 @@ export function Component() {
   }
   return (
     <div className="space-y-7 pb-10">
-      <title>Library components | Mediatheka</title>
+      <title>Library Components | Mediatheka</title>
       <header className="space-y-2">
-        <h1 className="text-2xl font-semibold">Library components</h1>
+        <h1 className="text-2xl font-semibold">Library Components</h1>
         <p className="text-sm text-muted-foreground">
           Choose one of each to compare the same items across the app. Only the tables and Activity
           have interactive controls.
@@ -107,25 +107,25 @@ export function Component() {
             className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             to="/dummy/control-bar/"
           >
-            <SlidersHorizontal className="size-4" aria-hidden="true" /> Control bars
+            <SlidersHorizontal className="size-4" aria-hidden="true" /> Control Bars
           </Link>
           <Link
             className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             to="/dummy/headers/"
           >
-            <PanelTop className="size-4" aria-hidden="true" /> Page headers
+            <PanelTop className="size-4" aria-hidden="true" /> Page Headers
           </Link>
           <Link
             className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             to="/dummy/audiobooks/"
           >
-            <BookHeadphones className="size-4" aria-hidden="true" /> Audiobook components
+            <BookHeadphones className="size-4" aria-hidden="true" /> Audiobook Components
           </Link>
           <Link
             className="inline-flex items-center gap-2 text-sm text-primary hover:underline"
             to="/dummy/audiobooks/prototype/"
           >
-            <BookHeadphones className="size-4" aria-hidden="true" /> Audiobook prototype
+            <BookHeadphones className="size-4" aria-hidden="true" /> Audiobook Prototype
           </Link>
         </div>
       </header>
@@ -196,18 +196,18 @@ export function Component() {
       <Section title="Home">
         <div className="grid items-start gap-6 md:grid-cols-[2fr_1fr]">
           {video && (
-            <Example label="New arrival">
+            <Example label="New Arrival">
               <ArrivalCard video={video} />
             </Example>
           )}
           {channel && (
-            <Example label="Your channels">
+            <Example label="Your Channels">
               <HomeChannel channel={channel} />
             </Example>
           )}
         </div>
       </Section>
-      <Section title="Quick search">
+      <Section title="Quick Search">
         <div inert className="max-w-xl rounded-xl border p-1">
           <Command shouldFilter={false}>
             <CommandList>

@@ -120,6 +120,7 @@
 			"match": "GET /api/search/",
 			"ignore": [
 				"/json/results/channel_results/*/kind",
+				"/json/results/fulltext_results/*/kind",
 				"/json/results/video_results/*/kind",
 				"/json/results/video_results/*/channel/kind"
 			],

@@ -126,8 +126,8 @@ export default function Search() {
             selected.includes('channel') &&
             ['simple', 'channel'].includes(data.queryType) && (
               <section className="space-y-2">
-                <h2 className="text-lg font-semibold">Channel results</h2>
-                {!data.results.channel_results.length && <p>No channels found.</p>}
+                <h2 className="text-lg font-semibold">Channel and series results</h2>
+                {!data.results.channel_results.length && <p>No channels or series found.</p>}
                 <ChannelsList view={view} channels={channels} refresh={refresh} />
               </section>
             )}
@@ -190,7 +190,7 @@ function SubtitleResults({ items, view }: { items: SubtitleResult[]; view: ViewS
     const href = NewRoutes.VideoAtTimestamp(item.youtube_id, item.subtitle_start);
     const time = item.subtitle_start.split('.')[0] + '–' + item.subtitle_end.split('.')[0];
     const channel = (
-      <Link to={NewRoutes.Channel(item.subtitle_channel_id)}>{item.subtitle_channel}</Link>
+      <Link to={NewRoutes.Owner(item.subtitle_channel_id, item.kind)}>{item.subtitle_channel}</Link>
     );
     const title = (
       <Link className="hover:underline" to={href}>

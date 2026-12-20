@@ -164,11 +164,16 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     assert.match(chart, /<span[^>]*aria-hidden="true"[^>]*style="height:100%"/);
 
     const archive = render(createElement(page.ArchiveStats, { stats, today }));
-    for (const label of ['Videos', 'Channels', 'Playtime', 'On disk'])
+    for (const label of [
+      'Videos, episodes and films',
+      'Channels and series',
+      'Playtime',
+      'On disk',
+    ])
       assert.match(archive, new RegExp(`<dt[^>]*>${label}</dt>`), label);
     assert.match(archive, />200 h</);
     assert.match(archive, /aria-valuenow="25"[\s\S]*25%[\s\S]*of the playtime watched/);
-    assert.match(archive, /300 of 1,200 videos|300 of 1.200 videos|300 of 1 200 videos/);
+    assert.match(archive, /300 of 1,200 items|300 of 1.200 items|300 of 1 200 items/);
     assert.match(archive, /the backlog lasts until 2027-01-10\./);
     assert.match(
       render(createElement(page.ArchiveStats, { stats: { ...stats, unwatched: 0 }, today })),

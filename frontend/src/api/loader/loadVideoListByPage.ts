@@ -24,7 +24,8 @@ type FilterType = {
   playlist?: string;
   channel?: string;
   watch?: WatchTypes;
-  sort?: SortByType;
+  sort?: SortByType | 'season';
+  kind?: 'video' | 'film' | 'episode';
   playlistSort?: SortByType | 'title' | 'position';
   q?: string;
   status?: string;
@@ -45,6 +46,7 @@ const loadVideoListByFilter = async (filter: FilterType) => {
     searchParams.append('channel', filter.channel);
   }
 
+  if (filter.kind) searchParams.set('kind', filter.kind);
   if (filter.q) searchParams.set('q', filter.q);
   if (filter.status) searchParams.set('status', filter.status);
   if (filter.page) searchParams.append('page', filter.page.toString());

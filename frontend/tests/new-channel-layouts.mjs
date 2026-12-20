@@ -297,7 +297,7 @@ test('channels page persists the Following filter in user config and sends it to
   );
   assert.match(
     page,
-    /loadChannelList\(\s*page,\s*sorting\.subscribed,\s*sorting\.followed,\s*sorting,\s*sorting\.terms,?\s*\)/,
+    /loadChannelList\(\s*page,\s*sorting\.subscribed,\s*sorting\.followed,\s*sorting,\s*sorting\.terms,\s*kind,?\s*\)/,
   );
   assert.match(read('../src/api/loader/loadChannelList.ts'), /append\('followed', 'true'\)/);
 });

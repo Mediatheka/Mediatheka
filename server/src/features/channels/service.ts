@@ -18,12 +18,19 @@ import { type ChannelRow, channelWire } from "./wire.ts";
 // Library scoping (django:common/src/visibility.py). channel_follow is the single source of truth;
 // channel.subscribed stays the admin's download switch. This is not access control: any signed-in
 // account opens any indexed channel by ID. Lists, feeds and stats of every account, admins included,
-// cover only followed channels; the channel list itself shows every channel with the caller's follow
-// state and narrows to follows with ?followed=true.
+// cover followed channels and series. Video lists and stats also include films. The channel list
+// shows every owner with the caller’s follow state and narrows to follows with ?followed=true.
 
 /** The channel IDs an account follows, as a subquery for `inArray(column, …)` in other features' lists. */
 export function followedChannels(db: AppDatabase, userId: number) {
 	return db.select({ id: channelFollow.channelId }).from(channelFollow).where(eq(channelFollow.userId, userId));
+}
+
+/** Films belong to every library, even when the account has no follows. */
+export function libraryVideoOwners(db: AppDatabase, userId: number) {
+	return followedChannels(db, userId).unionAll(
+		db.select({ id: channel.id }).from(channel).where(eq(channel.kind, "films")),
+	);
 }
 
 /** The channel IDs an account follows. */
@@ -64,19 +71,23 @@ export type ChannelFilter = Pick<ListQuery, "sort" | "order"> & {
 	kind?: ListQuery["kind"];
 };
 
-/** One page of channels, and how many match. */
-export async function listChannels(
-	db: AppDatabase,
-	filter: ChannelFilter,
-	page: { offset: number; limit: number },
-): Promise<{ rows: ChannelRow[]; count: number }> {
+function channelConditions(db: AppDatabase, filter: ChannelFilter) {
 	const conditions: SQL[] = [];
 	if (filter.q) conditions.push(webMatch([channel.name, channel.description], filter.q));
 	if (filter.followed) conditions.push(inArray(channel.id, followedChannels(db, filter.userId)));
 	if (filter.subscribed !== undefined) conditions.push(eq(channel.subscribed, filter.subscribed));
 	if (filter.kind) conditions.push(inArray(channel.kind, filter.kind));
 	if (filter.source) conditions.push(inArray(channel.source, filter.source));
-	const where = conditions.length ? and(...conditions) : undefined;
+	return and(...conditions);
+}
+
+/** One page of channels, and how many match. */
+export async function listChannels(
+	db: AppDatabase,
+	filter: ChannelFilter,
+	page: { offset: number; limit: number },
+): Promise<{ rows: ChannelRow[]; count: number }> {
+	const where = channelConditions(db, filter);
 	const key =
 		filter.sort === "videos"
 			? db.$count(video, eq(video.channelId, channel.id))
@@ -105,23 +116,23 @@ export async function unfollow(db: AppDatabase, userId: number, channelId: strin
 	await db.delete(channelFollow).where(and(eq(channelFollow.userId, userId), eq(channelFollow.channelId, channelId)));
 }
 
-function unfollowed(db: AppDatabase, userId: number) {
-	return notInArray(channel.id, followedChannels(db, userId));
+function unfollowed(db: AppDatabase, filter: ChannelFilter) {
+	return and(channelConditions(db, filter), notInArray(channel.id, followedChannels(db, filter.userId)));
 }
 
 /** How many indexed channels the account does not follow. */
-export async function countUnfollowed(db: AppDatabase, userId: number): Promise<number> {
-	return db.$count(channel, unfollowed(db, userId));
+export async function countUnfollowed(db: AppDatabase, filter: ChannelFilter): Promise<number> {
+	return db.$count(channel, unfollowed(db, filter));
 }
 
-/** Follows every indexed channel; answers how many follows it added. Never subscribes or downloads. */
-export async function followAll(db: AppDatabase, userId: number): Promise<number> {
-	const ids = (await db.select({ id: channel.id }).from(channel).where(unfollowed(db, userId))).map((row) => row.id);
+/** Follows every matching channel; answers how many follows it added. Never subscribes or downloads. */
+export async function followAll(db: AppDatabase, filter: ChannelFilter): Promise<number> {
+	const ids = (await db.select({ id: channel.id }).from(channel).where(unfollowed(db, filter))).map((row) => row.id);
 	if (ids.length) {
 		const createdAt = new Date();
 		await db
 			.insert(channelFollow)
-			.values(ids.map((channelId) => ({ userId, channelId, createdAt })))
+			.values(ids.map((channelId) => ({ userId: filter.userId, channelId, createdAt })))
 			.onConflictDoNothing();
 	}
 	return ids.length;

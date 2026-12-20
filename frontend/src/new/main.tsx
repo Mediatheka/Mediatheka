@@ -6,6 +6,8 @@ import '@fontsource/roboto/700.css';
 import {
   Video as VideoIcon,
   Tv,
+  Film,
+  Clapperboard,
   ListVideo,
   Activity as ActivityIcon,
   Settings as SettingsIcon,
@@ -62,6 +64,7 @@ import {
 import { Home } from './Home';
 import { Start } from './pages/Start';
 import Video from './pages/Video';
+import Films from './pages/Films';
 import Channels from './pages/Channels';
 import Channel from './pages/Channel';
 import Playlists from './pages/Playlists';
@@ -159,6 +162,8 @@ function App() {
   const links = [
     { label: 'Videos', href: NewRoutes.Videos, icon: VideoIcon },
     { label: 'Channels', href: NewRoutes.Channels, icon: Tv },
+    { label: 'Series', href: NewRoutes.Series, icon: Clapperboard },
+    { label: 'Films', href: NewRoutes.Films, icon: Film },
     { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
     ...(audiobooks
       ? [{ label: 'Audiobooks', href: NewRoutes.Audiobooks, icon: BookHeadphones }]
@@ -221,7 +226,10 @@ function App() {
                   <SheetTitle>Mediatheka</SheetTitle>
                   <SheetDescription>Browse your archive.</SheetDescription>
                 </SheetHeader>
-                <nav aria-label="Mobile" className="flex flex-col items-stretch gap-1 p-4">
+                <nav
+                  aria-label="Mobile"
+                  className="flex flex-col items-stretch gap-1 overflow-y-auto p-4"
+                >
                   {navigation}
                 </nav>
               </SheetContent>
@@ -306,6 +314,9 @@ const router = createBrowserRouter([
             : []),
           { path: 'videos', element: <Home /> },
           { path: 'video/:videoId', element: <Video /> },
+          { path: 'films', element: <Films /> },
+          { path: 'series', element: <Channels key="series" series /> },
+          { path: 'series/:channelId/:tab?', element: <Channel series /> },
           { path: 'channel', element: <Channels /> },
           { path: 'channel/:channelId', element: <Channel /> },
           { path: 'channel/:channelId/streams', element: <Channel /> },

@@ -14,7 +14,7 @@ type ChannelDiscoverResponse = {
 };
 
 const loadChannelDiscover = async (page: number) => {
-  return APIClient<ChannelDiscoverResponse>(`/api/channel/discover/?page=${page}`);
+  return APIClient<ChannelDiscoverResponse>(`/api/channel/discover/?kind=channel&page=${page}`);
 };
 
 export default loadChannelDiscover;

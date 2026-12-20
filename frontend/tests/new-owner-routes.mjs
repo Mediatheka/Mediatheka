@@ -1,0 +1,107 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { createElement } from 'react';
+import { renderToStaticMarkup } from 'react-dom/server';
+import { MemoryRouter, useRoutes } from 'react-router-dom';
+import { createServer } from 'vite';
+import { ardShow, ardBroadcaster } from './fixtures/ard-data.mjs';
+
+test('owner routes and primary navigation', async t => {
+  // SSR runs no effects. Supply the two settled loader results and record Navigate's
+  // destination at render time, before a redirect can mask the first page's content.
+  const server = await createServer({
+    root: fileURLToPath(new URL('../', import.meta.url)),
+    configFile: false,
+    server: { middlewareMode: true, hmr: false, ws: false },
+    plugins: [
+      {
+        name: 'owner-route-fixtures',
+        enforce: 'pre',
+        transform(code, id) {
+          if (id.endsWith('/new/main.tsx')) {
+            return code
+              .split('createRoot(document')[0]
+              .replace('applyTheme(readTheme());', '')
+              .replace('const router = createBrowserRouter(', 'export const routes = (');
+          }
+          if (id.endsWith('/new/pages/Channel.tsx')) {
+            return (
+              code
+                .replace(
+                  /(const \[channelResult, setChannelResult\] = useState<[^>]+>\()\)/,
+                  '$1{ id: channelId, data: globalThis.owner })',
+                )
+                .replace(
+                  /(const \[nav, setNav\] = useState<[^;]+;[^}]+}>\()\)/,
+                  '$1{ id: channelId, data: { has_playlists: true } })',
+                )
+                .replace('  Navigate,', '') +
+              '\nfunction Navigate({to, replace}) { return <output data-redirect={to} data-replace={String(replace)} />; }'
+            );
+          }
+        },
+      },
+    ],
+  });
+  t.after(async () => {
+    await server.close();
+    delete globalThis.owner;
+    delete globalThis.window;
+    delete globalThis.document;
+  });
+  globalThis.window = { location: { origin: 'http://localhost' } };
+  globalThis.document = { cookie: '' };
+  const { routes } = await server.ssrLoadModule('/src/new/main.tsx');
+  const { safeReturnTo } = await server.ssrLoadModule('/src/new/lib/navigation.ts');
+  function Routes() {
+    return useRoutes(routes);
+  }
+  function render(path, owner) {
+    globalThis.owner = owner;
+    return renderToStaticMarkup(
+      createElement(MemoryRouter, { initialEntries: [path] }, createElement(Routes)),
+    );
+  }
+  const show = ardShow();
+  const series = '/series/' + show.channel_id;
+  for (const [owner, target] of [
+    [show, series],
+    [ardBroadcaster(), '/films/'],
+  ]) {
+    await t.test('redirects ' + owner.kind + ' before rendering the channel', () => {
+      const html = render('/channel/' + owner.channel_id, owner);
+      assert.equal(
+        html.match(/<main[^>]*>(.*?)<\/main>/s)?.[1],
+        `<output data-redirect="${target}" data-replace="true"></output>`,
+      );
+      assert.ok(!html.includes(owner.channel_name));
+    });
+  }
+  await t.test('renders episodes and links to both sections without redirecting', () => {
+    const html = render(series, show);
+    assert.doesNotMatch(html, /data-redirect/);
+    assert.ok(html.includes(show.channel_name));
+    assert.match(html, /aria-label="Series sections"/);
+    assert.match(html, />Episodes<\/a>/);
+    for (const label of ['Series', 'Films']) {
+      const anchors = html.match(/<a [^>]*>.*?<\/a>/gs) ?? [];
+      assert.ok(
+        anchors.some(
+          anchor =>
+            anchor.includes(`href="/${label.toLowerCase()}/"`) && anchor.endsWith(`${label}</a>`),
+        ),
+      );
+    }
+  });
+  await t.test('a YouTube series links to the current, returnable Playlists tab', () => {
+    const owner = ardShow({ source: undefined, channel_id: 'UC' + 'a'.repeat(22) });
+    const path = '/series/' + owner.channel_id;
+    const link = render(path, owner).match(/<a [^>]*href="([^"]+)"[^>]*>Playlists<\/a>/)?.[1];
+    assert.equal(link, path + '/playlist/');
+    assert.equal(safeReturnTo(link), link);
+    const html = render(link, owner);
+    assert.match(html, /<a [^>]*aria-current="page"[^>]*>Playlists<\/a>/);
+    assert.doesNotMatch(html, /Search episodes/);
+  });
+});

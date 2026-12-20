@@ -27,6 +27,7 @@ type Subtitles = {
 };
 
 export type VideoType = {
+  kind?: 'video' | 'episode' | 'film';
   active: boolean;
   category: string[];
   channel: ChannelType;

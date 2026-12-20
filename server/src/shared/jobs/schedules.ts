@@ -98,12 +98,12 @@ const SCAN_OUTSTANDING = sql`
 // the dispatcher files no pass then, so only channels due later count.
 function channelFires(nextMinute: number) {
 	return sql`
-		SELECT d.id, d.name, d.checked_at, GREATEST(
+		SELECT d.id, d.name, d.kind, d.checked_at, GREATEST(
 			ceil(extract(epoch FROM COALESCE(d.next_subscription_check, to_timestamp(${nextMinute}))) / 60) * 60,
 			${nextMinute}
 		) AS fire
 		FROM (
-			SELECT c.id, c.name, c.next_subscription_check, c.subscription_schedule ->> 'checked_at' AS checked_at,
+			SELECT c.id, c.name, c.kind, c.next_subscription_check, c.subscription_schedule ->> 'checked_at' AS checked_at,
 				CASE WHEN c.check_policy = 'inherit' THEN COALESCE(
 					(SELECT s.schedule FROM task_schedule s WHERE s.name = ${CHANNEL_CHECKS}), 'auto'
 				) ELSE c.check_policy END AS policy
@@ -132,20 +132,25 @@ export async function nextChannelChecks(
 }
 
 /** One channel of the next channel pass; checkedAt is when it was last checked, in epoch ms, null when never. */
-export type DueChannel = { id: string; name: string; checkedAt: number | null };
+export type DueChannel = { kind?: "series" | "films"; id: string; name: string; checkedAt: number | null };
 
 /** The channels the next channel pass checks, the ones nextChannelChecks counts, by name. */
 export async function nextDueChannels(executor: Executor, now: number): Promise<DueChannel[]> {
 	const rows = await executor.rows(sql`
 		WITH f AS (${channelFires(nextMinuteOf(now))})
-		SELECT id, name, checked_at FROM f WHERE fire = (SELECT min(fire) FROM f) ORDER BY lower(name), id
+		SELECT id, name, kind, checked_at FROM f WHERE fire = (SELECT min(fire) FROM f) ORDER BY lower(name), id
 	`);
 	return z
-		.array(z.object({ id: z.string(), name: z.string(), checked_at: z.string().nullable() }))
+		.array(z.object({ id: z.string(), name: z.string(), kind: z.string(), checked_at: z.string().nullable() }))
 		.parse(rows)
 		.map((row) => {
 			const seconds = row.checked_at === null ? Number.NaN : Number(row.checked_at);
-			return { id: row.id, name: row.name, checkedAt: Number.isFinite(seconds) ? seconds * 1000 : null };
+			return {
+				...((row.kind === "series" || row.kind === "films") && { kind: row.kind }),
+				id: row.id,
+				name: row.name,
+				checkedAt: Number.isFinite(seconds) ? seconds * 1000 : null,
+			};
 		});
 }
 

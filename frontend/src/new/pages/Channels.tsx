@@ -3,7 +3,7 @@ import { channelSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { UserPlus, BellPlus } from 'lucide-react';
 import { useState } from 'react';
-import loadChannelList from '../../api/loader/loadChannelList';
+import loadChannelList, { channelFilters } from '../../api/loader/loadChannelList';
 import updateBulkChannelSubscriptions from '../../api/actions/updateBulkChannelSubscriptions';
 import {
   followAllChannels,
@@ -33,7 +33,13 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
     throw new Error(r.error?.error ?? `Request failed (${r.status})`);
 };
 
-export default function Channels({ preview }: { preview?: { limit: number } } = {}) {
+export default function Channels({
+  preview,
+  series = false,
+}: { series?: boolean; preview?: { limit: number } } = {}) {
+  const kind = series ? 'series' : 'channel';
+  const label = series ? 'Series' : 'Channels';
+  const noun = series ? 'series' : 'channels';
   const admin = useCanManageApp();
   const [manualCount, setCount] = useState(0);
   const count = manualCount + useTaskStore(state => state.finished);
@@ -44,13 +50,16 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
   const collection = useCollection(channelSorts, {
     kind: 'channels',
     viewKey: 'view_style_channel',
-    sources: true,
+    sources: series,
   });
   const sorting = collection.state;
+  const filtered = Boolean(
+    sorting.terms || sorting.source || sorting.followed || sorting.subscribed !== null,
+  );
   const list = usePagedList<ChannelRecord>({
-    query: collection.key,
+    query: kind + collection.key,
     revision: String(count),
-    failure: 'Could not load channels',
+    failure: `Could not load ${noun}`,
     load: async page => {
       if (sorting.subscribed === 'none' || sorting.source === 'none') return { items: [] };
       const r = await loadChannelList(
@@ -59,6 +68,7 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
         sorting.followed,
         sorting,
         sorting.terms,
+        kind,
       );
       assertResponse(r);
       if (!Array.isArray(r.data?.data)) throw new Error('Channel list response missing');
@@ -92,14 +102,22 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
   };
   const followAll = () =>
     bulk(async () => {
-      const summary = await loadFollowAll();
+      if (sorting.subscribed === 'none' || sorting.source === 'none') return undefined;
+      const filters = channelFilters(
+        kind,
+        sorting.subscribed,
+        sorting.followed,
+        sorting.source,
+        sorting.terms,
+      ).toString();
+      const summary = await loadFollowAll(filters);
       assertResponse(summary);
       if (!summary.data) throw new Error('Channel count missing');
-      if (!summary.data.count) return 'You already follow every channel.';
-      if (!(await confirm(followAllConfirmation(summary.data.count)))) return undefined;
-      assertResponse(await followAllChannels());
-      return 'You now follow every channel.';
-    }, 'Could not follow all channels');
+      if (!summary.data.count) return `You already follow every matching ${kind}.`;
+      if (!(await confirm(followAllConfirmation(summary.data.count, series)))) return undefined;
+      assertResponse(await followAllChannels(filters));
+      return `You now follow every matching ${kind}.`;
+    }, `Could not follow all ${noun}`);
   const subscribeAll = () =>
     bulk(async () => {
       const summary = await loadSubscribeAll();
@@ -114,13 +132,17 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
   return (
     <main className="space-y-4">
       {dialog}
-      {!preview && <title>Mediatheka | Channels</title>}
-      <ContentHeading title="Channels" count={list.total}>
-        <Button variant="secondary" disabled={pending} onClick={() => void followAll()}>
+      {!preview && <title>{`Mediatheka | ${label}`}</title>}
+      <ContentHeading title={label} count={list.total}>
+        <Button
+          variant="secondary"
+          disabled={pending || !list.items.length || sorting.followed}
+          onClick={() => void followAll()}
+        >
           <UserPlus aria-hidden="true" />
           Follow all
         </Button>
-        {!admin && (
+        {!series && !admin && (
           <details className="max-w-full">
             <summary className="cursor-pointer rounded-md border px-3 py-2 text-sm font-medium">
               Find channels to follow
@@ -131,7 +153,7 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
             </div>
           </details>
         )}
-        {admin && (
+        {admin && !series && (
           <>
             <AdminFormDialog
               trigger="Add channels"
@@ -146,7 +168,11 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
               multiline
               onSubmit={subscribeMany}
             />
-            <Button variant="secondary" disabled={pending} onClick={() => void subscribeAll()}>
+            <Button
+              variant="secondary"
+              disabled={pending || filtered}
+              onClick={() => void subscribeAll()}
+            >
               <BellPlus aria-hidden="true" />
               Subscribe all
             </Button>
@@ -155,13 +181,17 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
       </ContentHeading>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      {admin && <PendingChannelRequests onChange={refresh} />}
+      {!series && admin && <PendingChannelRequests onChange={refresh} />}
       {list.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
-      <CollectionToolbar collection={collection} previewGrid={Boolean(preview)} />
+      <CollectionToolbar
+        collection={collection}
+        searchLabel={series ? 'Search series' : undefined}
+        previewGrid={Boolean(preview)}
+      />
       {list.loading && list.items.length === 0 ? (
-        <p role="status">Loading channels…</p>
+        <p role="status">Loading {noun}…</p>
       ) : list.items.length === 0 && !list.error ? (
-        <p>No channels found.</p>
+        <p>No {noun} found.</p>
       ) : (
         <ChannelsList
           view={preview ? 'grid' : collection.view}
@@ -169,7 +199,7 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
           refresh={refresh}
         />
       )}
-      {!preview && <CollectionFooter list={list} noun={['channel', 'channels']} />}
+      {!preview && <CollectionFooter list={list} noun={[kind, noun]} />}
     </main>
   );
 }

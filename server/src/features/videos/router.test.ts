@@ -311,6 +311,15 @@ describe("watched state per account", () => {
 });
 
 describe("playback progress", () => {
+	it("includes unfollowed films in fresh arrivals and only the viewer's started films in Continue", async () => {
+		await h.database.db.update(channel).set({ kind: "films" }).where(eq(channel.id, CH_B));
+		await h.database.db.update(video).set({ downloadedAt: new Date() }).where(eq(video.id, VID_B));
+		expect(await listed(await h.as("alice", "/api/video/?sort=downloaded&order=desc&type=videos"))).toContain(VID_B);
+		await h.post("alice", `/api/video/${VID_B}/progress/`, { position: 12 });
+		expect(await listed(await h.as("alice", "/api/video/?watch=continue"))).toEqual(new Set([VID_B]));
+		expect(await listed(await h.as("bob", "/api/video/?watch=continue"))).toEqual(new Set());
+	});
+
 	it("filters not started, in progress and finished separately per user", async () => {
 		const get = (name: string, status: string) => h.as(name, `/api/video/?status=${status}`).then(listed);
 		await h.post("alice", `/api/video/${VID_A}/progress/`, { position: 12 });

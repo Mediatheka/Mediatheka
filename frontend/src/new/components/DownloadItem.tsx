@@ -47,11 +47,14 @@ export function DownloadItem({
   const source = sourceOf(download);
   const page = source.videoUrl(download);
   const failure = failureText(download.failure_reason);
-  const channel = download.channel_indexed ? (
-    <Link to={NewRoutes.Channel(download.channel_id)}>{channelName}</Link>
-  ) : (
-    <span>{channelName}</span>
-  );
+  const channel =
+    download.kind === 'film' ? (
+      <Link to={NewRoutes.Films}>{channelName}</Link>
+    ) : download.channel_indexed ? (
+      <Link to={NewRoutes.Owner(download.channel_id, download.kind)}>{channelName}</Link>
+    ) : (
+      <span>{channelName}</span>
+    );
   const run = async (
     operation: () => Promise<unknown>,
     consent?: Confirmation,

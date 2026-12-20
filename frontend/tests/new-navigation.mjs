@@ -34,6 +34,11 @@ test('known routes preserve query and hash', () => {
     '/settings/user/',
     '/search/?query=cats#results',
     '/audiobooks/',
+    '/series/',
+    '/films/',
+    '/series/ard.show/configuration/',
+    '/channel/zdf.show',
+    '/video/ard.film',
   ]) {
     assert.equal(safeReturnTo(path), path);
     assert.equal(new URL(loginHref(path), 'https://local.test').searchParams.get('next'), path);

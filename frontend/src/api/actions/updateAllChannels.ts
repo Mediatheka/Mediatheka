@@ -7,10 +7,12 @@ export type SubscribeAllSummary = {
   default_preset: 'archive_all' | 'keep_latest' | 'custom';
 };
 
-export const loadFollowAll = () => APIClient<FollowAllSummary>('/api/channel/follow-all/');
-export const followAllChannels = () =>
-  APIClient<FollowAllSummary>('/api/channel/follow-all/', { method: 'POST' });
+export const loadFollowAll = (filters = 'kind=channel') =>
+  APIClient<FollowAllSummary>(`/api/channel/follow-all/?${filters}`);
+export const followAllChannels = (filters = 'kind=channel') =>
+  APIClient<FollowAllSummary>(`/api/channel/follow-all/?${filters}`, { method: 'POST' });
 
-export const loadSubscribeAll = () => APIClient<SubscribeAllSummary>('/api/channel/subscribe-all/');
+export const loadSubscribeAll = () =>
+  APIClient<SubscribeAllSummary>('/api/channel/subscribe-all/?kind=channel');
 export const subscribeAllChannels = () =>
-  APIClient<SubscribeAllSummary>('/api/channel/subscribe-all/', { method: 'POST' });
+  APIClient<SubscribeAllSummary>('/api/channel/subscribe-all/?kind=channel', { method: 'POST' });

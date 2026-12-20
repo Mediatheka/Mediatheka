@@ -62,7 +62,7 @@ export type ScheduledRun = {
  */
 export type DueChannels = {
 	scheduled_at: string | null;
-	channels: { channel_id: string; channel_name: string; last_checked: string | null }[];
+	channels: { kind?: "series" | "films"; channel_id: string; channel_name: string; last_checked: string | null }[];
 };
 
 /** One finished row contains one or more adjacent runs, newest first. */

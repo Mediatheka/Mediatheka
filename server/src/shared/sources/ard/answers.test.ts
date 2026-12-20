@@ -350,3 +350,12 @@ describe("stored metadata with the names of the added keys", () => {
 		});
 	});
 });
+
+it("orders numbered seasons and episodes before year groups", async () => {
+	await videoRow("ard.earlier", SHOW, { season: 2, episode: 1 });
+	await videoRow("ard.first", SHOW, { season: 1, episode: 9 });
+	await videoRow("ard.dated", SHOW);
+	const path = `/api/video/?channel=${SHOW}&sort=season&order=asc`;
+	const ids = items((await request(path)).body).map((row) => row.youtube_id);
+	expect(ids).toEqual([ARD_CLASH_VIDEO, "ard.first", "ard.earlier", EPISODE, "ard.dated"]);
+});

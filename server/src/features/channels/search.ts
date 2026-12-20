@@ -1,4 +1,4 @@
-import { and, asc, eq, type SQL, sql } from "drizzle-orm";
+import { and, asc, eq, ne, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel } from "../../shared/db/schema/index.ts";
 import { bestRanked, rankedMatch, webMatch } from "../../shared/db/search.ts";
@@ -18,7 +18,7 @@ export async function searchChannels(
 	db: AppDatabase,
 	{ terms, filters = {}, fuzzy = true }: { terms: string; filters?: ChannelSearchFilters; fuzzy?: boolean },
 ): Promise<RankedChannel[]> {
-	const conditions: SQL[] = [];
+	const conditions: SQL[] = [ne(channel.kind, "films")];
 	if (filters.active !== undefined) conditions.push(eq(channel.active, filters.active));
 	if (filters.subscribed !== undefined) conditions.push(eq(channel.subscribed, filters.subscribed));
 	if (!terms) {

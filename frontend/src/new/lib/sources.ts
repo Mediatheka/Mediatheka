@@ -273,13 +273,18 @@ export function failureText(reason?: string | null): string | null {
 }
 
 /** Groups videos by season in their order; null when the list holds no season at all. */
-function seasonGroups<T extends { season?: number | null }>(
+function seasonGroups<T extends { season?: number | null; published?: string | null }>(
   videos: readonly T[],
 ): { season: number | null; label: string; videos: T[] }[] | null {
-  if (!videos.some(video => video.season != null)) return null;
+  const seasonOf = (video: T) =>
+    video.season ??
+    (video.published && /^\d{4}-/.test(video.published)
+      ? Number(video.published.slice(0, 4))
+      : null);
+  if (!videos.some(video => seasonOf(video) != null)) return null;
   const groups: { season: number | null; label: string; videos: T[] }[] = [];
   for (const video of videos) {
-    const season = video.season ?? null;
+    const season = seasonOf(video);
     let group = groups.find(item => item.season === season);
     if (!group) {
       group = {
@@ -298,14 +303,15 @@ function seasonGroups<T extends { season?: number | null }>(
  * A show's episodes by season, only under the page's default sort (its first option, in its own direction): any
  * other chosen sort shows the flat list in the order the server returned. Null when they stay one list.
  */
-export function episodeGroups<T extends { season?: number | null }>(
+export function episodeGroups<T extends { season?: number | null; published?: string | null }>(
   source: SourceDescriptor,
   videos: readonly T[],
   selection: { by: string; order: string },
   sorts: readonly (readonly [string, string, string | null])[],
 ): { season: number | null; label: string; videos: T[] }[] | null {
   const [by, , order] = sorts[0] ?? [];
-  if (!source.seasons || selection.by !== by || selection.order !== order) return null;
+  if (!source.seasons || selection.by !== by || (by !== 'season' && selection.order !== order))
+    return null;
   return seasonGroups(videos);
 }
 

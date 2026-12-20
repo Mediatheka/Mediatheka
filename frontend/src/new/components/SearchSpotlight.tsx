@@ -326,12 +326,12 @@ export function SpotlightItems({
         </CommandGroup>
       )}
       {channels.length > 0 && (
-        <CommandGroup heading="Channels">
+        <CommandGroup heading="Channels and series">
           {channels.map(channel => (
             <CommandItem
               key={channel.channel_id}
               value={`channel-${channel.channel_id}`}
-              onSelect={() => go(NewRoutes.Channel(channel.channel_id))}
+              onSelect={() => go(NewRoutes.Owner(channel.channel_id, channel.kind))}
             >
               <Tv aria-hidden="true" />
               <span className="truncate">{channel.channel_name}</span>

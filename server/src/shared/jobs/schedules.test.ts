@@ -5,7 +5,13 @@ import { createMigratedPgliteDatabase, type PgliteDatabase } from "../db/pglite.
 import { createBoss, ensureQueues } from "./boss.ts";
 import { TASK_NAMES } from "./catalog.ts";
 import { createTaskQueue, registry, type TaskQueue } from "./queue.ts";
-import { cleanupTaskHistory, dispatchSchedules, nextChannelChecks, nextScheduledFire } from "./schedules.ts";
+import {
+	cleanupTaskHistory,
+	dispatchSchedules,
+	nextChannelChecks,
+	nextDueChannels,
+	nextScheduledFire,
+} from "./schedules.ts";
 import { readJobs, testJob } from "./testing.ts";
 
 // Ports of django:task/tests/test_src/test_schedule.py with the clock injected: each dispatch is handed the
@@ -220,6 +226,14 @@ describe("dispatchSchedules", () => {
 			('UC-off', 'off', true, true, 0, '{}', '{}', '2026-01-05T10:00:00Z', '{}', 0, 'off'),
 			('UC-later', 'later', true, true, 0, '{}', '{}', '2026-01-06T10:00:00Z', '{}', 0, 'inherit')
 		`);
+		await database.rows(sql`UPDATE channel SET kind = 'films' WHERE id = 'UC-due'`);
+		expect(await nextDueChannels(database, Date.parse("2026-01-05T09:00:00Z"))).toMatchObject([
+			{ id: "UC-due", kind: "films" },
+		]);
+		expect(await nextChannelChecks(database, Date.parse("2026-01-05T09:00:00Z"))).toEqual({
+			at: Date.parse("2026-01-05T10:00:00Z"),
+			channels: 1,
+		});
 		expect(await dispatch("2026-01-05T09:00:00Z")).toEqual([]);
 		expect(await dispatch("2026-01-05T11:00:00Z")).toEqual(["update_subscribed"]);
 		expect((await readJobs(database, "update_subscribed"))[0]?.data).toMatchObject({ data: { automatic: "channels" } });

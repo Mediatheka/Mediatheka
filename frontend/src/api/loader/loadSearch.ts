@@ -5,6 +5,7 @@ import { VideoType } from '../../pages/Home';
 import { PlaylistType } from './loadPlaylistById';
 
 export type SubtitleResult = {
+  kind?: 'series' | 'films';
   subtitle_fragment_id: string;
   youtube_id: string;
   title: string;

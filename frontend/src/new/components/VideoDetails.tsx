@@ -47,7 +47,6 @@ export default function VideoDetails({
   const source = sourceOf(video);
   const page = source.videoUrl(video);
   const profile = channelProfile(channel);
-  // A channel that cannot be subscribed offers its follow to administrators too.
   const subscribes = isAdmin && profile.subscribable;
   const run = async (operation: () => Promise<{ status: number; error?: { error: string } }>) => {
     setBusy(true);
@@ -78,60 +77,66 @@ export default function VideoDetails({
         <VideoActions video={video} onRefresh={onRefresh} />
       </div>
       <div className="space-y-3 rounded-xl bg-muted p-4">
-        <div className="flex items-center gap-3">
-          <Link
-            to={Routes.Channel(channel.channel_id)}
-            aria-label={`${channel.channel_name} ${profile.noun}`}
-            className="shrink-0"
-          >
-            <img
-              className="size-10 rounded-full object-cover"
-              src={playerMediaUrl(channel.channel_thumb_url, getApiUrl())}
-              alt=""
-            />
-          </Link>
-          <Link
-            to={Routes.ChannelVideo(channel.channel_id)}
-            className="truncate font-semibold text-foreground hover:underline max-sm:flex-1"
-          >
-            {channel.channel_name}
-          </Link>
-          {!subscribes && (
-            <Button
-              variant="default"
-              disabled={busy}
-              onClick={() =>
-                run(() => updateChannelFollow(channel.channel_id, !channel.channel_followed))
-              }
+        {video.kind === 'film' ? (
+          <p className="font-semibold [overflow-wrap:anywhere]">
+            Broadcaster · {channel.channel_name}
+          </p>
+        ) : (
+          <div className="flex items-center gap-3">
+            <Link
+              to={Routes.Owner(channel.channel_id, video.kind)}
+              aria-label={`${channel.channel_name} ${profile.noun}`}
+              className="shrink-0"
             >
-              {channel.channel_followed ? (
-                <UserMinus aria-hidden="true" />
-              ) : (
-                <UserPlus aria-hidden="true" />
-              )}
-              {channel.channel_followed ? 'Unfollow' : 'Follow'}
-            </Button>
-          )}
-          {subscribes && (
-            <ResponsiveButton
-              variant="secondary"
-              className="border border-foreground/30 bg-background text-foreground hover:bg-background/70"
-              disabled={busy}
-              onClick={() =>
-                run(() =>
-                  updateChannelSubscription(channel.channel_id, !channel.channel_subscribed),
-                )
-              }
+              <img
+                className="size-10 rounded-full object-cover"
+                src={playerMediaUrl(channel.channel_thumb_url, getApiUrl())}
+                alt=""
+              />
+            </Link>
+            <Link
+              to={Routes.Owner(channel.channel_id, video.kind)}
+              className="truncate font-semibold text-foreground hover:underline max-sm:flex-1"
             >
-              {channel.channel_subscribed ? (
-                <BellOff aria-hidden="true" />
-              ) : (
-                <BellPlus aria-hidden="true" />
-              )}
-              <span>{channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'}</span>
-            </ResponsiveButton>
-          )}
-        </div>
+              {channel.channel_name}
+            </Link>
+            {!subscribes && (
+              <Button
+                variant="default"
+                disabled={busy}
+                onClick={() =>
+                  run(() => updateChannelFollow(channel.channel_id, !channel.channel_followed))
+                }
+              >
+                {channel.channel_followed ? (
+                  <UserMinus aria-hidden="true" />
+                ) : (
+                  <UserPlus aria-hidden="true" />
+                )}
+                {channel.channel_followed ? 'Unfollow' : 'Follow'}
+              </Button>
+            )}
+            {subscribes && (
+              <ResponsiveButton
+                variant="secondary"
+                className="border border-foreground/30 bg-background text-foreground hover:bg-background/70"
+                disabled={busy}
+                onClick={() =>
+                  run(() =>
+                    updateChannelSubscription(channel.channel_id, !channel.channel_subscribed),
+                  )
+                }
+              >
+                {channel.channel_subscribed ? (
+                  <BellOff aria-hidden="true" />
+                ) : (
+                  <BellPlus aria-hidden="true" />
+                )}
+                <span>{channel.channel_subscribed ? 'Unsubscribe' : 'Subscribe'}</span>
+              </ResponsiveButton>
+            )}
+          </div>
+        )}
         {error && (
           <p role="alert" className="text-sm text-foreground">
             {error}{' '}

@@ -229,12 +229,12 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
         <Stat
           icon={<Clapperboard aria-hidden="true" className="size-5" />}
           value={number.format(stats.videos)}
-          label="Videos"
+          label="Videos, episodes and films"
         />
         <Stat
           icon={<Users aria-hidden="true" className="size-5" />}
           value={number.format(stats.channels)}
-          label="Channels"
+          label="Channels and series"
         />
         <Stat
           icon={<Timer aria-hidden="true" className="size-5" />}
@@ -254,7 +254,7 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
             playtime watched
           </div>
           <span className="text-muted-foreground tabular-nums">
-            {number.format(stats.watched.items)} of {countOf(stats.videos, 'video', 'videos')}
+            {number.format(stats.watched.items)} of {countOf(stats.videos, 'item', 'items')}
           </span>
         </div>
         <p className="text-sm text-muted-foreground">
@@ -306,7 +306,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
   );
   const channels = useLoad(
     async () => {
-      const response = await loadChannelList(1, null, true);
+      const response = await loadChannelList(1, null, true, undefined, undefined, 'channel,series');
       assertResponse(response);
       if (!Array.isArray(response.data?.data)) throw new Error('Channel list response missing');
       return response.data.data as ChannelType[];
@@ -416,11 +416,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
                 to={NewRoutes.Videos}
                 icon={<Clapperboard aria-hidden="true" className="size-6" />}
                 title="All videos"
-                detail={
-                  stats.data
-                    ? `${number.format(stats.data.videos)} in the archive`
-                    : 'The whole archive'
-                }
+                detail="Browse videos"
               />
             </Collection>
           )}
@@ -451,7 +447,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
       )}
 
       {(channels.error || (channels.data?.length ?? 0) > 0) && (
-        <Section id="start-channels" title="Your channels">
+        <Section id="start-channels" title="Your channels and series">
           {channels.error && <Failed error={channels.error} retry={channels.retry} />}
           <ul className="flex gap-5 overflow-x-auto pb-2">
             {channels.data?.map(channel => (
@@ -519,7 +515,7 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
 export function HomeChannel({ channel }: { channel: ChannelType }) {
   return (
     <Link
-      to={NewRoutes.Channel(channel.channel_id)}
+      to={NewRoutes.Owner(channel.channel_id, channel.kind)}
       className="group flex w-24 flex-col items-center gap-2 text-center focus-visible:outline-2 focus-visible:outline-ring"
     >
       <img

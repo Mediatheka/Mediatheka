@@ -61,7 +61,7 @@ export default function VideoActions({
         setDeleted(true);
       }
       if (ignore) check(await updateDownloadQueueStatusById(video.youtube_id, 'ignore-force'));
-      navigate(Routes.Channel(video.channel.channel_id));
+      navigate(Routes.Owner(video.channel.channel_id, video.kind));
     }, false);
   return (
     <div className="flex flex-wrap items-center gap-2">

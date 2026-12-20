@@ -5,7 +5,7 @@ import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { type Json, ServerError } from "../../shared/lib/drf-fields.ts";
 import { isHtmlInput } from "../../shared/lib/drf-serializer.ts";
-import { split, truthy } from "../../shared/lib/python.ts";
+import { QueryDict, split, truthy } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
@@ -17,6 +17,7 @@ import {
 	VARIANTS_OVERRIDE,
 	variantsOf,
 } from "../../shared/sources/index.ts";
+import { parseChannelKinds } from "../channels/schema.ts";
 import { knownKind } from "../channels/stored-kind.ts";
 import {
 	cannotIndexChannel,
@@ -161,8 +162,7 @@ export function subscriptionsRouter({
 	}
 
 	/** ChannelSubscribeAllApiView._summary: unsubscribed channels not marked gone, and how many keep a window. */
-	async function subscribeAllSummary(): Promise<SubscribeAllSummary> {
-		const rows = await subscribableChannels();
+	async function subscribeAllSummary(rows: { with_window: boolean }[]): Promise<SubscribeAllSummary> {
 		const { preset } = defaultPreset(await settingsOf(database));
 		return {
 			count: rows.length,
@@ -172,9 +172,10 @@ export function subscriptionsRouter({
 	}
 
 	/** Unsubscribed channels not marked gone that their source lets be subscribed, by name. */
-	async function subscribableChannels(): Promise<{ id: string; with_window: boolean }[]> {
+	async function subscribableChannels(kinds?: string[]): Promise<{ id: string; with_window: boolean }[]> {
 		const rows = await database.rows(sql`
 			SELECT id, overrides ? 'rolling_window_size' AS with_window FROM channel WHERE NOT subscribed AND active
+			${kinds === undefined ? sql`` : sql`AND kind IN ${kinds}`}
 			ORDER BY name, id
 		`);
 		return rows
@@ -338,12 +339,18 @@ export function subscriptionsRouter({
 				}
 				return c.json(channelUpdateWire(update));
 			})
-			.get("/api/channel/subscribe-all/", auth, requireAdmin, async (c) => c.json(await subscribeAllSummary()))
+			.get("/api/channel/subscribe-all/", auth, requireAdmin, async (c) => {
+				const kind = parseChannelKinds(QueryDict.fromUrl(c.req.url));
+				if (!kind.ok) return c.json({ kind: [`"${kind.invalid}" is not a valid choice.`] }, 400);
+				return c.json(await subscribeAllSummary(await subscribableChannels(kind.names)));
+			})
 			// Every unsubscribed channel not marked gone, with the global default preset; it takes no preset, because a
 			// window for all of them would delete most of an imported library.
 			.post("/api/channel/subscribe-all/", auth, requireAdmin, async (c) => {
-				const summary = await subscribeAllSummary();
-				const rows = await subscribableChannels();
+				const kind = parseChannelKinds(QueryDict.fromUrl(c.req.url));
+				if (!kind.ok) return c.json({ kind: [`"${kind.invalid}" is not a valid choice.`] }, 400);
+				const rows = await subscribableChannels(kind.names);
+				const summary = await subscribeAllSummary(rows);
 				if (rows.length) {
 					await enqueue("subscribe_to", {
 						url_str: rows.map((row) => String(row.id)).join(" "),

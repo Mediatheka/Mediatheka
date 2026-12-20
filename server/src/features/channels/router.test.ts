@@ -384,6 +384,15 @@ describe("follow-all", () => {
 
 	afterEach(async () => h.database.close());
 
+	it("counts and follows only matching series", async () => {
+		await h.database.db.update(channel).set({ kind: "series" }).where(eq(channel.id, CH_B));
+		const path = "/api/channel/follow-all/?kind=series";
+		expect(await json(await h.as("bob", `${path}&q=nonexistent`))).toEqual({ count: 0 });
+		expect(await json(await h.as("bob", path))).toEqual({ count: 1 });
+		expect(await json(await h.as("bob", path, { method: "POST" }))).toEqual({ count: 1 });
+		expect(await followedChannelIds(h.database.db, h.users.get("bob")?.id ?? 0)).toEqual([CH_B]);
+	});
+
 	it("counts and then follows every unfollowed channel for the caller only", async () => {
 		expect(await json(await h.as("alice", "/api/channel/follow-all/"))).toEqual({ count: 1 });
 		expect(await json(await h.as("alice", "/api/channel/follow-all/", { method: "POST" }))).toEqual({ count: 1 });

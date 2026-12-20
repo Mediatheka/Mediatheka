@@ -212,7 +212,8 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
     );
     assert.match(list, /aria-label="Subscribe to Reschke Fernsehen"/);
     assert.doesNotMatch(list, /Subscribe to NDR/);
-    assert.match(list, /aria-label="Follow NDR"/);
+    assert.doesNotMatch(list, /NDR/);
+    assert.ok(list.includes(`href="/series/${ardIds.show}"`));
     assert.match(list, /<span class="sr-only">Source: <\/span>ARD/);
 
     // Episodes of a show group by season under the default sort; a list without seasons stays one list.
@@ -267,6 +268,11 @@ test('outbound links go to the source of each item', async () => {
     const { DownloadItem } = await load('/src/new/components/DownloadItem.tsx');
     const row = download => routed(createElement(DownloadItem, { download, refresh() {} }));
     const ard = row(ardQueued());
+    assert.ok(ard.includes(`href="/series/${ardIds.show}"`));
+    assert.match(
+      row(ardQueued(undefined, 3, { kind: 'film', channel_indexed: false })),
+      /href="\/films\/"/,
+    );
     assert.match(
       ard,
       /href="https:\/\/www\.ardmediathek\.de\/video\/Y3JpZDovL25kci5kZS9lcGlzb2RlLTI"/,
@@ -282,11 +288,10 @@ test('outbound links go to the source of each item', async () => {
     const details = video =>
       routed(createElement(VideoDetails, { video, onSeek() {}, onRefresh() {} }));
     const film = details(ardFilm());
-    // A broadcaster cannot be subscribed, so its film offers the follow instead, to administrators too.
-    assert.match(film, />Follow</);
-    assert.doesNotMatch(film, /Subscribe/);
-    assert.match(film, /aria-label="NDR broadcaster"/);
+    assert.doesNotMatch(film, />Follow<|Subscribe|href="\/channel\//);
+    assert.match(film, /Broadcaster · NDR/);
     const episode = details(ardEpisode());
+    assert.ok(episode.includes(`href="/series/${ardIds.show}"`));
     assert.match(episode, /Subscribe/);
     assert.match(episode, />Audio description</);
     assert.match(episode, /Season 2, episode 5/);
@@ -398,18 +403,29 @@ test('channels and videos filter by source with the one-word switches', async ()
       });
     };
     try {
-      await loadChannelList(0, null, false, { by: 'name', order: 'asc', source: 'ard' });
+      await loadChannelList(
+        0,
+        null,
+        false,
+        { by: 'name', order: 'asc', source: 'ard' },
+        undefined,
+        'series',
+      );
       await loadChannelList(0, null, false, { by: 'name', order: 'asc' });
       await loadVideoListByFilter({ source: 'youtube' });
       await loadDownloadQueue({ source: 'ard' });
+      await loadVideoListByFilter({ kind: 'film', source: 'zdf' });
+      await loadVideoListByFilter({ kind: 'video' });
     } finally {
       globalThis.fetch = fetch;
     }
-    assert.equal(urls[0], '?source=ard');
-    // Without a source the request is what it was before sources.
-    assert.equal(urls[1], '');
+    assert.equal(urls[0], '?kind=series&source=ard');
+    assert.equal(urls[1], '?kind=channel');
     assert.match(urls[2], /[?&]source=youtube(&|$)/);
     assert.match(urls[3], /[?&]source=ard(&|$)/);
+    assert.equal(new URLSearchParams(urls[4]).get('kind'), 'film');
+    assert.equal(new URLSearchParams(urls[4]).get('source'), 'zdf');
+    assert.equal(new URLSearchParams(urls[5]).get('kind'), 'video');
     const { sourceFilterLabels } = await load('/src/new/lib/sources.ts');
     assert.deepEqual(sourceFilterLabels, { youtube: 'YouTube', ard: 'ARD', zdf: 'ZDF' });
   });
@@ -890,6 +906,48 @@ test('Videos hides later dates while details name the source', async () => {
     assert.match(
       render(later, '/video/id', true),
       /Available on ARD Mediathek until \d{4}-\d{2}-\d{2}/,
+    );
+  });
+});
+
+test('library sections route by kind and keep series and film holders off channel pages', async () => {
+  await withServer(async load => {
+    const { default: routes, sectionRedirect } = await load('/src/new/routes.ts');
+    assert.equal(
+      sectionRedirect('id', 'series', false, '/about/?query=text'),
+      '/series/id/about/?query=text',
+    );
+    assert.equal(sectionRedirect('id', 'films', false, ''), '/films/');
+    assert.equal(sectionRedirect('id', 'series', true, ''), null);
+    assert.equal(sectionRedirect('id', 'channel', true, ''), '/channel/id');
+    assert.equal(routes.Owner('id', 'episode'), '/series/id');
+    assert.equal(routes.Owner('id', 'film'), '/films/');
+    const { default: Channels } = await load('/src/new/pages/Channels.tsx');
+    const { default: Films } = await load('/src/new/pages/Films.tsx');
+    for (const [component, props, heading] of [
+      [Channels, {}, 'Channels'],
+      [Channels, { series: true }, 'Series'],
+      [Films, {}, 'Films'],
+    ]) {
+      const html = routed(createElement(component, props));
+      assert.match(html, new RegExp('<h1[^>]*>' + heading));
+      assert.ok(html.includes(`aria-label="Search ${heading.toLowerCase()}"`));
+    }
+    const { default: Card } = await load('/src/new/components/VideoCard.tsx');
+    const film = routed(createElement(Card, { video: ardFilm(), refresh() {} }));
+    assert.match(film, /NDR/);
+    assert.match(film, />2026</);
+    assert.doesNotMatch(film, /href="\/channel\//);
+    const { episodeGroups, sourceOf } = await load('/src/new/lib/sources.ts');
+    const groups = episodeGroups(
+      sourceOf(ardShow()),
+      [ardEpisode(), ardEpisode(undefined, 30, { season: null })],
+      { by: 'season', order: 'asc' },
+      [['season', 'Season', 'asc']],
+    );
+    assert.deepEqual(
+      groups.map(group => group.season),
+      [2, 2026],
     );
   });
 });

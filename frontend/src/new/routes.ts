@@ -1,11 +1,29 @@
 const segment = (id: string) => encodeURIComponent(id);
 
+export function sectionRedirect(
+  id: string,
+  kind: string | undefined,
+  series: boolean,
+  suffix: string,
+) {
+  if (kind === 'films') return NewRoutes.Films;
+  if (series === (kind === 'series')) return null;
+  return NewRoutes.Owner(id, kind) + suffix;
+}
+
 const NewRoutes = {
   Home: '/',
   Videos: '/videos/',
   Channels: '/channel/',
   Channel: (id: string) => `/channel/${segment(id)}`,
-  ChannelVideo: (id: string) => `/channel/${segment(id)}`,
+  Series: '/series/',
+  Films: '/films/',
+  Show: (id: string) => `/series/${segment(id)}`,
+  Owner: (id: string, kind?: string) => {
+    if (kind === 'series' || kind === 'episode') return NewRoutes.Show(id);
+    if (kind === 'films' || kind === 'film') return NewRoutes.Films;
+    return NewRoutes.Channel(id);
+  },
   ChannelStream: (id: string) => `/channel/${segment(id)}/streams/`,
   ChannelShorts: (id: string) => `/channel/${segment(id)}/shorts/`,
   ChannelPodcasts: (id: string) => `/channel/${segment(id)}/podcasts/`,

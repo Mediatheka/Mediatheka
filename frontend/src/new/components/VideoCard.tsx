@@ -156,20 +156,28 @@ export default function VideoCard({
       titleBadge={compact && typeLabel && <TypeBadge type={video.vid_type} />}
       metadata={
         <>
-          <Link
-            to={NewRoutes.Channel(video.channel.channel_id)}
-            tabIndex={tabIndex}
-            className="rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
-          >
-            {video.channel.channel_name}
-          </Link>
+          {video.kind === 'film' ? (
+            <span className="[overflow-wrap:anywhere]">{video.channel.channel_name}</span>
+          ) : (
+            <Link
+              to={NewRoutes.Owner(video.channel.channel_id, video.kind)}
+              tabIndex={tabIndex}
+              className="rounded-sm outline-none hover:underline focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-inset"
+            >
+              {video.channel.channel_name}
+            </Link>
+          )}
           <span className="inline-flex items-center gap-2">
             {video.channel.channel_name && (
               <span aria-hidden="true" className="max-sm:group-data-horizontal/cards:hidden">
                 ·
               </span>
             )}
-            <time dateTime={video.published}>{publishedAt(video.published)}</time>
+            <time dateTime={video.published}>
+              {video.kind === 'film'
+                ? video.published?.slice(0, 4) || 'Unknown year'
+                : publishedAt(video.published)}
+            </time>
           </span>
           <SourceBadges item={video} />
           <Availability item={video} />

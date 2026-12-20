@@ -1,3 +1,4 @@
+import { eq } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
 import type { Database } from "../../shared/db/client.ts";
@@ -309,6 +310,20 @@ describe("statistics", () => {
 		expect(asked.every((row) => row.count === 0)).toBe(true);
 		for (const days of ["0", "91", "x", "1.5", "-3"])
 			expect((await h.as("viewer", `/api/stats/downloadhist/?days=${days}`)).status, days).toBe(400);
+	});
+
+	it("counts unfollowed films as videos and followed series as owners in stats and storage", async () => {
+		const db = h.database.db;
+		await db.update(channel).set({ kind: "films" }).where(eq(channel.id, CH_A));
+		await db.update(channel).set({ kind: "series" }).where(eq(channel.id, CH_B));
+		expect(await get(h, "boss", "/api/stats/video/")).toMatchObject({ doc_count: 4 });
+		expect(await get(h, "nobody", "/api/stats/video/")).toMatchObject({ doc_count: 3 });
+		expect(await get(h, "boss", "/api/stats/channel/")).toMatchObject({ doc_count: 1 });
+		expect(await get(h, "viewer", "/api/stats/channel/")).toMatchObject({ doc_count: 0 });
+		expect(await get(h, "boss", "/api/stats/biggestchannels/?page=1")).toMatchObject({
+			total: 1,
+			data: [{ id: CH_B, kind: "series", media_size: 5000 }],
+		});
 	});
 
 	it("ranks the library's channels and pages them on request", async () => {

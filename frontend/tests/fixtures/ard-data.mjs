@@ -41,6 +41,7 @@ function channel(id, name, kind, url, extra = {}) {
     channel_tabs: kind === 'show' ? ['videos'] : [],
     source: 'ard',
     channel_kind: kind,
+    kind: kind === 'show' ? 'series' : 'films',
     channel_url: url,
     ...extra,
   };
@@ -65,6 +66,7 @@ function video(id, title, owner, fields) {
     active: true,
     category: [],
     channel: owner,
+    kind: owner.kind === 'series' ? 'episode' : 'film',
     date_downloaded: 1766145600,
     description: '',
     media_size: 123456,
@@ -112,6 +114,7 @@ export function ardFilm(extra = {}) {
 export function ardQueued(now = Date.now(), days = 3, extra = {}) {
   return {
     channel_id: ardIds.show,
+    kind: 'episode',
     channel_indexed: true,
     channel_name: 'Reschke Fernsehen',
     duration: '30:00',

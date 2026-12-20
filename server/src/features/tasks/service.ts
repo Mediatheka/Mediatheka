@@ -251,6 +251,7 @@ export function createTaskService({
 			return {
 				scheduled_at: iso(next?.at ?? null),
 				channels: channels.map((channel) => ({
+					...(channel.kind && { kind: channel.kind }),
 					channel_id: channel.id,
 					channel_name: channel.name,
 					last_checked: iso(channel.checkedAt),

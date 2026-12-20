@@ -80,9 +80,11 @@ const settingNames: Partial<Record<ConfigKey, string>> = {
 function CollectionToolbar({
   collection,
   previewGrid = false,
+  searchLabel,
 }: {
   collection: ReturnType<typeof useCollection>;
   previewGrid?: boolean;
+  searchLabel?: string;
 }) {
   const {
     options,
@@ -338,7 +340,12 @@ function CollectionToolbar({
     <div className="space-y-2">
       <ControlBar
         summary={summary}
-        search={{ label, value: query, edit, commit: value => write(value, true) }}
+        search={{
+          label: searchLabel ?? label,
+          value: query,
+          edit,
+          commit: value => write(value, true),
+        }}
         label="Filter, sort and view"
         changed={filtered}
         reset={resetAll}

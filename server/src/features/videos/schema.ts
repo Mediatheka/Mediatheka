@@ -108,7 +108,7 @@ export type ListQuery = {
 	playlist?: string;
 	channel?: string;
 	watch?: (typeof WATCH)[number];
-	sort?: Sort;
+	sort?: Sort | "season";
 	playlist_sort?: Sort | "title" | "position";
 	order?: "asc" | "desc";
 	type?: string;
@@ -141,7 +141,7 @@ const QUERY_FIELDS = {
 	playlist: charField({ allowNull: false }),
 	channel: charField({ allowNull: false }),
 	watch: choiceField(WATCH, { allowNull: true }),
-	sort: choiceField(SORTS, { allowNull: false }),
+	sort: choiceField([...SORTS, "season"] as const, { allowNull: false }),
 	playlist_sort: choiceField([...SORTS, "title", "position"] as const, { allowNull: false }),
 	order: choiceField(["asc", "desc"] as const, { allowNull: false }),
 	type: choiceField(LIST_TYPES, { allowNull: false }),

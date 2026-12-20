@@ -530,7 +530,7 @@ export function DueChannelList({ reload }: { reload: string }) {
         >
           <Link
             className="min-w-0 truncate font-semibold hover:underline"
-            to={NewRoutes.Channel(channel.channel_id)}
+            to={NewRoutes.Owner(channel.channel_id, channel.kind)}
           >
             {channel.channel_name || channel.channel_id}
           </Link>

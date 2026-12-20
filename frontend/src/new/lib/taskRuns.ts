@@ -222,7 +222,12 @@ export function runVideosKey(
 }
 
 /** One channel of the next channel pass (/api/task/scheduled/channels/); last_checked is UTC or null. */
-export type DueChannel = { channel_id: string; channel_name: string; last_checked: string | null };
+export type DueChannel = {
+  kind?: 'series' | 'films';
+  channel_id: string;
+  channel_name: string;
+  last_checked: string | null;
+};
 
 /** The channels of the next channel pass, by name. */
 export function validateDueChannels(value: unknown): {

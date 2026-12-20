@@ -11,7 +11,7 @@ import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
 import { parseLinks } from "../../shared/sources/index.ts";
 import { mediaFile } from "../../shared/storage/storage.ts";
-import { channelWires, followedChannels, podcastDetection } from "../channels/index.ts";
+import { channelWires, libraryVideoOwners, podcastDetection } from "../channels/index.ts";
 import { knownKind } from "../channels/stored-kind.ts";
 import {
 	type ListQuery,
@@ -191,7 +191,7 @@ const SORT_COLUMNS: Record<Exclude<Sort, "width" | "height">, AnyPgColumn> = {
 
 /**
  * One page of the video list (video/src/query_building.py QueryBuilder), and how many match.
- * Without a channel or playlist the list covers the account's followed channels only.
+ * The general library covers followed channels and series plus all films.
  */
 export async function listVideos(
 	executor: Executor,
@@ -278,7 +278,17 @@ export async function listVideos(
 	const sort = query.playlist ? query.playlist_sort : query.sort;
 	if (sort && sort !== "position") {
 		const ascending = (query.order ?? "desc") === "asc";
-		if (sort === "width" || sort === "height") {
+		if (sort === "season") {
+			// Order before pagination. Unnumbered episodes follow numbered ones in publication order.
+			const season = sql`coalesce(${video.season}, extract(year from ${video.published} at time zone 'UTC'))`;
+			const direction = ascending ? asc : desc;
+			order = [
+				sql`${direction(season)} nulls last`,
+				sql`${direction(video.episode)} nulls last`,
+				sql`${direction(video.published)} nulls last`,
+				asc(video.id),
+			];
+		} else if (sort === "width" || sort === "height") {
 			const dimension = sort;
 			const aggregate = ascending ? sql.raw("MIN") : sql.raw("MAX");
 			const value = sql`(select ${aggregate}((stream ->> ${dimension})::numeric) from jsonb_array_elements(${video.metadata} -> 'streams') as stream where stream ->> ${dimension} ~ '^[0-9]+$')`;
@@ -289,7 +299,7 @@ export async function listVideos(
 		}
 	}
 	// A channel or playlist page lists its own videos, followed or not.
-	if (!query.channel && !query.playlist) conditions.push(inArray(video.channelId, followedChannels(db, userId)));
+	if (!query.channel && !query.playlist) conditions.push(inArray(video.channelId, libraryVideoOwners(db, userId)));
 	const where = conditions.length ? and(...conditions) : undefined;
 	const count = await db.$count(video, where);
 	const records = await loadRecords(db, (select) =>

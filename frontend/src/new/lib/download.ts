@@ -70,6 +70,7 @@ export function downloadStatusLabel(record: Pick<DownloadRecord, 'status' | 'ign
 }
 
 export type DownloadRecord = {
+  kind?: 'video' | 'episode' | 'film';
   auto_start?: boolean;
   channel_id: string;
   channel_indexed: boolean;

@@ -2,7 +2,7 @@ import { and, asc, desc, eq, exists, inArray, ne, or, type SQL, sql } from "driz
 import type { AppDatabase } from "../../shared/db/client.ts";
 import { channel, download, playlist, playlistEntry, video, videoWatch } from "../../shared/db/schema/index.ts";
 import { durationString } from "../../shared/lib/format.ts";
-import { followedChannels } from "../channels/index.ts";
+import { followedChannels, libraryVideoOwners } from "../channels/index.ts";
 import type {
 	BiggestChannelItem,
 	BiggestChannelPage,
@@ -17,7 +17,7 @@ import type {
 } from "./schema.ts";
 
 // django:stats/src/aggs.py. Every aggregation runs in PostgreSQL with one query per answer, and covers only
-// what the account follows (common/src/visibility.py): stats are follow-scoped for admins too, except the
+// films and what the account follows (common/src/visibility.py): stats are follow-scoped for admins too, except the
 // download queue, which admins see whole.
 
 const VIDEO_TYPES = ["videos", "shorts", "streams"] as const;
@@ -35,7 +35,7 @@ function sumWhere(column: SQL.Aliased | typeof video.duration | typeof video.med
 }
 
 function libraryVideos(db: AppDatabase, userId: number): SQL {
-	return inArray(video.channelId, followedChannels(db, userId));
+	return inArray(video.channelId, libraryVideoOwners(db, userId));
 }
 
 /** Count, size and duration of the library videos, optionally of a subset. */
@@ -91,7 +91,7 @@ export async function channelStats(db: AppDatabase, userId: number): Promise<Cha
 			subscribed_false: countWhere(eq(channel.subscribed, false)),
 		})
 		.from(channel)
-		.where(inArray(channel.id, followedChannels(db, userId)));
+		.where(and(ne(channel.kind, "films"), inArray(channel.id, followedChannels(db, userId))));
 	if (!row) throw new Error("an aggregate query returned no row");
 	return row;
 }
@@ -243,13 +243,13 @@ export async function biggestChannels(
 		duration: totals.duration,
 		media_size: totals.size,
 	}[query.order];
-	const where = libraryVideos(db, userId);
+	const where = and(inArray(video.channelId, followedChannels(db, userId)), ne(channel.kind, "films"));
 	const rows = await db
-		.select({ id: video.channelId, name: channel.name, ...totals })
+		.select({ id: video.channelId, name: channel.name, kind: channel.kind, ...totals })
 		.from(video)
 		.innerJoin(channel, eq(channel.id, video.channelId))
 		.where(where)
-		.groupBy(video.channelId, channel.name)
+		.groupBy(video.channelId, channel.name, channel.kind)
 		.orderBy(query.direction === "desc" ? desc(sortKey) : asc(sortKey), asc(video.channelId))
 		.offset(query.page === undefined ? 0 : (query.page - 1) * BIGGEST_PAGE_SIZE)
 		.limit(BIGGEST_PAGE_SIZE);
@@ -258,6 +258,7 @@ export async function biggestChannels(
 		return {
 			id: row.id,
 			name: row.name,
+			...(row.kind === "series" && { kind: "series" as const }),
 			doc_count: row.count,
 			duration,
 			duration_str: durationString(row.duration),
@@ -268,6 +269,7 @@ export async function biggestChannels(
 	const [counted] = await db
 		.select({ total: sql`count(distinct ${video.channelId})`.mapWith(Number) })
 		.from(video)
+		.innerJoin(channel, eq(channel.id, video.channelId))
 		.where(where);
 	return { data: items, total: counted?.total ?? 0, page_size: BIGGEST_PAGE_SIZE };
 }

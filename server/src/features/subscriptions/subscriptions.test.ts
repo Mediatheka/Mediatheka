@@ -511,6 +511,21 @@ describe("bulk actions (test_bulk_actions.py)", () => {
 		expect(await queued("subscribe_to")).toEqual([]);
 	});
 
+	it("validates subscribe all kinds for both preview and submission", async () => {
+		await database.db
+			.update(channel)
+			.set({ kind: "series" })
+			.where(eq(channel.id, id("d")));
+		for (const method of ["GET", "POST"] as const) {
+			expect((await request("boss", method, `${SUBSCRIBE}?kind=series,film`)).status).toBe(400);
+			expect(await json(await request("boss", method, `${SUBSCRIBE}?kind=series,films`))).toMatchObject({
+				count: 1,
+				with_window: 1,
+			});
+		}
+		expect(await queued("subscribe_to")).toEqual([{ url_str: id("d"), expected_type: "channel", account_id: admin }]);
+	});
+
 	it("subscribe all queues every available channel once", async () => {
 		const expected = { count: 2, with_window: 1, default_preset: "keep_latest" };
 		expect(await json(await request("boss", "GET", SUBSCRIBE))).toEqual(expected);

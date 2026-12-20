@@ -188,11 +188,14 @@ export function VideoCollection({
               </Button>,
             ),
             link: <Link to={NewRoutes.Video(video.youtube_id)}>{video.title}</Link>,
-            subtitle: (
-              <Link to={NewRoutes.Channel(video.channel.channel_id)}>
-                {video.channel.channel_name}
-              </Link>
-            ),
+            subtitle:
+              video.kind === 'film' ? (
+                video.channel.channel_name
+              ) : (
+                <Link to={NewRoutes.Owner(video.channel.channel_id, video.kind)}>
+                  {video.channel.channel_name}
+                </Link>
+              ),
 
             extra: isAdmin && reorder && playlistId && (
               <div className="flex flex-wrap gap-1">

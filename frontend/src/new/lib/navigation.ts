@@ -2,7 +2,7 @@ import { redirect } from 'react-router-dom';
 import NewRoutes from '../routes';
 
 const knownPath =
-  /^\/(?:$|channel\/(?:[\w-]+(?:\/(?:streams\/|shorts\/|podcasts\/|playlist\/|about\/|configuration\/|filter\/|ignored\/)?)?)?$|playlist\/(?:[\w-]+\/?)?$|video\/[\w-]+\/?$|(?:activity|audiobooks|videos|downloads|search|dashboard)\/?$|debug\/issues\/?$|settings\/(?:(?:subscriptions|downloads|filter|ignored|library|system|tasks|info|user|application|scheduling|actions)\/)?$)/;
+  /^\/(?:$|(?:channel|series)\/(?:[\w-]+(?:\.[\w-]+)?(?:\/(?:streams\/|shorts\/|podcasts\/|playlist\/|about\/|configuration\/|filter\/|ignored\/)?)?)?$|playlist\/(?:[\w-]+\/?)?$|video\/[\w-]+(?:\.[\w-]+)?\/?$|(?:activity|audiobooks|films|videos|downloads|search|dashboard)\/?$|debug\/issues\/?$|settings\/(?:(?:subscriptions|downloads|filter|ignored|library|system|tasks|info|user|application|scheduling|actions)\/)?$)/;
 
 /** Accept known new UI routes only, never protocols, traversal or encoded separators. */
 export function safeReturnTo(value: string | null): string {

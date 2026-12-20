@@ -9,6 +9,25 @@ type ChannelsListResponse = {
   config?: ConfigType;
 };
 
+export function channelFilters(
+  kind: string,
+  showSubscribed: boolean | null,
+  followedOnly: boolean,
+  source?: string,
+  q?: string,
+) {
+  const searchParams = new URLSearchParams({ kind });
+
+  if (q) searchParams.set('q', q);
+  if (showSubscribed !== null) {
+    searchParams.append('filter', showSubscribed ? 'subscribed' : 'unsubscribed');
+  }
+  if (followedOnly) searchParams.append('followed', 'true');
+  if (source) searchParams.append('source', source);
+
+  return searchParams;
+}
+
 const loadChannelList = async (
   page: number,
   showSubscribed: boolean | null,
@@ -16,17 +35,10 @@ const loadChannelList = async (
   /** The sort, and the one source whose channels are listed (every source without it). */
   sorting?: { by: 'name' | 'videos' | 'refreshed'; order: 'asc' | 'desc'; source?: string },
   q?: string,
+  kind: 'channel' | 'series' | 'channel,series' = 'channel',
 ) => {
-  const searchParams = new URLSearchParams();
-
-  if (q) searchParams.set('q', q);
+  const searchParams = channelFilters(kind, showSubscribed, followedOnly, sorting?.source, q);
   if (page) searchParams.append('page', page.toString());
-  if (showSubscribed !== null) {
-    searchParams.append('filter', showSubscribed ? 'subscribed' : 'unsubscribed');
-  }
-  if (followedOnly) searchParams.append('followed', 'true');
-  if (sorting?.source) searchParams.append('source', sorting.source);
-
   if (sorting && (sorting.by !== 'name' || sorting.order !== 'asc')) {
     searchParams.set('sort', sorting.by);
     searchParams.set('order', sorting.order);

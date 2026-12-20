@@ -12,6 +12,7 @@ import {
 	type ErrorBody,
 	type FollowAllSummary,
 	type FollowState,
+	type ListQuery,
 	parseChannelKinds,
 	parseListQuery,
 	parseSearchQuery,
@@ -76,21 +77,7 @@ export function channelsRouter({
 					if (error instanceof PageWindowError) return c.json(error.body, 400);
 					throw error;
 				}
-				const subscribed = parsed.value.filter === undefined ? undefined : parsed.value.filter === "subscribed";
-				const { rows, count } = await listChannels(
-					db,
-					{
-						userId,
-						q: query.get("q")?.trim(),
-						followed: parsed.value.followed,
-						subscribed,
-						sort: parsed.value.sort,
-						order: parsed.value.order,
-						source: parsed.value.source,
-						kind: parsed.value.kind,
-					},
-					window,
-				);
+				const { rows, count } = await listChannels(db, channelFilter(userId, query, parsed.value), window);
 				return c.json({
 					data: await channelWires(db, userId, rows),
 					paginate: window.finish(count),
@@ -138,12 +125,15 @@ export function channelsRouter({
 				} satisfies DiscoverList);
 			})
 			.all("/api/channel/discover/", auth, methodNotAllowed("GET, HEAD, OPTIONS"))
-			.get("/api/channel/follow-all/", auth, async (c) =>
-				c.json({ count: await countUnfollowed(db, c.get("userId")) } satisfies FollowAllSummary),
-			)
-			.post("/api/channel/follow-all/", auth, async (c) =>
-				c.json({ count: await followAll(db, c.get("userId")) } satisfies FollowAllSummary),
-			)
+			.on(["GET", "POST"], "/api/channel/follow-all/", auth, async (c) => {
+				const query = QueryDict.fromUrl(c.req.url);
+				const parsed = parseListQuery(query);
+				if (!parsed.ok) return c.json(parsed.errors, 400);
+				const action = c.req.method === "POST" ? followAll : countUnfollowed;
+				return c.json({
+					count: await action(db, channelFilter(c.get("userId"), query, parsed.value)),
+				} satisfies FollowAllSummary);
+			})
 			.all("/api/channel/follow-all/", auth, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
 			// Follows only edit the caller's library; they never subscribe or download.
 			.post(`/api/channel/${ID}/follow/`, auth, async (c) => {
@@ -180,4 +170,13 @@ export function channelsRouter({
 			})
 			.all(`/api/channel/${ID}/nav/`, auth, methodNotAllowed("GET, HEAD, OPTIONS"))
 	);
+}
+
+function channelFilter(userId: number, query: QueryDict, value: ListQuery) {
+	return {
+		...value,
+		userId,
+		q: query.get("q")?.trim(),
+		subscribed: value.filter === undefined ? undefined : value.filter === "subscribed",
+	};
 }

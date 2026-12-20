@@ -4,9 +4,9 @@ import { countOf, plural } from './plural';
 
 const channels = (count: number) => countOf(count, 'channel', 'channels');
 
-export function followAllConfirmation(count: number) {
+export function followAllConfirmation(count: number, series = false) {
   return {
-    title: `Follow ${channels(count)}?`,
+    title: `Follow ${series ? countOf(count, 'series', 'series') : channels(count)}?`,
     description: 'Their videos appear in your library. Nothing is downloaded.',
     actionLabel: 'Follow all',
     variant: 'secondary' as const,

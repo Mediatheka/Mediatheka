@@ -48,7 +48,7 @@ import VideoQueryRedirect from '../components/VideoQueryRedirect';
 import { PlaylistList } from '../components/PlaylistList';
 import { PlayerText } from '../components/PlayerText';
 import { useTaskStore } from '../lib/tasks';
-import NewRoutes from '../routes';
+import NewRoutes, { sectionRedirect } from '../routes';
 import { errorMessage, isoDate } from '../videoMetadata';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
@@ -76,7 +76,11 @@ const assertResponse = (r: { status: number; error?: { error: string } }) => {
 };
 type Channel = NonNullable<ChannelResponse['data']>;
 
-export default function Channel({ preview }: { preview?: { limit: number; id: string } } = {}) {
+const episodeSorts = [['season', 'Season and episode', 'asc'], ...videoSorts] as const;
+export default function Channel({
+  preview,
+  series = false,
+}: { series?: boolean; preview?: { limit: number; id: string } } = {}) {
   const paramsId = useParams().channelId;
   const channelId = preview?.id ?? paramsId ?? '';
   const location = useLocation();
@@ -133,13 +137,14 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   }>();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
-  const videos = useCollection(videoSorts, {
+  const sorts = series ? episodeSorts : videoSorts;
+  const videos = useCollection<'season' | (typeof videoSorts)[number][0]>(sorts, {
     kind: 'videos',
     viewKey: 'view_style_home',
     watched: 'hide_watched_channel',
     types: type === 'podcasts' ? [] : types,
     initialType: type === 'podcasts' ? undefined : type,
-    videoSort: true,
+    videoSort: !series,
   });
   const playlists = useCollection(channelSorts, {
     kind: 'playlists',
@@ -262,29 +267,39 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   };
   const loadError = channelResult?.id === channelId ? channelResult.error : undefined;
   if (!channel) return loadError ? <p role="alert">{loadError}</p> : <p>Loading channel…</p>;
+  const redirect = sectionRedirect(
+    channelId,
+    channel.kind,
+    series,
+    location.pathname.replace(/^\/(channel|series)\/[^/]+/, '') + location.search + location.hash,
+  );
+  if (redirect) return <Navigate to={redirect} replace />;
   const profile = channelProfile(channel);
   const outbound = profile.source.channelUrl(channel);
-  const seasons = episodeGroups(profile.source, videoList.items, videos.state, videoSorts);
+  const seasons = episodeGroups(profile.source, videoList.items, videos.state, sorts);
   const overwrite = async (field: string, value: string | boolean | number | string[] | null) =>
     mutate(() => updateChannelOverwrites(channelId, field, value));
   const tabPath = (name: string) =>
-    name === 'streams'
-      ? NewRoutes.ChannelStream(channelId)
-      : name === 'shorts'
-        ? NewRoutes.ChannelShorts(channelId)
-        : name === 'podcasts'
-          ? NewRoutes.ChannelPodcasts(channelId)
-          : name === 'playlists'
-            ? NewRoutes.ChannelPlaylist(channelId)
-            : name === 'about'
-              ? NewRoutes.ChannelAbout(channelId)
-              : name === 'configuration'
-                ? NewRoutes.ChannelConfiguration(channelId)
-                : name === 'filter'
-                  ? NewRoutes.ChannelFilter(channelId)
-                  : name === 'ignored'
-                    ? NewRoutes.ChannelIgnored(channelId)
-                    : NewRoutes.Channel(channelId);
+    series
+      ? NewRoutes.Show(channelId) +
+        (name === 'videos' ? '' : `/${name === 'playlists' ? 'playlist' : name}/`)
+      : name === 'streams'
+        ? NewRoutes.ChannelStream(channelId)
+        : name === 'shorts'
+          ? NewRoutes.ChannelShorts(channelId)
+          : name === 'podcasts'
+            ? NewRoutes.ChannelPodcasts(channelId)
+            : name === 'playlists'
+              ? NewRoutes.ChannelPlaylist(channelId)
+              : name === 'about'
+                ? NewRoutes.ChannelAbout(channelId)
+                : name === 'configuration'
+                  ? NewRoutes.ChannelConfiguration(channelId)
+                  : name === 'filter'
+                    ? NewRoutes.ChannelFilter(channelId)
+                    : name === 'ignored'
+                      ? NewRoutes.ChannelIgnored(channelId)
+                      : NewRoutes.Channel(channelId);
   const tabs = channelTabs(profile, loaded, admin);
   if (!preview && tab === 'videos' && !videoId && !tabs.includes('videos'))
     return <Navigate to={tabPath(tabs[0])} replace />;
@@ -313,8 +328,10 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
             )}
             {aggs?.id === channelId && aggs.data && (
               <p className="text-sm text-muted-foreground">
-                {countOf(aggs.data.total_items.value, 'video', 'videos')} ·{' '}
-                {aggs.data.total_duration.value_str} · {humanFileSize(aggs.data.total_size.value)}
+                {series
+                  ? countOf(aggs.data.total_items.value, 'episode', 'episodes')
+                  : countOf(aggs.data.total_items.value, 'video', 'videos')}{' '}
+                · {aggs.data.total_duration.value_str} · {humanFileSize(aggs.data.total_size.value)}
               </p>
             )}
           </div>
@@ -377,7 +394,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
         </div>
       </header>
       <nav
-        aria-label="Channel sections"
+        aria-label={series ? 'Series sections' : 'Channel sections'}
         className="flex gap-1 overflow-x-auto border-b text-sm font-medium"
       >
         {tabs
@@ -385,11 +402,13 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
             key: t,
             to: tabPath(t),
             label:
-              t === 'ignored'
-                ? 'Ignored videos'
-                : t === 'configuration'
-                  ? 'Settings'
-                  : t[0].toUpperCase() + t.slice(1),
+              t === 'videos' && series
+                ? 'Episodes'
+                : t === 'ignored'
+                  ? 'Ignored videos'
+                  : t === 'configuration'
+                    ? 'Settings'
+                    : t[0].toUpperCase() + t.slice(1),
             current: tab === t,
           }))
           .map(item => (
@@ -439,7 +458,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
           ) : seasons && !preview ? (
             <>
               <div className="space-y-3">
-                <CollectionToolbar collection={videos} />
+                <CollectionToolbar collection={videos} searchLabel="Search episodes" />
                 {seasons.map(group => (
                   <section key={String(group.season)} className="space-y-2">
                     <h2 className="text-lg font-semibold">{group.label}</h2>
@@ -452,14 +471,26 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
           ) : (
             <>
               <VideoCollection
-                toolbar={<CollectionToolbar collection={videos} previewGrid={Boolean(preview)} />}
+                toolbar={
+                  <CollectionToolbar
+                    collection={videos}
+                    searchLabel={series ? 'Search episodes' : undefined}
+                    previewGrid={Boolean(preview)}
+                  />
+                }
                 key={channelId}
                 videos={preview ? videoList.items.slice(0, preview.limit) : videoList.items}
                 refresh={refresh}
                 view={preview ? 'grid' : videos.view}
+                empty={series ? <p>No episodes found.</p> : undefined}
                 loading={videoList.loading && videoList.items.length === 0}
               />
-              {!preview && <CollectionFooter list={videoList} noun={['video', 'videos']} />}
+              {!preview && (
+                <CollectionFooter
+                  list={videoList}
+                  noun={series ? ['episode', 'episodes'] : ['video', 'videos']}
+                />
+              )}
             </>
           )}
         </>
@@ -650,7 +681,7 @@ function ChannelActions({
               )
                 await mutate(
                   () => deleteChannel(id),
-                  () => navigate(NewRoutes.Channels),
+                  () => navigate(channel.kind === 'series' ? NewRoutes.Series : NewRoutes.Channels),
                 );
             } finally {
               setConfirming(false);

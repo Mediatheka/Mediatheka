@@ -50,31 +50,37 @@ test('bulk channel actions state their consequences and use their own routes', a
     const calls = [];
     globalThis.fetch = async (url, init) => {
       calls.push([
-        new URL(String(url), 'http://localhost').pathname,
+        new URL(String(url), 'http://localhost').pathname +
+          new URL(String(url), 'http://localhost').search,
         init.method ?? 'GET',
         init.body,
       ]);
       return new Response('{}', { status: 200 });
     };
     const api = await server.ssrLoadModule('/src/api/actions/updateAllChannels.ts');
-    await api.loadFollowAll();
-    await api.followAllChannels();
+    const { channelFilters } = await server.ssrLoadModule('/src/api/loader/loadChannelList.ts');
+    const filters = channelFilters('series', null, false, 'ard', 'news').toString();
+    await api.loadFollowAll(filters);
+    await api.followAllChannels(filters);
     await api.loadSubscribeAll();
     await api.subscribeAllChannels();
     assert.deepEqual(
       calls.map(([path, method]) => [path, method]),
       [
-        ['/api/channel/follow-all/', 'GET'],
-        ['/api/channel/follow-all/', 'POST'],
-        ['/api/channel/subscribe-all/', 'GET'],
-        ['/api/channel/subscribe-all/', 'POST'],
+        ['/api/channel/follow-all/?kind=series&q=news&source=ard', 'GET'],
+        ['/api/channel/follow-all/?kind=series&q=news&source=ard', 'POST'],
+        ['/api/channel/subscribe-all/?kind=channel', 'GET'],
+        ['/api/channel/subscribe-all/?kind=channel', 'POST'],
       ],
     );
     assert.ok(calls.every(([, , body]) => !body));
     const page = readFileSync(new URL('../src/new/pages/Channels.tsx', import.meta.url), 'utf8');
     // Subscribe all is admin-only, on the right, in the secondary look; Follow all stays for everyone.
-    assert.match(page, /\{admin && \([\s\S]*?variant="secondary"[\s\S]*?Subscribe all/);
-    assert.ok(page.indexOf('Follow all') < page.indexOf('{admin && ('), 'Follow all comes first');
+    assert.match(page, /\{admin && !series && \([\s\S]*?variant="secondary"[\s\S]*?Subscribe all/);
+    assert.ok(
+      page.indexOf('Follow all') < page.indexOf('{admin && !series && ('),
+      'Follow all comes first',
+    );
   } finally {
     globalThis.fetch = originalFetch;
     globalThis.window = originalWindow;

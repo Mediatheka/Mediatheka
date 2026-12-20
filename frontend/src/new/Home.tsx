@@ -51,7 +51,6 @@ export function Home() {
     viewKey: 'view_style_home',
     watched: 'hide_watched',
     videoSort: true,
-    sources: true,
   });
   const { videoType, status, terms, by, order, source } = collection.state;
   const filtersActive = !!(videoType || status || terms || source);
@@ -63,7 +62,16 @@ export function Home() {
     load: page =>
       source === 'none'
         ? Promise.resolve({ items: [] })
-        : loadVideos({ page, status, type: videoType, q: terms, sort: by, order, source }),
+        : loadVideos({
+            kind: 'video',
+            page,
+            status,
+            type: videoType,
+            q: terms,
+            sort: by,
+            order,
+            source,
+          }),
   });
   // A filtered zero alone cannot tell whether there are any videos in the library.
   const checkLibrary =
@@ -73,7 +81,7 @@ export function Home() {
     query: 'unfiltered-library',
     revision: String(refreshCount),
     enabled: checkLibrary,
-    load: () => loadVideos({ page: 1 }),
+    load: () => loadVideos({ kind: 'video', page: 1 }),
     failure: 'Could not check the library',
   });
   const continueError = continueResult?.revision === refreshCount ? continueResult.error : '';
@@ -82,7 +90,7 @@ export function Home() {
 
   useEffect(() => {
     let active = true;
-    void loadVideos({ watch: 'continue' })
+    void loadVideos({ kind: 'video', watch: 'continue' })
       .then(({ items }) => {
         if (active) setContinueResult({ revision: refreshCount, videos: items });
       })
@@ -220,7 +228,7 @@ export function Home() {
     </div>
   ) : (
     <div className="flex flex-wrap items-center gap-3">
-      <p>Your library is empty.</p>
+      <p>Your video library is empty.</p>
       <Button variant="secondary" asChild>
         <Link to={NewRoutes.Channels}>
           <Users aria-hidden="true" />

@@ -20,7 +20,7 @@ import { channelProfile } from '../lib/sources';
 import { SourceBadges } from './SourceBadges';
 
 export function ChannelsList({
-  channels,
+  channels: items,
   refresh,
   view: override,
 }: {
@@ -30,6 +30,7 @@ export function ChannelsList({
 }) {
   const admin = Boolean(useCanManageApp());
   const preference = useUserConfigStore(state => state.userConfig.view_style_channel);
+  const channels = items.filter(item => item.kind !== 'films');
   const view = override ?? preference;
   const rows = channels.map(channel => (
     <ChannelCard
@@ -78,7 +79,7 @@ function ChannelTable({
   }, [ids]);
   return (
     <ContentTable
-      kind="Channel"
+      kind={channels.every(channel => channel.kind === 'series') ? 'Series' : 'Channel'}
       actionLabel="follow and subscription status"
       rows={channels.map(channel => ({
         ...channelRow(
@@ -86,7 +87,9 @@ function ChannelTable({
           stats[channel.channel_id],
           <ChannelCard view="table" channel={channel} admin={admin} refresh={refresh} />,
         ),
-        link: <Link to={NewRoutes.Channel(channel.channel_id)}>{channel.channel_name}</Link>,
+        link: (
+          <Link to={NewRoutes.Owner(channel.channel_id, channel.kind)}>{channel.channel_name}</Link>
+        ),
       }))}
     />
   );
@@ -192,14 +195,14 @@ function ChannelCard({
       compact={view !== 'grid'}
       media={
         <Link
-          to={NewRoutes.Channel(channel.channel_id)}
+          to={NewRoutes.Owner(channel.channel_id, channel.kind)}
           aria-label={`Open ${channel.channel_name}`}
         >
           <CollectionImage src={channel.channel_thumb_url} compact={view !== 'grid'} avatar />
         </Link>
       }
       title={
-        <Link to={NewRoutes.Channel(channel.channel_id)} title={channel.channel_name}>
+        <Link to={NewRoutes.Owner(channel.channel_id, channel.kind)} title={channel.channel_name}>
           {channel.channel_name}
         </Link>
       }

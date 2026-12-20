@@ -46,6 +46,7 @@ export type WatchStats = {
 export type DownloadHistItem = { date: string; count: number; media_size: number };
 
 export type BiggestChannelItem = {
+	kind?: "series";
 	id: string;
 	name: string;
 	doc_count: number;

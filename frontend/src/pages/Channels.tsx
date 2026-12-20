@@ -14,6 +14,7 @@ type ChannelOverwritesType = {
 };
 
 export type ChannelType = {
+  kind?: 'channel' | 'series' | 'films';
   channel_active: boolean;
   channel_banner_url: string;
   channel_description: string;

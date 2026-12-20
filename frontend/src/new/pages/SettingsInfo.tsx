@@ -157,7 +157,7 @@ export default function SettingsInfo() {
             />
             <Tile label="Media size" value={humanFileSize(Number(video!.media_size))} />
             <Tile
-              label="Channels"
+              label="Channels and series"
               value={number.format(Number(data.channel.doc_count))}
               detail={`${number.format(Number(data.channel.subscribed_true))} subscribed`}
             />
@@ -209,11 +209,11 @@ export default function SettingsInfo() {
             </Section>
           </div>
           <Section
-            title="Channels"
+            title="Channels and series"
             action={
               <ToggleGroup
                 type="single"
-                aria-label="Order channels by"
+                aria-label="Order channels and series by"
                 value={sort}
                 onValueChange={value => {
                   if (!value) return;
@@ -234,8 +234,11 @@ export default function SettingsInfo() {
               rows={data.channels.rows.map(row => ({
                 key: String(row.id),
                 label: (
-                  <Link className="hover:underline" to={NewRoutes.Channel(String(row.id))}>
-                    {String(row.name)}
+                  <Link
+                    className="hover:underline"
+                    to={NewRoutes.Owner(String(row.id), String(row.kind))}
+                  >
+                    {String(row.name)} — {row.kind === 'series' ? 'Series' : 'Channel'}
                   </Link>
                 ),
                 value: Number(row[sort]),

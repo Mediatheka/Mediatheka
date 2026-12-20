@@ -143,10 +143,9 @@ test('a ZDF show displays as a show of its source and can be subscribed, its bro
     assert.doesNotMatch(html, /youtube\.com|ardmediathek/);
     // The standard rendition gets no badge.
     assert.doesNotMatch(html, />Standard</);
-    // A film under the broadcaster offers the follow instead.
     const film = details(zdfFilm());
-    assert.match(film, />Follow</);
-    assert.doesNotMatch(film, /Subscribe/);
+    assert.match(film, /Broadcaster · ZDF/);
+    assert.doesNotMatch(film, />Follow<|Subscribe|href="\/channel\//);
   });
 });
 

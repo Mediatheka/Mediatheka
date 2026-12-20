@@ -91,6 +91,7 @@ export type SubtitleResult = {
 	title: string;
 	subtitle_channel: string;
 	subtitle_channel_id: string;
+	kind?: "series" | "films";
 	_index: "subtitle";
 	_score: number;
 };
@@ -139,6 +140,7 @@ export async function searchSubtitles(
 			.select({
 				fragment: subtitleFragment,
 				title: video.title,
+				kind: channel.kind,
 				channelName: channel.name,
 				channelId: video.channelId,
 				rank: sql<number>`${rank}`.as("rank"),
@@ -166,7 +168,7 @@ export async function searchSubtitles(
 		rows = await read(undefined, order);
 	}
 	const highlight = terms ? new RegExp(htmlEscape(terms).replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), "giu") : undefined;
-	return rows.map(({ fragment, title, channelName, channelId, rank: value }) => {
+	return rows.map(({ fragment, title, kind, channelName, channelId, rank: value }) => {
 		let line = htmlEscape(fragment.text);
 		if (highlight) line = line.replace(highlight, (match) => `<span class="settings-current">${match}</span>`);
 		return {
@@ -180,6 +182,7 @@ export async function searchSubtitles(
 			title,
 			subtitle_channel: channelName,
 			subtitle_channel_id: channelId,
+			...(kind !== "channel" && { kind }),
 			_index: "subtitle",
 			_score: Number(value) || 1,
 		};

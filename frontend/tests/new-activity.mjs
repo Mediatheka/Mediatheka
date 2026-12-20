@@ -222,8 +222,8 @@ test('the page shows History, Now and Queue in that order, for administrators on
         order,
       );
       assert.match(html, /History<span[^>]*text-destructive[^>]*> · 2 errors<\/span>/);
-      // Header: Add to queue opens a dialog, then the two primary actions. Fast add is gone.
-      assert.match(html, /Add to queue[\s\S]*Check subscriptions now[\s\S]*Start download/);
+      assert.doesNotMatch(html, /Add to queue/);
+      assert.match(html, /Check subscriptions now[\s\S]*Start download/);
       assert.doesNotMatch(html, /Fast add/);
       // The queue lists tasks; a download run's videos open inside it.
       assert.match(html, /Loading queue…/);
@@ -829,7 +829,7 @@ test('administrators retry a failed run from History', async () => {
 
 test('the add to queue dialog sends links with Re-download and Download right away', async () => {
   await withServer(async (_, load) => {
-    const { AddToQueueForm } = await load('/src/new/pages/Activity.tsx');
+    const { AddToQueueForm } = await load('/src/new/components/AddMedia.tsx');
     const { queueRequest, libraryKind } = await load('/src/new/lib/download.ts');
     const film = 'https://youtu.be/abcdefghijk';
     const series = 'https://www.youtube.com/playlist?list=PL1234567890123456';

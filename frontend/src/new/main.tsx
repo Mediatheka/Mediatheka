@@ -5,9 +5,6 @@ import '@fontsource/roboto/600.css';
 import '@fontsource/roboto/700.css';
 import {
   Video as VideoIcon,
-  Tv,
-  Film,
-  Clapperboard,
   ListVideo,
   Activity as ActivityIcon,
   Settings as SettingsIcon,
@@ -23,13 +20,14 @@ import {
   createBrowserRouter,
   RouterProvider,
   Outlet,
-  NavLink,
   Navigate,
   Link,
   redirect,
   useLocation,
   type LoaderFunctionArgs,
 } from 'react-router-dom';
+import useIsAdmin from '../functions/useIsAdmin';
+import { AddMedia } from './components/AddMedia';
 import loadAuth from '../api/loader/loadAuth';
 import loadUserConfig from '../api/loader/loadUserConfig';
 import loadUserAccount from '../api/loader/loadUserAccount';
@@ -50,7 +48,7 @@ import { legacySettingsPath } from './lib/settingsTopics';
 import { startTaskPolling } from './lib/tasks';
 import { ActivityIndicator } from './components/ActivityIndicator';
 import { ExtensionIndicator } from './components/ExtensionIndicator';
-import SettingsNav from './components/SettingsNav';
+import SettingsNav, { SectionNav } from './components/SettingsNav';
 import { SearchSpotlight } from './components/SearchSpotlight';
 import { Button } from './ui/button';
 import {
@@ -70,6 +68,7 @@ import Channel from './pages/Channel';
 import Playlists from './pages/Playlists';
 import Playlist from './pages/Playlist';
 import Search from './pages/Search';
+import Podcasts from './pages/Podcasts';
 import Activity from './pages/Activity';
 import Audiobooks from './pages/Audiobooks';
 import { AudiobookPlayer } from './components/AudiobookPlayer';
@@ -143,7 +142,20 @@ function HeaderAction({ label, children }: { label: string; children: ReactEleme
   );
 }
 
+const videoTabs = [
+  { label: 'Library', href: NewRoutes.Videos },
+  { label: 'Channels', href: NewRoutes.Channels },
+  { label: 'Series', href: NewRoutes.Series },
+  { label: 'Films', href: NewRoutes.Films },
+];
+const audioTabs = [
+  { label: 'Library', href: NewRoutes.Audio },
+  { label: 'Audiobooks', href: NewRoutes.Audiobooks },
+  { label: 'Podcasts', href: NewRoutes.Podcasts },
+];
+
 function App() {
+  const admin = useIsAdmin();
   const canManageApp = useCanManageApp();
   const location = useLocation();
   const [error, setError] = useState('');
@@ -151,39 +163,43 @@ function App() {
   const [menuOpen, setMenuOpen] = useState(false);
   const theme = useThemeStore(state => state.theme);
   useEffect(() => (canManageApp ? startTaskPolling() : undefined), [canManageApp]);
-  const audiobooks = useAudiobooksFeature(state => state.enabled);
+  const audiobooks = useAudiobooksFeature(state => state.enabled !== false);
   useEffect(() => {
-    // Without an answer the entry stays hidden; the page itself still says when the feature is off.
+    // Only an explicit off setting hides Audio. Its pages handle their own load errors.
     loadAudiobooksFeature().catch(() => {});
   }, []);
   const nextTheme = theme === 'system' ? 'light' : theme === 'light' ? 'dark' : 'system';
   const ThemeIcon = { system: Monitor, light: Sun, dark: Moon }[theme];
   const themeLabel = `Theme: ${theme}. Switch to ${nextTheme}`;
+  const path = location.pathname.replace(/\/?$/, '/');
+  const audio = path.startsWith(NewRoutes.Audiobooks);
+  const bookOpen = audio && new URLSearchParams(location.search).has('book');
+  const video = path.startsWith('/video/') || videoTabs.some(tab => path.startsWith(tab.href));
   const links = [
-    { label: 'Videos', href: NewRoutes.Videos, icon: VideoIcon },
-    { label: 'Channels', href: NewRoutes.Channels, icon: Tv },
-    { label: 'Series', href: NewRoutes.Series, icon: Clapperboard },
-    { label: 'Films', href: NewRoutes.Films, icon: Film },
-    { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
+    { label: 'Video', href: NewRoutes.Videos, icon: VideoIcon, active: video },
     ...(audiobooks
-      ? [{ label: 'Audiobooks', href: NewRoutes.Audiobooks, icon: BookHeadphones }]
+      ? [{ label: 'Audio', href: NewRoutes.Audio, icon: BookHeadphones, active: audio }]
       : []),
+    { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
     ...(canManageApp ? [{ label: 'Activity', href: NewRoutes.Activity, icon: ActivityIcon }] : []),
     { label: 'Settings', href: NewRoutes.Settings, icon: SettingsIcon },
   ];
-  const navigation = links.map(({ label, href, icon: Icon }) => (
-    <NavLink
-      key={href}
-      to={href}
-      onClick={() => setMenuOpen(false)}
-      className={({ isActive }) =>
-        `inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive ? 'bg-secondary text-secondary-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`
-      }
-    >
-      <Icon className="size-4" aria-hidden="true" />
-      {label}
-    </NavLink>
-  ));
+  const navigation = links.map(link => {
+    const { label, href, icon: Icon } = link;
+    const isActive = 'active' in link ? link.active : path.startsWith(href);
+    return (
+      <Link
+        aria-current={isActive ? (path === href && !bookOpen ? 'page' : 'true') : undefined}
+        key={href}
+        to={href}
+        onClick={() => setMenuOpen(false)}
+        className={`inline-flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium focus-visible:outline-2 focus-visible:outline-ring ${isActive ? 'bg-secondary text-secondary-foreground' : 'hover:bg-accent hover:text-accent-foreground'}`}
+      >
+        <Icon className="size-4" aria-hidden="true" />
+        {label}
+      </Link>
+    );
+  });
   async function logout() {
     setLoggingOut(true);
     setError('');
@@ -236,6 +252,14 @@ function App() {
             </Sheet>
           </div>
           <div className="ml-auto flex flex-wrap items-center gap-1">
+            {(canManageApp || admin) && (
+              <AddMedia
+                key={path}
+                audio={audio}
+                video={Boolean(canManageApp)}
+                books={Boolean(admin && audiobooks)}
+              />
+            )}
             <SearchSpotlight />
             {canManageApp && <ActivityIndicator />}
             {/* Unmounting removes the extension's meta element as soon as sign-out starts. */}
@@ -267,9 +291,11 @@ function App() {
         </div>
       </header>
       {location.pathname.startsWith(NewRoutes.Settings) && <SettingsNav />}
+      {videoTabs.some(tab => path === tab.href) && <SectionNav label="Video" links={videoTabs} />}
+      {audio && audiobooks && <SectionNav detail={bookOpen} label="Audio" links={audioTabs} />}
       <main id="main" className="mx-auto max-w-screen-2xl space-y-4 p-4">
         {error && <p role="alert">{error}</p>}
-        <Outlet />
+        {audio && !audiobooks ? <Audiobooks /> : <Outlet />}
       </main>
       <AudiobookPlayer />
     </>
@@ -331,6 +357,11 @@ const router = createBrowserRouter([
           { path: 'playlist/:playlistId', element: <Playlist /> },
           { path: 'search', element: <Search /> },
           { path: 'activity', element: <Activity /> },
+          { path: 'audiobooks/library', element: <Audiobooks /> },
+          {
+            path: 'audiobooks/podcasts',
+            element: <Podcasts />,
+          },
           { path: 'audiobooks', element: <Audiobooks /> },
           ...['downloads', 'settings/tasks'].map(path => ({
             path,

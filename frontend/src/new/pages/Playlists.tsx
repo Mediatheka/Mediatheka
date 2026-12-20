@@ -1,12 +1,12 @@
+import { useMediaAdded } from '../lib/mediaAdded';
 import { useCollection } from '../lib/useCollection';
 import { playlistSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
-import { BellPlus, Plus } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { useState } from 'react';
 import { assertResponse } from '../videoMetadata';
 import loadPlaylistList from '../../api/loader/loadPlaylistList';
 import type { PlaylistType } from '../../api/loader/loadPlaylistById';
-import updateBulkPlaylistSubscriptions from '../../api/actions/updateBulkPlaylistSubscriptions';
 import createCustomPlaylist from '../../api/actions/createCustomPlaylist';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { AdminFormDialog } from '../components/AdminFormDialog';
@@ -22,6 +22,7 @@ export default function Playlists({ preview }: { preview?: { limit: number } } =
   const revision = manualRevision + useTaskStore(state => state.finished);
   const [notice, setNotice] = useState('');
   const refresh = () => setRevision(value => value + 1);
+  useMediaAdded(kind => kind === 'playlists' && refresh());
   const collection = useCollection(playlistSorts, {
     kind: 'playlists',
     viewKey: 'view_style_playlist',
@@ -53,42 +54,22 @@ export default function Playlists({ preview }: { preview?: { limit: number } } =
       {!preview && <title>Mediatheka | Playlists</title>}
       <ContentHeading title="Playlists" count={list.total}>
         {isAdmin && (
-          <>
-            <AdminFormDialog
-              trigger="Add playlists"
-              icon={BellPlus}
-              title="Add playlists"
-              description="One YouTube playlist ID or URL per line."
-              label="Playlist IDs or URLs"
-              placeholder="https://www.youtube.com/playlist?list=…"
-              submit="Subscribe"
-              pendingSubmit="Subscribing…"
-              failure="Could not subscribe to the playlists"
-              multiline
-              onSubmit={async ids => {
-                setNotice('');
-                assertResponse(await updateBulkPlaylistSubscriptions(ids, true));
-                setNotice('Subscribing in the background.');
-                refresh();
-              }}
-            />
-            <AdminFormDialog
-              trigger="New playlist"
-              icon={Plus}
-              title="New playlist"
-              description="Create a custom playlist and add videos to it from their pages."
-              label="Playlist name"
-              submit="Create"
-              pendingSubmit="Creating…"
-              failure="Could not create the playlist"
-              onSubmit={async playlistName => {
-                setNotice('');
-                assertResponse(await createCustomPlaylist(playlistName));
-                setNotice(`Created ${playlistName}.`);
-                refresh();
-              }}
-            />
-          </>
+          <AdminFormDialog
+            trigger="New playlist"
+            icon={Plus}
+            title="New playlist"
+            description="Create a custom playlist and add videos to it from their pages."
+            label="Playlist name"
+            submit="Create"
+            pendingSubmit="Creating…"
+            failure="Could not create the playlist"
+            onSubmit={async playlistName => {
+              setNotice('');
+              assertResponse(await createCustomPlaylist(playlistName));
+              setNotice(`Created ${playlistName}.`);
+              refresh();
+            }}
+          />
         )}
       </ContentHeading>
       {notice && <p role="status">{notice}</p>}

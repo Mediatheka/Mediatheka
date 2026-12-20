@@ -1,11 +1,13 @@
+import { hasAppHistory } from '../lib/navigation';
+import { useMediaAdded } from '../lib/mediaAdded';
 import { progressValues } from '../lib/collectionQuery';
 import { useCollection } from '../lib/useCollection';
 import { BookRows } from '../components/BookRows';
 import { bookSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
-import { CircleCheck, ListVideo, Plus, RotateCcw } from 'lucide-react';
+import { CircleCheck, ListVideo, RotateCcw } from 'lucide-react';
 import { useState, type ReactNode } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { AddSheet } from '../components/AudiobookAdd';
 import { useLibrary } from '../lib/useLibrary';
@@ -225,23 +227,26 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
   const enabled = useAudiobooksFeature(state => state.enabled);
   const featureError = useAudiobooksFeature(state => state.error);
   const listened = useAudiobookPlayer(state => state.saved);
-  const { library, continuing, error, reload } = useLibrary(enabled, listened);
+  const { library, error, reload } = useLibrary(enabled, listened);
+  useMediaAdded(kind => kind === 'audiobook' && reload());
   // The open book is in the address, so the player bar can link back to it.
   const [params, setParams] = useSearchParams();
+  const location = useLocation();
+  const navigate = useNavigate();
   const openId = preview ? undefined : Number(params.get('book')) || undefined;
-  const setOpenId = (id: number | undefined) =>
-    setParams(
-      previous => {
-        const next = new URLSearchParams(previous);
-        next.delete('add');
-        if (id) next.set('book', String(id));
-        else next.delete('book');
-        return next;
-      },
-      { replace: true },
-    );
-  // Links handed over in the address (the extension's "Add audiobook") open the add sheet, looked up.
-  const handedLinks = admin && !preview ? (params.get('add') ?? '') : '';
+  // The extension hands over non-empty links to look up in the add sheet.
+  const handedLinks = admin && !preview ? params.get('add') : null;
+  const setOpenId = (id: number | undefined) => {
+    if (!id && hasAppHistory()) {
+      void navigate(-1);
+      return;
+    }
+    const next = new URLSearchParams(params);
+    next.delete('add');
+    if (id) next.set('book', String(id));
+    else next.delete('book');
+    setParams(next, { replace: !id || Boolean(handedLinks) });
+  };
   const [playError, setPlayError] = useState('');
   const resume = (book: BookSummary) => {
     setPlayError('');
@@ -253,7 +258,7 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
   const sorting = collection.state;
   const view = preview ? 'grid' : collection.view;
   const included = progressValues(sorting.status);
-  const [adding, setAdding] = useState(false);
+
   if (enabled === false) return <TurnedOff admin={admin} />;
   if (enabled !== true) return <FeatureUnknown error={featureError} />;
   const books = library?.books ?? [];
@@ -262,17 +267,13 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
     { filter: 'all', sort: sorting.by, query: sorting.terms },
   );
   if (sorting.order !== bookSorts.find(([key]) => key === sorting.by)?.[2]) shown.reverse();
-  const open = books.find(book => book.id === openId);
+  const title =
+    location.pathname.replace(/\/?$/, '/') === NewRoutes.Audio ? 'Audio Library' : 'Audiobooks';
+  const open = !handedLinks && books.find(book => book.id === openId);
   return (
     <div className="space-y-4">
-      {!preview && <title>Mediatheka | Audiobooks</title>}
-      <ContentHeading title="Audiobooks" count={library ? shown.length : undefined}>
-        {admin && (
-          <Button onClick={() => setAdding(true)}>
-            <Plus aria-hidden="true" /> Add audiobook
-          </Button>
-        )}
-      </ContentHeading>
+      {!preview && <title>{'Mediatheka | ' + title}</title>}
+      <ContentHeading title={title} count={library ? shown.length : undefined} />
       {library && !library.available && (
         <p role="alert" className="text-sm text-destructive">
           The audiobooks folder cannot be used{library.reason && `: ${library.reason}`}. Books can
@@ -297,20 +298,9 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
           {playError}
         </p>
       )}
-      {library && !preview && (
-        <ContinueListening
-          books={continuing}
-          onOpen={book => setOpenId(book.id)}
-          onResume={resume}
-        />
-      )}
       {library && (
         <section className="space-y-4" aria-labelledby="audiobook-library">
-          {/* Laid out as the Videos page's Library: heading, then filters on the left and sort on the right. */}
-          <h2
-            id="audiobook-library"
-            className={!preview && continuing.length ? 'text-xl font-semibold' : 'sr-only'}
-          >
+          <h2 id="audiobook-library" className="sr-only">
             Library
           </h2>
           <CollectionToolbar collection={collection} previewGrid={Boolean(preview)} />
@@ -346,15 +336,15 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
           onChanged={reload}
         />
       )}
-      {(adding || handedLinks.trim() !== '') && (
+      {handedLinks && (
         <AddSheet
-          initialLinks={adding ? '' : handedLinks}
+          initialLinks={handedLinks}
           onClose={() => {
-            setAdding(false);
-            if (handedLinks) setParams({}, { replace: true });
+            const next = new URLSearchParams(params);
+            next.delete('add');
+            setParams(next, { replace: true });
           }}
           onCreated={book => {
-            setAdding(false);
             reload();
             setOpenId(book.id);
           }}

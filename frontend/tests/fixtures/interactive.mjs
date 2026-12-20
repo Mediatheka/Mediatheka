@@ -143,7 +143,7 @@ const extensions = ['.ts', '.tsx', '/index.ts', '/index.tsx', ''];
  * extension) stubs names; ui/* are primitives, lucide-react icons, react this stand-in. Modules loaded through one
  * loader share their instances.
  */
-export function loader(stubs = {}) {
+export function loader(stubs = {}, transform = source => source) {
   const src = fileURLToPath(new URL('../../src/', import.meta.url));
   const cache = new Map();
   const bare = {
@@ -157,7 +157,7 @@ export function loader(stubs = {}) {
     if (cache.has(file)) return cache.get(file).exports;
     const module = { exports: {} };
     cache.set(file, module);
-    const output = ts.transpileModule(readFileSync(file, 'utf8'), {
+    const output = ts.transpileModule(transform(readFileSync(file, 'utf8'), file), {
       fileName: file,
       compilerOptions: {
         module: ts.ModuleKind.CommonJS,
@@ -172,6 +172,8 @@ export function loader(stubs = {}) {
       require: name => resolveImport(name, dirname(file)),
       URL,
       URLSearchParams,
+      localStorage: { getItem: () => null },
+      AbortController,
       setTimeout,
       clearTimeout,
       setImmediate,

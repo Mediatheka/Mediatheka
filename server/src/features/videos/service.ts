@@ -1,5 +1,5 @@
 import { unlink } from "node:fs/promises";
-import { and, asc, desc, eq, exists, inArray, ne, not, type SQL, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, inArray, ne, not, or, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
 import { videoStatus } from "../../shared/db/collection.ts";
@@ -202,7 +202,7 @@ export async function listVideos(
 ): Promise<{ records: VideoRecord[]; count: number }> {
 	const { db } = executor;
 	const none = { records: [], count: 0 };
-	const conditions: SQL[] = [];
+	const conditions: (SQL | undefined)[] = [];
 	let order: SQL[] = [desc(video.published), asc(video.id)];
 	if (query.q) conditions.push(webMatch([video.title, video.description], query.q));
 	if (query.status)
@@ -264,12 +264,16 @@ export async function listVideos(
 			if (!detection) throw new InvalidVideoType(`"${query.type}" is not a valid choice.`);
 			conditions.push(eq(video.podcast, true));
 		} else {
-			if (query.type === "none") return none;
-			const selected = query.type.split(",");
+			if (query.type === "none" && !query.type_scope) return none;
+			const selected = query.type === "none" ? [] : query.type.split(",");
 			if (!selected.every((value) => VIDEO_TYPES.some((type) => type === value)))
 				throw new InvalidVideoType(`"${query.type}" is not a valid choice.`);
-			conditions.push(inArray(video.videoType, selected));
-			if (detection) conditions.push(eq(video.podcast, false));
+			const matches = and(inArray(video.videoType, selected), detection ? eq(video.podcast, false) : undefined);
+			// A mixed Library only filters channel uploads. Owner kind is independent of the stored video type.
+			if (query.type_scope === "channel") {
+				const others = db.select({ id: channel.id }).from(channel).where(ne(channel.kind, "channel"));
+				conditions.push(or(matches, inArray(video.channelId, others)));
+			} else conditions.push(matches);
 		}
 	}
 	if (query.height) {

@@ -154,7 +154,10 @@ export function SearchSpotlight() {
         variant="ghost"
         aria-label="Search"
         aria-keyshortcuts={mac ? 'Meta+K /' : 'Control+K /'}
-        onClick={() => setGlobalOpen(true)}
+        onClick={event => {
+          useCollectionSearch.setState({ trigger: event.currentTarget });
+          setGlobalOpen(true);
+        }}
         className="text-muted-foreground"
       >
         <SearchIcon aria-hidden="true" />

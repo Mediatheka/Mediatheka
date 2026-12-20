@@ -112,6 +112,7 @@ export type ListQuery = {
 	playlist_sort?: Sort | "title" | "position";
 	order?: "asc" | "desc";
 	type?: string;
+	type_scope?: "channel";
 	height?: number;
 	/** Not in Django: only the videos of these sources (?source=ard or ?source=ard,zdf); every source without it. */
 	source?: string[];
@@ -144,6 +145,7 @@ const QUERY_FIELDS = {
 	sort: choiceField([...SORTS, "season"] as const, { allowNull: false }),
 	playlist_sort: choiceField([...SORTS, "title", "position"] as const, { allowNull: false }),
 	order: choiceField(["asc", "desc"] as const, { allowNull: false }),
+	type_scope: choiceField(["channel"] as const, { allowNull: false }),
 	type: choiceField(LIST_TYPES, { allowNull: false }),
 	page: integerField({ allowNull: false }),
 	height: integerField({ allowNull: false }),

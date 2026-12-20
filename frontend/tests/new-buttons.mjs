@@ -197,17 +197,8 @@ test('toggles keep one variant in both states; primary actions stay primary', ()
     ['components/VideoActions.tsx', 'Download file'],
   ])
     assert.equal(button(file, text).attrs.variant, '"default"', file + ': ' + text);
-  // Add to queue opens its dialog with a secondary button; the dialog's submit is its main action.
-  const queue = all.filter(
-    entry => entry.file === 'pages/Activity.tsx' && entry.text === 'Add to queue',
-  );
-  assert.deepEqual(
-    queue.map(entry => [entry.attrs.variant, entry.attrs.type]),
-    [
-      ['"default"', '"submit"'],
-      ['"secondary"', undefined],
-    ],
-  );
+  assert.equal(button('components/AddMedia.tsx', 'Add media').attrs.variant, '"secondary"');
+  assert.equal(button('components/AddMedia.tsx', "'Add to queue'").attrs.variant, '"default"');
   const autoplay = button('pages/Video.tsx', "'Turn off autoplay'");
   assert.equal(autoplay.attrs.variant, '"default"');
   assert.match(autoplay.attrs['aria-pressed'], /autoplayPlaylist ===/);

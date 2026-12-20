@@ -156,11 +156,12 @@ try {
   // All channels: Filter.
   await page.goto(`${url}/settings/filter/`);
   const topics = page.getByRole('navigation', { name: 'Settings' });
+  await topics.waitFor();
   assert.deepEqual(await topics.getByRole('link').allTextContents(), [
+    'System',
     'Downloads',
     'Filter',
     'Ignored videos',
-    'System',
     'System information',
   ]);
   await page.getByRole('heading', { name: 'Global title filter', exact: true }).waitFor();

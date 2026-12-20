@@ -151,7 +151,7 @@ test('a ZDF show displays as a show of its source and can be subscribed, its bro
 
 test('the add dialogs take ZDF links, which the server parses as it does the others', async () => {
   await withServer(async load => {
-    const { AddToQueueForm } = await load('/src/new/pages/Activity.tsx');
+    const { AddToQueueForm } = await load('/src/new/components/AddMedia.tsx');
     const { queueRequest } = await load('/src/new/lib/download.ts');
     const html = renderToStaticMarkup(
       createElement(AddToQueueForm, { pending: false, onSubmit: async () => true }),

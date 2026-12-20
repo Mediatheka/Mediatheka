@@ -34,6 +34,8 @@ const NewRoutes = {
   ChannelIgnored: (id: string) => `/channel/${segment(id)}/ignored/`,
   Playlists: '/playlist/',
   Playlist: (id: string) => `/playlist/${segment(id)}`,
+  Audio: '/audiobooks/library/',
+  Podcasts: '/audiobooks/podcasts/',
   Audiobooks: '/audiobooks/',
   Activity: '/activity/',
   ActivityByChannelId: (id: string) => `/activity/?channel=${segment(id)}`,

@@ -24,12 +24,13 @@ try {
   bookmark.searchParams.set('videoId', snapshot.videos[0].youtube_id);
   bookmark.searchParams.set('t', '00:00:02.500');
   await page.goto(bookmark.href);
-  await page.getByRole('region', { name: 'Inline video player' }).waitFor();
-  assert.equal(page.url(), bookmark.href);
-  await page.getByRole('button', { name: 'Close player' }).click();
-  await page.waitForURL(
-    url => url.pathname !== bookmark.pathname && !url.searchParams.has('videoId'),
-  );
+  await page.waitForURL(url => url.pathname === `/video/${snapshot.videos[0].youtube_id}`);
+  const destination = new URL(page.url());
+  assert.equal(destination.searchParams.get('t'), bookmark.searchParams.get('t'));
+  assert.ok(!destination.searchParams.has('videoId'));
+  await page.getByRole('region', { name: 'Video player' }).waitFor();
+  await page.getByRole('button', { name: 'Back', exact: true }).click();
+  await page.waitForURL(`${origin}/videos/`);
 
   await page.goto(`${channelUrl}configuration/`);
   const channelApi = `${origin}/api/channel/${channelId}/`;
@@ -37,29 +38,31 @@ try {
   const saving = new Promise(resolve => {
     release = resolve;
   });
+  let reset;
   await page.route(channelApi, async route => {
-    if (route.request().method() === 'POST') await saving;
+    if (route.request().method() === 'POST') {
+      reset = route.request().postDataJSON();
+      await saving;
+    }
     await route.continue();
   });
-  const [reset] = await Promise.all([
-    page.waitForRequest(request => request.method() === 'POST' && request.url() === channelApi),
-    page.getByRole('button', { name: 'Reset playlist indexing override' }).click(),
-  ]);
-  assert.deepEqual(reset.postDataJSON(), { channel_overwrites: { index_playlists: null } });
+  const indexing = page.getByRole('combobox', { name: 'Playlist indexing', exact: true });
   const controls = ['Videos', 'Shorts', 'Live streams', 'Video quality', 'SponsorBlock'].map(name =>
     page.getByRole('combobox', { name, exact: true }),
   );
   try {
+    assert.equal(await indexing.inputValue(), 'false');
+    await indexing.selectOption({ label: 'Use global setting' });
+    await page.waitForFunction(() => document.querySelector('#channel-sponsorblock:disabled'));
     for (const control of controls) assert.ok(await control.isDisabled());
   } finally {
     release();
   }
-  await page.waitForFunction(
-    () => !document.querySelector('#channel-sponsorblock')?.matches(':disabled'),
-  );
+  await page.waitForFunction(() => document.querySelector('#channel-sponsorblock:enabled'));
+  assert.deepEqual(reset, { channel_overwrites: { index_playlists: null } });
   for (const control of controls) assert.ok(await control.isEnabled());
   console.log(
-    'Bookmarked channel video playback, close navigation and legacy playlist reset passed.',
+    'Bookmarked channel video playback, Back navigation and playlist indexing reset passed.',
   );
 } finally {
   await browser?.close();

@@ -1,10 +1,10 @@
+import { useMediaAdded } from '../lib/mediaAdded';
 import { useCollection } from '../lib/useCollection';
 import { channelSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
 import { UserPlus, BellPlus } from 'lucide-react';
 import { useState } from 'react';
 import loadChannelList, { channelFilters } from '../../api/loader/loadChannelList';
-import updateBulkChannelSubscriptions from '../../api/actions/updateBulkChannelSubscriptions';
 import {
   followAllChannels,
   loadFollowAll,
@@ -19,13 +19,11 @@ import { ChannelsList } from '../components/ChannelsList';
 import { useConfirm } from '../components/useConfirm';
 import { followAllConfirmation, subscribeAllConfirmation } from '../lib/bulkChannels';
 import { useTaskStore } from '../lib/tasks';
-import { AdminFormDialog } from '../components/AdminFormDialog';
 import CollectionToolbar from '../components/CollectionToolbar';
 import CollectionFooter from '../components/CollectionFooter';
 import { usePagedList } from '../lib/usePagedList';
 import type { ChannelType } from '../../pages/Channels';
 import { errorMessage } from '../videoMetadata';
-import { linkExamples, linkHelp } from '../lib/sources';
 
 type ChannelRecord = ChannelType;
 const assertResponse = (r: { status: number; error?: { error: string } }) => {
@@ -76,13 +74,7 @@ export default function Channels({
     },
   });
   const refresh = () => setCount(n => n + 1);
-
-  const subscribeMany = async (ids: string) => {
-    setNotice('');
-    assertResponse(await updateBulkChannelSubscriptions(ids, true));
-    setNotice('Subscribing in the background.');
-    refresh();
-  };
+  useMediaAdded(kind => kind === 'channels' && refresh());
 
   const bulk = async (run: () => Promise<string | undefined>, failure: string) => {
     if (pending) return;
@@ -154,29 +146,14 @@ export default function Channels({
           </details>
         )}
         {admin && !series && (
-          <>
-            <AdminFormDialog
-              trigger="Add channels"
-              icon={BellPlus}
-              title="Add channels"
-              description={linkHelp.channels}
-              label="Channel IDs, URLs, or video URLs"
-              placeholder={linkExamples.channel.join('\n')}
-              submit="Subscribe"
-              pendingSubmit="Subscribing…"
-              failure="Could not subscribe"
-              multiline
-              onSubmit={subscribeMany}
-            />
-            <Button
-              variant="secondary"
-              disabled={pending || filtered}
-              onClick={() => void subscribeAll()}
-            >
-              <BellPlus aria-hidden="true" />
-              Subscribe all
-            </Button>
-          </>
+          <Button
+            variant="secondary"
+            disabled={pending || filtered}
+            onClick={() => void subscribeAll()}
+          >
+            <BellPlus aria-hidden="true" />
+            Subscribe all
+          </Button>
         )}
       </ContentHeading>
       {error && <p role="alert">{error}</p>}

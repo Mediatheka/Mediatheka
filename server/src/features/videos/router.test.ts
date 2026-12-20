@@ -311,6 +311,22 @@ describe("watched state per account", () => {
 });
 
 describe("playback progress", () => {
+	it("limits the mixed Library type filter to channel videos", async () => {
+		const { db } = h.database;
+		const series = `UC${"s".repeat(22)}`;
+		const [owner] = await db.select().from(channel).where(eq(channel.id, CH_A));
+		if (!owner) throw new Error("Missing test channel");
+		await db.insert(channel).values({ ...owner, id: series, kind: "series" });
+		await db.update(channel).set({ kind: "films" }).where(eq(channel.id, CH_B));
+		await db.update(video).set({ channelId: series, videoType: "streams" }).where(eq(video.id, VID_A2));
+		await db.update(video).set({ videoType: "shorts" }).where(eq(video.id, VID_B));
+		await h.addUser("viewer", { follows: [CH_A, series] });
+		const list = (query: string) => h.as("viewer", `/api/video/?${query}`).then(listed);
+		expect(await list("type=videos")).toEqual(new Set([VID_A]));
+		expect(await list("type=videos&type_scope=channel")).toEqual(new Set([VID_A, VID_A2, VID_B]));
+		expect(await list("type=none&type_scope=channel")).toEqual(new Set([VID_A2, VID_B]));
+	});
+
 	it("includes unfollowed films in fresh arrivals and only the viewer's started films in Continue", async () => {
 		await h.database.db.update(channel).set({ kind: "films" }).where(eq(channel.id, CH_B));
 		await h.database.db.update(video).set({ downloadedAt: new Date() }).where(eq(video.id, VID_B));

@@ -1,4 +1,5 @@
-import { CirclePause, CirclePlay, RotateCcw } from 'lucide-react';
+import { hasAppHistory } from '../lib/navigation';
+import { ArrowLeft, CirclePause, CirclePlay, RotateCcw } from 'lucide-react';
 import { Collection } from '../components/Collection';
 import VideoCard from '../components/VideoCard';
 import { useEffect, useState } from 'react';
@@ -79,8 +80,22 @@ export default function Video() {
   }, [autoplayPlaylist]);
 
   const current = video?.youtube_id === videoId ? video : undefined;
+  const tab =
+    current?.kind === 'film'
+      ? Routes.Films
+      : current?.kind === 'episode'
+        ? Routes.Series
+        : Routes.Videos;
   return (
     <div className="mx-auto w-full max-w-7xl space-y-4 sm:space-y-6 sm:p-4 md:p-6">
+      <Button
+        variant="secondary"
+        disabled={!current && !errors.video && !hasAppHistory()}
+        onClick={() => (hasAppHistory() ? navigate(-1) : navigate(tab, { replace: true }))}
+      >
+        <ArrowLeft aria-hidden="true" />
+        Back
+      </Button>
       {Object.entries(errors).map(([key, error]) => (
         <div key={key} role="alert" className="rounded-lg border border-destructive p-4">
           <p>

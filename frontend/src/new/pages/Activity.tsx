@@ -1,10 +1,11 @@
+import { Empty } from '../components/Empty';
+import { useMediaAdded } from '../lib/mediaAdded';
 import {
   RotateCcw,
   BellRing,
   DownloadIcon,
   ChevronUp,
   ChevronDown,
-  ListPlus,
   X,
   History as HistoryIcon,
   CalendarCog,
@@ -12,24 +13,11 @@ import {
 import NewRoutes from '../routes';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
-import updateDownloadQueue from '../../api/actions/updateDownloadQueue';
 import updateTaskByName from '../../api/actions/updateTaskByName';
 import useCanManageApp from '../../functions/useCanManageApp';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { Button } from '../ui/button';
-import { Input } from '../ui/input';
-import { Textarea } from '../ui/textarea';
-import { Checkbox } from '../ui/checkbox';
 import { Card } from '../ui/card';
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-  DialogTrigger,
-} from '../ui/dialog';
 import {
   Sheet,
   SheetContent,
@@ -38,13 +26,7 @@ import {
   SheetTitle,
   SheetTrigger,
 } from '../ui/sheet';
-import {
-  type LibraryAdd,
-  libraryKind,
-  pollWhileActive,
-  queueRequest,
-  runDownloadTask,
-} from '../lib/download';
+import { pollWhileActive, runDownloadTask } from '../lib/download';
 import { requestJson, settingsError } from '../lib/settings';
 import {
   isDownloadRun,
@@ -74,7 +56,6 @@ import { useTaskStop } from '../lib/useTaskStop';
 import { TaskItem } from '../components/TaskItem';
 import { dismissTaskError, useTaskStore, type Task } from '../lib/tasks';
 import { countOf } from '../lib/plural';
-import { linkExamples, linkHelp } from '../lib/sources';
 
 const number = new Intl.NumberFormat();
 // Links into the old queue filter, such as a channel's pending downloads, open the first download run.
@@ -86,10 +67,6 @@ function List({ children }: { children: ReactNode }) {
 
 function Row({ children }: { children: ReactNode }) {
   return <div className="px-4 py-2">{children}</div>;
-}
-
-function Empty({ children }: { children: ReactNode }) {
-  return <p className="px-4 py-2 text-sm text-muted-foreground">{children}</p>;
 }
 
 /** A finished run in its full form; a folded row lists its earlier runs inside. */
@@ -758,170 +735,6 @@ function firstDownloadRun(runs?: TaskRuns): string | undefined {
   return run?.task_id ?? runs.scheduled?.find(item => item.videos?.total)?.task_id;
 }
 
-/** The Add to queue form inside its dialog. */
-/** @public Loaded by new-activity.mjs through SSR. */
-export function AddToQueueForm({
-  pending,
-  onSubmit,
-}: {
-  pending: boolean;
-  onSubmit: (request: ReturnType<typeof queueRequest>) => Promise<boolean>;
-}) {
-  const [text, setText] = useState('');
-  const [force, setForce] = useState(false);
-  const [autostart, setAutostart] = useState(false);
-  const [asLibrary, setAsLibrary] = useState(false);
-  const [title, setTitle] = useState('');
-  const [number, setNumber] = useState('');
-  const kind = libraryKind(text);
-  const series = kind === 'series';
-  return (
-    <form
-      className="space-y-4"
-      onSubmit={event => {
-        event.preventDefault();
-        if (!text.trim()) return;
-        const library: LibraryAdd | undefined =
-          asLibrary && kind
-            ? {
-                kind,
-                ...(title.trim() ? { title: title.trim() } : {}),
-                ...(number ? (series ? { season: Number(number) } : { year: Number(number) }) : {}),
-              }
-            : undefined;
-        void onSubmit(queueRequest(text, force, autostart, library)).then(success => {
-          if (success) {
-            setText('');
-            setAsLibrary(false);
-          }
-        });
-      }}
-    >
-      <Textarea
-        aria-label="Video, channel, or playlist URLs"
-        placeholder={linkExamples.video.join('\n')}
-        value={text}
-        onChange={event => {
-          setText(event.target.value);
-          setTitle('');
-          setNumber('');
-          setAsLibrary(false);
-        }}
-      />
-      {kind && (
-        <label className="flex items-center gap-2 text-sm">
-          <Checkbox checked={asLibrary} onCheckedChange={value => setAsLibrary(value === true)} />
-          {series ? 'Add as series' : 'Add as film'}
-        </label>
-      )}
-      {kind && asLibrary && (
-        <div className="grid gap-3 text-sm">
-          <label>
-            {series ? 'Series title' : 'Film title'}
-            <Input
-              name="title"
-              value={title}
-              onChange={event => setTitle(event.target.value)}
-              maxLength={300}
-              placeholder={series ? 'Playlist title' : 'Video title'}
-            />
-          </label>
-          <label>
-            {series ? 'Season number' : 'Year'}
-            <Input
-              name="number"
-              value={number}
-              onChange={event => setNumber(event.target.value)}
-              type="number"
-              min={series ? 0 : 1000}
-              max={9999}
-              placeholder={series ? 'First episode’s publication year' : 'Publication year'}
-            />
-          </label>
-        </div>
-      )}
-      <div className="flex flex-wrap gap-4 text-sm">
-        {(
-          [
-            ['Re-download', force, setForce],
-            ['Download right away', autostart, setAutostart],
-          ] as const
-        ).map(([label, value, setter]) => (
-          <label key={label} className="flex items-center gap-2">
-            <Checkbox checked={value} onCheckedChange={checked => setter(checked === true)} />
-            {label}
-          </label>
-        ))}
-      </div>
-      <DialogFooter>
-        <Button type="submit" variant="default" disabled={pending || !text.trim()}>
-          <ListPlus aria-hidden="true" />
-          Add to queue
-        </Button>
-      </DialogFooter>
-    </form>
-  );
-}
-
-function AddToQueue({
-  pending,
-  error,
-  onSubmit,
-}: {
-  pending: boolean;
-  error: string;
-  onSubmit: (
-    request: ReturnType<typeof queueRequest>,
-    report: (message: string) => void,
-  ) => Promise<boolean>;
-}) {
-  const [report, setReport] = useState('');
-  const [open, setOpen] = useState(false);
-  return (
-    <Dialog
-      open={open}
-      onOpenChange={next => {
-        setReport('');
-        setOpen(next);
-      }}
-    >
-      <DialogTrigger asChild>
-        <Button variant="secondary">
-          <ListPlus aria-hidden="true" />
-          Add to queue
-        </Button>
-      </DialogTrigger>
-      <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
-        <DialogHeader>
-          <DialogTitle>Add to queue</DialogTitle>
-          <DialogDescription>{linkHelp.queue}</DialogDescription>
-        </DialogHeader>
-        {error && (
-          <p role="alert" className="text-sm text-destructive">
-            {error}
-          </p>
-        )}
-        {report ? (
-          <p role="status">{report}</p>
-        ) : (
-          <AddToQueueForm
-            pending={pending}
-            onSubmit={async request => {
-              let reported = false;
-              const success = await onSubmit(request, message => {
-                reported = true;
-                setReport(message);
-              });
-              if (success && !reported) setOpen(false);
-              return success;
-            }}
-          />
-        )}
-      </DialogContent>
-    </Dialog>
-  );
-}
-
 function ActivityPage() {
   const canDismiss = Boolean(useIsAdmin());
   const errors = useTaskStore(state => state.errors);
@@ -929,6 +742,7 @@ function ActivityPage() {
   const [runs, setRuns] = useState<TaskRuns>();
   const [runsError, setRunsError] = useState('');
   const [revision, setRevision] = useState(0);
+  useMediaAdded(() => setRevision(value => value + 1));
   const [pending, setPending] = useState(false);
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
@@ -953,28 +767,19 @@ function ActivityPage() {
       ),
     [revision],
   );
-  const action = async (
-    run: () => Promise<unknown>,
-    message: string,
-    report?: (message: string) => void,
-  ): Promise<boolean> => {
+  const action = async (run: () => Promise<unknown>, message: string): Promise<boolean> => {
     if (pending) return false;
     setPending(true);
     setError('');
     setNotice('');
     try {
-      const result = (await run()) as {
-        data?: { library_message?: string };
-        status?: number;
-        error?: { error: string };
-      };
+      const result = (await run()) as { status?: number; error?: { error: string } };
       if (
         result?.error ||
         (result?.status !== undefined && (result.status < 200 || result.status >= 300))
       )
         throw new Error(result.error?.error ?? `Request failed (${result.status})`);
-      if (report && result?.data?.library_message) report(result.data.library_message);
-      else setNotice(message);
+      setNotice(message);
       setRevision(value => value + 1);
       return true;
     } catch (caught) {
@@ -990,13 +795,6 @@ function ActivityPage() {
         <title>Mediatheka | Activity</title>
         <h1 className="text-lg font-semibold">Activity</h1>
         <div className="flex flex-wrap gap-2">
-          <AddToQueue
-            pending={pending}
-            error={error}
-            onSubmit={(request, report) =>
-              action(() => updateDownloadQueue(request), 'Queue updated', report)
-            }
-          />
           <Button
             variant="default"
             disabled={pending}

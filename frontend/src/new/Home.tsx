@@ -2,7 +2,7 @@ import { useCollection } from './lib/useCollection';
 import { videoSorts } from './lib/pageSort';
 import { ContentHeading } from './components/ContentHeading';
 import { RotateCcw, FilterX, Users, Undo2 } from 'lucide-react';
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useLayoutEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import type { VideoType } from '../pages/Home';
 import loadVideoById from '../api/loader/loadVideoById';
@@ -10,33 +10,24 @@ import updateWatchedState from '../api/actions/updateWatchedState';
 import updateVideoProgressById from '../api/actions/updateVideoProgressById';
 import updateUserConfig from '../api/actions/updateUserConfig';
 import { useUserConfigStore } from '../stores/UserConfigStore';
-import { Collection } from './components/Collection';
-import VideoCard from './components/VideoCard';
-import { VideoCollection, VideoCollectionSkeleton } from './components/VideoCollection';
+import { VideoCollection } from './components/VideoCollection';
 import VideoQueryRedirect from './components/VideoQueryRedirect';
 import { Button } from './ui/button';
 import CollectionToolbar from './components/CollectionToolbar';
 import CollectionFooter from './components/CollectionFooter';
 import { usePagedList } from './lib/usePagedList';
 import { loadVideos } from './lib/videoList';
-import { errorMessage, assertResponse } from './videoMetadata';
-import { Alert, AlertTitle } from './ui/alert';
+import { assertResponse } from './videoMetadata';
 import NewRoutes from './routes';
 
 type HiddenVideo = {
   video: VideoType;
-  source: 'library' | 'continue';
   trigger: Element | null;
 };
 
 export function Home() {
   const { setUserConfig } = useUserConfigStore();
   const [refreshCount, setRefreshCount] = useState(0);
-  const [continueResult, setContinueResult] = useState<{
-    revision: number;
-    videos: VideoType[];
-    error?: string;
-  }>();
   const [hiddenVideo, setHiddenVideo] = useState<HiddenVideo>();
   const [restoredTitle, setRestoredTitle] = useState('');
   const [undoing, setUndoing] = useState(false);
@@ -50,6 +41,7 @@ export function Home() {
     kind: 'videos',
     viewKey: 'view_style_home',
     watched: 'hide_watched',
+    sources: true,
     videoSort: true,
   });
   const { videoType, status, terms, by, order, source } = collection.state;
@@ -60,13 +52,13 @@ export function Home() {
     revision: String(refreshCount),
     failure: 'Could not load library videos',
     load: page =>
-      source === 'none'
+      source === 'none' || status === 'none'
         ? Promise.resolve({ items: [] })
         : loadVideos({
-            kind: 'video',
             page,
             status,
             type: videoType,
+            channelTypesOnly: true,
             q: terms,
             sort: by,
             order,
@@ -81,33 +73,12 @@ export function Home() {
     query: 'unfiltered-library',
     revision: String(refreshCount),
     enabled: checkLibrary,
-    load: () => loadVideos({ kind: 'video', page: 1 }),
+    load: () => loadVideos({ page: 1 }),
     failure: 'Could not check the library',
   });
-  const continueError = continueResult?.revision === refreshCount ? continueResult.error : '';
-  const [continueRetry, setContinueRetry] = useState(0);
   const refresh = useCallback(() => setRefreshCount(count => count + 1), []);
 
-  useEffect(() => {
-    let active = true;
-    void loadVideos({ kind: 'video', watch: 'continue' })
-      .then(({ items }) => {
-        if (active) setContinueResult({ revision: refreshCount, videos: items });
-      })
-      .catch(caught => {
-        if (active)
-          setContinueResult(previous => ({
-            revision: refreshCount,
-            videos: previous?.videos ?? [],
-            error: errorMessage(caught, 'Could not load Continue Watching'),
-          }));
-      });
-    return () => {
-      active = false;
-    };
-  }, [refreshCount, continueRetry]);
-
-  const refreshVideo = async (video: VideoType, source: HiddenVideo['source']) => {
+  const refreshVideo = async (video: VideoType) => {
     const activeElement = document.activeElement;
     const trigger = activeElement?.closest('li, [data-slot="card"]') ? activeElement : null;
     const hideWatched = () => !!status && status !== 'finished';
@@ -117,7 +88,7 @@ export function Home() {
         const response = await loadVideoById(video.youtube_id);
         assertResponse(response);
         if (response.data?.player?.watched && hideWatched()) {
-          setHiddenVideo({ video, source, trigger });
+          setHiddenVideo({ video, trigger });
           setRestoredTitle('');
           setUndoError('');
         }
@@ -128,14 +99,11 @@ export function Home() {
     refresh();
   };
 
-  const continuingVideos = continueResult?.videos ?? [];
   const canUndo =
     hiddenVideo &&
     (undoing ||
       Boolean(undoError) ||
-      !(hiddenVideo.source === 'library' ? library.items : continuingVideos).some(
-        video => video.youtube_id === hiddenVideo.video.youtube_id,
-      ));
+      !library.items.some(video => video.youtube_id === hiddenVideo.video.youtube_id));
 
   useLayoutEffect(() => {
     if (
@@ -177,13 +145,21 @@ export function Home() {
     setResetting(true);
     setResetError('');
     try {
-      const { hide_watched, vid_type_filter } = useUserConfigStore.getState().userConfig;
-      const response = await updateUserConfig({ hide_watched: null, vid_type_filter: null });
+      const { hide_watched, vid_type_filter, sort_by, sort_order } =
+        useUserConfigStore.getState().userConfig;
+      const response = await updateUserConfig({
+        hide_watched: null,
+        vid_type_filter: null,
+        sort_by: 'published',
+        sort_order: 'desc',
+      });
       assertResponse(response);
       if (!response.data) throw new Error('Configuration response missing');
       const latest = useUserConfigStore.getState().userConfig;
       setUserConfig({
         ...latest,
+        sort_by: latest.sort_by === sort_by ? response.data.sort_by : latest.sort_by,
+        sort_order: latest.sort_order === sort_order ? response.data.sort_order : latest.sort_order,
         hide_watched:
           latest.hide_watched === hide_watched ? response.data.hide_watched : latest.hide_watched,
         vid_type_filter:
@@ -240,8 +216,8 @@ export function Home() {
 
   return (
     <div className="space-y-4">
-      <title>Mediatheka | Videos</title>
-      <ContentHeading title="Videos" count={library.total} />
+      <title>Mediatheka | Video Library</title>
+      <ContentHeading title="Video Library" count={library.total} />
       <VideoQueryRedirect />
       {library.invalidPage && <p role="alert">Invalid page. Showing the first page.</p>}
       <div className={canUndo || restoredTitle ? 'space-y-2' : 'sr-only'}>
@@ -270,45 +246,12 @@ export function Home() {
         )}
         {undoError && <p role="alert">{undoError}</p>}
       </div>
-      {!continueResult && library.loading && !library.items.length && (
-        <VideoCollectionSkeleton view="grid" count={2} label="Loading Continue Watching…" />
-      )}
-      {continueError && (
-        <div className="flex items-center gap-3">
-          <Alert variant="destructive">
-            <AlertTitle>{continueError}</AlertTitle>
-          </Alert>
-          <Button variant="default" onClick={() => setContinueRetry(count => count + 1)}>
-            <RotateCcw aria-hidden="true" />
-            Retry
-          </Button>
-        </div>
-      )}
-      {continuingVideos.length > 0 && (
-        <section aria-labelledby="continue-watching-heading" className="space-y-3">
-          <h2 id="continue-watching-heading" className="text-xl font-semibold">
-            Continue watching
-          </h2>
-          {/* Always cards: the Library view setting does not apply here. */}
-          <Collection grid singleRow>
-            {continuingVideos.map(video => (
-              <VideoCard
-                key={video.youtube_id}
-                video={video}
-                refresh={() => void refreshVideo(video, 'continue')}
-              />
-            ))}
-          </Collection>
-        </section>
-      )}
       <section aria-labelledby="library-heading" className="space-y-4">
         <h2
           ref={libraryHeading}
           id="library-heading"
           tabIndex={-1}
-          className={
-            continuingVideos.length ? 'text-xl font-semibold' : 'sr-only focus:not-sr-only'
-          }
+          className="sr-only focus:not-sr-only"
         >
           Library
         </h2>
@@ -321,7 +264,7 @@ export function Home() {
           view={collection.view}
           videos={library.items}
           refresh={refresh}
-          onVideoRefresh={video => void refreshVideo(video, 'library')}
+          onVideoRefresh={video => void refreshVideo(video)}
           loading={library.loading || (checkLibrary && unfiltered.loading)}
           sort={{ by, order }}
           empty={empty}

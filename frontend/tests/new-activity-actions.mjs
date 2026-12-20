@@ -54,6 +54,7 @@ function page({
     },
     'react-router-dom': {
       useSearchParams: () => [new URLSearchParams(), () => {}],
+      useNavigate: () => () => {},
       useLocation: () => ({ pathname: '/activity/' }),
       Link: ({ children }) => children,
     },
@@ -73,13 +74,13 @@ test('Add to queue opens its dialog, sends both options, keeps the dialog open o
       return answer;
     },
   });
-  const { default: Activity } = get('new/pages/Activity.tsx');
-  const view = mount(() => jsxRuntime.jsx(Activity, {}));
+  const { AddMedia } = get('new/components/AddMedia.tsx');
+  const view = mount(() => jsxRuntime.jsx(AddMedia, {}));
   const dialog = () => find(view.render(), node => node.type === 'DialogContent')[0];
   assert.equal(dialog(), undefined);
   find(
     view.render(),
-    node => node.type === 'DialogTrigger' && text(node) === 'Add to queue',
+    node => node.type === 'DialogTrigger' && text(node).trim() === 'Add media',
   )[0].props.onClick();
   assert.match(text(dialog()), /Paste links or IDs of videos, channels or playlists/);
   const submit = () => buttons(dialog(), 'Add to queue')[0];
@@ -117,7 +118,7 @@ test('Add to queue opens its dialog, sends both options, keeps the dialog open o
   assert.deepEqual(calls, [request, request]);
   find(
     view.render(),
-    node => node.type === 'DialogTrigger' && text(node) === 'Add to queue',
+    node => node.type === 'DialogTrigger' && text(node).trim() === 'Add media',
   )[0].props.onClick();
   find(dialog(), node => node.type === 'Textarea')[0].props.onChange({
     target: { value: 'https://youtu.be/abcdefghijk' },
@@ -312,7 +313,7 @@ test('Library copies are opt-in and submit edited details for one YouTube link',
     ['series', 'https://www.youtube.com/playlist?list=PL1234567890123456', '3', { season: 3 }],
     ['film', 'https://youtu.be/abcdefghijk', '1999', { year: 1999 }],
   ]) {
-    const { AddToQueueForm } = page()('new/pages/Activity.tsx');
+    const { AddToQueueForm } = page()('new/components/AddMedia.tsx');
     const calls = [];
     const view = mount(() =>
       jsxRuntime.jsx(AddToQueueForm, {

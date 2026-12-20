@@ -56,7 +56,7 @@ async function asAdmin(load, admin = true) {
 
 test('the add dialogs take ARD links and name both sources', async () => {
   await withServer(async load => {
-    const { AddToQueueForm } = await load('/src/new/pages/Activity.tsx');
+    const { AddToQueueForm } = await load('/src/new/components/AddMedia.tsx');
     const { queueRequest } = await load('/src/new/lib/download.ts');
     const { linkExamples, linkHelp } = await load('/src/new/lib/sources.ts');
     const html = renderToStaticMarkup(

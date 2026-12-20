@@ -144,6 +144,7 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     assert.match(loading, /\d{4}-\d{2}-\d{2}/);
     assert.match(loading, /role="status"[^>]*>Loading the archive…/);
     assert.match(loading, /Loading Continue watching…/);
+    assert.doesNotMatch(loading, /Continue listening/);
     assert.doesNotMatch(loading, /Fresh arrivals|Your channels|From the vault|Your archive/);
 
     const stats = (await server.ssrLoadModule('/src/new/lib/start.ts')).validateStart(raw);
@@ -195,4 +196,47 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     await server.close();
     globalThis.window = previous;
   }
+});
+
+test('Start requests Continue listening only after a positive feature answer', async () => {
+  const { loader, mount, jsxRuntime, react, text } = await import('./fixtures/interactive.mjs');
+  const answer = Promise.withResolvers();
+  let requests = 0;
+  const get = loader({
+    react: { ...react, useEffect: effect => effect() },
+    'react-router-dom': { useNavigate: () => () => {} },
+    'functions/APIClient': {
+      default: async path => {
+        if (path === '/api/health/features/') return answer.promise;
+        if (path === '/api/audiobooks/continue/') requests++;
+        return new Promise(() => {});
+      },
+    },
+    'api/loader/loadChannelList': { default: () => new Promise(() => {}) },
+    'new/lib/videoList': { loadVideos: () => new Promise(() => {}) },
+    'new/lib/buttonSize': { useMobile: () => false },
+    'new/lib/audiobookPlayer': { useAudiobookPlayer: () => 0 },
+    'new/components/VideoCard': {},
+    'new/components/VideoCollection': {},
+    'new/components/Collection': {},
+    'new/pages/Audiobooks': { ContinueListening: 'ContinueListening' },
+  });
+  const { Start } = get('new/pages/Start.tsx');
+  const { loadAudiobooksFeature, useAudiobooksFeature } = get('new/lib/audiobooks.ts');
+  const view = mount(() => jsxRuntime.jsx(Start, {}));
+  const silent = () => {
+    assert.doesNotMatch(text(view.render()), /Continue listening|Audiobooks are turned off/);
+    assert.equal(requests, 0);
+  };
+  const pending = loadAudiobooksFeature();
+  silent();
+  answer.resolve({ status: 500 });
+  await pending;
+  assert.ok(useAudiobooksFeature.getState().error);
+  silent();
+  useAudiobooksFeature.setState({ enabled: false, error: '' });
+  silent();
+  useAudiobooksFeature.setState({ enabled: true });
+  assert.match(text(view.render()), /Loading Continue listening/);
+  assert.equal(requests, 1);
 });

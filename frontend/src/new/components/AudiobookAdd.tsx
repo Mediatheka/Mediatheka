@@ -147,11 +147,6 @@ export function AddSheet({
   /** Links to look up as the sheet opens. */
   initialLinks?: string;
 }) {
-  const { links, setLinks, look, proposal, version, row } = useLookup(
-    'Look up',
-    undefined,
-    initialLinks,
-  );
   return (
     <Sheet open onOpenChange={open => !open && onClose()}>
       <SheetContent side="right" className="w-full overflow-y-auto sm:max-w-2xl">
@@ -162,42 +157,59 @@ export function AddSheet({
             the audio is downloaded.
           </SheetDescription>
         </SheetHeader>
-        <div className="space-y-6 px-4 pb-6">
-          <form
-            className="space-y-2"
-            onSubmit={event => {
-              event.preventDefault();
-              void look();
-            }}
-          >
-            <Textarea
-              rows={5}
-              aria-label="YouTube links"
-              placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.youtube.com/watch?v=…'}
-              value={links}
-              onChange={event => setLinks(event.target.value)}
-            />
-            <Button
-              type="submit"
-              variant={proposal ? 'secondary' : 'default'}
-              disabled={!links.trim() || row.state.phase === 'saving'}
-            >
-              <Search aria-hidden="true" /> Look up
-            </Button>
-            {row.state.phase === 'saving' && (
-              <p role="status" className="text-sm text-muted-foreground">
-                Asking YouTube…
-              </p>
-            )}
-            {row.state.phase === 'error' && (
-              <p role="alert" className="text-sm text-destructive">
-                {row.state.message}
-              </p>
-            )}
-          </form>
-          {proposal && <ProposalForm key={version} proposal={proposal} onCreated={onCreated} />}
-        </div>
+        <AudiobookAddForm initialLinks={initialLinks} onCreated={onCreated} />
       </SheetContent>
     </Sheet>
+  );
+}
+
+export function AudiobookAddForm({
+  initialLinks = '',
+  onCreated,
+}: {
+  initialLinks?: string;
+  onCreated: (book: BookDetail) => void;
+}) {
+  const { links, setLinks, look, proposal, version, row } = useLookup(
+    'Look up',
+    undefined,
+    initialLinks,
+  );
+  return (
+    <div className="space-y-6 px-4 pb-6">
+      <form
+        className="space-y-2"
+        onSubmit={event => {
+          event.preventDefault();
+          void look();
+        }}
+      >
+        <Textarea
+          rows={5}
+          aria-label="YouTube links"
+          placeholder={'https://www.youtube.com/watch?v=…\nhttps://www.youtube.com/watch?v=…'}
+          value={links}
+          onChange={event => setLinks(event.target.value)}
+        />
+        <Button
+          type="submit"
+          variant={proposal ? 'secondary' : 'default'}
+          disabled={!links.trim() || row.state.phase === 'saving'}
+        >
+          <Search aria-hidden="true" /> Look up
+        </Button>
+        {row.state.phase === 'saving' && (
+          <p role="status" className="text-sm text-muted-foreground">
+            Asking YouTube…
+          </p>
+        )}
+        {row.state.phase === 'error' && (
+          <p role="alert" className="text-sm text-destructive">
+            {row.state.message}
+          </p>
+        )}
+      </form>
+      {proposal && <ProposalForm key={version} proposal={proposal} onCreated={onCreated} />}
+    </div>
   );
 }

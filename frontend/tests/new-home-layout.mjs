@@ -8,6 +8,7 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter } from 'react-router-dom';
 import { createServer } from 'vite';
+import { create, flush, jsxRuntime, loader, mount, react, text } from './fixtures/interactive.mjs';
 import { previewData } from './fixtures/preview-data.mjs';
 
 test('Home renders its loading state and Library table without backend writes', async t => {
@@ -151,4 +152,93 @@ test('Home renders its loading state and Library table without backend writes', 
     await server?.close();
     await rm(cacheDir, { recursive: true, force: true });
   }
+});
+
+test('only Start requests and renders Continue watching; Library requests every kind with saved sort and channel-only types', async () => {
+  const effects = [];
+  const requests = [];
+  const videos = [
+    { kind: 'video', title: 'Channel video' },
+    { kind: 'episode', title: 'Episode' },
+    { kind: 'film', title: 'Film' },
+  ];
+  const useUserConfigStore = create(() => ({
+    userConfig: {
+      view_style_home: 'grid',
+      page_size: 24,
+      vid_type_filter: 'videos',
+      sort_by: 'duration',
+      sort_order: 'asc',
+    },
+  }));
+  const get = loader({
+    react: { ...react, useEffect: effect => effects.push(effect), useEffectEvent: fn => fn },
+    'react-router-dom': {
+      useSearchParams: () => [new URLSearchParams()],
+      useLocation: () => ({ key: 'initial' }),
+      useNavigate: () => () => {},
+      Link: 'a',
+    },
+    'stores/UserConfigStore': {
+      useUserConfigStore,
+    },
+    'functions/APIClient': {
+      default: async url => {
+        const { pathname, searchParams } = new URL(url, 'https://example.com');
+        if (pathname !== '/api/video/') return { status: 200, data: { data: [] } };
+        requests.push(searchParams);
+        return {
+          status: 200,
+          data: {
+            data:
+              searchParams.has('watch') || searchParams.get('sort') === 'downloaded'
+                ? searchParams.get('watch') === 'continue'
+                  ? [videos[0]]
+                  : []
+                : videos,
+          },
+        };
+      },
+    },
+    'new/components/VideoCollection': {
+      VideoCollection: ({ videos }) => videos.map(v => v.title),
+      VideoCollectionSkeleton: ({ label }) => label,
+    },
+    'new/components/CollectionToolbar': { default: () => null },
+    'new/components/Collection': { Collection: ({ children }) => children },
+    'new/components/VideoCard': { default: ({ video }) => video.title },
+    'new/lib/buttonSize': { useMobile: () => false },
+    'new/lib/audiobooks': { useAudiobooksFeature: () => false },
+    'new/lib/audiobookPlayer': { useAudiobookPlayer: () => 0 },
+    'new/lib/settings': { requestJson: () => new Promise(() => {}) },
+    'new/pages/Audiobooks': { ContinueListening: () => null },
+  });
+  async function loadPage(Page) {
+    effects.length = 0;
+    requests.length = 0;
+    const view = mount(() => jsxRuntime.jsx(Page, {}));
+    const initial = text(view.render());
+    for (const effect of effects) effect();
+    await flush();
+    return [initial, text(view.render())];
+  }
+  const [loading, library] = await loadPage(get('new/Home.tsx').Home);
+  assert.doesNotMatch(loading + library, /Continue watching/i);
+  assert.match(library, /Channel videoEpisodeFilm/);
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].has('watch'), false);
+  assert.equal(requests[0].has('kind'), false);
+  assert.equal(requests[0].get('type'), 'videos');
+  assert.equal(requests[0].get('type_scope'), 'channel');
+  assert.equal(requests[0].get('sort'), 'duration');
+  assert.equal(requests[0].get('order'), 'asc');
+
+  useUserConfigStore.setState({ userConfig: { view_style_home: 'grid', page_size: 24 } });
+  await loadPage(get('new/Home.tsx').Home);
+  assert.equal(requests[0].get('sort'), 'published');
+  assert.equal(requests[0].get('order'), 'desc');
+  const [initial, start] = await loadPage(get('new/pages/Start.tsx').Start);
+  assert.match(initial, /Loading Continue watching/);
+  assert.match(start, /Continue watchingChannel video/);
+  assert.equal(requests.filter(params => params.get('watch') === 'continue').length, 1);
 });

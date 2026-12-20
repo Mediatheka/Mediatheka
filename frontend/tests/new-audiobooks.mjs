@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { runInNewContext } from 'node:vm';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter } from 'react-router-dom';
+import { MemoryRouter, createMemoryRouter } from 'react-router-dom';
 import ts from 'typescript';
 import { createServer } from 'vite';
 
@@ -459,7 +459,7 @@ test('the library grid shows cover, title, people, series and status', async () 
     const admin = renderToStaticMarkup(
       createElement(MemoryRouter, {}, createElement(page.default)),
     );
-    assert.match(admin, /<svg[^>]*lucide-plus[^>]*>[\s\S]*Add audiobook/);
+    assert.doesNotMatch(admin, /Add audiobook/);
   } finally {
     await server.close();
     globalThis.window = previous;
@@ -901,14 +901,13 @@ test('the library is read again 5 s after the last answer, never cutting a slow 
             busy: audiobooks.busy,
             loadLibrary: signal =>
               new Promise((resolve, reject) => requests.push({ signal, resolve, reject })),
-            loadContinue: async () => continuing,
           },
           './settings': settings,
         })[name],
     },
   );
   let listened = 0;
-  let continuing = [];
+
   const render = async () => {
     index = 0;
     pendingEffects = [];
@@ -953,14 +952,17 @@ test('the library is read again 5 s after the last answer, never cutting a slow 
   await render();
   assert.equal(live().length, 0);
   assert.equal((await render()).library.books[0].status, 'ready');
-  // Saved progress reads the library and Continue listening again.
-  continuing = [book(1, { progress: { listened: 60, finished: false } })];
+  // Saved progress reads the library again.
+
   listened = 1;
   await render();
   assert.equal(requests.length, 4);
-  requests[3].resolve({ ...downloading, books: [book(1)] });
+  requests[3].resolve({
+    ...downloading,
+    books: [book(1, { progress: { listened: 60, finished: false } })],
+  });
   await render();
-  assert.equal((await render()).continuing[0].progress.listened, 60);
+  assert.equal((await render()).library.books[0].progress.listened, 60);
 });
 
 test('a connection test answered after the address changed is dropped', async () => {
@@ -1663,4 +1665,75 @@ test('the player bar keeps a seek made while a part loads, and goes on playing a
   assert.deepEqual(saves.at(-1), { youtube_id: 'bbbbbbbbbbb', position: 42 });
   audio().props.onLoadedMetadata({ currentTarget: element });
   assert.deepEqual(played, [130, 0]);
+});
+
+test('audio items keep the originating list and filters', async () => {
+  const { create, find, jsxRuntime, loader, mount, react } =
+    await import('./fixtures/interactive.mjs');
+  for (const path of ['/audiobooks/library/', '/audiobooks/']) {
+    const router = createMemoryRouter([{ path: '*', element: null }], {
+      initialEntries: [path + '?view=list'],
+    });
+    const location = () => router.state.location;
+    let historyAvailable = true;
+    const get = loader({
+      'new/lib/navigation': { hasAppHistory: () => historyAvailable },
+      react: { ...react, useEffectEvent: fn => fn },
+      'react-router-dom': {
+        useLocation: location,
+        useNavigate: () => router.navigate,
+        useSearchParams: () => {
+          const params = new URLSearchParams(location().search);
+          return [
+            params,
+            (update, options) =>
+              router.navigate(
+                { search: (typeof update === 'function' ? update(params) : update).toString() },
+                options,
+              ),
+          ];
+        },
+      },
+      'functions/useIsAdmin': { default: () => true },
+      'functions/APIClient': { default: () => {} },
+      'stores/UserConfigStore': { useUserConfigStore: create(() => ({ userConfig: {} })) },
+      'new/lib/audiobookPlayer': { useAudiobookPlayer: () => 0 },
+      'new/lib/settings': {},
+      'new/lib/useLibrary': {
+        useLibrary: () => ({
+          library: {
+            available: true,
+            books: [{ id: 7, title: 'Book', status: 'ready', progress: null }],
+          },
+          continuing: [],
+        }),
+      },
+      'new/components/BookRows': { BookRows: 'BookRows' },
+      'new/components/AudiobookSheet': { BookSheet: 'BookSheet' },
+      'new/components/AudiobookAdd': { AddSheet: 'AddSheet' },
+      'new/components/CollectionToolbar': { default: () => null },
+      'new/components/Collection': {},
+    });
+    get('new/lib/audiobooks.ts').useAudiobooksFeature.setState({ enabled: true });
+    const { default: Audiobooks } = get('new/pages/Audiobooks.tsx');
+
+    const view = mount(() => [jsxRuntime.jsx(Audiobooks, {})]);
+    const node = type => find(view.render(), item => item.type === type)[0];
+    node('BookRows').props.onOpen({ id: 7 });
+    assert.equal(location().pathname, path);
+    assert.equal(location().search, '?view=list&book=7');
+    node('BookSheet').props.onClose();
+    assert.equal(location().pathname + location().search, path + '?view=list');
+    historyAvailable = false;
+    await router.navigate(path + '?view=list&book=7&add=');
+    assert.equal(node('AddSheet'), undefined);
+    node('BookSheet').props.onClose();
+    assert.equal(location().pathname + location().search, path + '?view=list');
+    historyAvailable = true;
+    await router.navigate(path + '?view=list');
+    await router.navigate('/audiobooks/?book=7');
+    node('BookSheet').props.onClose();
+    assert.equal(location().pathname + location().search, path + '?view=list');
+    router.dispose();
+  }
 });

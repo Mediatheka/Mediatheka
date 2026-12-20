@@ -271,7 +271,7 @@ export function ArchiveStats({ stats, today }: { stats: StartStats; today: Date 
 export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
   const mobile = useMobile();
   const navigate = useNavigate();
-  const audiobooks = useAudiobooksFeature(state => state.enabled) === true;
+  const audiobooks = useAudiobooksFeature(state => state.enabled === true);
   const [today] = useState(() => new Date());
   const [pick, setPick] = useState<number>();
   const [playError, setPlayError] = useState('');
@@ -427,6 +427,9 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
         <p role="alert" className="text-sm text-destructive">
           {playError}
         </p>
+      )}
+      {audiobooks && !books.data && !books.error && (
+        <p role="status">Loading Continue listening…</p>
       )}
       {/* One section: a failed reload shows above the books loaded before. */}
       {audiobooks && (

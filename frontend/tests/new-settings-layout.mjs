@@ -265,7 +265,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   assert.ok(!nodes.some(node => node.type === 'footer'));
   // The Videos page lives at /videos/; "/" is the start page and sends its old links on to /videos/.
   assert.ok(
-    nodes.some(node => node.props?.to === '/videos/' && node.props.children.includes('Videos')),
+    nodes.some(node => node.props?.to === '/videos/' && node.props.children.includes('Video')),
   );
   const paths = app.children.map(route => route.path);
   assert.ok(paths.includes('dashboard'));

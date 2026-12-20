@@ -16,13 +16,22 @@ const videoMetadata = require('../src/new/videoMetadata.ts');
 const routes = require('../src/new/routes.ts');
 
 // Exercise page rendering with loaded API state; effects/network stay outside this seam.
-function renderVideo(video, similar = [], userConfig = previewData().user, query = '') {
+function renderVideo(video, similar = [], userConfig = previewData().user, query = '', navigation) {
   const exports = {};
   let state = 0;
   runInNewContext(source, {
     exports,
     localStorage: { getItem: () => null },
     require: path => {
+      if (path === '../lib/navigation') return { hasAppHistory: () => navigation?.history };
+      if (path === '../ui/button')
+        return {
+          Button: ({ children, onClick }) => {
+            if (navigation && Array.isArray(children) && children.includes('Back'))
+              navigation.back = onClick;
+            return null;
+          },
+        };
       if (path === 'react/jsx-runtime') return require(path);
       if (path === 'react')
         return {
@@ -40,7 +49,8 @@ function renderVideo(video, similar = [], userConfig = previewData().user, query
           Link: ({ children }) => children,
           useParams: () => ({ videoId: video.youtube_id }),
           useSearchParams: () => [new URLSearchParams(query)],
-          useNavigate: () => {},
+          useNavigate: () => navigation?.navigate,
+          useLocation: () => ({}),
         };
       if (path.endsWith('/UserConfigStore'))
         return { useUserConfigStore: select => select({ userConfig }) };
@@ -95,4 +105,23 @@ test('video page passes personal playback settings even for timestamp links', ()
   assert.match(renderVideo(video), /autoplay=true theater=false speed=1/);
   const settings = { autoplay: false, theater_mode: true, playback_speed: 1.7 };
   assert.match(renderVideo(video, [], settings, 't=3'), /autoplay=false theater=true speed=1.7/);
+});
+
+test('Back uses history for every video and replaces a direct visit with its kind tab', () => {
+  for (const [kind, tab] of [
+    ['film', '/films/'],
+    ['episode', '/series/'],
+    ['video', '/videos/'],
+  ]) {
+    for (const history of [false, true]) {
+      const calls = [];
+      const navigation = { history, navigate: (...args) => calls.push(args) };
+      renderVideo({ ...previewData().videos[0], kind }, [], undefined, '', navigation);
+      navigation.back();
+      assert.deepEqual(
+        JSON.parse(JSON.stringify(calls)),
+        history ? [[-1]] : [[tab, { replace: true }]],
+      );
+    }
+  }
 });

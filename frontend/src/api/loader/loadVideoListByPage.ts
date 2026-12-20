@@ -31,6 +31,7 @@ type FilterType = {
   status?: string;
   order?: SortOrderType;
   type?: string;
+  channelTypesOnly?: boolean;
   height?: string;
   /** One source's videos; every source without it. */
   source?: string;
@@ -54,6 +55,7 @@ const loadVideoListByFilter = async (filter: FilterType) => {
   if (filter.sort) searchParams.append('sort', filter.sort);
   if (filter.order) searchParams.append('order', filter.order);
   if (filter.type) searchParams.append('type', filter.type);
+  if (filter.type && filter.channelTypesOnly) searchParams.set('type_scope', 'channel');
   if (filter.height) searchParams.append('height', filter.height.toString());
   if (filter.source) searchParams.append('source', filter.source);
 

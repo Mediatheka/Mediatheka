@@ -5,7 +5,8 @@ import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, useRoutes } from 'react-router-dom';
 import { createServer } from 'vite';
-import { ardShow, ardBroadcaster } from './fixtures/ard-data.mjs';
+import { previewData } from './fixtures/preview-data.mjs';
+import { ardShow, ardBroadcaster, ardFilm, ardEpisode } from './fixtures/ard-data.mjs';
 
 test('owner routes and primary navigation', async t => {
   // SSR runs no effects. Supply the two settled loader results and record Navigate's
@@ -24,6 +25,17 @@ test('owner routes and primary navigation', async t => {
               .split('createRoot(document')[0]
               .replace('applyTheme(readTheme());', '')
               .replace('const router = createBrowserRouter(', 'export const routes = (');
+          }
+          if (id.endsWith('/new/lib/usePagedList.ts')) {
+            return code
+              .replace(
+                'const pages = current ? state.pages : [];',
+                'const pages = globalThis.videoPage ?? (current ? state.pages : []);',
+              )
+              .replace(
+                'const loading = enabled',
+                'const loading = !globalThis.videoPage && enabled',
+              );
           }
           if (id.endsWith('/new/pages/Channel.tsx')) {
             return (
@@ -63,6 +75,99 @@ test('owner routes and primary navigation', async t => {
       createElement(MemoryRouter, { initialEntries: [path] }, createElement(Routes)),
     );
   }
+  const { useAudiobooksFeature } = await server.ssrLoadModule('/src/new/lib/audiobooks.ts');
+  Object.assign(useAudiobooksFeature.getInitialState(), { enabled: true });
+  const { useUserAccountStore } = await server.ssrLoadModule('/src/stores/UserAccountStore.ts');
+  Object.assign(useUserAccountStore.getInitialState(), {
+    userAccount: { can_manage_app: true, can_administer: true },
+  });
+  await t.test('both sections link every tab and mark only the current address', () => {
+    for (const [section, tabs] of Object.entries({
+      Video: {
+        '/videos/': 'Library',
+        '/channel/': 'Channels',
+        '/series/': 'Series',
+        '/films/': 'Films',
+      },
+      Audio: {
+        '/audiobooks/library/': 'Library',
+        '/audiobooks/': 'Audiobooks',
+        '/audiobooks/podcasts/': 'Podcasts',
+      },
+    })) {
+      for (const [path, label] of Object.entries(tabs)) {
+        const html = render(path);
+        assert.equal(safeReturnTo(path), path);
+        const nav = name =>
+          html.match(new RegExp('<nav aria-label="' + name + '"[^>]*>(.*?)</nav>', 's'))?.[1];
+        const active = name =>
+          nav(name).match(/<a [^>]*aria-current="(?:page|true)"[^>]*>(.*?)<\/a>/gs);
+        assert.equal(active('Main').length, 1);
+        assert.ok(
+          active('Main')[0].includes(
+            'aria-current="' + (label === 'Library' ? 'page' : 'true') + '"',
+          ),
+        );
+        assert.ok(active('Main')[0].endsWith(section + '</a>'));
+        assert.ok(nav('Main').includes('href="' + Object.keys(tabs)[0] + '"'));
+        assert.doesNotMatch(nav('Main'), />(Videos|Channels|Films|Series|Audiobooks)<\/a>/);
+        assert.equal(active(section).length, 1);
+        assert.ok(active(section)[0].endsWith(label + '</a>'));
+        for (const href of Object.keys(tabs))
+          assert.ok(nav(section).includes('href="' + href + '"'));
+        assert.doesNotMatch(html, /Continue watching/i);
+        assert.equal((html.match(/Add media/g) ?? []).length, 1);
+        if (section === 'Video' || label !== 'Podcasts')
+          assert.ok(
+            html.includes('>' + (label === 'Library' ? section + ' Library' : label) + '</h1>'),
+            path,
+          );
+        assert.doesNotMatch(
+          html,
+          />(Add to queue|Add audiobook|Add channels|Add playlists)<|Continue listening/i,
+        );
+        if (label === 'Podcasts') assert.match(html, /Podcasts are not available yet/);
+        else if (section === 'Audio') assert.match(html, /Loading audiobooks/);
+      }
+    }
+  });
+  await t.test('mixed Library cards keep direct addresses', async () => {
+    const videos = [previewData().videos[0], ardEpisode(), ardFilm()];
+    const path = '/videos/?view=grid&query=example';
+    globalThis.videoPage = [{ items: videos }];
+    const html = render(path);
+    delete globalThis.videoPage;
+    assert.ok(html.includes('href="/series/' + videos[1].channel.channel_id + '"'));
+    for (const video of videos) assert.ok(html.includes('href="/video/' + video.youtube_id + '"'));
+  });
+  await t.test('feature and permissions gate audio content and the single header action', () => {
+    const feature = useAudiobooksFeature.getInitialState();
+    const account = useUserAccountStore.getInitialState().userAccount;
+    for (const path of [
+      '/activity/',
+      '/playlist/',
+      '/channel/',
+      '/audiobooks/',
+      '/audiobooks/library/',
+      '/audiobooks/podcasts/',
+    ]) {
+      assert.doesNotMatch(
+        render(path),
+        />(Add to queue|Add audiobook|Add channels|Add playlists)</i,
+      );
+      Object.assign(account, { can_manage_app: false, can_administer: false });
+      assert.doesNotMatch(render(path), /Add media/);
+      Object.assign(account, { can_manage_app: true, can_administer: true });
+      feature.enabled = undefined;
+      assert.match(render(path), /Add media/);
+      feature.enabled = false;
+      const html = render(path);
+      assert.match(html, /Add media/);
+      assert.doesNotMatch(html, /aria-label="Audio"|Podcasts are not available/);
+      if (path.startsWith('/audiobooks')) assert.match(html, /Audiobooks are turned off/);
+      feature.enabled = true;
+    }
+  });
   const show = ardShow();
   const series = '/series/' + show.channel_id;
   for (const [owner, target] of [
@@ -78,21 +183,13 @@ test('owner routes and primary navigation', async t => {
       assert.ok(!html.includes(owner.channel_name));
     });
   }
-  await t.test('renders episodes and links to both sections without redirecting', () => {
+  await t.test('renders episodes with Video active without redirecting', () => {
     const html = render(series, show);
     assert.doesNotMatch(html, /data-redirect/);
     assert.ok(html.includes(show.channel_name));
     assert.match(html, /aria-label="Series sections"/);
     assert.match(html, />Episodes<\/a>/);
-    for (const label of ['Series', 'Films']) {
-      const anchors = html.match(/<a [^>]*>.*?<\/a>/gs) ?? [];
-      assert.ok(
-        anchors.some(
-          anchor =>
-            anchor.includes(`href="/${label.toLowerCase()}/"`) && anchor.endsWith(`${label}</a>`),
-        ),
-      );
-    }
+    assert.match(html, /<a [^>]*aria-current="true"[^>]*href="\/videos\/"[^>]*>.*?Video<\/a>/s);
   });
   await t.test('a YouTube series links to the current, returnable Playlists tab', () => {
     const owner = ardShow({ source: undefined, channel_id: 'UC' + 'a'.repeat(22) });

@@ -113,7 +113,10 @@ export async function cleanUpThumbnails(deps: ThumbnailCheckDeps, task?: JobCont
 	for (const folder of await readdir(videoDir, { withFileTypes: true })) {
 		if (!folder.isDirectory()) continue;
 		const folderPath = join(videoDir, folder.name);
-		const present = new Set((await readdir(folderPath)).map((name) => name.split(".")[0] ?? ""));
+		// The stored ID is the whole name before ".jpg": IDs of sources other than YouTube hold a dot.
+		const present = new Set(
+			(await readdir(folderPath)).map((name) => (name.endsWith(".jpg") ? name.slice(0, -".jpg".length) : name)),
+		);
 		// id__istartswith: the folder is the lower-cased first character of the video ID.
 		const should = await ids(
 			deps.database,
@@ -129,6 +132,8 @@ export async function cleanUpThumbnails(deps: ThumbnailCheckDeps, task?: JobCont
 
 	const channelDir = join(cache, "channels");
 	const channelArt = await readdir(channelDir);
+	// "<channel_id>_<art>.jpg"; channel IDs may themselves hold underscores and a dot.
+	const ownerOf = (name: string) => /^(.+)_(?:banner|thumb|tvart)\.jpg$/.exec(name)?.[1] ?? null;
 	const artOwners = new Set(channelArt.map((name) => name.split("_").slice(0, -1).join("_")));
 	const channels = await ids(
 		deps.database,
@@ -136,7 +141,8 @@ export async function cleanUpThumbnails(deps: ThumbnailCheckDeps, task?: JobCont
 	);
 	const goneChannels = new Set([...artOwners].filter((id) => !channels.has(id)));
 	for (const name of channelArt) {
-		if (goneChannels.has(name.slice(0, 24))) await rm(join(channelDir, name), { force: true });
+		const owner = ownerOf(name);
+		if (owner !== null && goneChannels.has(owner)) await rm(join(channelDir, name), { force: true });
 	}
 	if (goneChannels.size) await report(task, `[thumbs][channel] delete ${goneChannels.size} unused channel art`);
 

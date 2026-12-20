@@ -1,4 +1,11 @@
-import { type ChannelListing, channelListings, channelUrl } from "../../shared/sources/index.ts";
+import {
+	CatalogError,
+	type ChannelListing,
+	catalogOf,
+	channelListings,
+	channelUrl,
+	storedIdFrom,
+} from "../../shared/sources/index.ts";
 import { diagnosticReason, type YtDlp } from "../../shared/ytdlp/index.ts";
 
 // django:channel/src/remote_query.py: flat listings of a channel's video, shorts and live tabs, as its source has them.
@@ -75,10 +82,23 @@ export async function lastChannelVideos(
 				? [queryFilter]
 				: queryFilter;
 	const entries: ChannelEntry[] = [];
+	const catalog = catalogOf(channelId);
 	for (const name of tabs) {
 		if (!known.includes(name)) continue;
 		const query = tabQuery(name as ChannelTab, limit, sizes);
 		if (!query) continue;
+		if (catalog) {
+			let listing: Awaited<ReturnType<typeof catalog.listing>>;
+			try {
+				listing = await catalog.listing(channelId, { limit: limit === null ? null : query.limit });
+			} catch (error) {
+				if (!(error instanceof CatalogError)) throw error;
+				if (!strict) continue;
+				throw new ChannelListingError(error.reason);
+			}
+			for (const video of listing.videos) entries.push({ ...video.info, id: video.id, vid_type: query.tab });
+			continue;
+		}
 		const listing = await ytdlp.listEntries(channelUrl(channelId, query.tab), {
 			...(limit !== null ? { playlistItems: `:${query.limit ?? ""}:1` } : {}),
 		});
@@ -87,7 +107,9 @@ export async function lastChannelVideos(
 			const { reason, message } = listing.failure;
 			throw new ChannelListingError(reason === "incomplete" ? reason : diagnosticReason(message));
 		}
-		for (const entry of listing.value.entries) entries.push({ ...entry, vid_type: query.tab });
+		for (const entry of listing.value.entries) {
+			entries.push({ ...entry, id: storedIdFrom(channelId, entry.id), vid_type: query.tab });
+		}
 	}
 	return entries;
 }

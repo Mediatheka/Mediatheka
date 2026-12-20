@@ -1,5 +1,6 @@
 import { mkdir, mkdtemp, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { fetchPinned, PinnedFetchError } from "../../shared/lib/pinned-fetch.ts";
 import {
 	type ImageTools,
 	imageInfo,
@@ -7,13 +8,17 @@ import {
 	rgbJpeg,
 	videoThumbJpeg,
 } from "../../shared/media-tools/image.ts";
+import { artworkOriginsOf } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 
 // django:download/src/thumbnails.py ThumbManager for videos, channels and playlists: fetch, convert with ffmpeg
 // (video thumbnails cropped to 16:9, playlist art also resized), store as JPEG in the cache, with the placeholder
 // artwork as fallback.
 
-export type Fetch = (url: string, init: { signal: AbortSignal }) => Promise<Response>;
+export type Fetch = (url: string, init: RequestInit & { signal: AbortSignal }) => Promise<Response>;
+
+// Artwork of a source that names its origins is read from them only, and only up to this size.
+const MAX_PINNED_ART_BYTES = 20 * 1024 * 1024;
 
 export type ThumbDeps = Readonly<{
 	storage: Storage;
@@ -32,9 +37,35 @@ export function videoThumbs(deps: ThumbDeps) {
 	const placeholderPath = join(deps.appDir, "static/img/default-video-thumb.jpg");
 	let renderedPlaceholder: Promise<Uint8Array | null> | undefined;
 
+	/** Artwork of an ID whose source limits its origins: nothing elsewhere is fetched, no redirect leaves them. */
+	async function fetchPinnedImage(url: string, origins: readonly string[]): Promise<Uint8Array | null> {
+		for (let attempt = 0; attempt < 3; attempt += 1) {
+			try {
+				const found = await fetchPinned(fetchImpl, url, {
+					origins,
+					maxBytes: MAX_PINNED_ART_BYTES,
+					timeoutMs: 5000,
+				});
+				if (found.body) return found.body;
+				if (found.status === 404) return null;
+			} catch (error) {
+				if (!(error instanceof PinnedFetchError)) throw error;
+				if (error.reason !== "timeout" && error.reason !== "network") {
+					console.info(`refused thumbnail ${url}: ${error.message}`);
+					return null;
+				}
+				console.info(`retry thumbnail download ${url}`);
+				await sleep((attempt + 1) ** attempt * 1000);
+			}
+		}
+		return null;
+	}
+
 	/** _fetch_image: three tries with 1, 2 and 9 seconds between them; a 404 or undecodable answer ends it. */
-	async function fetchImage(url: string | null | undefined): Promise<Uint8Array | null> {
+	async function fetchImage(url: string | null | undefined, ownerId?: string): Promise<Uint8Array | null> {
 		if (!url) return null;
+		const origins = ownerId === undefined ? null : artworkOriginsOf(ownerId);
+		if (origins) return fetchPinnedImage(url, origins);
 		for (let attempt = 0; attempt < 3; attempt += 1) {
 			try {
 				const response = await fetchImpl(url, { signal: AbortSignal.timeout(5000) });
@@ -91,7 +122,7 @@ export function videoThumbs(deps: ThumbDeps) {
 			const target = deps.storage.cachePath({ kind: "video-thumb", videoId });
 			if (skipExisting && (await stat(target).catch(() => null))) return;
 			let jpeg: Uint8Array | null = null;
-			const raw = await fetchImage(url);
+			const raw = await fetchImage(url, videoId);
 			if (raw) {
 				try {
 					jpeg = await videoThumbJpeg(raw, deps.tools);
@@ -122,7 +153,7 @@ export function videoThumbs(deps: ThumbDeps) {
 				const target = deps.storage.cachePath({ kind: "channel-art", channelId, artType });
 				const exists = Boolean(await stat(target).catch(() => null));
 				if (skipExisting && exists) continue;
-				let raw = await fetchImage(urls[artType]);
+				let raw = await fetchImage(urls[artType], channelId);
 				if (raw && !(await rgbJpeg(raw, deps.tools).catch(() => null))) raw = null;
 				if (!raw && !exists) raw = await placeholder(join(deps.appDir, CHANNEL_PLACEHOLDERS[artType]));
 				const jpeg = raw && (await rgbJpeg(raw, deps.tools).catch(() => null));

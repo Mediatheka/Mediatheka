@@ -7,7 +7,14 @@ import { countOf } from "../../shared/lib/plural.ts";
 import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import { getMessage } from "../../shared/runtime/messages.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
-import { videoUrl } from "../../shared/sources/index.ts";
+import {
+	type Catalog,
+	CatalogError,
+	type CatalogVideo,
+	catalogOf,
+	storedIdFrom,
+	videoUrl,
+} from "../../shared/sources/index.ts";
 import { diagnosticReason, type YtDlp, YtDlpAbortError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
@@ -49,6 +56,13 @@ export type PendingDeps = Readonly<{
 	isShorts: (videoId: string) => Promise<boolean>;
 	/** EnvironmentSettings.TZ, for upload dates. */
 	timeZone: string;
+	/** The catalog of an ID's source (shared/sources catalogOf unless given); null where yt-dlp lists and extracts. */
+	catalog?: (id: string) => Catalog | null;
+	/**
+	 * Stores a channel a catalog filed queued videos under, with its art, unless it is stored (indexDescribedChannel).
+	 * Only sources with a catalog need it.
+	 */
+	describedChannel?: (data: ChannelData) => Promise<void>;
 	sleep?: (ms: number) => Promise<void>;
 	random?: () => number;
 	/** Epoch seconds with fractions, as Python's time(). */
@@ -188,6 +202,11 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	const channelEntries = new Map<string, Record<string, unknown>[]>();
 	const channelDiscovered = new Set<string>();
 	let channelFailure: ChannelFailure | null = null;
+	const catalogFor = deps.catalog ?? catalogOf;
+	/** Channels a catalog filed this URL's videos under, stored with them. */
+	const described = new Map<string, ChannelData>();
+	/** Thumbnails of this URL's catalog videos, fetched once all of its videos are read and their channels stored. */
+	const catalogThumbs: [videoId: string, url: string | null][] = [];
 
 	/** _record_channel_failure: one failure per check, a rate limit replacing an earlier one. */
 	function recordChannelFailure(stage: ChannelFailure["stage"], reason: string): void {
@@ -286,8 +305,112 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		return toAdd as ToAdd;
 	}
 
+	/**
+	 * A video a catalog described, as a queue row with the source's details; its channel is stored with it. A
+	 * catalog's answer is complete or fails, so a row the queue cannot take fails the URL instead of being skipped.
+	 */
+	async function catalogEntry(video: CatalogVideo): Promise<ToAdd> {
+		if (!described.has(video.channel.channel_id)) described.set(video.channel.channel_id, video.channel);
+		allChannels.add(video.channel.channel_id);
+		const toAdd = await parseEntry(video.id, { ...video.info });
+		if (!toAdd) throw new CatalogError(`${video.id}: its source described it incompletely`, "incomplete");
+		return { ...toAdd, ...video.metadata } as ToAdd;
+	}
+
+	/**
+	 * A catalog's video as its own page describes it, checked against what a listing said about it (listed). A flat
+	 * add reads the page too, since a listing alone cannot say whose episode it is or which variant; it only leaves
+	 * the thumbnail out.
+	 */
+	async function catalogVideo(catalog: Catalog, videoId: string, listed?: CatalogVideo): Promise<ToAdd> {
+		const toAdd = await catalogEntry(await catalog.video(videoId, listed));
+		if (!flat) catalogThumbs.push([toAdd.youtube_id, toAdd.vid_thumb_url as string | null]);
+		return toAdd;
+	}
+
+	/**
+	 * A listing must agree with the archive about the episodes it holds already, as it must with their pages: an
+	 * episode stored under another channel or as another variant fails the listing, whichever came first.
+	 */
+	async function checkStored(videos: readonly CatalogVideo[]): Promise<void> {
+		const known = videos.filter((video) => toSkip.has(video.id));
+		if (known.length === 0) return;
+		const ids = sql.join(
+			known.map((video) => sql`${video.id}`),
+			sql`, `,
+		);
+		const rows = await deps.database.rows(sql`
+			SELECT id, channel_id, metadata ->> 'variant' AS variant FROM download WHERE id IN (${ids})
+			UNION ALL SELECT id, channel_id, metadata ->> 'variant' AS variant FROM video WHERE id IN (${ids})
+		`);
+		for (const row of rows) {
+			const listed = known.find((video) => video.id === row.id) as CatalogVideo;
+			if (row.channel_id !== listed.channel.channel_id) {
+				throw new CatalogError(
+					`${listed.id} is stored under ${String(row.channel_id)}, its listing names ${listed.channel.channel_id}`,
+					"incomplete",
+				);
+			}
+			if (row.variant !== null && row.variant !== listed.metadata.variant) {
+				throw new CatalogError(
+					`${listed.id} is stored as ${String(row.variant)}, its listing names ${String(listed.metadata.variant)}`,
+					"incomplete",
+				);
+			}
+		}
+	}
+
+	/** A channel link of a source with a catalog: its listing, each video in full unless flat. */
+	async function parseCatalogChannel(catalog: Catalog, entry: ParsedUrl & { limit?: number | null }): Promise<void> {
+		const before = { missing: missing.length, thumbs: catalogThumbs.length };
+		try {
+			await readCatalogChannel(catalog, entry);
+		} catch (error) {
+			if (!observeChannel || !(error instanceof CatalogError)) throw error;
+			// An observed check records the failure and keeps nothing of the channel it could not read in full.
+			recordChannelFailure(missing.length > before.missing ? "video_details" : "listing", error.reason);
+			missing.length = before.missing;
+			catalogThumbs.length = before.thumbs;
+			described.clear();
+		}
+	}
+
+	async function readCatalogChannel(catalog: Catalog, entry: ParsedUrl & { limit?: number | null }): Promise<void> {
+		const listing = await catalog.listing(entry.url, { limit: entry.limit ?? null, season: entry.season ?? null });
+		if (listing.channel) described.set(listing.channel.channel_id, listing.channel);
+		if (observeChannel) {
+			channelEntries.set(
+				entry.vid_type,
+				listing.videos.map((video) => ({ ...video.info })),
+			);
+			for (const video of listing.videos) if (!channelKnown.has(video.id)) channelDiscovered.add(video.id);
+		}
+		await checkStored(listing.videos);
+		const name = listing.channel?.channel_name ?? entry.url;
+		const total = listing.videos.length;
+		for (const [index, listed] of listing.videos.entries()) {
+			if (toSkip.has(listed.id) || missing.some((item) => item.youtube_id === listed.id)) continue;
+			if (await stopped()) break;
+			const toAdd = await catalogVideo(catalog, listed.id, listed);
+			missing.push(toAdd);
+			await notifyAdd("channel", name, index + 1, total);
+		}
+	}
+
+	/** Stores the channels a catalog named for this URL, then its videos' thumbnails, before the videos are queued. */
+	async function storeDescribed(): Promise<void> {
+		if (described.size > 0) {
+			if (!deps.describedChannel) throw new Error("this pending list cannot store the channels a catalog names");
+			for (const data of described.values()) await deps.describedChannel(data);
+			described.clear();
+		}
+		for (const [videoId, url] of catalogThumbs.splice(0)) await deps.videoThumb(videoId, url);
+	}
+
 	/** _parse_video: a full extraction of one video, with its thumbnail. */
 	async function parseVideo(videoId: string, vidType: string | null, entry?: Entry): Promise<ToAdd | null> {
+		const catalog = catalogFor(videoId);
+		if (catalog) return catalogVideo(catalog, videoId);
 		const checkedAt = now();
 		let info: Awaited<ReturnType<PendingDeps["ytdlp"]["extractInfo"]>>;
 		try {
@@ -324,6 +447,11 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			console.log(`${videoId}: video metadata extraction incomplete, skipping`);
 			await progress(["Video extraction failed.", "Metadata extraction incomplete."], { level: "error" });
 			return null;
+		}
+		// yt-dlp names native IDs; the queue compares and stores the source's stored ones.
+		for (const key of ["id", "channel_id"]) {
+			const native = meta[key];
+			if (typeof native === "string") meta[key] = storedIdFrom(videoId, native);
 		}
 		// _observe_video: the listed entry takes the publication times of the full extraction.
 		if (observeChannel && entry) {
@@ -507,8 +635,10 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 					const toAdd = await addVideo(entry.url, entry.vid_type);
 					if (toAdd) await notifyAdd("video", toAdd.title, idx, total);
 				} else if (entry.type === "channel") {
+					const catalog = catalogFor(entry.url);
 					try {
-						await parseChannel(entry);
+						if (catalog) await parseCatalogChannel(catalog, entry);
+						else await parseChannel(entry);
 					} catch (error) {
 						if (error instanceof ChannelVideoConnectionError) break;
 						throw error;
@@ -518,6 +648,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 				} else {
 					throw new Error(`invalid url_type: ${JSON.stringify(entry)}`);
 				}
+				await storeDescribed();
 				if (missing.length > 0) {
 					added += await addToPending(status);
 					missing = [];

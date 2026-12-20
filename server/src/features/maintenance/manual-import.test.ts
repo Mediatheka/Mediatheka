@@ -1,12 +1,19 @@
-import { copyFileSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { beforeAll, beforeEach, describe, expect, it } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
 import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
-import { readArchiveTags } from "../../shared/media-tools/archive-tags.ts";
+import { readArchiveTags, writeArchiveTags } from "../../shared/media-tools/archive-tags.ts";
 import { mediaTools } from "../../shared/media-tools/testing.ts";
-import { detectBaseName, idFromFilename, manualImport, matchFiles, splitext } from "./manual-import.ts";
+import {
+	detectBaseName,
+	idFromFilename,
+	manualImport,
+	matchFiles,
+	refuseOtherSourceName,
+	splitext,
+} from "./manual-import.ts";
 import { checksums, DJ, FIXTURES, ffmpeg, maintenanceDeps, mediaSamples, NEW, type Samples } from "./testing.ts";
 
 // django:appsettings/src/manual.py: matching, identification and the import of a file with an intact archive
@@ -42,6 +49,27 @@ describe("import folder matching", () => {
 		expect(idFromFilename("/i/My clip [abcdefghijk].mkv")).toBe("abcdefghijk");
 		expect(idFromFilename("/i/xabcdefghijk.mp4")).toBe("abcdefghijk");
 		expect(idFromFilename("/i/short.mp4")).toBe(false);
+	});
+
+	it("recognises a stored ID of another source after any file-name separator, not inside a word", () => {
+		for (const name of [
+			"ard.jNQXAC9IVRw.mp4",
+			"Film ard.jNQXAC9IVRw.mp4",
+			"Film.ard.jNQXAC9IVRw.mp4",
+			"Film-ard.jNQXAC9IVRw.mp4",
+			"Film_ard.jNQXAC9IVRw.mp4",
+			"Film [ard.jNQXAC9IVRw].mp4",
+		]) {
+			expect(() => refuseOtherSourceName(`/i/${name}`), name).toThrow("Manual import takes YouTube videos only");
+		}
+		for (const name of [
+			"guard.jNQXAC9IVRw.mp4",
+			"a guard.jNQXAC9IVRw.mp4",
+			"Film-jNQXAC9IVRw.mp4",
+			"x.jNQXAC9IVRw.mp4",
+		]) {
+			expect(() => refuseOtherSourceName(`/i/${name}`), name).not.toThrow();
+		}
 	});
 });
 
@@ -130,6 +158,50 @@ describe.skipIf(!available)("manual import", () => {
 		expect(await database.rows(sql`SELECT text FROM subtitle_fragment`)).toEqual([{ text: "Imported cue" }]);
 		// The channel lookup asks YouTube; the video itself comes from the .info.json.
 		expect(calls.filter((url) => url.includes("watch?v="))).toEqual([]);
+	}, 180_000);
+
+	it("refuses a video of another source named by its sidecar, its file name or its embedded block", async () => {
+		const { deps, storage } = maintenanceDeps(database, python, samples);
+		const importDir = join(storage.cacheDir, "import");
+		mkdirSync(importDir, { recursive: true });
+		const refused = async (names: string[]) => {
+			await expect(manualImport(deps, false)).rejects.toThrow("Manual import takes YouTube videos only");
+			expect(await database.rows(sql`SELECT id FROM video`)).toEqual([]);
+			expect(readdirSync(importDir).sort()).toEqual(names);
+			for (const name of names) rmSync(join(importDir, name));
+		};
+		// The .info.json names it.
+		ffmpeg("-i", samples.sample, "-c", "copy", join(importDir, "Film.mkv"));
+		writeFileSync(
+			join(importDir, "Film.info.json"),
+			JSON.stringify({ id: "ard.Y3JpZDovL2V4YW1wbGUuY29tL2ZpbG0", channel_id: "ard.b3JnYW5pemF0aW9uX1dEUg" }),
+		);
+		await refused(["Film.info.json", "Film.mkv"]);
+		// The file name alone: its last eleven characters would otherwise pass for the YouTube video jNQXAC9IVRw.
+		for (const name of [
+			"ard.jNQXAC9IVRw.mkv",
+			"Film [ard.jNQXAC9IVRw].mkv",
+			"Film ard.jNQXAC9IVRw.mkv",
+			"Film.ard.jNQXAC9IVRw.mp4",
+		]) {
+			ffmpeg("-i", samples.sample, "-c", "copy", join(importDir, name));
+			await refused([name]);
+		}
+		// The archive block embedded in an MP4 without an ID in its name.
+		const embedded = join(importDir, "Some film.mp4");
+		copyFileSync(join(FIXTURES, "django-written.mp4"), embedded);
+		const { block } = await readArchiveTags(python, embedded);
+		await writeArchiveTags(python, embedded, {
+			title: "Some film",
+			channelName: "WDR",
+			description: null,
+			published: null,
+			block: { ...JSON.parse(block ?? "{}"), video_id: "ard.Y3JpZDovL2V4YW1wbGUuY29tL2ZpbG0" },
+			cover: null,
+		});
+		await refused(["Some film.mp4"]);
+		// A YouTube title that only happens to end in a word with a dot stays a YouTube import.
+		expect(idFromFilename("/i/a guard.jNQXAC9IVRw.mp4")).toBe("jNQXAC9IVRw");
 	}, 180_000);
 
 	it("records an archive failure on the pending row and leaves the import in place", async () => {

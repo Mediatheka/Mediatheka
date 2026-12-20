@@ -4,13 +4,14 @@ import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { pyStrip } from "../../shared/lib/drf-fields.ts";
 import { countOf } from "../../shared/lib/plural.ts";
-import { truthy } from "../../shared/lib/python.ts";
+import { split, truthy } from "../../shared/lib/python.ts";
 import type { ResolveChannel, VideoType } from "../../shared/lib/url-parser.ts";
-import { parseLinks, videoUrl } from "../../shared/sources/index.ts";
+import { catalogOf, parseLinks, storedIdFrom, subscriptionRefusalOf, videoUrl } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
+import { knownKind } from "../channels/stored-kind.ts";
 import { type PlaylistIndexDeps, subscribePlaylist } from "../playlists/index.ts";
 import { getSettings } from "../settings/index.ts";
-import { changeChannelSubscribe, ensureFollow, type IndexChannel } from "./channel-state.ts";
+import { changeChannelSubscribe, ensureFollow, type IndexChannel, SubscriptionRefusedError } from "./channel-state.ts";
 import { applyDefault, applyPreset, type Config, type Enqueue, subscriptionsOf } from "./presets.ts";
 import { fulfilRequests } from "./requests.ts";
 
@@ -116,11 +117,13 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 	}
 
 	async function videoChannel(videoId: string): Promise<string> {
+		const catalog = catalogOf(videoId);
+		if (catalog) return (await catalog.video(videoId)).channel.channel_id;
 		const info = await deps.ytdlp.extractInfo(videoUrl(videoId));
 		if (!info.ok) throw new Error(`${videoId}: failed to get video metadata`);
 		const channelId = (info.value as Record<string, unknown>).channel_id;
 		if (typeof channelId !== "string" || !channelId) throw new Error(`${videoId}: video metadata has no channel_id`);
-		return channelId;
+		return storedIdFrom(videoId, channelId);
 	}
 
 	async function subscribeItem(item: { type: string; url: string }): Promise<void> {
@@ -156,7 +159,12 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 		/** subscribe: returns the task's result message. */
 		async subscribe(): Promise<string | null> {
 			await task?.progress(["Processing form content."]);
-			const items = await parseLinks(data.url_str, deps.resolveChannel);
+			// Refused before any word is looked up or subscribed, so a mixed request changes nothing.
+			for (const word of split(data.url_str)) {
+				const refusal = await subscriptionRefusalOf(word);
+				if (refusal) throw new SubscriptionRefusedError(refusal);
+			}
+			const items = await parseLinks(data.url_str, deps.resolveChannel, knownKind(deps.database));
 			const total = items.length;
 			for (const [idx, item] of items.entries()) {
 				const type = item.type.charAt(0).toUpperCase() + item.type.slice(1);

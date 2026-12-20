@@ -11,6 +11,7 @@ import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
 import { parseLinks } from "../../shared/sources/index.ts";
 import { channelWires, followedChannels, podcastDetection } from "../channels/index.ts";
+import { knownKind } from "../channels/stored-kind.ts";
 import {
 	type ListQuery,
 	type NavItem,
@@ -484,7 +485,7 @@ export async function changeWatched(
 ): Promise<void> {
 	let parsed: Awaited<ReturnType<typeof parseLinks>>;
 	try {
-		parsed = await parseLinks(youtubeId, resolveChannel);
+		parsed = await parseLinks(youtubeId, resolveChannel, knownKind(database));
 	} catch (error) {
 		// Django catches only ValueError; an IndexError of the parser stays a server error.
 		if (error instanceof UrlParseError && error.message !== "list index out of range") {

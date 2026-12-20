@@ -3,7 +3,8 @@
 
 export type YoutubeType = "video" | "channel" | "playlist";
 export type VideoType = "videos" | "streams" | "shorts" | "unknown";
-export type ParsedUrl = { type: YoutubeType; url: string; vid_type: VideoType };
+/** season narrows a channel to one of its seasons, for sources whose links name one. */
+export type ParsedUrl = { type: YoutubeType; url: string; vid_type: VideoType; season?: number };
 
 /** Django's ValueError, IndexError and AttributeError of parsing: callers answer "not found". */
 export class UrlParseError extends Error {
@@ -15,6 +16,12 @@ export class UrlParseError extends Error {
  * Rejects with UrlParseError when the lookup fails.
  */
 export type ResolveChannel = (url: string) => Promise<string>;
+
+/**
+ * Whether a stored ID whose shape does not tell names a channel or a video: from the rows that hold it or from its
+ * source; null when nothing says, which leaves the source's default.
+ */
+export type ResolveKind = (storedId: string) => Promise<"channel" | "video" | null>;
 
 export type Split = { scheme: string; netloc: string; path: string; params: string; query: string; fragment: string };
 

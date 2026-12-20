@@ -1,6 +1,7 @@
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "../../shared/db/client.ts";
+import { downloadingSources } from "../../shared/sources/index.ts";
 
 // Download runs own their videos. A run takes on the pending videos it will work on when it starts and keeps
 // them in task_run_video until it ends; it works on nothing else, so a video added meanwhile waits for the next run.
@@ -23,9 +24,19 @@ export function dueRetry(now: number): SQL {
 		AND metadata -> 'last_failed_at' <= ${String(now - RETRY_GAP_SECONDS)}::jsonb))`;
 }
 
+/** Rows of the sources the downloader can fetch; the queue rows of other sources wait without any run taking them. */
+export function downloadable(): SQL {
+	const names = downloadingSources();
+	if (names.length === 0) return sql`FALSE`;
+	return sql`download.source IN (${sql.join(
+		names.map((name) => sql`${name}`),
+		sql`, `,
+	)})`;
+}
+
 /** The pending rows of the download table a run of this mode takes on, before ownership; never NULL. */
 function takes(mode: RunMode, now: number): SQL {
-	return sql`coalesce(${rule(mode, now)}, false)`;
+	return sql`coalesce(${rule(mode, now)} AND ${downloadable()}, false)`;
 }
 
 function rule({ autoOnly, retryOf }: RunMode, now: number): SQL {
@@ -141,7 +152,7 @@ export async function runScopes(executor: Executor, now: number): Promise<RunSco
 		taken.push(own);
 	}
 	const earlier = taken.length > 0 ? sql` AND NOT (${sql.join(taken, sql` OR `)})` : sql``;
-	return { runs, scheduled: sql`(status = 'pending' AND ${UNOWNED}${earlier})` };
+	return { runs, scheduled: sql`(status = 'pending' AND ${downloadable()} AND ${UNOWNED}${earlier})` };
 }
 
 /** The ID of the next scheduled download run in the API. */

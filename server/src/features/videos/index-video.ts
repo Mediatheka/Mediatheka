@@ -1,7 +1,7 @@
 import { eq, sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
-import { sourceName } from "../../shared/sources/index.ts";
+import { requireSameSource, sourceName } from "../../shared/sources/index.ts";
 import { isRecord } from "./wire.ts";
 
 // common/src/domain.py save_video: stores a video document built by a download, rescan or refresh.
@@ -68,6 +68,7 @@ function isPodcast(channelMetadata: unknown, videoId: string): boolean {
  * from the channel's last podcast lookup, read under the channel lock so a newer lookup wins.
  */
 export async function indexVideo(database: Database, data: VideoDocument): Promise<typeof video.$inferSelect> {
+	requireSameSource(data.youtube_id, data.channel.channel_id);
 	return database.transaction(async ({ db }: Executor) => {
 		const [owner] = await db
 			.select({ id: channel.id, metadata: channel.metadata })

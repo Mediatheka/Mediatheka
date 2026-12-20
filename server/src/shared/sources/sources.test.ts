@@ -53,6 +53,7 @@ const testSource: Source = {
 	listings: ["videos"],
 	recognises: (link) => link.netloc === HOST,
 	parseLink: async (_word, link) => ({ type: "video", url: `${NAME}.${link.path.slice(1)}`, vid_type: "videos" }),
+	downloads: true,
 	isChannelId: (id) => /^testsource\.c[A-Za-z0-9_-]{80}$/.test(id),
 	isVideoId: (id) => /^testsource\.v[A-Za-z0-9_-]{100}$/.test(id),
 	channelUrl: (id, listing) => `https://${HOST}/channel/${native(id)}${listing ? `/${listing}` : ""}`,
@@ -64,7 +65,7 @@ const noLookup = async () => {
 	throw new UrlParseError("no lookup");
 };
 
-describe("with YouTube as the only source", () => {
+describe("with the built-in sources", () => {
 	it("keeps YouTube IDs as they are and rejects malformed ones", () => {
 		expect(sourceOfId(YT_CHANNEL)).toBe(youtube);
 		expect(sourceName(YT_VIDEO)).toBe("youtube");
@@ -79,8 +80,12 @@ describe("with YouTube as the only source", () => {
 		expect(channelUrl(YT_CHANNEL, "streams")).toBe(`https://www.youtube.com/channel/${YT_CHANNEL}/streams`);
 	});
 
-	it("routes IDs with Django's slug pattern and refuses other domains", async () => {
-		expect(idPattern()).toBe("[-a-zA-Z0-9_]+");
+	it("routes YouTube IDs with Django's slug pattern and refuses other domains", async () => {
+		// Django's slug, optionally after the prefix of a source other than YouTube.
+		expect(idPattern()).toBe("(?:(?:ard)\\.)?[-a-zA-Z0-9_]+");
+		const route = new RegExp(`^${idPattern()}$`);
+		for (const id of [YT_CHANNEL, YT_VIDEO]) expect(route.test(id), id).toBe(true);
+		expect(route.test(`${NAME}.v1`)).toBe(false);
 		expect(sourceOfId(TEST_VIDEO)).toBeNull();
 		expect(() => videoUrl(TEST_VIDEO)).toThrow();
 		await expect(parseLinks(`https://${HOST}/x`, noLookup)).rejects.toThrow(`invalid domain: ${HOST}`);

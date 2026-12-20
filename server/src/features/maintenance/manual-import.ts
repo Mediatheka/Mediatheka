@@ -18,6 +18,7 @@ import { type Json, pyStr } from "../../shared/lib/drf-fields.ts";
 import { compareStr } from "../../shared/lib/python.ts";
 import { rgbJpeg } from "../../shared/media-tools/image.ts";
 import { runTool, ToolError } from "../../shared/media-tools/process.ts";
+import { sourceOfId } from "../../shared/sources/index.ts";
 import { videoIdInFilename, youtube } from "../../shared/sources/youtube/index.ts";
 import { ArchiveMetadataError, ArchivePublishError, prepareArchive, publishArchive } from "../downloads/archive.ts";
 import { deleteDownload, recordDownloadFailure } from "../downloads/service.ts";
@@ -61,6 +62,23 @@ export type ImportItem = {
 };
 
 const template = (): ImportItem => ({ media: false, video_id: false, metadata: false, thumb: false, subtitle: [] });
+
+/** Manual import identifies YouTube videos only; an ID another source stores is refused, not imported. */
+function refuseOtherSource(id: string): void {
+	const source = sourceOfId(id);
+	if (source && source !== youtube) throw new EmbedError("Manual import takes YouTube videos only");
+}
+
+// A stored ID of another source at the end of a file name, alone, in brackets or after any separator (space, dot,
+// dash, underscore): "ard.<id>" would otherwise end in eleven characters the YouTube heuristic takes for a video ID.
+// The source name starts after a non-alphanumeric character, so "guard.<id>" is no ARD name.
+const STORED_ID_AT_END = /(?<![A-Za-z0-9])([a-z][a-z0-9]*\.[A-Za-z0-9_-]+)\]?$/;
+
+/** Refuses a file name that ends in a stored ID of a source other than YouTube. */
+export function refuseOtherSourceName(path: string): void {
+	const found = STORED_ID_AT_END.exec(basename(splitext(path)[0]));
+	if (found) refuseOtherSource(found[1] as string);
+}
 
 /** os.path.splitext: the last extension of the name, a leading dot not counting. */
 export function splitext(path: string): [string, string] {
@@ -243,6 +261,7 @@ export function createImporter(
 	/** _detect_youtube_id: the file name, an embedded block of an MP4, then the .info.json. */
 	async function detectYoutubeId(item: ImportItem) {
 		const path = item.media as string;
+		refuseOtherSourceName(path);
 		let videoId = idFromFilename(path);
 		if (!videoId && path.toLowerCase().endsWith(".mp4")) {
 			let embedded: unknown = null;
@@ -251,6 +270,7 @@ export function createImporter(
 			} catch {
 				embedded = null;
 			}
+			if (typeof embedded === "string") refuseOtherSource(embedded);
 			if (typeof embedded === "string" && youtube.isVideoId(embedded)) videoId = embedded;
 		}
 		if (!videoId && typeof item.metadata === "string") {
@@ -259,6 +279,7 @@ export function createImporter(
 			videoId = parsed.id as string;
 		}
 		if (!videoId) throw new EmbedError("failed to find video id");
+		refuseOtherSource(videoId);
 		item.video_id = videoId;
 	}
 
@@ -271,7 +292,9 @@ export function createImporter(
 		) {
 			throw new EmbedError("Invalid manual import metadata for this video ID");
 		}
-		await validateImportDestination(mediaDir, (metadata as Record<string, unknown>).channel_id, item.video_id);
+		const channelId = (metadata as Record<string, unknown>).channel_id;
+		await validateImportDestination(mediaDir, channelId, item.video_id);
+		refuseOtherSource(channelId as string);
 	}
 
 	/** validate_input: the .info.json that came along, checked before it is used. */

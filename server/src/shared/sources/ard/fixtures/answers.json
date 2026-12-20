@@ -1,0 +1,4172 @@
+{
+	"https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3?seasoned=true&embedded=true": {
+		"status": 200,
+		"body": {
+			"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+			"title": "Reschke Fernsehen",
+			"synopsis": "Journalismus trifft Unterhaltung: Anja Reschke geht jede Woche einem Thema auf den Grund, das die Gesellschaft bewegt. Gegen Mächtige und Blender. 100 Prozent Recherche, null Prozent Bullshit. Gespickt mit amüsanten Clips und Zitaten zeigt sie in Reschke Fernsehen Zusammenhänge und Hintergründe auf.",
+			"coreAssetType": "INFINITE_SERIES",
+			"image": {
+				"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+			},
+			"images": {
+				"aspect16x7": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:1a0cc9f3862fc65a?w={width}&ch=42dc0ac7072bac2e"
+				},
+				"aspect16x9": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+				},
+				"aspect1x1": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:d49090aa8bd5c63a?w={width}&ch=2259ebf600ab5138"
+				}
+			},
+			"heroImage": {
+				"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:1a0cc9f3862fc65a?w={width}&ch=42dc0ac7072bac2e"
+			},
+			"publicationService": {
+				"id": "b3JnYW5pemF0aW9uX05EUg",
+				"name": "NDR",
+				"partner": "ndr",
+				"logo": {
+					"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+				}
+			},
+			"widgets": [
+				{
+					"type": "gridlist",
+					"links": {
+						"self": {
+							"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3?pageNumber=0&pageSize=48&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false"
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3?pageNumber=0&pageSize=48&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL25kci5kZS84ZWI1YzU0Yi1lNWMzLTRkOTQtYWYzMC0xZTU5ZDUwOGRkOTU",
+					"longTitle": "Warum Tech Bros die Apokalypse beschwören",
+					"mediumTitle": "Warum Tech Bros die Apokalypse beschwören",
+					"shortTitle": "Warum Tech Bros die Apokalypse beschwören",
+					"broadcastedOn": "2026-12-17T21:50:00Z",
+					"duration": 1767,
+					"availableTo": "2028-12-16T13:31:10.496Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6ba4b40b3e0d2be2?w={width}&ch=4834b6cf75783dde"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS80ZjJlNmFiMS0yYjA4LTQ5YTUtOTE2YS0xMzI1YzE5YjRiZmM",
+					"longTitle": "Wird die AfD jetzt verboten?",
+					"mediumTitle": "Wird die AfD jetzt verboten?",
+					"shortTitle": "Wird die AfD jetzt verboten?",
+					"broadcastedOn": "2026-12-10T22:35:00Z",
+					"duration": 1793,
+					"availableTo": "2028-12-09T14:21:12.068Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5caf356b4ebd3c7a?w={width}&ch=ca0e7070e9160375"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9hNjEwYzQyNC0wMDZmLTQyMjUtOGI1My1hOWFkY2JjZTJmOWM",
+					"longTitle": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"mediumTitle": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"shortTitle": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"broadcastedOn": "2026-12-03T22:35:00Z",
+					"duration": 1919,
+					"availableTo": "2028-12-02T14:49:53.423Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:cdd8966c9f056337?w={width}&ch=c1dd9f202a8f489a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9hMTBkZDQ0Zi01ZWMxLTQ1MjctYjhkZC0wNjg1NzM0MTQzODg",
+					"longTitle": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"mediumTitle": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"shortTitle": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"broadcastedOn": "2026-07-23T21:50:00Z",
+					"duration": 1890,
+					"availableTo": "2028-07-22T10:28:51.599Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5fc3f44407dc834d?w={width}&ch=3c759b281b796d55"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9lYmZmZjEyZi0yNDYyLTRmYWQtYjZmYy01Y2Q2MTc1Y2Y1ZTY",
+					"longTitle": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"mediumTitle": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"shortTitle": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"broadcastedOn": "2026-07-16T22:05:00Z",
+					"duration": 1786,
+					"availableTo": "2028-08-03T12:45:45.625Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:0491041fee8abe97?w={width}&ch=5dcbec43d09deaa9"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8xMWJlMjY4Mi01NDU0LTQ3MmQtOWMyMS01M2I5N2VlMzk0NTM",
+					"longTitle": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"mediumTitle": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"shortTitle": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"broadcastedOn": "2026-06-04T21:35:00Z",
+					"duration": 1636,
+					"availableTo": "2028-06-04T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6a771abcfc308558?w={width}&ch=0f4b057e100abcaf"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9kZGQwZTA1Yy0wNDgxLTRmOGUtYjBmZS01MjUxMDJmMDZiMDY",
+					"longTitle": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"mediumTitle": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"shortTitle": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"broadcastedOn": "2026-05-28T21:35:00Z",
+					"duration": 1800,
+					"availableTo": "2028-05-28T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:64c658166653c7f1?w={width}&ch=aedc54b18a4d3f3f"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8xNzE2NmFjZS0xOGI3LTQzM2MtYTEwMy1lNTIwMmE2OTVlODc",
+					"longTitle": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"mediumTitle": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"shortTitle": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"broadcastedOn": "2026-03-26T22:35:00Z",
+					"duration": 1899,
+					"availableTo": "2028-03-26T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:a720ca4118470dd5?w={width}&ch=6d4169b95aaac97a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS84NTAwYjQ3Yi0xODYzLTQ1OWMtYTkzMS0yN2NiZmQwZjBlY2I",
+					"longTitle": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"mediumTitle": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"shortTitle": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"broadcastedOn": "2026-03-19T22:35:00Z",
+					"duration": 1839,
+					"availableTo": "2028-03-19T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:d788f8aef42cc303?w={width}&ch=05486f55f722c3f8"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS83MmJhMDI2OS1kOGYyLTRlOWUtYTdlZC1iN2Y4OGZkZjRjODA",
+					"longTitle": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"mediumTitle": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"shortTitle": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"broadcastedOn": "2026-03-12T22:35:00Z",
+					"duration": 1767,
+					"availableTo": "2028-03-12T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:9abcf1199eb5e716?w={width}&ch=425d0ef20e4be926"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8yNWJlYmY4OS04ZGZmLTQ1MWQtYTkxOC0zZGIyZTU2NjZiNzc",
+					"longTitle": "Dein Reichtum komme: Der Konzern Kirche",
+					"mediumTitle": "Dein Reichtum komme: Der Konzern Kirche",
+					"shortTitle": "Dein Reichtum komme: Der Konzern Kirche",
+					"broadcastedOn": "2025-12-11T22:35:00Z",
+					"duration": 1819,
+					"availableTo": "2027-12-11T13:39:51.814Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:4458555b00a23698?w={width}&ch=7428ca9f2e2fa76a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9kNTBmYzk1OC00NDMyLTRiZmMtODg5ZC1jZDYwZTg4ZjQwY2Y",
+					"longTitle": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"mediumTitle": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"shortTitle": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"broadcastedOn": "2025-12-04T22:45:00Z",
+					"duration": 1753,
+					"availableTo": "2027-12-04T13:25:41.832Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5ddf984edf05e6c5?w={width}&ch=a4d466a4fa458eb5"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8zMGRhMjk0MS0wOTM4LTQxZDgtYWEzNC0wNDAzNzVmNjkxNTI",
+					"longTitle": "Die Macht der Superreichen: Einfluss de luxe",
+					"mediumTitle": "Die Macht der Superreichen: Einfluss de luxe",
+					"shortTitle": "Die Macht der Superreichen: Einfluss de luxe",
+					"broadcastedOn": "2025-07-31T21:50:00Z",
+					"duration": 1848,
+					"availableTo": "2027-07-31T21:50:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6ff2e3d766b21c4c?w={width}&ch=a4146ca9195d2b37"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9jOTk5MzYyYS0wNzE5LTRmY2UtYjJlMy1hODg3ZmE2ZDI4YzI",
+					"longTitle": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"mediumTitle": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"shortTitle": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"broadcastedOn": "2025-07-24T21:50:00Z",
+					"duration": 1851,
+					"availableTo": "2027-07-24T21:50:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ed15f0562bf54115?w={width}&ch=de1919de9b4ec837"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8yNmRmMzVjYS02NDRiLTQyYWUtYWY3ZC00NmUxY2I2MzAwNjU",
+					"longTitle": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"mediumTitle": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"shortTitle": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"broadcastedOn": "2025-07-17T22:00:00Z",
+					"duration": 1885,
+					"availableTo": "2027-07-17T22:00:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:288804f2eff54b3f?w={width}&ch=157fff1244e048f8"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS80ZjllMGEyOC1kMzUxLTRlMTEtYWZiYy1kZTNkNjczOTgxMzY",
+					"longTitle": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"mediumTitle": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"shortTitle": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"broadcastedOn": "2025-06-19T21:35:00Z",
+					"duration": 1825,
+					"availableTo": "2027-06-19T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c93857af784b5d98?w={width}&ch=bb3f43f3790ea2ca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDYtMTItMjMtMzU",
+					"longTitle": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"mediumTitle": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"shortTitle": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"broadcastedOn": "2025-06-12T21:35:00Z",
+					"duration": 1738,
+					"availableTo": "2027-06-12T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2f72fb955e943871?w={width}&ch=f3627b02b2095902"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMTMtMjMtMzU",
+					"longTitle": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"mediumTitle": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"shortTitle": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"broadcastedOn": "2025-03-13T22:35:00Z",
+					"duration": 1848,
+					"availableTo": "2027-03-13T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:79654efb14084755?w={width}&ch=5a9443101e5c9542"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMDYtMjMtMzU",
+					"longTitle": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"mediumTitle": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"shortTitle": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"broadcastedOn": "2025-03-06T23:20:00Z",
+					"duration": 1740,
+					"availableTo": "2027-03-06T23:20:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2faab1b6bd74cc07?w={width}&ch=aa8dfae26dad915e"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDItMjctMjMtMzU",
+					"longTitle": "Geheime Berichte: Staatsmilliarden für Berater",
+					"mediumTitle": "Geheime Berichte: Staatsmilliarden für Berater",
+					"shortTitle": "Geheime Berichte: Staatsmilliarden für Berater",
+					"broadcastedOn": "2025-02-27T22:35:00Z",
+					"duration": 1796,
+					"availableTo": "2027-02-27T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:df548c0fffefe4a5?w={width}&ch=7daf35b7a28bb213"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMTYtMjMtMzU",
+					"longTitle": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"mediumTitle": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"shortTitle": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"broadcastedOn": "2025-01-16T22:35:00Z",
+					"duration": 1796,
+					"availableTo": "2027-01-16T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ce3b47c82861b6eb?w={width}&ch=64218747f33a341a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMDktMjMtMzU",
+					"longTitle": "President Elon Musk: Reich, Rechts, Radikal",
+					"mediumTitle": "President Elon Musk: Reich, Rechts, Radikal",
+					"shortTitle": "President Elon Musk: Reich, Rechts, Radikal",
+					"broadcastedOn": "2025-01-09T22:35:00Z",
+					"duration": 1811,
+					"availableTo": "2027-01-09T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:43ec47a317f5fc32?w={width}&ch=1cbc5da72102b913"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 0,
+				"pageSize": 48,
+				"totalElements": 22
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS84ZWI1YzU0Yi1lNWMzLTRkOTQtYWYzMC0xZTU5ZDUwOGRkOTU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS84ZWI1YzU0Yi1lNWMzLTRkOTQtYWYzMC0xZTU5ZDUwOGRkOTU",
+					"title": "Warum Tech Bros die Apokalypse beschwören",
+					"synopsis": "Dieses Weihnachtsfest dürfte eines der letzten werden, das die Menschheit erlebt – jedenfalls, wenn man der Erzählung der Bosse mancher KI-Unternehmen glaubt. Denn ihnen zufolge wird es nicht mehr lange dauern, bis KI-Modelle die gesamte Menschheit auslöschen könnten. Diese Story sorgt in vielen Medien für aufgeregte KI-Gruselgeschichten. Aber woher kommt die Lust am Untergang? Anja Reschke sieht sich die pseudo-religiösen Ideologien des Silicon Valley genauer an. Und während sich die Öffentlichkeit vor allem mit KI-Katastrophenszenarien in der Zukunft beschäftigt, werden bereits bestehende KI-bedingte Probleme wenig beachtet. \"Reschke Fernsehen\" zeigt, warum genau das im Interesse der großen KI-Unternehmen ist.",
+					"broadcastedOn": "2026-12-17T21:50:00Z",
+					"availableTo": "2028-12-16T13:31:10.496Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6ba4b40b3e0d2be2?w={width}&ch=4834b6cf75783dde"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1767
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS80ZjJlNmFiMS0yYjA4LTQ5YTUtOTE2YS0xMzI1YzE5YjRiZmM?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS80ZjJlNmFiMS0yYjA4LTQ5YTUtOTE2YS0xMzI1YzE5YjRiZmM",
+					"title": "Wird die AfD jetzt verboten?",
+					"synopsis": "Ulrich Siegmund ist der erste AfD-Ministerpräsident und die Rufe danach, ein Parteiverbotsverfahren zu prüfen, werden seit der Wahl noch lauter. Doch eine Partei zu verbieten, ist eine heikle Angelegenheit, die große Risiken und Hürden mit sich bringt. Denn die AfD will es nie so gemeint haben: Kritisierte Äußerungen und Aktionen seien bloß Missverständnisse oder Ausrutscher. Anja Reschke nimmt die AfD-Taktik unter die Lupe. Die Sendung zeigt auf, wo die Grenze verläuft zwischen dem, was eine Demokratie aushalten muss, und dem, was ein Verbotsverfahren rechtfertigen könnte. Ein Blick in die bisherigen juristischen Auseinandersetzungen mit der Verfassungstreue der Partei zeigt auch, warum ein Verbotsverfahren Erfolg haben könnte.",
+					"broadcastedOn": "2026-12-10T22:35:00Z",
+					"availableTo": "2028-12-09T14:21:12.068Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5caf356b4ebd3c7a?w={width}&ch=ca0e7070e9160375"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1793
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS9hNjEwYzQyNC0wMDZmLTQyMjUtOGI1My1hOWFkY2JjZTJmOWM?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS9hNjEwYzQyNC0wMDZmLTQyMjUtOGI1My1hOWFkY2JjZTJmOWM",
+					"title": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"synopsis": "Das Auto \"made in Germany\" war lange das Rückgrat der deutschen Wirtschaft und  Grundlage für Nationalstolz. Inzwischen droht der Autoindustrie der Totalschaden. Mit Massenentlassungen und Werkschließungen legen die deutschen Autohersteller den wirtschaftlichen Rückwärtsgang ein, während gleichzeitig neue Konkurrenten aus China auf der Überholspur an ihnen vorbeirasen. Statt bahnbrechender Innovationen erfindet die Autobranche hierzulande aktuell vor allem immer neue Sparprogramme. Geht hier eine Ära endgültig zu Ende?",
+					"broadcastedOn": "2026-12-03T22:35:00Z",
+					"availableTo": "2028-12-02T14:49:53.423Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:cdd8966c9f056337?w={width}&ch=c1dd9f202a8f489a"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1919
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS9hMTBkZDQ0Zi01ZWMxLTQ1MjctYjhkZC0wNjg1NzM0MTQzODg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS9hMTBkZDQ0Zi01ZWMxLTQ1MjctYjhkZC0wNjg1NzM0MTQzODg",
+					"title": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"synopsis": "Etliche Organisationen, die sich gegen Rechtsextremismus oder für Integration einsetzen, berichten davon, dass sie angegriffen werden. Umso wichtiger, dass es vonseiten der Regierung Fördermittel für Demokratie-Projekte gibt. Doch um die Verteilung dieser Mittel gibt es Streit. Viele Organisationen fühlen sich von der Regierung zu Unrecht in Frage gestellt. Außerdem geht es um die Fragen wie ist es zur Delegitimierung zivilgesellschaftlicher Akteure gekommen und was die Rolle der AfD bei dem Thema ist. Auch in anderen Ländern ist der Angriff auf die Zivilgesellschaft eine bewährte Strategie autoritärer Kräfte gegen demokratische Strukturen.",
+					"broadcastedOn": "2026-07-23T21:50:00Z",
+					"availableTo": "2028-07-22T10:28:51.599Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5fc3f44407dc834d?w={width}&ch=3c759b281b796d55"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1890
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS9lYmZmZjEyZi0yNDYyLTRmYWQtYjZmYy01Y2Q2MTc1Y2Y1ZTY?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS9lYmZmZjEyZi0yNDYyLTRmYWQtYjZmYy01Y2Q2MTc1Y2Y1ZTY",
+					"title": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"synopsis": "Der Kanzler packt Geschenke auf Tiktok aus, seine Ministerinnen und Minister spielen auf Instagram Hollywood-Filme nach und testen leckeres Essen: Wer in den sozialen Netzwerken unterwegs ist, kann sich schnell wundern, was unsere Regierung eigentlich beruflich macht. Hunderte staatliche Accounts fluten Social Media jeden Tag mit endlosen Postings. Doch wer erstellt diese ganzen Beiträge eigentlich – und was kostet uns das? Anja Reschke zeigt auf, wie der Staat zum Content Creator wird und welche riskanten Folgen das für unser Land birgt. Was ist heute wichtiger? Likes oder Lösungen, Livestreams oder Leitlinien, Reichstag oder Reichweite?",
+					"broadcastedOn": "2026-07-16T22:05:00Z",
+					"availableTo": "2028-08-03T12:45:45.625Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:0491041fee8abe97?w={width}&ch=5dcbec43d09deaa9"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1786
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS8xMWJlMjY4Mi01NDU0LTQ3MmQtOWMyMS01M2I5N2VlMzk0NTM?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS8xMWJlMjY4Mi01NDU0LTQ3MmQtOWMyMS01M2I5N2VlMzk0NTM",
+					"title": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"synopsis": "Starke Schultern tragen mehr. Auf diesem Prinzip beruht unser Sozialstaat. Und tatsächlich gibt es in Deutschland sehr viele Reiche, die durch ihre Steuern ihren Teil zur Allgemeinheit beitragen könnten. \r\nNur haben die ihr Vermögen längst so geschickt verpackt, dass es vor Steuern weitestgehend geschützt ist. Multimillionäre und Milliardäre können die Erbschaftssteuer sogar komplett umgehen. Und das ist völlig legal. \r\nReschke Fernsehen beleuchtet die Steueroase Familienstiftung.",
+					"broadcastedOn": "2026-06-04T21:35:00Z",
+					"availableTo": "2028-06-04T21:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6a771abcfc308558?w={width}&ch=0f4b057e100abcaf"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1636
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS9kZGQwZTA1Yy0wNDgxLTRmOGUtYjBmZS01MjUxMDJmMDZiMDY?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS9kZGQwZTA1Yy0wNDgxLTRmOGUtYjBmZS01MjUxMDJmMDZiMDY",
+					"title": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"synopsis": "Grundwasser ist ein wertvolles Gut. In Zeiten von zunehmenden Trockenphasen, den Folgen des Klimawandels und der Versiegelung von Flächen wird es umso wertvoller. In einigen Orten wie in Brandenburg oder Nordrhein-Westfalen sind Konflikte rund um die Nutzung des Grundwassers zwischen Bürgern, Politik und Unternehmen entfacht. Reschke Fernsehen beleuchtet in dieser Folge: Wem gehört das Wasser, kontrollieren wir die Nutzung genug und wie kann man die Versorgung für die Zukunft sichern?",
+					"broadcastedOn": "2026-05-28T21:35:00Z",
+					"availableTo": "2028-05-28T21:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:64c658166653c7f1?w={width}&ch=aedc54b18a4d3f3f"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1800
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS8xNzE2NmFjZS0xOGI3LTQzM2MtYTEwMy1lNTIwMmE2OTVlODc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS8xNzE2NmFjZS0xOGI3LTQzM2MtYTEwMy1lNTIwMmE2OTVlODc",
+					"title": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"synopsis": "Im Wahlkampf haben Friedrich Merz und seine Union klaren Kurs und hohe Wirtschaftskompetenz versprochen. Aber seit die Union an der Regierung ist, verkommt die deutsche Energie-Politik zum Rate-Spiel: Sind Wärmepumpen jetzt sinnvoll oder linksradikal? Kommt das Verbrenner-Aus 2030 oder 2000-weiss-nich? Und wie sollen Millionen Privatleute mit grünem Wasserstoff heizen, wenn ihn doch eigentlich die Industrie braucht? Ist der Energie-Plan der Union so genial, dass Normalsterbliche ihn einfach nicht verstehen? Eins ist klar: Der Zickzack-Kurs von Union und Regierung verwirrt Verbraucher und Unternehmer und bremst so die Energiewende aus.",
+					"broadcastedOn": "2026-03-26T22:35:00Z",
+					"availableTo": "2028-03-26T21:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:a720ca4118470dd5?w={width}&ch=6d4169b95aaac97a"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1899
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS84NTAwYjQ3Yi0xODYzLTQ1OWMtYTkzMS0yN2NiZmQwZjBlY2I?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS84NTAwYjQ3Yi0xODYzLTQ1OWMtYTkzMS0yN2NiZmQwZjBlY2I",
+					"title": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"synopsis": "Die Welt ist im KI-Hype. Überall liest man von vermeintlich revolutionären Anwendungen, die bald unsere Jobs übernehmen, Krankheiten heilen und sogar die Klimakrise lösen sollen. Doch hinter ChatGPT, Gemini, Claude und Co. steckt viel weniger Intelligenz, als wir glauben. Wir Menschen haben die Veranlagung, viel mehr Kompetenz in diese Technologien hineinzuinterpretieren, als sie eigentlich haben.\r\nDiese systematische Überschätzung nutzen insbesondere die großen Tech-Konzerne aus. Sie stellen uns eine \"Super-KI\" in absehbarer Zeit in Aussicht, die nicht weniger als all unsere Probleme lösen könnte. Sich auf diese Narrative einzulassen, stellt sich für die Wirtschaft jedoch als sehr gefährlich heraus.",
+					"broadcastedOn": "2026-03-19T22:35:00Z",
+					"availableTo": "2028-03-19T22:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:d788f8aef42cc303?w={width}&ch=05486f55f722c3f8"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1839
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS83MmJhMDI2OS1kOGYyLTRlOWUtYTdlZC1iN2Y4OGZkZjRjODA?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS83MmJhMDI2OS1kOGYyLTRlOWUtYTdlZC1iN2Y4OGZkZjRjODA",
+					"title": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"synopsis": "Junge Frauen und Männer wählen sehr unterschiedlich. Die Frauen eher links, die Männer eher rechts. Und das ist nur das Symptom eines größeren Problems. Während Frauen größtenteils von den Errungenschaften der Emanzipation profitieren, ist es aus Sicht etlicher Männer nun langsam genug damit. Reschke Fernsehen sucht nach Erklärungen und einer möglichen Lösung.",
+					"broadcastedOn": "2026-03-12T22:35:00Z",
+					"availableTo": "2028-03-12T22:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:9abcf1199eb5e716?w={width}&ch=425d0ef20e4be926"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1767
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS8yNWJlYmY4OS04ZGZmLTQ1MWQtYTkxOC0zZGIyZTU2NjZiNzc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS8yNWJlYmY4OS04ZGZmLTQ1MWQtYTkxOC0zZGIyZTU2NjZiNzc",
+					"title": "Dein Reichtum komme: Der Konzern Kirche",
+					"synopsis": "Die Kirche steht für Nächstenliebe und Barmherzigkeit. Gleichzeitig sind Deutschlands Kirchen riesige Wirtschaftsunternehmen. Sie investieren in Firmen, vermieten Immobilien und spekulieren am Aktienmarkt. Dadurch erweitern sie ihre Einnahmen weit über die Kirchensteuer hinaus und bilden hohe Rücklagen. Aber ist die Wirtschaftlichkeit immer mit den moralischen Grundsätzen der Kirchen vereinbar? Und wieviel Rücklagen sind eigentlich genug? Anja Reschke berichtet über das Vermögen der beiden Großkirchen in Deutschland. ",
+					"broadcastedOn": "2025-12-11T22:35:00Z",
+					"availableTo": "2027-12-11T13:39:51.814Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:4458555b00a23698?w={width}&ch=7428ca9f2e2fa76a"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1819
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS9kNTBmYzk1OC00NDMyLTRiZmMtODg5ZC1jZDYwZTg4ZjQwY2Y?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS9kNTBmYzk1OC00NDMyLTRiZmMtODg5ZC1jZDYwZTg4ZjQwY2Y",
+					"title": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"synopsis": "Deutschland schlafft sich ab! Die Wirtschaft liegt am Boden und was machen die faulen Deutschen? Machen es sich in der sozialen Hängematte gemütlich und debattieren über 4-Tage-Woche! So nicht, Sportsfreunde! Union und SPD wollen jetzt mehr Leistungsbereitschaft. Richten sollen es die Maßnahmen der Agentur für Arbeit: In endlosen Weiterbildungskursen soll für jeden was dabei sein, vom hyperaktiven Social-Media-Guru bis zum tiefenentspannten Yoga-Profi. Aber wer soll uns das alles beibringen? Anja Reschke nimmt unter die Lupe, welche Expert:innen uns da eigentlich weiterbilden sollen – und zeigt, wer am Ende wirklich vom Weiterbildungs-Boom profitiert!",
+					"broadcastedOn": "2025-12-04T22:45:00Z",
+					"availableTo": "2027-12-04T13:25:41.832Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5ddf984edf05e6c5?w={width}&ch=a4d466a4fa458eb5"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1753
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS8zMGRhMjk0MS0wOTM4LTQxZDgtYWEzNC0wNDAzNzVmNjkxNTI?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS8zMGRhMjk0MS0wOTM4LTQxZDgtYWEzNC0wNDAzNzVmNjkxNTI",
+					"title": "Die Macht der Superreichen: Einfluss de luxe",
+					"synopsis": "Deutschland hat nach den USA, China und Indien die meisten Milliardäre. Und ihre Zahl steigt weiter. Gleichzeitig werden die Armen hierzulande immer ärmer. Eine Steuer für die reichsten der Reichen würde helfen, die soziale Ungleichheit auszugleichen. Doch seit Jahren stemmen sich einflussreiche Gruppen gegen die erneute Einführung einer Vermögensteuer. Reschke Fernsehen zeigt die Kampagnen der reichen Interessensgruppen.",
+					"broadcastedOn": "2025-07-31T21:50:00Z",
+					"availableTo": "2027-07-31T21:50:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6ff2e3d766b21c4c?w={width}&ch=a4146ca9195d2b37"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1848
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS9jOTk5MzYyYS0wNzE5LTRmY2UtYjJlMy1hODg3ZmE2ZDI4YzI?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS9jOTk5MzYyYS0wNzE5LTRmY2UtYjJlMy1hODg3ZmE2ZDI4YzI",
+					"title": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"synopsis": "Der Kinderwunsch ist privat, doch für die AfD ist er ein politischer Auftrag, ein Dienst am Staat. Die AfD steht für eine Familienpolitik, die erschreckende Parallelen zu völkischem Denken aus NS-Zeiten aufweist. Die Geburtenrate Ungarns wird als wertvoller gewertet, da es sich dort um \"ungarische hellhäutige Kinder\" handele.\r\nFrauen sollen sich aufs Kinderkriegen und Hausarbeit konzentrieren. Gleichgeschlechtliche Ehen lehnt die AfD ab. Die Partei reaktiviert Methoden wie das \"Baby-Willkommensdarlehen\", das stark an das NS-„Ehestandsdarlehen“ zur Förderung \"arischer\" Geburten erinnert. Diese Agenda, international vernetzt, ist ein beunruhigendes Indiz für die Wiederkehr von längst überwunden geglaubten Ideologien und zeigt, dass Familien- und Migrationspolitik für die AfD zwei Seiten derselben Medaille sind.",
+					"broadcastedOn": "2025-07-24T21:50:00Z",
+					"availableTo": "2027-07-24T21:50:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ed15f0562bf54115?w={width}&ch=de1919de9b4ec837"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1851
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS8yNmRmMzVjYS02NDRiLTQyYWUtYWY3ZC00NmUxY2I2MzAwNjU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS8yNmRmMzVjYS02NDRiLTQyYWUtYWY3ZC00NmUxY2I2MzAwNjU",
+					"title": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"synopsis": "Der zweite Weltkrieg ist achtzig Jahre her, doch wir kämpfen noch heute mit seinen Hinterlassenschaften: Tausende Schiffswracks verrotten auf dem Grund unserer Meere. Sie sind beladen mit Schweröl und Munitionsresten, die bereits heute austreten und dem Ökosystem schaden. Durch die voranschreitende Verrottung der Wracks nimmt das Austreten der Schadstoffe zu. Es droht eine riesige Umweltkatastrophe.",
+					"broadcastedOn": "2025-07-17T22:00:00Z",
+					"availableTo": "2027-07-17T22:00:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:288804f2eff54b3f?w={width}&ch=157fff1244e048f8"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1885
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS80ZjllMGEyOC1kMzUxLTRlMTEtYWZiYy1kZTNkNjczOTgxMzY?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL25kci5kZS80ZjllMGEyOC1kMzUxLTRlMTEtYWZiYy1kZTNkNjczOTgxMzY",
+					"title": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"synopsis": "Huch, was ist los mit den USA? Die Weltmacht war mal respekiertes Vorbild und cooler Trendsetter! Und heute? US-Präsident Donald Trump schickt das Militär gegen die eigene Bevölkerung, greift frontal Justiz und Presse an und nutzt die ehrwürdige Verfassung offenbar hauptsächlich als Klopapier. Die USA versinken im Chaos. Trumps Politik der verbrannten Erde führt zu Massenprotesten. Kann der Widerstand den Abstieg noch verhindern? Oder werden die USA vor unseren Augen zur Monarchie und Donald Trump zum letzten Präsidenten der USA?",
+					"broadcastedOn": "2025-06-19T21:35:00Z",
+					"availableTo": "2027-06-19T21:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c93857af784b5d98?w={width}&ch=bb3f43f3790ea2ca"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1825
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDYtMTItMjMtMzU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDYtMTItMjMtMzU",
+					"title": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"synopsis": "Deutschland ist Schauplatz einer neuen, gefährlichen Entwicklung: Zerstörte Datenkabel in der Ostsee und Spionage-Drohnen in deutschen Flugverbotszonen - zu Land, Wasser und aus der Luft gibt es Angriffe. Denn nach Einschätzung der deutschen Nachrichtendienste ist längst ein \"hybrider Krieg\" ausgebrochen, der von Russland ausgeht und bei dem die Bundesrepublik als wichtiges Ziel gilt. Nach Einschätzung von Konstantin von Notz, der Vorsitzende des parlamentarischen Kontrollgremiums der Nachrichtendienste, haben die politisch Verantwortlichen zu lange die Warnungen vor Russland überhört. Und so gibt es noch viele rechtliche Hürden und Zuständigkeitswirrwarr beim Kampf gegen Spionage- und Sabotageaktionen. Die Sendung beschäftigt sich auch mit möglichen Lösungen, damit Deutschland besser aufgestellt ist - im hybriden Krieg gegen Putins Russland.",
+					"broadcastedOn": "2025-06-12T21:35:00Z",
+					"availableTo": "2027-06-12T21:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2f72fb955e943871?w={width}&ch=f3627b02b2095902"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1738
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMTMtMjMtMzU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMTMtMjMtMzU",
+					"title": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"synopsis": "Der Logistik-Milliardär Klaus-Michael Kühne hat nicht nur ein riesiges Vermögen geerbt, sondern auch eine Vergangenheit, über die er nicht sprechen will. Sein Vater Alfred Kühne profitierte in der NS-Zeit von der sogenannten \"M-Aktion\" – der Enteignung und Versteigerung jüdischer Möbel und Haushaltsgegenstände. Die Möbel enteigneter Familien landeten in Haushalten im ganzen Land, ein Verbrechen, das bis heute kaum aufgearbeitet ist. Doch Kühne verweigert sich noch immer einer kritischen Auseinandersetzung mit der Rolle seines Vaters in Nazi-Deutschland. Kühnes Umgang mit seiner Familiengeschichte ist auch exemplarisch für unsere Erinnerungskultur und den Umgang mit der NS-Zeit: Die Nazis und Nutznießer waren immer die anderen und keinesfalls unsere Vorfahren.",
+					"broadcastedOn": "2025-03-13T22:35:00Z",
+					"availableTo": "2027-03-13T22:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:79654efb14084755?w={width}&ch=5a9443101e5c9542"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1848
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMDYtMjMtMzU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMDYtMjMtMzU",
+					"title": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"synopsis": "Jeden zweiten Tag wird in Deutschland eine Frau von ihrem Partner oder Ex-Partner getötet. Alle drei Minuten wird eine Frau oder ein Mädchen Opfer häuslicher Gewalt. Anders als viele glauben, ist der gefährlichste Ort für Frauen nicht draußen auf der Straße, sondern das eigene Zuhause. Doch scheinbar interessiert das weder die Politik, noch die Medien oder die breite Gesellschaft. Wo bleibt der Sondergipfel? Wie kann es sein, dass wir die vielen Todesopfer, die Gewalt gegen Frauen Jahr für Jahr fordert, einfach so hinnehmen? Anlässlich des Weltfrauentags gibt es von \"Reschke Fernsehen\" keine Blumen, sondern einen gewaltigen Aufschrei.",
+					"broadcastedOn": "2025-03-06T23:20:00Z",
+					"availableTo": "2027-03-06T23:20:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2faab1b6bd74cc07?w={width}&ch=aa8dfae26dad915e"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1740
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDItMjctMjMtMzU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDItMjctMjMtMzU",
+					"title": "Geheime Berichte: Staatsmilliarden für Berater",
+					"synopsis": "Der öffentliche Sektor ist ein Milliardengeschäft für die Beraterbranche. Gerade jetzt mit dem Start einer neuen Regierung wird sicher wieder viel beraten werden. Was da genau mit unseren Steuergeldern geschieht, bleibt oft unklar. Reschke Fernsehen ändert das jetzt und veröffentlicht zusammen mit \"Frag den Staat\", der investigativen Plattform für Informationsfreiheit, bislang geheim gehaltene Berichte der Bundesregierung zu den Ausgaben für externe Berater. Die Berichte zeigen: Ministerien machen sich zum Teil extrem abhängig von einzelnen Beratern und Firmen und das Verfahren zur Verteilung der Gelder ist so intransparent, dass der Bundesrechnungshof die Note \"mangelhaft\" gibt. Anja Reschke wird bei ihren Recherchen unterhaltsam begleitet von den Schauspielern Ludger Bökelmann (\"Die Discounter\") und Julia Richter als Beraterduo.",
+					"broadcastedOn": "2025-02-27T22:35:00Z",
+					"availableTo": "2027-02-27T22:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:df548c0fffefe4a5?w={width}&ch=7daf35b7a28bb213"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1796
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMTYtMjMtMzU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMTYtMjMtMzU",
+					"title": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"synopsis": "Ein kurioses Netzwerk aus Adelsfamilien, Ministerien und Staatsforsten bringt unsere Wälder an ihre Grenzen - und selbst erfahrene Lobbyismus-Experten zum Staunen! Unseren Wäldern geht es heute so schlecht wie nie. Aber dagegen unternommen wird viel zu wenig. Warum eigentlich? Mit deutschem Holz lässt sich viel Geld verdienen. Und statt die Branche zum stärkeren Schutz der Wälder zu verpflichten, mischt und (holzt!) der Staat kräftig selbst mit. Sägt Deutschland am eigenen Ast?",
+					"broadcastedOn": "2025-01-16T22:35:00Z",
+					"availableTo": "2027-01-16T22:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ce3b47c82861b6eb?w={width}&ch=64218747f33a341a"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1796
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMDktMjMtMzU?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMDktMjMtMzU",
+					"title": "President Elon Musk: Reich, Rechts, Radikal",
+					"synopsis": "Elon Musk ist erfolgreicher Geschäftsmann aber weder Genie noch Held, sondern ein rechtsextremer Egomane mit antisemitischen, rassistischen und frauenfeindlichen Ansichten, der eine tiefe Verachtung für die Wahrheit hat. Er hofiert die AfD und mischt sich aktiv in den deutschen Wahlkampf ein. Sein Reichtum, seine Kontrolle über X und kritische Infrastruktur sowie seine Nähe zum nächsten US-Präsidenten verleihen ihm eine beispiellose Macht, die er nutzt, um demokratische Prozesse zu untergraben und seine eigenen Interessen über das Gemeinwohl zu stellen. Diese Konzentration von Einfluss und Macht in den Händen eines Einzelnen, der keiner demokratischen Kontrolle unterliegt, stellt eine ernsthafte Bedrohung für demokratische Prinzipien und die globale Sicherheit dar.",
+					"broadcastedOn": "2025-01-09T22:35:00Z",
+					"availableTo": "2027-01-09T22:35:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:43ec47a317f5fc32?w={width}&ch=1cbc5da72102b913"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3",
+						"title": "Reschke Fernsehen",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:91f26c94d9600584?w={width}&ch=613ad06235119845"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1811
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?seasoned=true&embedded=true": {
+		"status": 200,
+		"body": {
+			"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+			"title": "Smillas Gespür für Schnee",
+			"synopsis": "Energiekrise, Straßenunruhen und Überwachung – in einem dystopischen Kopenhagen beginnt die Near-Future-Adaption des Bestsellers von Peter Høeg. Was mit einem vertuschten Verbrechen beginnt, führt Hauptdarstellerin Filippa Coster-Waldau als mutige Heldin tief hinein in eine Suche nach einem geheimnisvollen Kraft-Ort der Inuits - mitten im grenzenlosen ewigen Eis. \r\n\r\nWährend sich Elyas M’Barek an ihrer Seite aus einem doppelten Spiel befreien muss, erweist sich Henry Lloyd-Hughes als mächtiger Gegenspieler. Mit starken Bildern führen die sechs Episoden zu einem furiosen Finale mit Mystery-Touch, für das Grönlands ewiges Eis eine atmosphärische Kulisse bietet. Die Headautorinnen Amma Asante und Tanja Bubbel übertragen den weltberühmten Roman „Fräulein Smillas Gespür für Schnee“ aus den 1990ern in ein bedrohliches Zukunftsszenario mit Bodycams und Drohnen, öffentlichen Strafregistern und politisch instrumentalisierter Migrationsfeindlichkeit. Um den Wohlstand zu erneuern, setzen Politik und Wirtschaft auf die Erschließung letzter Energieressourcen auf Kosten der Natur. Das Spannungsverhältnis von tradiertem Wissen und technisierter Wissenschaft führt zu hochaktuellen Menschheitsfragen. ",
+			"coreAssetType": "SEASON_SERIES",
+			"image": {
+				"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+			},
+			"images": {
+				"aspect16x7": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:1568a1580b3750dc?w={width}&ch=2335d5bf2f3ac887"
+				},
+				"aspect16x9": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+				},
+				"aspect1x1": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e17a0d5cdd558d46?w={width}&ch=a13cf698fb860ee7"
+				},
+				"aspect3x4": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:0223a21414b8be33?w={width}&ch=1cebffd03376b1af"
+				}
+			},
+			"heroImage": {
+				"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:1568a1580b3750dc?w={width}&ch=2335d5bf2f3ac887"
+			},
+			"publicationService": {
+				"id": "b3JnYW5pemF0aW9uX0FSRA",
+				"name": "ARD",
+				"partner": "ard",
+				"logo": {
+					"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+				}
+			},
+			"widgets": [
+				{
+					"type": "gridlist",
+					"links": {
+						"self": {
+							"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=true&seasonNumber=1&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false"
+						}
+					}
+				},
+				{
+					"type": "gridlist",
+					"links": {
+						"self": {
+							"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=true&seasonNumber=1&withAudiodescription=true&withOriginalWithSubtitle=false&withOriginalversion=false&single=false"
+						}
+					}
+				},
+				{
+					"type": "gridlist",
+					"links": {
+						"self": {
+							"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=true&seasonNumber=1&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=true&single=false"
+						}
+					}
+				},
+				{
+					"type": "gridlist",
+					"links": {
+						"self": {
+							"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false"
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=true&seasonNumber=1&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 1 (S01/E01)",
+					"mediumTitle": "Folge 1 (S01/E01)",
+					"shortTitle": "Folge 1 (S01/E01)",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 3176,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 2 (S01/E02)",
+					"mediumTitle": "Folge 2 (S01/E02)",
+					"shortTitle": "Folge 2 (S01/E02)",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"duration": 3125,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 3 (S01/E03)",
+					"mediumTitle": "Folge 3 (S01/E03)",
+					"shortTitle": "Folge 3 (S01/E03)",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"duration": 3137,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 4 (S01/E04)",
+					"mediumTitle": "Folge 4 (S01/E04)",
+					"shortTitle": "Folge 4 (S01/E04)",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"duration": 3114,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 5 (S01/E05)",
+					"mediumTitle": "Folge 5 (S01/E05)",
+					"shortTitle": "Folge 5 (S01/E05)",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"duration": 3223,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 6 (S01/E06)",
+					"mediumTitle": "Folge 6 (S01/E06)",
+					"shortTitle": "Folge 6 (S01/E06)",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"duration": 3249,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 0,
+				"pageSize": 48,
+				"totalElements": 6
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=true&seasonNumber=1&withAudiodescription=true&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 1 (S01/E01) (Audiodeskription)",
+					"mediumTitle": "Folge 1 (S01/E01) (Audiodeskription)",
+					"shortTitle": "Folge 1 (S01/E01) (Audiodeskription)",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 3176,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 2 (S01/E02) (Audiodeskription)",
+					"mediumTitle": "Folge 2 (S01/E02) (Audiodeskription)",
+					"shortTitle": "Folge 2 (S01/E02) (Audiodeskription)",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"duration": 3125,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 3 (S01/E03) (Audiodeskription)",
+					"mediumTitle": "Folge 3 (S01/E03) (Audiodeskription)",
+					"shortTitle": "Folge 3 (S01/E03) (Audiodeskription)",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"duration": 3137,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 4 (S01/E04) (Audiodeskription)",
+					"mediumTitle": "Folge 4 (S01/E04) (Audiodeskription)",
+					"shortTitle": "Folge 4 (S01/E04) (Audiodeskription)",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"duration": 3114,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 5 (S01/E05) (Audiodeskription)",
+					"mediumTitle": "Folge 5 (S01/E05) (Audiodeskription)",
+					"shortTitle": "Folge 5 (S01/E05) (Audiodeskription)",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"duration": 3223,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 6 (S01/E06) (Audiodeskription)",
+					"mediumTitle": "Folge 6 (S01/E06) (Audiodeskription)",
+					"shortTitle": "Folge 6 (S01/E06) (Audiodeskription)",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"duration": 3249,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 0,
+				"pageSize": 48,
+				"totalElements": 6
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=true&seasonNumber=1&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=true&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 1 (S01/E01) (OV)",
+					"mediumTitle": "Folge 1 (S01/E01) (OV)",
+					"shortTitle": "Folge 1 (S01/E01) (OV)",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 3176,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 2 (S01/E02) (OV)",
+					"mediumTitle": "Folge 2 (S01/E02) (OV)",
+					"shortTitle": "Folge 2 (S01/E02) (OV)",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"duration": 3125,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 3 (S01/E03) (OV)",
+					"mediumTitle": "Folge 3 (S01/E03) (OV)",
+					"shortTitle": "Folge 3 (S01/E03) (OV)",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"duration": 3137,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 4 (S01/E04) (OV)",
+					"mediumTitle": "Folge 4 (S01/E04) (OV)",
+					"shortTitle": "Folge 4 (S01/E04) (OV)",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"duration": 3114,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 5 (S01/E05) (OV)",
+					"mediumTitle": "Folge 5 (S01/E05) (OV)",
+					"shortTitle": "Folge 5 (S01/E05) (OV)",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"duration": 3223,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 6 (S01/E06) (OV)",
+					"mediumTitle": "Folge 6 (S01/E06) (OV)",
+					"shortTitle": "Folge 6 (S01/E06) (OV)",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"duration": 3249,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 0,
+				"pageSize": 48,
+				"totalElements": 6
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ?pageNumber=0&pageSize=48&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 6 (S01/E06)",
+					"mediumTitle": "Folge 6 (S01/E06)",
+					"shortTitle": "Folge 6 (S01/E06)",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"duration": 3249,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 6 (S01/E06) (Audiodeskription)",
+					"mediumTitle": "Folge 6 (S01/E06) (Audiodeskription)",
+					"shortTitle": "Folge 6 (S01/E06) (Audiodeskription)",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"duration": 3249,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 6 (S01/E06) (OV)",
+					"mediumTitle": "Folge 6 (S01/E06) (OV)",
+					"shortTitle": "Folge 6 (S01/E06) (OV)",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"duration": 3249,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 5 (S01/E05)",
+					"mediumTitle": "Folge 5 (S01/E05)",
+					"shortTitle": "Folge 5 (S01/E05)",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"duration": 3223,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 5 (S01/E05) (Audiodeskription)",
+					"mediumTitle": "Folge 5 (S01/E05) (Audiodeskription)",
+					"shortTitle": "Folge 5 (S01/E05) (Audiodeskription)",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"duration": 3223,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 5 (S01/E05) (OV)",
+					"mediumTitle": "Folge 5 (S01/E05) (OV)",
+					"shortTitle": "Folge 5 (S01/E05) (OV)",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"duration": 3223,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 4 (S01/E04)",
+					"mediumTitle": "Folge 4 (S01/E04)",
+					"shortTitle": "Folge 4 (S01/E04)",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"duration": 3114,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 4 (S01/E04) (Audiodeskription)",
+					"mediumTitle": "Folge 4 (S01/E04) (Audiodeskription)",
+					"shortTitle": "Folge 4 (S01/E04) (Audiodeskription)",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"duration": 3114,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 4 (S01/E04) (OV)",
+					"mediumTitle": "Folge 4 (S01/E04) (OV)",
+					"shortTitle": "Folge 4 (S01/E04) (OV)",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"duration": 3114,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 3 (S01/E03)",
+					"mediumTitle": "Folge 3 (S01/E03)",
+					"shortTitle": "Folge 3 (S01/E03)",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"duration": 3137,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 3 (S01/E03) (Audiodeskription)",
+					"mediumTitle": "Folge 3 (S01/E03) (Audiodeskription)",
+					"shortTitle": "Folge 3 (S01/E03) (Audiodeskription)",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"duration": 3137,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 3 (S01/E03) (OV)",
+					"mediumTitle": "Folge 3 (S01/E03) (OV)",
+					"shortTitle": "Folge 3 (S01/E03) (OV)",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"duration": 3137,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 2 (S01/E02)",
+					"mediumTitle": "Folge 2 (S01/E02)",
+					"shortTitle": "Folge 2 (S01/E02)",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"duration": 3125,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 2 (S01/E02) (Audiodeskription)",
+					"mediumTitle": "Folge 2 (S01/E02) (Audiodeskription)",
+					"shortTitle": "Folge 2 (S01/E02) (Audiodeskription)",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"duration": 3125,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 2 (S01/E02) (OV)",
+					"mediumTitle": "Folge 2 (S01/E02) (OV)",
+					"shortTitle": "Folge 2 (S01/E02) (OV)",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"duration": 3125,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmc",
+					"longTitle": "Folge 1 (S01/E01)",
+					"mediumTitle": "Folge 1 (S01/E01)",
+					"shortTitle": "Folge 1 (S01/E01)",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 3176,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS92aWRlby0xODAxMA",
+					"longTitle": "Trailer: Smillas Gespür für Schnee",
+					"mediumTitle": "Trailer: Smillas Gespür für Schnee",
+					"shortTitle": "Trailer: Smillas Gespür für Schnee",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 90,
+					"availableTo": null,
+					"coreAssetType": "EXTRA_TRAILER",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:4c4376b2c76d2830?w={width}&ch=f968afe8c077f9f4"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"longTitle": "Folge 1 (S01/E01) (Audiodeskription)",
+					"mediumTitle": "Folge 1 (S01/E01) (Audiodeskription)",
+					"shortTitle": "Folge 1 (S01/E01) (Audiodeskription)",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 3176,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"longTitle": "Folge 1 (S01/E01) (OV)",
+					"mediumTitle": "Folge 1 (S01/E01) (OV)",
+					"shortTitle": "Folge 1 (S01/E01) (OV)",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"duration": 3176,
+					"availableTo": "2027-03-14T04:30:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.de/smillas-gespuer-fuer-schnee",
+						"coreAssetType": "SEASON_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 0,
+				"pageSize": 48,
+				"totalElements": 19
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmc",
+					"title": "Folge 6 (S01/E06)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nAuf Grönland beginnt die Suche nach der geheimnisvollen Energiequelle. Der Konzernchef Tork (Henry Lloyd-Hughes) lässt Moritz (Morten Suurballe) und den von einem Schuss getroffenen Rahid (Elyas M’Barek) auf dem Schiff zurück. Auf Skiern macht er sich mit einer kleinen Gruppe auf, um im ewigen Eis gegen alle Widerstände der Natur die geheimnisvolle Energiequelle zu finden. Während Tork immer besessener seine Mission vorantreibt, wartet Smilla (Filippa Coster-Waldau) auf ihre Chance, den „Heiligen Ort“ der Inuit vor seiner zerstörerischen Gier zu schützen.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3249
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"title": "Folge 6 (S01/E06) (Audiodeskription)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nAuf Grönland beginnt die Suche nach der geheimnisvollen Energiequelle. Der Konzernchef Tork (Henry Lloyd-Hughes) lässt Moritz (Morten Suurballe) und den von einem Schuss getroffenen Rahid (Elyas M’Barek) auf dem Schiff zurück. Auf Skiern macht er sich mit einer kleinen Gruppe auf, um im ewigen Eis gegen alle Widerstände der Natur die geheimnisvolle Energiequelle zu finden. Während Tork immer besessener seine Mission vorantreibt, wartet Smilla (Filippa Coster-Waldau) auf ihre Chance, den „Heiligen Ort“ der Inuit vor seiner zerstörerischen Gier zu schützen.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3249
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2RkMjBjM2JmLTdlMGItNDRkMi1iNjY1LWZkMTJkMmQyYjljNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"title": "Folge 6 (S01/E06) (OV)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nAuf Grönland beginnt die Suche nach der geheimnisvollen Energiequelle. Der Konzernchef Tork (Henry Lloyd-Hughes) lässt Moritz (Morten Suurballe) und den von einem Schuss getroffenen Rahid (Elyas M’Barek) auf dem Schiff zurück. Auf Skiern macht er sich mit einer kleinen Gruppe auf, um im ewigen Eis gegen alle Widerstände der Natur die geheimnisvolle Energiequelle zu finden. Während Tork immer besessener seine Mission vorantreibt, wartet Smilla (Filippa Coster-Waldau) auf ihre Chance, den „Heiligen Ort“ der Inuit vor seiner zerstörerischen Gier zu schützen.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-14T00:50:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c3c4b24aa4a5e75c?w={width}&ch=a1ba4afc19a2adbc"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3249
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmc",
+					"title": "Folge 5 (S01/E05)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nTork (Henry Lloyd-Hughes) ist auf dem Weg nach Grönland. Selbst die Regierung kann ihn nicht mehr stoppen. Seiner riskanten Mission hat sich Moritz (Morten Suurballe) unter einem Vorwand angeschlossen. Er möchte seine Tochter Smilla (Filippa Coster-Waldau) beschützen, die sich als blinde Passagierin an Bord befindet. Unter Deck läuft Smilla Rahid (Elyas M’Barek) in die Arme, der seinen Verrat bereut. Während Tork nach Smilla suchen lässt, kommt sie hinter das Geheimnis ihres Vaters.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3223
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"title": "Folge 5 (S01/E05) (Audiodeskription)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nTork (Henry Lloyd-Hughes) ist auf dem Weg nach Grönland. Selbst die Regierung kann ihn nicht mehr stoppen. Seiner riskanten Mission hat sich Moritz (Morten Suurballe) unter einem Vorwand angeschlossen. Er möchte seine Tochter Smilla (Filippa Coster-Waldau) beschützen, die sich als blinde Passagierin an Bord befindet. Unter Deck läuft Smilla Rahid (Elyas M’Barek) in die Arme, der seinen Verrat bereut. Während Tork nach Smilla suchen lässt, kommt sie hinter das Geheimnis ihres Vaters.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3223
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzQyMWRmZDdmLTljZGYtNDM3ZC1hY2FkLWVlN2NkNTMzYmQxZF9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"title": "Folge 5 (S01/E05) (OV)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nTork (Henry Lloyd-Hughes) ist auf dem Weg nach Grönland. Selbst die Regierung kann ihn nicht mehr stoppen. Seiner riskanten Mission hat sich Moritz (Morten Suurballe) unter einem Vorwand angeschlossen. Er möchte seine Tochter Smilla (Filippa Coster-Waldau) beschützen, die sich als blinde Passagierin an Bord befindet. Unter Deck läuft Smilla Rahid (Elyas M’Barek) in die Arme, der seinen Verrat bereut. Während Tork nach Smilla suchen lässt, kommt sie hinter das Geheimnis ihres Vaters.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T23:55:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7270c3f81a6cf703?w={width}&ch=6744643f26334919"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3223
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmc",
+					"title": "Folge 4 (S01/E04)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nDänemark ist nach fremdenfeindlichen Demonstrationen und dem Polizistenmord in Aufruhr. Die ehrgeizige Politikerin Katja Claussen (Amanda Collin) schlägt Premierminister Nielsen (Simon Sears) eine Grönland-Expedition vor, um die Energiekrise zu meistern. Sie setzt auf Tork (Henry Lloyd-Hughes), der als neuer Chef des Prospectos-Konzerns ihre Pläne umsetzen soll. Smilla (Filippa Coster-Waldau) taucht mithilfe von Rahid (Elyas M’Barek) unter, denn sie wird jetzt als Mordverdächtige gejagt!\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3114
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"title": "Folge 4 (S01/E04) (Audiodeskription)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nDänemark ist nach fremdenfeindlichen Demonstrationen und dem Polizistenmord in Aufruhr. Die ehrgeizige Politikerin Katja Claussen (Amanda Collin) schlägt Premierminister Nielsen (Simon Sears) eine Grönland-Expedition vor, um die Energiekrise zu meistern. Sie setzt auf Tork (Henry Lloyd-Hughes), der als neuer Chef des Prospectos-Konzerns ihre Pläne umsetzen soll. Smilla (Filippa Coster-Waldau) taucht mithilfe von Rahid (Elyas M’Barek) unter, denn sie wird jetzt als Mordverdächtige gejagt!\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3114
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzFmMTI5MGEzLWIyYzUtNDMxMC1hMzM0LTBhZmFjNGRhZjZiNl9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"title": "Folge 4 (S01/E04) (OV)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nDänemark ist nach fremdenfeindlichen Demonstrationen und dem Polizistenmord in Aufruhr. Die ehrgeizige Politikerin Katja Claussen (Amanda Collin) schlägt Premierminister Nielsen (Simon Sears) eine Grönland-Expedition vor, um die Energiekrise zu meistern. Sie setzt auf Tork (Henry Lloyd-Hughes), der als neuer Chef des Prospectos-Konzerns ihre Pläne umsetzen soll. Smilla (Filippa Coster-Waldau) taucht mithilfe von Rahid (Elyas M’Barek) unter, denn sie wird jetzt als Mordverdächtige gejagt!\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T23:05:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:b60c84e2e0c19e87?w={width}&ch=75bfd89bf0797aca"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3114
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmc",
+					"title": "Folge 3 (S01/E03)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nSmilla (Filippa Coster-Waldau) kann niemandem mehr trauen – nicht einmal ihrem eigenen Vater Moritz (Morten Suurballe), der mehr über die geheimnisvolle Grönland-Expedition weiß, als er ihr sagt. Überraschend bietet ihr Chefermittler Ravn (Alexandre Willaume) seine Unterstützung an, um die Wahrheit über den Tod des Jungen herauszufinden. Unterdessen quält es Rahid (Elyas M’Barek) zunehmend, dass man ihn zwingt, Smilla zu bespitzeln – zumal sie ihm anvertraut, welches Geheimnis sie entschlüsseln möchte.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3137
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"title": "Folge 3 (S01/E03) (Audiodeskription)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nSmilla (Filippa Coster-Waldau) kann niemandem mehr trauen – nicht einmal ihrem eigenen Vater Moritz (Morten Suurballe), der mehr über die geheimnisvolle Grönland-Expedition weiß, als er ihr sagt. Überraschend bietet ihr Chefermittler Ravn (Alexandre Willaume) seine Unterstützung an, um die Wahrheit über den Tod des Jungen herauszufinden. Unterdessen quält es Rahid (Elyas M’Barek) zunehmend, dass man ihn zwingt, Smilla zu bespitzeln – zumal sie ihm anvertraut, welches Geheimnis sie entschlüsseln möchte.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3137
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEXzBkZjY1NWFlLWI5OGItNDU5Yi05OGIzLWM2Y2E4NTg4NTI3MV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"title": "Folge 3 (S01/E03) (OV)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nSmilla (Filippa Coster-Waldau) kann niemandem mehr trauen – nicht einmal ihrem eigenen Vater Moritz (Morten Suurballe), der mehr über die geheimnisvolle Grönland-Expedition weiß, als er ihr sagt. Überraschend bietet ihr Chefermittler Ravn (Alexandre Willaume) seine Unterstützung an, um die Wahrheit über den Tod des Jungen herauszufinden. Unterdessen quält es Rahid (Elyas M’Barek) zunehmend, dass man ihn zwingt, Smilla zu bespitzeln – zumal sie ihm anvertraut, welches Geheimnis sie entschlüsseln möchte.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-13T00:20:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:7b999866100a6173?w={width}&ch=91caa80acec626ab"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3137
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmc",
+					"title": "Folge 2 (S01/E02)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nSmilla (Filippa Coster-Waldau) glaubt nicht daran, dass ihr kleiner Nachbar Isaiah durch einen Unfall ums Leben gekommen ist, und sucht nach den Spuren, die zu seinem Tod führten. Eine Vision führt sie zu einer alten Tonaufnahme in einem grönländischen Dialekt. Von ihrem Vater, dem einflussreichen Wissenschaftler Moritz Jaspersen (Morten Suurballe), erhofft sie sich Unterstützung, denn auch ihre eigene Familiengeschichte gibt Rätsel auf. Dass sie von ihrem Nachbarn Rahid (Elyas M’Barek) per Video überwacht wird, ahnt die mutige Frau jedoch nicht, als sie mit ihm zu dem Energiekonzernchef Hansen (Morten Hauch) aufbricht.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3125
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"title": "Folge 2 (S01/E02) (Audiodeskription)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nSmilla (Filippa Coster-Waldau) glaubt nicht daran, dass ihr kleiner Nachbar Isaiah durch einen Unfall ums Leben gekommen ist, und sucht nach den Spuren, die zu seinem Tod führten. Eine Vision führt sie zu einer alten Tonaufnahme in einem grönländischen Dialekt. Von ihrem Vater, dem einflussreichen Wissenschaftler Moritz Jaspersen (Morten Suurballe), erhofft sie sich Unterstützung, denn auch ihre eigene Familiengeschichte gibt Rätsel auf. Dass sie von ihrem Nachbarn Rahid (Elyas M’Barek) per Video überwacht wird, ahnt die mutige Frau jedoch nicht, als sie mit ihm zu dem Energiekonzernchef Hansen (Morten Hauch) aufbricht.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3125
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2UzMmMzZTkzLTFmNjItNDg5MS04NjJiLTNlZmRjNTNiYmRkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"title": "Folge 2 (S01/E02) (OV)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\r\n\r\nSmilla (Filippa Coster-Waldau) glaubt nicht daran, dass ihr kleiner Nachbar Isaiah durch einen Unfall ums Leben gekommen ist, und sucht nach den Spuren, die zu seinem Tod führten. Eine Vision führt sie zu einer alten Tonaufnahme in einem grönländischen Dialekt. Von ihrem Vater, dem einflussreichen Wissenschaftler Moritz Jaspersen (Morten Suurballe), erhofft sie sich Unterstützung, denn auch ihre eigene Familiengeschichte gibt Rätsel auf. Dass sie von ihrem Nachbarn Rahid (Elyas M’Barek) per Video überwacht wird, ahnt die mutige Frau jedoch nicht, als sie mit ihm zu dem Energiekonzernchef Hansen (Morten Hauch) aufbricht.\r\n\r\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-12T23:30:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:e75f22db75e19d72?w={width}&ch=3cb48a5ca70eb209"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3125
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmc",
+					"title": "Folge 1 (S01/E01)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\n\nKopenhagen im Jahr 2040. Die Mathematikerin Smilla Jaspersen (Filippa Coster-Waldau) lebt zurückgezogen in einer Wohnanlage. Nur mit dem Nachbarsjungen Isaiah (Silver Wolfe), der wie sie aus Grönland stammt, fühlt sie sich verbunden. Auch ihr Nachbar Rahid (Elyas M’Barek) kümmert sich um den Jungen. Als Isaiah vom Dach des Hauses stürzt, gibt es für Chefermittler Ravn (Alexandre Willaume) keinen Zweifel an einem Unfall. Doch Smilla liest die Spuren im Schnee anders: Sie glaubt an ein Verbrechen! \n\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3176
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+					"title": "Folge 1 (S01/E01) (Audiodeskription)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\n\nKopenhagen im Jahr 2040. Die Mathematikerin Smilla Jaspersen (Filippa Coster-Waldau) lebt zurückgezogen in einer Wohnanlage. Nur mit dem Nachbarsjungen Isaiah (Silver Wolfe), der wie sie aus Grönland stammt, fühlt sie sich verbunden. Auch ihr Nachbar Rahid (Elyas M’Barek) kümmert sich um den Jungen. Als Isaiah vom Dach des Hauses stürzt, gibt es für Chefermittler Ravn (Alexandre Willaume) keinen Zweifel an einem Unfall. Doch Smilla liest die Spuren im Schnee anders: Sie glaubt an ein Verbrechen! \n\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3176
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvb3JpZ2luYWx2ZXJzaW9u",
+					"title": "Folge 1 (S01/E01) (OV)",
+					"synopsis": "Fernsehserie Deutschland/Schweden 2025\n\nKopenhagen im Jahr 2040. Die Mathematikerin Smilla Jaspersen (Filippa Coster-Waldau) lebt zurückgezogen in einer Wohnanlage. Nur mit dem Nachbarsjungen Isaiah (Silver Wolfe), der wie sie aus Grönland stammt, fühlt sie sich verbunden. Auch ihr Nachbar Rahid (Elyas M’Barek) kümmert sich um den Jungen. Als Isaiah vom Dach des Hauses stürzt, gibt es für Chefermittler Ravn (Alexandre Willaume) keinen Zweifel an einem Unfall. Doch Smilla liest die Spuren im Schnee anders: Sie glaubt an ein Verbrechen! \n\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+					"broadcastedOn": "2026-12-12T22:40:00Z",
+					"availableTo": "2027-03-14T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+					},
+					"show": {
+						"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+						"title": "Smillas Gespür für Schnee",
+						"coreAssetType": "SEASON_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 3176
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3?pageNumber=0&pageSize=10&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL25kci5kZS84ZWI1YzU0Yi1lNWMzLTRkOTQtYWYzMC0xZTU5ZDUwOGRkOTU",
+					"longTitle": "Warum Tech Bros die Apokalypse beschwören",
+					"mediumTitle": "Warum Tech Bros die Apokalypse beschwören",
+					"shortTitle": "Warum Tech Bros die Apokalypse beschwören",
+					"broadcastedOn": "2026-12-17T21:50:00Z",
+					"duration": 1767,
+					"availableTo": "2028-12-16T13:31:10.496Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6ba4b40b3e0d2be2?w={width}&ch=4834b6cf75783dde"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS80ZjJlNmFiMS0yYjA4LTQ5YTUtOTE2YS0xMzI1YzE5YjRiZmM",
+					"longTitle": "Wird die AfD jetzt verboten?",
+					"mediumTitle": "Wird die AfD jetzt verboten?",
+					"shortTitle": "Wird die AfD jetzt verboten?",
+					"broadcastedOn": "2026-12-10T22:35:00Z",
+					"duration": 1793,
+					"availableTo": "2028-12-09T14:21:12.068Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5caf356b4ebd3c7a?w={width}&ch=ca0e7070e9160375"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9hNjEwYzQyNC0wMDZmLTQyMjUtOGI1My1hOWFkY2JjZTJmOWM",
+					"longTitle": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"mediumTitle": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"shortTitle": "Deutsche Auto-Krise: Mit Vollgas in den Crash",
+					"broadcastedOn": "2026-12-03T22:35:00Z",
+					"duration": 1919,
+					"availableTo": "2028-12-02T14:49:53.423Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:cdd8966c9f056337?w={width}&ch=c1dd9f202a8f489a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9hMTBkZDQ0Zi01ZWMxLTQ1MjctYjhkZC0wNjg1NzM0MTQzODg",
+					"longTitle": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"mediumTitle": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"shortTitle": "Angriff auf die Zivilgesellschaft: Wie engagierte Bürger ausgebremst werden",
+					"broadcastedOn": "2026-07-23T21:50:00Z",
+					"duration": 1890,
+					"availableTo": "2028-07-22T10:28:51.599Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5fc3f44407dc834d?w={width}&ch=3c759b281b796d55"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9lYmZmZjEyZi0yNDYyLTRmYWQtYjZmYy01Y2Q2MTc1Y2Y1ZTY",
+					"longTitle": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"mediumTitle": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"shortTitle": "Banal & Teuer: Was die Regierung auf Social Media treibt",
+					"broadcastedOn": "2026-07-16T22:05:00Z",
+					"duration": 1786,
+					"availableTo": "2028-08-03T12:45:45.625Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:0491041fee8abe97?w={width}&ch=5dcbec43d09deaa9"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8xMWJlMjY4Mi01NDU0LTQ3MmQtOWMyMS01M2I5N2VlMzk0NTM",
+					"longTitle": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"mediumTitle": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"shortTitle": "Wie Reiche Milliarden am Staat vorbeistiften",
+					"broadcastedOn": "2026-06-04T21:35:00Z",
+					"duration": 1636,
+					"availableTo": "2028-06-04T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX05EUg",
+						"name": "NDR",
+						"partner": "ndr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6a771abcfc308558?w={width}&ch=0f4b057e100abcaf"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9kZGQwZTA1Yy0wNDgxLTRmOGUtYjBmZS01MjUxMDJmMDZiMDY",
+					"longTitle": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"mediumTitle": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"shortTitle": "Grundwasser-Stress: Der Kampf um Deutschlands größten Schatz",
+					"broadcastedOn": "2026-05-28T21:35:00Z",
+					"duration": 1800,
+					"availableTo": "2028-05-28T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:64c658166653c7f1?w={width}&ch=aedc54b18a4d3f3f"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8xNzE2NmFjZS0xOGI3LTQzM2MtYTEwMy1lNTIwMmE2OTVlODc",
+					"longTitle": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"mediumTitle": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"shortTitle": "Kulturkampf um Energie: Wie Deutschland seine Zukunft verheizt",
+					"broadcastedOn": "2026-03-26T22:35:00Z",
+					"duration": 1899,
+					"availableTo": "2028-03-26T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:a720ca4118470dd5?w={width}&ch=6d4169b95aaac97a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS84NTAwYjQ3Yi0xODYzLTQ1OWMtYTkzMS0yN2NiZmQwZjBlY2I",
+					"longTitle": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"mediumTitle": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"shortTitle": "Hey ChatGPT, lass die Wirtschaft crashen",
+					"broadcastedOn": "2026-03-19T22:35:00Z",
+					"duration": 1839,
+					"availableTo": "2028-03-19T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:d788f8aef42cc303?w={width}&ch=05486f55f722c3f8"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS83MmJhMDI2OS1kOGYyLTRlOWUtYTdlZC1iN2Y4OGZkZjRjODA",
+					"longTitle": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"mediumTitle": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"shortTitle": "Frauen vs. Männer: Die Kluft zwischen den Geschlechtern",
+					"broadcastedOn": "2026-03-12T22:35:00Z",
+					"duration": 1767,
+					"availableTo": "2028-03-12T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:9abcf1199eb5e716?w={width}&ch=425d0ef20e4be926"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 0,
+				"pageSize": 10,
+				"totalElements": 22
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3?pageNumber=1&pageSize=10&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL25kci5kZS8yNWJlYmY4OS04ZGZmLTQ1MWQtYTkxOC0zZGIyZTU2NjZiNzc",
+					"longTitle": "Dein Reichtum komme: Der Konzern Kirche",
+					"mediumTitle": "Dein Reichtum komme: Der Konzern Kirche",
+					"shortTitle": "Dein Reichtum komme: Der Konzern Kirche",
+					"broadcastedOn": "2025-12-11T22:35:00Z",
+					"duration": 1819,
+					"availableTo": "2027-12-11T13:39:51.814Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:4458555b00a23698?w={width}&ch=7428ca9f2e2fa76a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9kNTBmYzk1OC00NDMyLTRiZmMtODg5ZC1jZDYwZTg4ZjQwY2Y",
+					"longTitle": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"mediumTitle": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"shortTitle": "System Sackgasse: Das Geschäft mit Weiterbildung",
+					"broadcastedOn": "2025-12-04T22:45:00Z",
+					"duration": 1753,
+					"availableTo": "2027-12-04T13:25:41.832Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:5ddf984edf05e6c5?w={width}&ch=a4d466a4fa458eb5"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8zMGRhMjk0MS0wOTM4LTQxZDgtYWEzNC0wNDAzNzVmNjkxNTI",
+					"longTitle": "Die Macht der Superreichen: Einfluss de luxe",
+					"mediumTitle": "Die Macht der Superreichen: Einfluss de luxe",
+					"shortTitle": "Die Macht der Superreichen: Einfluss de luxe",
+					"broadcastedOn": "2025-07-31T21:50:00Z",
+					"duration": 1848,
+					"availableTo": "2027-07-31T21:50:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:6ff2e3d766b21c4c?w={width}&ch=a4146ca9195d2b37"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS9jOTk5MzYyYS0wNzE5LTRmY2UtYjJlMy1hODg3ZmE2ZDI4YzI",
+					"longTitle": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"mediumTitle": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"shortTitle": "Hauptsache hellhäutig: Die Sex-Strategie der AfD",
+					"broadcastedOn": "2025-07-24T21:50:00Z",
+					"duration": 1851,
+					"availableTo": "2027-07-24T21:50:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ed15f0562bf54115?w={width}&ch=de1919de9b4ec837"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS8yNmRmMzVjYS02NDRiLTQyYWUtYWY3ZC00NmUxY2I2MzAwNjU",
+					"longTitle": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"mediumTitle": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"shortTitle": "Gefährlicher Nazimüll: Kriegswracks vergiften unsere Meere",
+					"broadcastedOn": "2025-07-17T22:00:00Z",
+					"duration": 1885,
+					"availableTo": "2027-07-17T22:00:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:288804f2eff54b3f?w={width}&ch=157fff1244e048f8"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL25kci5kZS80ZjllMGEyOC1kMzUxLTRlMTEtYWZiYy1kZTNkNjczOTgxMzY",
+					"longTitle": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"mediumTitle": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"shortTitle": "KÖNIG TRUMP: Die Selbstzerstörung der USA",
+					"broadcastedOn": "2025-06-19T21:35:00Z",
+					"duration": 1825,
+					"availableTo": "2027-06-19T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c93857af784b5d98?w={width}&ch=bb3f43f3790ea2ca"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDYtMTItMjMtMzU",
+					"longTitle": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"mediumTitle": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"shortTitle": "Spionage und Sabotage: Putins Schattenkrieg gegen Deutschland",
+					"broadcastedOn": "2025-06-12T21:35:00Z",
+					"duration": 1738,
+					"availableTo": "2027-06-12T21:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2f72fb955e943871?w={width}&ch=f3627b02b2095902"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMTMtMjMtMzU",
+					"longTitle": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"mediumTitle": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"shortTitle": "Der reichste Deutsche: Das dunkle Geheimnis hinter seinem Vermögen",
+					"broadcastedOn": "2025-03-13T22:35:00Z",
+					"duration": 1848,
+					"availableTo": "2027-03-13T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:79654efb14084755?w={width}&ch=5a9443101e5c9542"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDMtMDYtMjMtMzU",
+					"longTitle": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"mediumTitle": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"shortTitle": "Liebespaar oder Lebensgefahr: Wie Gewalt Frauen bedroht",
+					"broadcastedOn": "2025-03-06T23:20:00Z",
+					"duration": 1740,
+					"availableTo": "2027-03-06T23:20:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2faab1b6bd74cc07?w={width}&ch=aa8dfae26dad915e"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDItMjctMjMtMzU",
+					"longTitle": "Geheime Berichte: Staatsmilliarden für Berater",
+					"mediumTitle": "Geheime Berichte: Staatsmilliarden für Berater",
+					"shortTitle": "Geheime Berichte: Staatsmilliarden für Berater",
+					"broadcastedOn": "2025-02-27T22:35:00Z",
+					"duration": 1796,
+					"availableTo": "2027-02-27T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:df548c0fffefe4a5?w={width}&ch=7daf35b7a28bb213"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 1,
+				"pageSize": 10,
+				"totalElements": 22
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3?pageNumber=2&pageSize=10&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false": {
+		"status": 200,
+		"body": {
+			"teasers": [
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMTYtMjMtMzU",
+					"longTitle": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"mediumTitle": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"shortTitle": "Die Holz-Lobby: Volle Kassen, tote Wälder",
+					"broadcastedOn": "2025-01-16T22:35:00Z",
+					"duration": 1796,
+					"availableTo": "2027-01-16T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ce3b47c82861b6eb?w={width}&ch=64218747f33a341a"
+						}
+					}
+				},
+				{
+					"id": "Y3JpZDovL2Rhc2Vyc3RlLm5kci5kZS80ODY3XzIwMjUtMDEtMDktMjMtMzU",
+					"longTitle": "President Elon Musk: Reich, Rechts, Radikal",
+					"mediumTitle": "President Elon Musk: Reich, Rechts, Radikal",
+					"shortTitle": "President Elon Musk: Reich, Rechts, Radikal",
+					"broadcastedOn": "2025-01-09T22:35:00Z",
+					"duration": 1811,
+					"availableTo": "2027-01-09T22:35:00Z",
+					"coreAssetType": "EPISODE",
+					"show": {
+						"id": "crid://daserste.ndr.de/4867",
+						"coreAssetType": "INFINITE_SERIES"
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0RhcyBFcnN0ZQ",
+						"name": "Das Erste",
+						"partner": "das_erste",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"images": {
+						"aspect16x9": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:43ec47a317f5fc32?w={width}&ch=1cbc5da72102b913"
+						}
+					}
+				}
+			],
+			"pagination": {
+				"pageNumber": 2,
+				"pageSize": 10,
+				"totalElements": 22
+			}
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL3JhZGlvYnJlbWVuLmRlL2RkOTBkYzk5LTM0NDItNGIyNi05YTFjLTc5MGE4ZDg1ZWU3Zi9lcGlzb2RlL3VybjphcmQ6c2hvdzplMWM3NTc0YjYwZDVjODA0?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL3JhZGlvYnJlbWVuLmRlL2RkOTBkYzk5LTM0NDItNGIyNi05YTFjLTc5MGE4ZDg1ZWU3Zi9lcGlzb2RlL3VybjphcmQ6c2hvdzplMWM3NTc0YjYwZDVjODA0",
+					"title": "Geld. Macht. Glück.",
+					"synopsis": "In der Reportage \"Geld. Macht. Glück.\" von Steffen Hudemann geht es um Menschen, die jung sind, aber schon millionenschwer - und die unterschiedlicher nicht sein könnten. Einer protzt mit Privatjet und Pariser Champagnersausen auf Instagram, Start-Up-Millionäre dagegen wollen an ihrem Studentenleben eigentlich nicht viel ändern. Und die Sprösslinge einer Unternehmerdynastie denken vor allem nach über die Bürde, die Vermögen für sie bedeutet. \"Rabiat\"-Reporter Steffen Hudemann lernt junge Reiche kennen, so alt wie er selbst, und fragt: Was macht sehr viel Geld mit Menschen unter 40, die mehr haben, als sie je brauchen werden?",
+					"broadcastedOn": "2018-05-14T20:45:00Z",
+					"availableTo": "2027-05-06T00:40:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:2f50e3b49e9ea59a?w={width}&ch=a6b748d3196d735e"
+					},
+					"show": {
+						"id": "Y3JpZDovL3JhZGlvYnJlbWVuLmRlLzk0ZjM5NjhmLTk0N2YtNGMzMS1iOGE4LWNiZGQzMzBjMGFjMQ",
+						"title": "Rabiat by Y-Kollektiv",
+						"coreAssetType": "INFINITE_SERIES",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:fa6d2730a8d60528?w={width}&ch=1f00a738082e9a48"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX0FSRA",
+						"name": "ARD",
+						"partner": "ard",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 2623
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL3JhZGlvYnJlbWVuLmRlLzk0ZjM5NjhmLTk0N2YtNGMzMS1iOGE4LWNiZGQzMzBjMGFjMQ?seasoned=true&embedded=true": {
+		"status": 200,
+		"body": {
+			"id": "Y3JpZDovL3JhZGlvYnJlbWVuLmRlLzk0ZjM5NjhmLTk0N2YtNGMzMS1iOGE4LWNiZGQzMzBjMGFjMQ",
+			"title": "Rabiat by Y-Kollektiv",
+			"synopsis": "Rabiat ist das junge Reportageformat von Radio Bremen und dem SWR für die ARD mit rabiaten Geschichten aus den Blickwinkeln junger Autorinnen und Autoren. Sie wollen Haltung zeigen, Emotionen auslösen und die relevanten und kontroversen Themen ihrer Generation angehen.",
+			"coreAssetType": "INFINITE_SERIES",
+			"image": {
+				"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:fa6d2730a8d60528?w={width}&ch=1f00a738082e9a48"
+			},
+			"images": {
+				"aspect16x7": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:9c3eebd74b838eaf?w={width}&ch=dfbd651e93ae2cbc"
+				},
+				"aspect16x9": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:fa6d2730a8d60528?w={width}&ch=1f00a738082e9a48"
+				},
+				"aspect1x1": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:3c3834aa588efd66?w={width}&ch=5414d35d037f5053"
+				}
+			},
+			"heroImage": {
+				"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:9c3eebd74b838eaf?w={width}&ch=dfbd651e93ae2cbc"
+			},
+			"publicationService": {
+				"id": "b3JnYW5pemF0aW9uX0FSRA",
+				"name": "ARD",
+				"partner": "ard",
+				"logo": {
+					"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+				}
+			},
+			"widgets": [
+				{
+					"type": "gridlist",
+					"links": {
+						"self": {
+							"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL3JhZGlvYnJlbWVuLmRlLzk0ZjM5NjhmLTk0N2YtNGMzMS1iOGE4LWNiZGQzMzBjMGFjMQ?pageNumber=0&pageSize=48&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false"
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL3dkci5kZS9CZWl0cmFnLXNvcGhvcmEtN2ZhZDJhYTctNDE3Mi00N2E3LWI2OGEtZDZjMDExOGFhZjcy?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL3dkci5kZS9CZWl0cmFnLXNvcGhvcmEtN2ZhZDJhYTctNDE3Mi00N2E3LWI2OGEtZDZjMDExOGFhZjcy",
+					"title": "Geheime Verbindungen · Hells Angels, AfD & Neonazis",
+					"synopsis": "Wie Neonazis die Strukturen der Hells Angels durchdringen und enge Kontakte in die Politik knüpfen, zeigt diese MONITOR-Dokumentation.\n\nHakenkreuze, Nazi-Symbole, SS-Runen – warum findet man rechtsextreme Symbole und Tätowierungen auch bei Mitgliedern des wohl berüchtigtsten Rockerclubs, der Hells Angels? Diese MONITOR-Dokumentation zeigt, wie Neonazis insbesondere in Ostdeutschland die Strukturen der Hells Angels durchdringen und teilweise ganze Abteilungen beherrschen. Welche Gefahr geht von Rechtsradikalen aus, die Verbindungen zur organisierten Kriminalität haben? Und wie eng sind sie auch mit extrem rechten Politikern vernetzt?\r\n\r\nDie MONITOR-Recherchen legen diese Verbindungen offen. Verbindungen zwischen hochrangigen Hells-Angels-Mitgliedern und prominenten Rechtsradikalen. Verbindungen, die auch bis in die gewaltbereite, militante Neonazi-Szene hinein reichen.\r\n",
+					"broadcastedOn": "2026-12-17T20:45:00Z",
+					"availableTo": null,
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:09b6466736d624dd?w={width}&ch=b010fb317c63c6e0"
+					},
+					"show": {
+						"id": "Y3JpZDovL3dkci5kZS9laW56ZWxzdHVlY2tlZnVlcmRva3VzL3BvY19pbXBvcnRfNDAwNTMzODQwNw",
+						"title": "Geheime Verbindungen · Hells Angels, AfD & Neonazis",
+						"coreAssetType": "SINGLE",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:51b0ccb130125a15?w={width}&ch=11e405f3282bb04d"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX1dEUg",
+						"name": "WDR",
+						"partner": "wdr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 1766
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL3dkci5kZS9CZWl0cmFnLXNvcGhvcmEtNTRkYTI0MzYtYzZmZC00ZGMzLWJmNDItMDdiYjc0ZGQ3ZGM5?embedded=true&mcV6=true": {
+		"status": 200,
+		"body": {
+			"widgets": [
+				{
+					"id": "Y3JpZDovL3dkci5kZS9CZWl0cmFnLXNvcGhvcmEtNTRkYTI0MzYtYzZmZC00ZGMzLWJmNDItMDdiYjc0ZGQ3ZGM5",
+					"title": "Peptide: Wundermittel ohne Zulassung?  ",
+					"synopsis": "Peptide werden als Wundermittel für zum Beispiel Muskelaufbau und junge Haut gefeiert. Wie sicher sind sie?\n\nPeptide wie \"Reta\" trenden auf TikTok und Reddit. Auch in Deutschland spritzen sich immer mehr Menschen diese Substanzen, die teils aus dubiosen Onlineshops stammen. Auf eigenes Risiko. Team.recherche untersucht: Wie gefährlich sind die neuen Peptide? Muss die deutsche Politik schnell reagieren, um die Gesundheit von Verbraucher:innen zu schützen?",
+					"broadcastedOn": "2026-12-10T22:45:00Z",
+					"availableTo": "2027-11-26T04:30:00Z",
+					"image": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:8ab1d11a747bd751?w={width}&ch=36edee8325d50b1d"
+					},
+					"show": {
+						"id": "Y3JpZDovL3dkci5kZS9laW56ZWxzdHVlY2tlZnVlcmRva3VzLzE5MzJmMDg2LWJlN2YtNDI4Ny1iNTE5LTkwZDlhNjU3MDMxZg",
+						"title": "Peptide: Wundermittel ohne Zulassung?",
+						"coreAssetType": "SINGLE",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:87ce7e58fed92cee?w={width}&ch=85953608656b0ddf"
+						}
+					},
+					"publicationService": {
+						"id": "b3JnYW5pemF0aW9uX1dEUg",
+						"name": "WDR",
+						"partner": "wdr",
+						"logo": {
+							"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+						}
+					},
+					"mediaCollection": {
+						"embedded": {
+							"meta": {
+								"durationSeconds": 2072
+							}
+						}
+					}
+				}
+			]
+		}
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2V4YW1wbGUuY29tL25vLXN1Y2gtaXRlbQ?embedded=true&mcV6=true": {
+		"status": 404,
+		"body": null
+	},
+	"https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL2V4YW1wbGUuY29tL25vLXN1Y2gtaXRlbQ?seasoned=true&embedded=true": {
+		"status": 404,
+		"body": null
+	}
+}

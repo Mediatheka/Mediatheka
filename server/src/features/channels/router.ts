@@ -100,7 +100,8 @@ export function channelsRouter({
 				const notFound = () => c.json({ error: `channel not found: ${q}` } satisfies ErrorBody, 404);
 				let first: Awaited<ReturnType<typeof parseLinks>>[number] | undefined;
 				try {
-					[first] = await parseLinks(q, resolveChannel);
+					// A search for a channel takes an ID that could name either as the channel.
+					[first] = await parseLinks(q, resolveChannel, async () => "channel");
 				} catch (error) {
 					if (error instanceof UrlParseError) return notFound();
 					throw error;

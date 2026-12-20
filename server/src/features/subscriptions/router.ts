@@ -5,16 +5,17 @@ import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { type Json, ServerError } from "../../shared/lib/drf-fields.ts";
 import { isHtmlInput } from "../../shared/lib/drf-serializer.ts";
-import { truthy } from "../../shared/lib/python.ts";
+import { split, truthy } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
-import { idPattern } from "../../shared/sources/index.ts";
+import { idPattern, subscriptionRefusal, subscriptionRefusalOf } from "../../shared/sources/index.ts";
 import {
 	cannotIndexChannel,
 	changeChannelSubscribe,
 	ensureFollow,
 	type IndexChannel,
+	SubscriptionRefusedError,
 	setOverwrites,
 } from "./channel-state.ts";
 import {
@@ -151,12 +152,24 @@ export function subscriptionsRouter({
 
 	/** ChannelSubscribeAllApiView._summary: unsubscribed channels not marked gone, and how many keep a window. */
 	async function subscribeAllSummary(): Promise<SubscribeAllSummary> {
-		const [row] = await database.rows(sql`
-			SELECT count(*) AS count, count(*) FILTER (WHERE overrides ? 'rolling_window_size') AS with_window
-			FROM channel WHERE NOT subscribed AND active
-		`);
+		const rows = await subscribableChannels();
 		const { preset } = defaultPreset(await settingsOf(database));
-		return { count: Number(row?.count ?? 0), with_window: Number(row?.with_window ?? 0), default_preset: preset };
+		return {
+			count: rows.length,
+			with_window: rows.filter((row) => row.with_window).length,
+			default_preset: preset,
+		};
+	}
+
+	/** Unsubscribed channels not marked gone that their source lets be subscribed, by name. */
+	async function subscribableChannels(): Promise<{ id: string; with_window: boolean }[]> {
+		const rows = await database.rows(sql`
+			SELECT id, overrides ? 'rolling_window_size' AS with_window FROM channel WHERE NOT subscribed AND active
+			ORDER BY name, id
+		`);
+		return rows
+			.map((row) => ({ id: String(row.id), with_window: row.with_window === true }))
+			.filter((row) => subscriptionRefusal(row.id) === null);
 	}
 
 	/** ChannelCheckScheduleView.post: validates first, so an invalid policy for an unknown channel answers 400. */
@@ -237,6 +250,17 @@ export function subscriptionsRouter({
 							: (() => {
 									throw new ServerError("data is not iterable");
 								})();
+				// A channel its source does not let be subscribed refuses the whole request before anything changes.
+				for (const channelItem of items) {
+					if (!isObject(channelItem)) continue;
+					const channelId = item(channelItem, "channel_id");
+					if (channelId === undefined || !truthy(item(channelItem, "channel_subscribed"))) continue;
+					// The IDs go on to subscribe_to as words of one input; each may be a stored ID or a link.
+					for (const word of split(String(channelId))) {
+						const refusal = await subscriptionRefusalOf(word);
+						if (refusal) return c.json({ error: refusal } satisfies ErrorBody, 400);
+					}
+				}
 				const pending: string[] = [];
 				for (const channelItem of items) {
 					const channelId = item(channelItem, "channel_id");
@@ -272,7 +296,13 @@ export function subscriptionsRouter({
 				const wasSubscribed = found.subscribed === true;
 				const overrides = found.overrides;
 				if (update.channel_subscribed !== undefined) {
-					await changeChannelSubscribe(subscribeDeps, channelId, update.channel_subscribed);
+					try {
+						await changeChannelSubscribe(subscribeDeps, channelId, update.channel_subscribed);
+					} catch (error) {
+						if (error instanceof SubscriptionRefusedError)
+							return c.json({ error: error.message } satisfies ErrorBody, 400);
+						throw error;
+					}
 				}
 				// The subscribing admin follows it; unfollowing stays possible.
 				if (update.channel_subscribed && !wasSubscribed) await ensureFollow(database, c.get("userId"), channelId);
@@ -294,7 +324,7 @@ export function subscriptionsRouter({
 			// window for all of them would delete most of an imported library.
 			.post("/api/channel/subscribe-all/", auth, requireAdmin, async (c) => {
 				const summary = await subscribeAllSummary();
-				const rows = await database.rows(sql`SELECT id FROM channel WHERE NOT subscribed AND active ORDER BY name, id`);
+				const rows = await subscribableChannels();
 				if (rows.length) {
 					await enqueue("subscribe_to", {
 						url_str: rows.map((row) => String(row.id)).join(" "),

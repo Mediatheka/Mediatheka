@@ -1,7 +1,7 @@
 import { sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { durationString } from "../../shared/lib/format.ts";
-import { sourceName } from "../../shared/sources/index.ts";
+import { requireSameSource, sourceName } from "../../shared/sources/index.ts";
 import { IGNORE_MEMBERS_ONLY, IGNORE_ROLLING_WINDOW } from "./schema.ts";
 import { COLUMNS, metadataOf, selectRows } from "./service.ts";
 
@@ -33,6 +33,7 @@ export async function ignoreMembersVideo(database: Database, input: MembersIgnor
 		: { ignore_reason: IGNORE_MEMBERS_ONLY, members_checked_at: checkedAt };
 	if (fields.channel_id) metadata.channel_indexed = input.allChannels.has(fields.channel_id);
 	if (entry.channel) metadata.channel_name = entry.channel;
+	requireSameSource(videoId, fields.channel_id ?? "");
 	await database.transaction(async (tx) => {
 		const inserted = await tx.rows(sql`
 			INSERT INTO download (id, source, channel_id, title, status, video_type, timestamp, metadata)

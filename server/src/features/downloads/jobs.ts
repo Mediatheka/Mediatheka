@@ -4,11 +4,12 @@ import { countOf } from "../../shared/lib/plural.ts";
 import type { ParsedUrl } from "../../shared/lib/url-parser.ts";
 import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
-import { parseLinks, sourceOfId } from "../../shared/sources/index.ts";
+import { parseLinks, resolveKindThrough, sourceOfId } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
-import { buildChannel, type ChannelIndexDeps, indexChannel } from "../channels/index-channel.ts";
+import { buildChannel, type ChannelIndexDeps, indexChannel, indexDescribedChannel } from "../channels/index-channel.ts";
 import type { SubscriptionSizes } from "../channels/remote.ts";
+import { knownKind } from "../channels/stored-kind.ts";
 import { downloadPendingData } from "../tasks/jobs/download-pending.ts";
 import { extractDownloadData } from "../tasks/jobs/extract-download.ts";
 import { createDownloader, type DownloaderDeps } from "./downloader.ts";
@@ -87,6 +88,7 @@ export function videoQueue(deps: DownloadJobsDeps) {
 		},
 		videoThumb: (videoId, url) => thumbs.download(videoId, url),
 		channel: async (channelId) => (await buildChannel(channelDeps, channelId)).data,
+		describedChannel: (data) => indexDescribedChannel(channelDeps, data),
 		playlist: deps.playlist ?? noPlaylist,
 		isShorts: deps.isShorts ?? isShorts,
 		timeZone: deps.timeZone,
@@ -134,7 +136,11 @@ export function downloadJobs(deps: DownloadJobsDeps): JobDefinition[] {
 		async (data, context) => {
 			const entries =
 				typeof data.youtube_ids === "string"
-					? await parseLinks(data.youtube_ids, (url) => resolveChannelId(deps.database, deps.ytdlp, url))
+					? await parseLinks(
+							data.youtube_ids,
+							(url) => resolveChannelId(deps.database, deps.ytdlp, url),
+							resolveKindThrough(knownKind(deps.database)),
+						)
 					: (data.youtube_ids as unknown as ParsedUrl[]);
 			const autoStart = data.auto_start ?? false;
 			const added = await createPendingList(

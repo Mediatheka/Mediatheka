@@ -15,7 +15,7 @@ import type { ChannelData } from "../channels/index-channel.ts";
 import { indexVideo } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
 import { globalTitleFilter } from "./global-filter.ts";
-import { claimRunVideos, dueRetry, finishRunVideo, ownedBy } from "./runs.ts";
+import { claimRunVideos, downloadable, dueRetry, finishRunVideo, ownedBy } from "./runs.ts";
 import { IGNORE_GLOBAL_TITLE_FILTER, IGNORE_TITLE_FILTER } from "./schema.ts";
 import {
 	COLUMNS,
@@ -128,7 +128,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	/** _get_next: untried rows, retries of this job, then, in catch-up runs, failures of earlier days. */
 	async function getNext(autoOnly: boolean): Promise<(DownloadData & { daily_retry: boolean }) | false> {
 		const tried = [...attempted];
-		const base: SQL[] = [sql`status = 'pending'`];
+		const base: SQL[] = [sql`status = 'pending'`, downloadable()];
 		if (tried.length > 0)
 			base.push(
 				sql`id NOT IN (${sql.join(

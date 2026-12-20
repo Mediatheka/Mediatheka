@@ -1,7 +1,14 @@
 import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
-import { channelListings, channelUrl, sourceName } from "../../shared/sources/index.ts";
+import {
+	type Catalog,
+	CatalogError,
+	catalogOf,
+	channelListings,
+	channelUrl,
+	sourceName,
+} from "../../shared/sources/index.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { lastChannelVideos, type SubscriptionSizes } from "./remote.ts";
 
@@ -22,6 +29,8 @@ export type ChannelIndexDeps = Readonly<{
 	sizes: () => Promise<SubscriptionSizes>;
 	channelArt: ChannelArt;
 	now?: () => number;
+	/** The catalog of a channel's source (shared/sources catalogOf unless given); null where yt-dlp reads it. */
+	catalog?: (channelId: string) => Catalog | null;
 }>;
 
 const CHANNEL_FIELDS = new Set([
@@ -132,9 +141,11 @@ async function channelTabs(deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes">, chan
  * tells a channel that is gone from one that could not be read.
  */
 export async function lookupChannel(
-	deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes" | "now">,
+	deps: Pick<ChannelIndexDeps, "ytdlp" | "sizes" | "now" | "catalog">,
 	channelId: string,
 ): Promise<{ ok: true; data: ChannelData } | { ok: false; failure: YtDlpFailure }> {
+	const catalog = (deps.catalog ?? catalogOf)(channelId);
+	if (catalog) return lookupInCatalog(deps, catalog, channelId);
 	const info = await deps.ytdlp.extractInfo(channelUrl(channelId), {
 		noPlaylist: false,
 		playlistItems: "0,0",
@@ -155,6 +166,52 @@ export async function lookupChannel(
 		...artUrls(thumbnails),
 	};
 	return { ok: true, data };
+}
+
+/** A channel as its source's catalog describes it; a catalog that has nothing to say about it fails the lookup. */
+async function lookupInCatalog(
+	deps: Pick<ChannelIndexDeps, "now">,
+	catalog: Catalog,
+	channelId: string,
+): Promise<{ ok: true; data: ChannelData } | { ok: false; failure: YtDlpFailure }> {
+	let described: ChannelData | null;
+	try {
+		described = await catalog.channel(channelId);
+	} catch (error) {
+		if (!(error instanceof CatalogError)) throw error;
+		return { ok: false, failure: { kind: "other", reason: error.reason, message: error.message } };
+	}
+	if (!described) {
+		const message = `${channelId}: its source describes this channel only through its videos`;
+		return { ok: false, failure: { kind: "other", reason: "incomplete", message } };
+	}
+	return { ok: true, data: catalogChannelData(deps, described) };
+}
+
+function catalogChannelData(deps: Pick<ChannelIndexDeps, "now">, described: ChannelData): ChannelData {
+	const now = deps.now ?? (() => Math.floor(Date.now() / 1000));
+	return { channel_active: true, channel_subscribed: false, channel_last_refresh: now(), ...described };
+}
+
+/**
+ * Stores a channel a catalog named for a video or listing, with its artwork, unless it is stored already. The
+ * catalog's full description wins over what came with a video; without one the given data is all there is.
+ */
+export async function indexDescribedChannel(deps: ChannelIndexDeps, given: ChannelData): Promise<void> {
+	if (await storedChannel(deps.database, given.channel_id)) return;
+	const catalog = (deps.catalog ?? catalogOf)(given.channel_id);
+	const described = (await catalog?.channel(given.channel_id)) ?? given;
+	// Queue rows name the given ID; a channel stored under another one would leave them without their channel.
+	if (described.channel_id !== given.channel_id) {
+		throw new Error(`${given.channel_id}: its source describes it as channel ${described.channel_id}`);
+	}
+	const data = catalogChannelData(deps, described);
+	await deps.channelArt(data.channel_id, {
+		thumb: data.channel_thumb_url as string | undefined,
+		banner: data.channel_banner_url as string | undefined,
+		tvart: data.channel_tvart_url as string | undefined,
+	});
+	await saveChannel(deps.database, data);
 }
 
 /** The channel, built from yt-dlp when it is not stored (process_youtube_meta), or null without metadata. */

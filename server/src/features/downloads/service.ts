@@ -5,7 +5,7 @@ import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
-import { sourceName } from "../../shared/sources/index.ts";
+import { requireSameSource, sourceName } from "../../shared/sources/index.ts";
 import { releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
@@ -368,6 +368,7 @@ export async function saveDownload(
 	{ restoreWindowIgnore = false } = {},
 ): Promise<string> {
 	const entry = values(data);
+	requireSameSource(data.youtube_id, entry.channelId);
 	await tx.rows(sql`
 		INSERT INTO download (id, source, channel_id, title, status, video_type, timestamp, metadata)
 		VALUES (${data.youtube_id}, ${sourceName(data.youtube_id)}, ${entry.channelId}, ${entry.title}, ${entry.status},
@@ -394,6 +395,7 @@ export async function restoreMembersOnlyDownload(
 	data: Record<string, Json> & { youtube_id: string },
 ): Promise<boolean> {
 	const entry = values(data);
+	requireSameSource(data.youtube_id, entry.channelId);
 	const updated = await tx.rows(sql`
 		UPDATE download SET channel_id = ${entry.channelId}, title = ${entry.title}, status = ${entry.status},
 			video_type = ${entry.videoType}, timestamp = ${entry.timestamp}, metadata = ${JSON.stringify(entry.metadata)}::jsonb

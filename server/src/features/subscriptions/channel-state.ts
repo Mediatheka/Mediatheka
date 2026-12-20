@@ -4,6 +4,7 @@ import type { Database, Executor } from "../../shared/db/client.ts";
 import { nextOccurrence } from "../../shared/jobs/crontab.ts";
 import { CHANNEL_CHECKS } from "../../shared/jobs/index.ts";
 import { scheduleCrontab } from "../../shared/jobs/schedules.ts";
+import { subscriptionRefusal } from "../../shared/sources/index.ts";
 
 // django:channel/src/index.py YoutubeChannel.change_subscribe and channel_overwrites, with the check-plan seeding of
 // channel/src/check_schedule.py they need. The policies are check-policy.ts', the adaptive plan check-plan.ts'.
@@ -46,6 +47,17 @@ const channelRow = z.object({ subscribed: z.boolean(), check_policy: z.string() 
 
 export type SubscribeDeps = Readonly<{ database: Database; indexChannel: IndexChannel; timeZone: string }>;
 
+/** The channel's source does not let it be subscribed; the message says why and is meant for the person asking. */
+export class SubscriptionRefusedError extends Error {
+	override name = "SubscriptionRefusedError";
+}
+
+/** Throws SubscriptionRefusedError for a channel its source does not let anyone subscribe to. */
+export function refuseUnsubscribable(channelId: string): void {
+	const refusal = subscriptionRefusal(channelId);
+	if (refusal) throw new SubscriptionRefusedError(refusal);
+}
+
 /**
  * change_subscribe: indexes the channel when needed, then sets its subscription. Unsubscribing drops the check plan
  * and bumps check_generation, so a scan in flight cannot restore it; a new subscription seeds the next fixed check
@@ -57,6 +69,7 @@ export async function changeChannelSubscribe(
 	subscribed: boolean,
 	now: () => Date = () => new Date(),
 ): Promise<void> {
+	if (subscribed) refuseUnsubscribable(channelId);
 	await deps.indexChannel(channelId);
 	await deps.database.transaction(async (tx) => {
 		const globalPolicy = subscribed ? await lockGlobalPolicy(tx) : null;

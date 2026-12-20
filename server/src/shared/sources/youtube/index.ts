@@ -51,6 +51,7 @@ export const youtube = {
 	listings: ["videos", "streams", "shorts"],
 	recognises: isYoutubeHost,
 	parseLink: parseYoutubeLink,
+	downloads: true,
 	isChannelId: (id) => CHANNEL_ID.test(id),
 	isVideoId: (id) => VIDEO_ID.test(id),
 	channelUrl: (channelId, listing) => `${BASE}channel/${channelId}${listing ? `/${listing}` : ""}`,

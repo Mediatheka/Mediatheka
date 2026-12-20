@@ -155,6 +155,13 @@
       "when": 1797776820971,
       "tag": "0021_media_root",
       "breakpoints": true
+    },
+    {
+      "idx": 22,
+      "version": "7",
+      "when": 1797779838679,
+      "tag": "0022_show_folder",
+      "breakpoints": true
     }
   ]
 }

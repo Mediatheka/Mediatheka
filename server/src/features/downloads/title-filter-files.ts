@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { deleteMessage, listKeys, setMessage } from "../../shared/runtime/messages.ts";
+import { removeEmptyFilm } from "../../shared/storage/library.ts";
 import { mediaFile } from "../../shared/storage/storage.ts";
 
 export class TitleFilterFileError extends Error {}
@@ -24,7 +25,7 @@ const fileInfo = (path: string) =>
 	});
 
 async function recover(database: Database, mediaDir: string, key: string, expectedId?: string) {
-	await database.transaction(async (tx) => {
+	const removed = await database.transaction(async (tx) => {
 		const entry = await readEntry(tx, key);
 		if (!entry || (expectedId && expectedId !== entry.id)) return;
 		for (const file of entry.files) {
@@ -45,7 +46,9 @@ async function recover(database: Database, mediaDir: string, key: string, expect
 			await unlink(staged);
 		}
 		await deleteMessage(tx, key);
+		return entry.committed ? entry.files : [];
 	});
+	for (const file of removed ?? []) await removeEmptyFilm(mediaDir, file);
 }
 
 /** Called before web and worker startup, while the archive is still quiescent. */

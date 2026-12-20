@@ -21,11 +21,12 @@ import { safeInteger } from "./safe-integer.ts";
 export const channel = pgTable(
 	"channel",
 	{
-		// The channel ID as its source stores it (shared/sources), also the media folder name.
+		// The channel ID as its source stores it (shared/sources), independent of the display name.
 		id: varchar("id", { length: MAX_ID_LENGTH }).primaryKey(),
 		source: varchar("source", { length: 32 }).notNull().default("youtube"),
 		kind: varchar("kind", { length: 32, enum: channelKinds }).notNull().default("channel"),
 		name: text("name").notNull(),
+		showFolder: text("show_folder").unique(),
 		description: text("description"),
 		active: boolean("active").notNull(),
 		subscribed: boolean("subscribed").notNull(),

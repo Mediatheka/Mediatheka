@@ -1,5 +1,6 @@
 import { link, lstat, mkdir, mkdtemp, realpath, rm, stat, writeFile } from "node:fs/promises";
 import { basename, dirname, isAbsolute, join, relative, resolve } from "node:path";
+import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { durationString } from "../../shared/lib/format.ts";
@@ -13,7 +14,7 @@ import { type ImageTools, imageInfo, rgbJpeg } from "../../shared/media-tools/im
 import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
 import { isChannelId, isVideoId } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
-import { newMediaUrl } from "../../shared/storage/storage.ts";
+import { allocate, readable } from "../../shared/storage/library.ts";
 import { type ChannelData, saveChannel, storedChannel } from "../channels/index-channel.ts";
 import { createSubtitles, type SubtitleSettings, type Track } from "../downloads/subtitles.ts";
 import { indexVideo, SOURCE_DETAILS, type VideoDocument } from "../videos/index.ts";
@@ -326,7 +327,10 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 			if (block.schema_version !== 1) throw new EmbedError("Unsupported archive metadata version");
 			try {
 				await validateImportDestination(mediaDir, block.channel_id, youtubeId, mediaUrl);
-				if (block.video_id !== youtubeId || (mediaUrl !== undefined && mediaUrl.split("/")[1] !== block.channel_id))
+				if (
+					block.video_id !== youtubeId ||
+					(mediaUrl !== undefined && !readable(mediaUrl) && mediaUrl.split("/")[1] !== block.channel_id)
+				)
 					throw new EmbedError("Archive identity mismatch");
 			} catch (error) {
 				throw new InvalidArchivePath("Invalid archive path metadata", { cause: error });
@@ -348,7 +352,17 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 			return database.transaction(async (tx) => {
 				const db = joined(tx, database);
 				const channel = await indexChannel(db, video.channel);
-				const media_url = stored ?? newMediaUrl(channel, video.youtube_id);
+				const media_url = stored ?? (await allocate(db, mediaDir, { ...video, channel }));
+				if (readable(media_url)) {
+					if (!media_url.startsWith(`${channel.kind}/`)) throw new EmbedError("Archive kind mismatch");
+					if (channel.kind === "series") {
+						const folder = media_url.split("/")[1];
+						const claimed = await db.rows(
+							sql`UPDATE channel SET show_folder=${folder} WHERE id=${channel.channel_id} AND (show_folder IS NULL OR show_folder=${folder}) RETURNING id`,
+						);
+						if (!claimed.length) throw new EmbedError("Archive show folder mismatch");
+					}
+				}
 				const doc = indexableVideo({ ...video, media_url }, channel);
 				doc.media_size = (await stat(filePath)).size;
 				await indexVideo(db, toStored(doc));

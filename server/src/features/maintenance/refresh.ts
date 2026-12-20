@@ -6,6 +6,7 @@ import { deleteMessage, getText, setText } from "../../shared/runtime/messages.t
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { STORED_ID } from "../../shared/sources/ids.ts";
 import { catalogOf, sourceOfId, youtube } from "../../shared/sources/index.ts";
+import { tryWriteLibrary } from "../../shared/storage/library.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { type ChannelArt, lookupChannel, saveChannel, storedChannel } from "../channels/index-channel.ts";
 import { ChannelListingError, lastChannelVideos } from "../channels/remote.ts";
@@ -34,6 +35,7 @@ const MULTIPLY = 1.2;
 const ACTIVE_SECONDS = 300;
 
 export type RefreshDeps = Readonly<{
+	storage?: import("../../shared/storage/storage.ts").Storage;
 	database: Database;
 	ytdlp: Pick<YtDlp, "extractInfo" | "listEntries">;
 	/** youtube_cookie_is_valid: true unless cookie import is on and the session check fails. */
@@ -174,6 +176,11 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 			data.channel_overwrites = overwrites;
 		}
 		await saveChannel(deps.database, data);
+		if (deps.storage)
+			for (const row of await deps.database.rows(
+				sql`SELECT id FROM video WHERE channel_id=${channelId} AND media_url NOT LIKE 'channels/%'`,
+			))
+				await tryWriteLibrary(deps.database, deps.storage, String(row.id));
 		// sync_to_videos re-saves each video's channel relation, which changes nothing in PostgreSQL.
 		await fullScan(deps, channelId);
 		processed.channels += 1;

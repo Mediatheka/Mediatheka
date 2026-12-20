@@ -98,6 +98,10 @@ const RETIRED_AUTH_MODES = new Set(["ldap", "ldap_local", "forwardauth"]);
 
 const port = z.coerce.number().int().min(1).max(65535);
 
+export function configuredTimeZone(zone = process.env.TZ?.trim()) {
+	return zone && isTimeZone(zone) ? zone : "UTC";
+}
+
 function isTimeZone(value: string): boolean {
 	try {
 		new Intl.DateTimeFormat("en", { timeZone: value });
@@ -234,10 +238,9 @@ export function parseEnv(
 	// The container always starts: without a usable zone it runs on UTC and says so once. Unraid passes TZ to every
 	// container itself, so the template has no entry that could override it with an empty value.
 	const zone = text("TZ");
-	let timeZone = "UTC";
+	const timeZone = configuredTimeZone(zone);
 	if (!zone) warnings.push("TZ: not set, using UTC");
-	else if (!isTimeZone(zone)) warnings.push(`TZ: unknown time zone "${zone}", using UTC`);
-	else timeZone = zone;
+	else if (timeZone !== zone) warnings.push(`TZ: unknown time zone "${zone}", using UTC`);
 
 	const ytdlpUpdate = text("APP_AUTO_UPDATE_YTDLP").toLowerCase();
 

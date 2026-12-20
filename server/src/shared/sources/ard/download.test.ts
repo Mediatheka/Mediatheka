@@ -1,6 +1,17 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync } from "node:fs";
+import {
+	copyFileSync,
+	existsSync,
+	mkdirSync,
+	mkdtempSync,
+	readdirSync,
+	readFileSync,
+	renameSync,
+	rmdirSync,
+	unlinkSync,
+	writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
@@ -17,6 +28,7 @@ import { videoThumbs } from "../../../features/downloads/thumbnails.ts";
 import { rescanFilesystem } from "../../../features/maintenance/rescan.ts";
 import { ffmpeg, maintenanceDeps, mediaSamples, type Samples } from "../../../features/maintenance/testing.ts";
 import { createSponsorBlockLookup } from "../../../features/videos/index.ts";
+import { deleteVideo } from "../../../features/videos/service.ts";
 import type { Database } from "../../db/client.ts";
 import { createMigratedPgliteDatabase } from "../../db/pglite.ts";
 import type { JobContext } from "../../jobs/index.ts";
@@ -681,13 +693,71 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 		title: TITLE,
 		description: expect.stringContaining("Margot Kleinberger"),
 		published: BROADCAST,
-		media_url: `series/${SHOW}/${VIDEO}.mp4`,
+		media_url: `series/Hallo Niedersachsen/Season 2026/Hallo Niedersachsen - 2026-12-16 - ${TITLE}.mp4`,
 		variant: "standard",
 		season: null,
 		episode: null,
 		available_until: 1860604200,
 	};
-	const published = () => join(storage.mediaDir, "series", SHOW, `${VIDEO}.mp4`);
+	const published = () =>
+		join(storage.mediaDir, `series/Hallo Niedersachsen/Season 2026/Hallo Niedersachsen - 2026-12-16 - ${TITLE}.mp4`);
+
+	it("downloads a deleted film to the same path", async () => {
+		const { deps, queue } = setup(serve());
+		const index = deps.indexChannel;
+		const downloader = (taskId: string) =>
+			createDownloader(
+				{
+					...deps,
+					indexChannel: async (...args) => {
+						const channel = await index(...args);
+						await args[0].rows(sql`UPDATE channel SET kind='films' WHERE id=${SHOW}`);
+						return { ...channel, kind: "films" as const };
+					},
+				},
+				{ ...task(), taskId },
+			);
+		await queue();
+		expect(await downloader("task-1").runQueue()).toEqual([1, 0]);
+		const path = String((await stored())[0]?.media_url);
+		expect(path).toMatch(/^films\//);
+		const poster = join(storage.mediaDir, path, "..", "poster.jpg");
+		writeFileSync(poster, "foreign artwork");
+		for (const taskId of ["task-2", "task-3"]) {
+			expect(await deleteVideo(database, storage.mediaDir, VIDEO)).toBe(true);
+			expect(readFileSync(poster, "utf8")).toBe("foreign artwork");
+			await database.rows(sql`UPDATE task_run SET status='SUCCESS'`);
+			await database.rows(
+				sql`INSERT INTO task_run(task_id,name,status,interruptions) VALUES (${taskId},'download_pending','STARTED',0)`,
+			);
+			await queue();
+			expect((await pendingRow())?.status).toBe("pending");
+			expect(await downloader(taskId).runQueue()).toEqual([1, 0]);
+			expect((await stored())[0]?.media_url).toBe(path);
+			expect(existsSync(join(storage.mediaDir, path))).toBe(true);
+			expect(readFileSync(poster, "utf8")).toBe("foreign artwork");
+		}
+	});
+
+	it("commits the download despite a blocked NFO and repairs it on rescan", async () => {
+		const { deps, queue } = setup(serve());
+		await queue();
+		const blocked = join(storage.mediaDir, "series/Hallo Niedersachsen/tvshow.nfo");
+		const version = deps.ytdlp.version;
+		deps.ytdlp.version = async () => {
+			mkdirSync(blocked, { recursive: true });
+			return version();
+		};
+		expect(await createDownloader(deps, task()).runQueue()).toEqual([1, 0]);
+		expect(await stored()).toEqual([expected]);
+		expect(await pendingRow()).toBeUndefined();
+		expect(existsSync(published())).toBe(true);
+		const rescan = maintenanceDeps(database, python, samples, { storage });
+		expect(await rescanFilesystem(rescan.deps, true)).toContain("Expected a regular library sidecar");
+		rmdirSync(blocked);
+		expect(await rescanFilesystem(rescan.deps, true)).toBe("All files indexed.");
+		expect(readFileSync(blocked, "utf8")).toContain("<tvshow>");
+	});
 
 	it("publishes <show>/<episode>.mp4 with the catalog's metadata embedded and its subtitles beside it", async () => {
 		const api = serve();
@@ -715,7 +785,15 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 			},
 		]);
 		expect(existsSync(published())).toBe(true);
-		expect(readdirSync(join(storage.mediaDir, "series", SHOW)).sort()).toEqual([`${VIDEO}.de.vtt`, `${VIDEO}.mp4`]);
+		expect(readdirSync(join(storage.mediaDir, "series/Hallo Niedersachsen/Season 2026")).sort()).toEqual(
+			[
+				`Hallo Niedersachsen - 2026-12-16 - ${TITLE}.de.vtt`,
+				`Hallo Niedersachsen - 2026-12-16 - ${TITLE}.jpg`,
+				`Hallo Niedersachsen - 2026-12-16 - ${TITLE}.mp4`,
+				`Hallo Niedersachsen - 2026-12-16 - ${TITLE}.nfo`,
+				"season.nfo",
+			].sort(),
+		);
 		expect(subtitleFetches).toEqual([
 			{
 				url: "https://api.ardmediathek.de/player-service/subtitle/webvtt/urn:ard:subtitle:b58c621f753095d4.vtt",
@@ -744,6 +822,12 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 		expect(tags.description).toContain("Margot Kleinberger");
 		expect(await stored()).toEqual([expected]);
 
+		const nfo = published().replace(/\.mp4$/, ".nfo");
+		unlinkSync(nfo);
+		const repair = maintenanceDeps(database, python, samples, { storage });
+		expect(await rescanFilesystem(repair.deps, true)).toBe("All files indexed.");
+		expect(readFileSync(nfo, "utf8")).toContain(VIDEO);
+		unlinkSync(nfo);
 		// A rescan of the media folder into an empty index restores the same episode under its show, without yt-dlp.
 		for (const table of ["subtitle_fragment", "video", "channel", "download", "runtime_queue_entry"]) {
 			await database.rows(sql.raw(`DELETE FROM ${table}`));
@@ -751,6 +835,8 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 		const rescan = maintenanceDeps(database, python, samples, { storage });
 		await rescanFilesystem(rescan.deps, true);
 		expect(rescan.calls).toEqual([]);
+		expect(readFileSync(nfo, "utf8")).toContain(VIDEO);
+		expect(await database.rows(sql`SELECT show_folder FROM channel`)).toEqual([{ show_folder: "Hallo Niedersachsen" }]);
 		expect(await stored()).toEqual([expected]);
 		const restored = () => database.rows(sql`SELECT kind FROM channel WHERE id = ${SHOW}`);
 		expect(await restored()).toEqual([{ kind: "series" }]);
@@ -767,7 +853,8 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 			cover: null,
 		});
 		mkdirSync(join(storage.mediaDir, "films"));
-		renameSync(join(storage.mediaDir, "series", SHOW), join(storage.mediaDir, "films", SHOW));
+		mkdirSync(join(storage.mediaDir, "films", SHOW));
+		renameSync(published(), join(storage.mediaDir, "films", SHOW, `${VIDEO}.mp4`));
 		await rescanFilesystem(rescan.deps, true);
 		expect(await restored()).toEqual([{ kind: "films" }]);
 		expect(await database.rows(sql`SELECT media_url FROM video`)).toEqual([

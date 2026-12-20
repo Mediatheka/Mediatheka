@@ -21,6 +21,7 @@ import { rgbJpeg } from "../../shared/media-tools/image.ts";
 import { runTool, ToolError } from "../../shared/media-tools/process.ts";
 import { sourceOfId } from "../../shared/sources/index.ts";
 import { videoIdInFilename, youtube } from "../../shared/sources/youtube/index.ts";
+import { allocate, tryWriteLibrary } from "../../shared/storage/library.ts";
 import { mediaFile } from "../../shared/storage/storage.ts";
 import { ArchiveMetadataError, ArchivePublishError, prepareArchive, publishArchive } from "../downloads/archive.ts";
 import { deleteDownload, recordDownloadFailure } from "../downloads/service.ts";
@@ -426,7 +427,7 @@ export function createImporter(
 			return false;
 		}
 		const { doc, meta } = built;
-		if (existing) doc.media_url = existing;
+		doc.media_url = existing ?? (await allocate(database, mediaDir, doc));
 		await cacheThumbnail(item, doc);
 		const provenance = sidecar?._version;
 		const version =
@@ -475,7 +476,10 @@ export function createImporter(
 			}
 			throw error;
 		}
-		if (imported) await cleanup(item);
+		if (imported) {
+			await tryWriteLibrary(deps.database, deps.storage, item.video_id as string);
+			await cleanup(item);
+		}
 	}
 
 	return {

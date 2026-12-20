@@ -168,5 +168,30 @@ Live streams and Shorts tabs leave podcasts out. Downloads, title filters and ro
 
 ## Existing media
 
-A new server can index an existing media folder: Rescan filesystem (Settings → System → Library) reads the layout
-`<channel_id>/<video_id>.mp4` under `channels/`, `series/` and `films/`, using the archive metadata embedded in each file first and YouTube as the fallback.
+Rescan filesystem (Settings → System → Library) reads channel files at
+`channels/<channel_id>/<video_id>.mp4` and uses embedded archive IDs to restore series and films.
+Keep the MP4 tags intact. The rescan also recognizes older ID-based folders.
+
+Use `/media/series` for a Jellyfin Shows library and `/media/films` for Movies. Episodes live in
+`series/<Show>/Season 01/<Show> - S01E06 - <Title>.mp4`. A missing season uses the publication year.
+Episodes without a number use the publication date inside that season. Dates and years follow the scheduler’s time zone. Films live in
+`films/<Title> (<year>)/<Title> (<year>).mp4`. Metadata refresh updates NFO files in place.
+Deleting an episode removes its media, subtitles, artwork and NFO. Shared season and show files
+stay until the owner is deleted. Deleting a film removes its folder when empty.
+
+### Move existing series and films
+
+1. Back up the database and media together. A database backup contains paths and metadata only.
+   Check the source files and record their sizes by video ID. Apply the server schema migrations first.
+2. Wait until the queue is idle, including downloads, imports and filesystem rescans.
+   Stop web and worker processes and other writers. Run one maintenance container with the same image,
+   user, database settings and mounted media and cache. Keep PostgreSQL running. Inside that container run
+   `bun /app/server/src/index.ts move-library` from `/app/server`.
+3. Check each reported move or skip. The command renames files within the media filesystem, updates
+   subtitle and video paths, and writes missing NFO and artwork files. It leaves empty old folders in place.
+   An error gives a nonzero exit status. Resolve the reported problem and rerun before starting the server
+   or scanning the library. An interrupted move resumes using the recorded file identity and size.
+4. Compare the sizes at the new paths by video ID. Run the command again to verify all rows report
+   already named. Restart the server and scan the two Jellyfin libraries.
+
+This command never runs at startup. Channel and audiobook files stay in place.

@@ -17,7 +17,8 @@ import {
 	catalogOf,
 	type DownloadRefusal,
 } from "../../shared/sources/index.ts";
-import { mediaFile, newMediaUrl } from "../../shared/storage/storage.ts";
+import { allocate, readable, tryWriteLibrary } from "../../shared/storage/library.ts";
+import { createStorage, mediaFile } from "../../shared/storage/storage.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import { YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
@@ -419,7 +420,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			if (prepared && Object.hasOwn(prepared.video.metadata, key)) doc[key] = prepared.video.metadata[key];
 		}
 		doc.channel = await deps.indexChannel(tx, String(meta.channel_id), meta);
-		doc.media_url = previousRow?.media_url ?? newMediaUrl(doc.channel, videoId);
+		doc.media_url = previousRow?.media_url ?? (await allocate(tx, deps.mediaDir, doc));
 		const path = cachePath(videoId);
 		const probed = await probe(path, { archived: false });
 		doc.player = { duration: probed.duration, duration_str: durationString(probed.duration), watched: false };
@@ -463,7 +464,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	/** _archive_download: index, queue for post-processing, leave the queue and publish, all or nothing. */
 	async function archiveDownload(item: DownloadData, meta: Record<string, unknown>, prepared: CatalogDownload | null) {
 		await notify(item, "Add video metadata to index", 1);
-		await deps.database.transaction(async (tx) => {
+		const named = await deps.database.transaction(async (tx) => {
 			const db = joined(tx, deps.database);
 			const doc = await indexNewVideo(db, item, meta, prepared);
 			await runtimeQueue(tx, CHANNEL_QUEUE).add(item.channel_id, tx);
@@ -471,7 +472,9 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			await tx.rows(sql`DELETE FROM download WHERE id = ${item.youtube_id}`);
 			await notify(item, "Move downloaded file to archive");
 			await publishArchive(cachePath(item.youtube_id), mediaFile(deps.mediaDir, String(doc.media_url)));
+			return readable(String(doc.media_url));
 		});
+		if (named) await tryWriteLibrary(deps.database, createStorage(deps), item.youtube_id);
 	}
 
 	/** _process_queued_video */

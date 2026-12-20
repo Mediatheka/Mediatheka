@@ -8,6 +8,7 @@ import { durationString } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { isChannelId } from "../../shared/sources/index.ts";
+import { readable } from "../../shared/storage/library.ts";
 import { mediaFile, StorageKeyError, VIDEO_FOLDERS, videoFolder } from "../../shared/storage/storage.ts";
 import { PENDING_QUEUE } from "../downloads/service.ts";
 import { getSettings } from "../settings/index.ts";
@@ -251,31 +252,47 @@ export async function deleteChannel(database: Database, mediaDir: string, channe
 	if (!isChannelId(channelId)) throw new StorageKeyError("invalid channel ID");
 
 	// Stored paths win over the current kind. Validate every row before touching the folder.
-	let folder: string | undefined;
+	const folders = new Set<string>();
 	const rows = await database.db.select({ path: video.mediaUrl }).from(video).where(eq(video.channelId, channelId));
+	const conflict = () =>
+		new StorageKeyError("invalid or inconsistent item folder. Check stored media paths before deleting this owner.");
+	let prefix: string | undefined;
 	for (const { path } of rows) {
-		const [kind, id, file, extra] = path.split("/");
+		const [kind, folder, file] = path.split("/");
 		if (
-			!VIDEO_FOLDERS.some((name) => name === kind) ||
-			id !== channelId ||
+			!kind ||
+			!folder ||
 			!file ||
-			file === "." ||
-			file === ".." ||
-			extra !== undefined ||
-			(folder && folder !== kind)
-		) {
-			throw new StorageKeyError("invalid or inconsistent item folder");
+			!VIDEO_FOLDERS.some((name) => name === kind) ||
+			(prefix && prefix !== kind) ||
+			path.split("/").some((part) => !part || part === "." || part === ".." || part.includes("\\"))
+		)
+			throw conflict();
+		prefix = kind;
+		if (readable(path)) {
+			if (kind !== owner.kind || (kind === "series" && folder !== owner.showFolder)) throw conflict();
+		} else if (folder !== channelId || path.split("/").length !== 3) throw conflict();
+		folders.add(`${kind}/${folder}`);
+	}
+	if (owner.showFolder) {
+		if (owner.kind !== "series" || /[\\/]/.test(owner.showFolder) || [".", ".."].includes(owner.showFolder))
+			throw conflict();
+		folders.add(`series/${owner.showFolder}`);
+	}
+	if (!folders.size && owner.kind !== "films") folders.add(`${videoFolder(owner.kind)}/${channelId}`);
+	for (const folder of folders) {
+		const item = mediaFile(mediaDir, folder);
+		try {
+			if (!(await lstat(dirname(item))).isDirectory()) throw new StorageKeyError("invalid kind folder");
+		} catch (error) {
+			if (!isMissing(error)) throw error;
 		}
-		folder = kind;
+		const other =
+			await database.rows(sql`SELECT 1 FROM video WHERE channel_id<>${channelId} AND lower(split_part(media_url,'/',1)||'/'||split_part(media_url,'/',2))=lower(${folder})
+ UNION ALL SELECT 1 FROM channel WHERE id<>${channelId} AND lower('series/'||show_folder)=lower(${folder}) LIMIT 1`);
+		if (other.length) throw conflict();
 	}
-	const item = mediaFile(mediaDir, `${folder ?? videoFolder(owner.kind)}/${channelId}`);
-	try {
-		// Recursive removal unlinks symlinks in the item, but would follow a linked parent.
-		if (!(await lstat(dirname(item))).isDirectory()) throw new StorageKeyError("invalid kind folder");
-		await rm(item, { recursive: true, force: true });
-	} catch (error) {
-		if (!isMissing(error)) throw error;
-	}
+	for (const folder of folders) await rm(mediaFile(mediaDir, folder), { recursive: true, force: true });
 	await database.transaction(async (tx: Executor) => {
 		const { db } = tx;
 		// Entries go with their playlist (ON DELETE CASCADE); watches and subtitles with their video.

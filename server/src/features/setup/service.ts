@@ -120,23 +120,38 @@ export type AccountResult = {
 
 const isVideoFile = (name: string) => name.endsWith(".mp4") && isVideoId(name.slice(0, -".mp4".length));
 
-/** Whether the media folder holds a library in the layout the filesystem rescan indexes: <channel_id>/<video_id>.mp4. */
+/** Whether the media folder holds a library in a layout the filesystem rescan indexes. */
 export async function hasLibrary(mediaDir: string): Promise<boolean> {
-	for (const folder of VIDEO_FOLDERS) if (await hasVideos(join(mediaDir, folder))) return true;
+	for (const folder of VIDEO_FOLDERS) if (await hasVideos(join(mediaDir, folder), folder)) return true;
 	return false;
 }
-async function hasVideos(mediaDir: string) {
+async function hasVideos(mediaDir: string, kind: string) {
 	let channels: string[];
 	try {
 		channels = (await readdir(mediaDir, { withFileTypes: true }))
-			.filter((entry) => entry.isDirectory() && isChannelId(entry.name))
+			.filter((entry) => entry.isDirectory() && (kind !== "channels" || isChannelId(entry.name)))
 			.map((entry) => entry.name);
 	} catch {
 		return false;
 	}
 	for (const channel of channels) {
 		try {
-			if ((await readdir(join(mediaDir, channel))).some(isVideoFile)) return true;
+			const dir = join(mediaDir, channel);
+			for (const entry of await readdir(dir, { withFileTypes: true })) {
+				if (
+					entry.isFile() &&
+					((isChannelId(channel) && isVideoFile(entry.name)) || (kind === "films" && entry.name === `${channel}.mp4`))
+				)
+					return true;
+				if (kind === "series" && entry.isDirectory() && /^Season \d+$/.test(entry.name)) {
+					if (
+						(await readdir(join(dir, entry.name), { withFileTypes: true })).some(
+							(file) => file.isFile() && file.name.endsWith(".mp4"),
+						)
+					)
+						return true;
+				}
+			}
 		} catch {
 			// An unreadable channel folder says nothing about the others.
 		}

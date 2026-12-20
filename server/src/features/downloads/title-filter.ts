@@ -3,6 +3,7 @@ import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import { MAX_RESULTS } from "../../shared/lib/pagination.ts";
 import { matchChannelTitles } from "../../shared/lib/title-match.ts";
+import { companions } from "../../shared/storage/library.ts";
 import { deleteAndIgnore } from "./delete-and-ignore.ts";
 import { joined } from "./downloader.ts";
 import { GLOBAL_TITLE_FILTER, globalTitleFilter } from "./global-filter.ts";
@@ -239,7 +240,7 @@ export async function applyTitleFilter(
 			continue;
 		}
 		try {
-			const files = [String(row.media_url)];
+			const files = [String(row.media_url), ...(await companions(mediaDir, String(row.media_url)))];
 			if (Array.isArray(row.subtitles)) for (const subtitle of row.subtitles) files.push(String(subtitle.media_url));
 			const removed = await withTitleFilterFiles(database, mediaDir, videoId, files, async (tx, stage) => {
 				// Keep the checked inputs stable through both the file operations and the database deletion.

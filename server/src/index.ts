@@ -28,6 +28,7 @@ import {
 } from "./features/downloads/index.ts";
 import { recoverTitleFilterFiles } from "./features/downloads/title-filter-files.ts";
 import { filesystemJobs, maintenanceJobs } from "./features/maintenance/index.ts";
+import { moveLibrary } from "./features/maintenance/move-library.ts";
 import { playlistListing } from "./features/playlists/index.ts";
 import {
 	applyStartupDefaults,
@@ -78,7 +79,7 @@ import { createYtDlp, type PythonCommand, prepareYtDlp } from "./shared/ytdlp/in
 // environment or an earlier setup configured the server), "migrate" is the one-shot startup step, "worker" works the
 // task queues. "change-password <username> <password>" is the offline reset of Django's change_password command, and
 // "restore <filename> --target-database <database> --quiesced" the offline restore of its restore_backup command.
-const ROLES = ["setup", "web", "worker", "migrate", "change-password", "restore"] as const;
+const ROLES = ["setup", "web", "worker", "migrate", "change-password", "restore", "move-library"] as const;
 
 function fail(message: string): never {
 	console.error(message);
@@ -288,6 +289,16 @@ if (role === "migrate") {
 	process.exit(0);
 }
 
+if (role === "move-library") {
+	const db = connectPostgres(env);
+	try {
+		const failures = await moveLibrary(db, createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }));
+		if (failures) process.exitCode = 1;
+	} finally {
+		await db.close();
+	}
+	process.exit(process.exitCode ?? 0);
+}
 if (role === "change-password") {
 	const [username, password] = process.argv.slice(3);
 	if (username === undefined || password === undefined || process.argv.length !== 5) {

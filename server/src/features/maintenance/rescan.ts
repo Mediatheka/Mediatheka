@@ -5,6 +5,7 @@ import type { JobContext } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { compareStr } from "../../shared/lib/python.ts";
 import { catalogOf } from "../../shared/sources/index.ts";
+import { info, readable, stem, writeLibrary } from "../../shared/storage/library.ts";
 import { mediaFile, VIDEO_FOLDERS } from "../../shared/storage/storage.ts";
 import { deleteDownload } from "../downloads/service.ts";
 import { type SubtitleSettings, sidecarLanguage, type Track } from "../downloads/subtitles.ts";
@@ -22,7 +23,7 @@ import {
 import { EmbedError } from "./embed-error.ts";
 import { videoFromMetadata } from "./youtube.ts";
 
-// Read only <kind>/<channel_id>/<video_id>.mp4 and WebVTT sidecars, without following links.
+// Read media and WebVTT sidecars without following links.
 // Drop missing videos unless an account has watch history for them.
 
 /** A failure the rescan stops on unless it ignores errors (Django's ValueError). */
@@ -53,7 +54,7 @@ export function createScanner(
 		if (task) await task.progress(lines, options);
 	}
 
-	/** _get_downloaded: one level of channel folders, regular files only (no link is followed). */
+	/** _get_downloaded: owner and season folders, regular files only (no link is followed). */
 	async function getDownloaded(idsByPath: Map<string, string>): Promise<Map<string, Pair>> {
 		await progress(["Scan your filesystem for videos."]);
 		const downloaded = new Map<string, Pair>();
@@ -61,16 +62,29 @@ export function createScanner(
 			if (!folder.isDirectory() || !VIDEO_FOLDERS.some((name) => name === folder.name)) continue;
 			for (const channel of await readdir(join(mediaDir, folder.name), { withFileTypes: true })) {
 				if (!channel.isDirectory()) continue;
-				for (const entry of await readdir(join(mediaDir, folder.name, channel.name), { withFileTypes: true })) {
-					if (!entry.isFile()) continue;
-					if (entry.name.endsWith(".mp4")) {
-						const url = `${folder.name}/${channel.name}/${entry.name}`;
-						const pair = { id: idsByPath.get(url) ?? entry.name.slice(0, -4), url };
-						downloaded.set(key(pair.id, pair.url), pair);
-					} else if (sidecarLanguage(entry.name)) {
-						const base = entry.name.split(".").slice(0, -2).join(".");
-						const url = `${folder.name}/${channel.name}/${base}.mp4`;
-						sidecars.set(url, [...(sidecars.get(url) ?? []), join(mediaDir, folder.name, channel.name, entry.name)]);
+				const dirs = [`${folder.name}/${channel.name}`];
+				for (const dir of dirs) {
+					for (const entry of await readdir(join(mediaDir, dir), { withFileTypes: true })) {
+						const url = `${dir}/${entry.name}`;
+						if (entry.isDirectory() && folder.name === "series" && dirs[0] === dir && /^Season \d+$/.test(entry.name))
+							dirs.push(url);
+						if (!entry.isFile()) continue;
+						if (entry.name.endsWith(".mp4")) {
+							let id = idsByPath.get(url);
+							if (!id && readable(url)) {
+								try {
+									const embedded = await embedReader(deps, mediaFile(mediaDir, url), mediaDir).embeddedVideoId();
+									if (typeof embedded === "string") id = embedded;
+								} catch {
+									/* Report unreadable files during indexing. */
+								}
+							}
+							id ??= entry.name.slice(0, -4);
+							downloaded.set(key(id, url), { id, url });
+						} else if (sidecarLanguage(entry.name)) {
+							const media = `${url.split(".").slice(0, -2).join(".")}.mp4`;
+							sidecars.set(media, [...(sidecars.get(media) ?? []), join(mediaDir, url)]);
+						}
 					}
 				}
 			}
@@ -100,6 +114,17 @@ export function createScanner(
 		missingCovers.clear();
 		missingSidecars.clear();
 		for (const row of unchanged) {
+			if (readable(row.url)) {
+				const path = mediaFile(mediaDir, row.url);
+				if (
+					!(await info(`${stem(path)}.nfo`))?.isFile() ||
+					!(await info(`${stem(path)}.jpg`))?.isFile() ||
+					(row.url.startsWith("series/") &&
+						(!(await info(join(path, "..", "season.nfo")))?.isFile() ||
+							!(await info(join(path, "..", "..", "tvshow.nfo")))?.isFile()))
+				)
+					toIndex.set(key(row.id, row.url), row);
+			}
 			const thumb = deps.storage.cachePath({ kind: "video-thumb", videoId: row.id });
 			if (
 				!(await stat(thumb).then(
@@ -137,6 +162,7 @@ export function createScanner(
 		if (!row) return;
 		const channelId = String(row.channel_id);
 		if (missingCovers.has(videoId)) await reader.restoreArtwork(videoId, channelId);
+		if (readable(String(row.media_url))) await writeLibrary(deps.database, deps.storage, videoId, false);
 		const missing = missingSidecars.get(videoId);
 		if (!missing) return;
 		const doc = {
@@ -171,6 +197,13 @@ export function createScanner(
 			console.log(`[scanner] ${mediaUrl}: ${error instanceof Error ? error.message : String(error)}`);
 			return "unreadable embedded metadata";
 		}
+		if (readable(mediaUrl)) {
+			try {
+				await writeLibrary(deps.database, deps.storage, videoId, false);
+			} catch (error) {
+				return error instanceof Error ? error.message : String(error);
+			}
+		}
 		return null;
 	}
 
@@ -203,12 +236,16 @@ export function createScanner(
 	async function indexSingle(videoId: string, mediaUrl: string): Promise<string[]> {
 		const reader = embedReader(deps, mediaFile(mediaDir, mediaUrl), mediaDir);
 		if (indexed.get(videoId) === mediaUrl) {
-			await repairExisting(reader, videoId);
-			return [];
+			try {
+				await repairExisting(reader, videoId);
+				return [];
+			} catch (error) {
+				return [error instanceof Error ? error.message : String(error)];
+			}
 		}
 		const channelId = mediaUrl.split("/")[1] as string;
 		try {
-			await validateImportDestination(mediaDir, channelId, videoId, mediaUrl);
+			if (!readable(mediaUrl)) await validateImportDestination(mediaDir, channelId, videoId, mediaUrl);
 		} catch {
 			return ["invalid archive filename"];
 		}
@@ -222,7 +259,7 @@ export function createScanner(
 		}
 		// yt-dlp names another source's videos by IDs of its own, and its catalog describes no file: only the
 		// embedded block restores such a video.
-		if (catalogOf(videoId)) return [reason];
+		if (readable(mediaUrl) || catalogOf(videoId)) return [reason];
 		try {
 			await indexFromYoutube(reader, videoId, channelId, files);
 		} catch (error) {

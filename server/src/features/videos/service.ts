@@ -10,6 +10,7 @@ import { truthy } from "../../shared/lib/python.ts";
 import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
 import { parseLinks } from "../../shared/sources/index.ts";
+import { companions, readable, removeEmptyFilm } from "../../shared/storage/library.ts";
 import { mediaFile } from "../../shared/storage/storage.ts";
 import { channelWires, libraryVideoOwners, podcastDetection } from "../channels/index.ts";
 import { knownKind } from "../channels/stored-kind.ts";
@@ -405,7 +406,9 @@ export async function deleteVideo(
 	const record = await findVideoRecord(database.db, videoId);
 	if (!record) return false;
 	const data = videoData(record);
+	const related = await companions(mediaDir, record.row.mediaUrl);
 	await remove(mediaFile(mediaDir, record.row.mediaUrl));
+	for (const file of related) await remove(mediaFile(mediaDir, file));
 	await database.transaction(async ({ db }: Executor) => {
 		for (const playlistId of record.playlists) {
 			const [list] = await db.select().from(playlist).where(eq(playlist.id, playlistId));
@@ -444,6 +447,8 @@ export async function deleteVideo(
 		// Watches and subtitle fragments cascade.
 		await db.delete(video).where(eq(video.id, videoId));
 	});
+	if (remove === removeFile) await removeEmptyFilm(mediaDir, record.row.mediaUrl);
+	if (readable(record.row.mediaUrl)) return true;
 	const subtitles = data.subtitles;
 	if (Array.isArray(subtitles)) {
 		for (const subtitle of subtitles) {

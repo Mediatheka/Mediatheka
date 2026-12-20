@@ -1,8 +1,10 @@
 import { unlink } from "node:fs/promises";
+import { relative } from "node:path";
 import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { catalogOf, listedVariant, subscribedVariants } from "../../shared/sources/index.ts";
+import { removeEmptyFilm } from "../../shared/storage/library.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { deleteAndIgnore, VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
@@ -123,6 +125,7 @@ export function absent(error: unknown): boolean {
  * skipped; a failed unlink leaves an orphan file, logged here and reported by the filesystem rescan.
  */
 export async function removeStaged(
+	mediaDir: string,
 	channelId: string,
 	paths: readonly string[],
 ): Promise<{ removed: Set<string>; failed: number }> {
@@ -140,6 +143,7 @@ export async function removeStaged(
 			);
 		}
 	}
+	for (const path of paths) await removeEmptyFilm(mediaDir, relative(mediaDir, path));
 	return { removed, failed };
 }
 
@@ -220,7 +224,7 @@ async function pruneLocked(
 	});
 	if (!outcome) return null;
 	if (outcome.staged === null) return { plan: outcome.plan, deleted: 0 };
-	await removeStaged(channelId, outcome.staged);
+	await removeStaged(deps.mediaDir, channelId, outcome.staged);
 	return { plan: outcome.plan, deleted: outcome.plan.stale.length };
 }
 

@@ -6,6 +6,7 @@ import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
 import { idPattern, parseLinks } from "../../shared/sources/index.ts";
+import { StorageKeyError } from "../../shared/storage/storage.ts";
 import {
 	type ChannelList,
 	type DiscoverList,
@@ -154,10 +155,15 @@ export function channelsRouter({
 				return c.json(wire);
 			})
 			.delete(`/api/channel/${DETAIL_ID}/`, auth, requireAdmin, async (c) => {
-				if (!(await deleteChannel(database, mediaDir, c.req.param("channel_id")))) {
-					return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
+				try {
+					if (!(await deleteChannel(database, mediaDir, c.req.param("channel_id")))) {
+						return c.json({ error: "channel not found" } satisfies ErrorBody, 404);
+					}
+					return c.body(null, 204);
+				} catch (error) {
+					if (error instanceof StorageKeyError) return c.json({ error: error.message }, 409);
+					throw error;
 				}
-				return c.body(null, 204);
 			})
 			.get(`/api/channel/${ID}/aggs/`, auth, async (c) => {
 				const aggs = await channelAggs(db, c.req.param("channel_id"));

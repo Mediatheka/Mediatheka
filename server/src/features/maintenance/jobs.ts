@@ -48,6 +48,7 @@ const manualIds = z.record(z.string(), z.array(z.string()));
 export function maintenanceJobs(deps: MaintenanceJobsDeps): JobDefinition[] {
 	const clock = deps.clock ?? (() => new Date());
 	const refreshDeps = {
+		storage: deps.storage,
 		database: deps.database,
 		ytdlp: deps.ytdlp,
 		cookieValid: deps.cookieValid,

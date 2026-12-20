@@ -1,3 +1,6 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { eq, sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
@@ -48,10 +51,10 @@ function refreshDeps(ytdlp: RefreshDeps["ytdlp"], overrides: Partial<RefreshDeps
 	};
 }
 
-function checkReindex(ytdlp: RefreshDeps["ytdlp"], cookieValid = async () => true) {
+function checkReindex(ytdlp: RefreshDeps["ytdlp"], cookieValid = async () => true, mediaDir = "/nonexistent") {
 	const job = maintenanceJobs({
 		database,
-		storage: createStorage({ mediaDir: "/nonexistent", cacheDir: "/nonexistent" }),
+		storage: createStorage({ mediaDir, cacheDir: mediaDir }),
 		ytdlp,
 		cookieValid,
 		thumbs: {
@@ -167,6 +170,38 @@ describe("check_reindex", () => {
 		expect(indexed).toEqual([]);
 		expect(cookieValid).not.toHaveBeenCalled();
 		expect(ytdlp.calls).toEqual([]);
+	});
+
+	it("acknowledges a channel with missing media, blocked sidecars and undated videos", async () => {
+		const root = await mkdtemp(join(tmpdir(), "refresh-"));
+		try {
+			const folder = join(root, "series/Show/Season 01");
+			await mkdir(join(folder, "blocked.nfo"), { recursive: true });
+			await database.rows(sql`UPDATE channel SET kind='series',show_folder='Show'`);
+			await database.rows(sql`UPDATE video SET media_url='series/Show/Season 02/gone.mp4'`);
+			for (const name of ["blocked", "missing", "ok"]) {
+				const id = name.padEnd(11, "x");
+				await addVideo(database, id);
+				await database.rows(
+					sql`UPDATE video SET media_url=${`series/Show/Season 01/${name}.mp4`},duration='NaN' WHERE id=${id}`,
+				);
+				if (name !== "missing") await writeFile(join(folder, `${name}.mp4`), "media");
+			}
+			const job = checkReindex(
+				recordedYtDlp({ [CHANNEL_URL]: { id: CH, uploader: "Updated" } }),
+				async () => true,
+				root,
+			);
+			expect(await job.run({ data: { channel: [CH] } }, taskContext("check_reindex").context)).toBe(
+				"refreshed 1 channels",
+			);
+			expect(await runtimeQueue(database, REINDEX_QUEUES.channel).length()).toBe(0);
+			const xml = await readFile(join(folder, "ok.nfo"), "utf8");
+			expect(xml).not.toMatch(/runtime|aired|NaN/);
+			expect(await readdir(folder)).not.toContain("missing.nfo");
+		} finally {
+			await rm(root, { recursive: true, force: true });
+		}
 	});
 
 	it("refreshes only channels and playlists for manual and legacy jobs", async () => {

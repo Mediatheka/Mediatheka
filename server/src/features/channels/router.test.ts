@@ -669,10 +669,26 @@ describe("channel answers", () => {
 		expect(await readdir(join(h.mediaDir, "channels", CH_A))).toContain(`${VID_A}.mp4`);
 	});
 
+	it("refuses a season folder outside the assigned show", async () => {
+		const { db } = h.database;
+		await db.update(channel).set({ kind: "series", showFolder: "Assigned" }).where(eq(channel.id, CH_A));
+		await db.update(video).set({ mediaUrl: "series/Wrong/Season 01/File.mp4" }).where(eq(video.id, VID_A));
+		expect((await h.as("boss", `/api/channel/${CH_A}/`, { method: "DELETE" })).status).toBe(409);
+	});
+
 	it("refuses paths outside the owner's folder before removing anything", async () => {
-		for (const mediaUrl of ["file.mp4", "channels/file.mp4", `channels/${CH_B}/file.mp4`, `../${CH_A}/file.mp4`]) {
+		for (const mediaUrl of [
+			"series/Wrong/Season 01/File.mp4",
+			"films/Wrong/Wrong.mp4",
+			"file.mp4",
+			"channels/file.mp4",
+			`channels/${CH_B}/file.mp4`,
+			`../${CH_A}/file.mp4`,
+		]) {
 			await h.database.db.update(video).set({ mediaUrl }).where(eq(video.id, VID_A));
-			await expect(deleteChannel(h.database, h.mediaDir, CH_A)).rejects.toThrow("invalid or inconsistent");
+			const response = await h.as("boss", `/api/channel/${CH_A}/`, { method: "DELETE" });
+			expect(response.status).toBe(409);
+			expect(await response.json()).toMatchObject({ error: expect.stringContaining("invalid or inconsistent") });
 			expect((await readdir(join(h.mediaDir, "channels"))).sort()).toEqual([CH_A, CH_B]);
 		}
 	});

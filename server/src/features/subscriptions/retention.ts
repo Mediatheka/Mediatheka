@@ -299,7 +299,7 @@ export async function applyRetention(
 		}
 	});
 	if (!outcome) return null;
-	const { removed, failed } = await removeStaged(channelId, outcome.staged);
+	const { removed, failed } = await removeStaged(deps.mediaDir, channelId, outcome.staged);
 	return {
 		keep_latest: keepLatest,
 		deleted: outcome.media.filter((path) => removed.has(path)).length,

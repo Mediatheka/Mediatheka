@@ -1,7 +1,15 @@
 import type { Json } from "../../lib/drf-fields.ts";
 import { onOrigins } from "../../lib/pinned-fetch.ts";
 import { StoredIdError, toNativeId, toStoredId } from "../ids.ts";
-import { type Catalog, type CatalogChannel, CatalogError, type CatalogVideo } from "../source.ts";
+import {
+	type Catalog,
+	type CatalogChannel,
+	CatalogError,
+	type CatalogVideo,
+	type ListingCheck,
+	type ListingCursor,
+	type ListingOptions,
+} from "../source.ts";
 import { type ArdClient, type Grouping, ORIGIN, type Player, type PublicationService, type Teaser } from "./client.ts";
 import { ardDownload, expired, refusalOfPage } from "./download.ts";
 
@@ -302,6 +310,82 @@ export function createArdCatalog(client: ArdClient, now: () => number = Date.now
 		}
 	}
 
+	/**
+	 * A subscription's check for new episodes, bounded by check: the newest pages of the first listing while they
+	 * hold new wanted episodes (with a limit, until it has that many), then older pages from the check's cursor
+	 * over the listings in turn. No order of the listing is relied on: what a check finds is sorted by broadcast
+	 * time, and what a check leaves unread the next one reads, so a republished or newly wanted episode behind
+	 * known pages turns up within a few checks.
+	 */
+	async function checkOf(
+		nativeId: string,
+		queries: readonly URLSearchParams[],
+		show: Grouping,
+		owner: (teaser: Teaser) => CatalogChannel,
+		{
+			limit,
+			known,
+			wanted,
+			check,
+		}: {
+			limit: number | null;
+			known: ReadonlySet<string>;
+			wanted: (video: CatalogVideo) => boolean;
+			check: ListingCheck;
+		},
+	): Promise<{ videos: CatalogVideo[]; cursor: ListingCursor | null }> {
+		const found = new Map<string, CatalogVideo>();
+		let pages = 0;
+		/** Reads one listing from a page while onward allows; answers the page to go on from, null at its end. */
+		async function walk(index: number, from: number, onward: (freshOnPage: number) => boolean): Promise<number | null> {
+			const query = queries[index] as URLSearchParams;
+			if (pages > 0) await check.pause();
+			for await (const { page, teasers, last } of client.pages(nativeId, query, from)) {
+				pages += 1;
+				let freshOnPage = 0;
+				for (const teaser of teasers) {
+					if (!isEpisode(teaser)) continue;
+					const listed = listedVideo(teaser, query, show, owner(teaser));
+					if (!wanted(listed) || found.has(listed.id)) continue;
+					const isFresh = !known.has(listed.id);
+					found.set(listed.id, listed);
+					if (isFresh) freshOnPage += 1;
+				}
+				if (last) return null;
+				if (pages >= check.pages || !onward(freshOnPage)) return page + 1;
+				await check.pause();
+			}
+			return null;
+		}
+		// Reserve a request for the cursor even when every newest page has unfamiliar episodes.
+		const newest = await walk(
+			0,
+			0,
+			(freshOnPage) => pages < check.pages - 1 && (limit ? found.size < limit : freshOnPage > 0),
+		);
+		let at: ListingCursor = check.cursor ?? { listing: 0, page: 0 };
+		if (at.listing >= queries.length) at = { listing: 0, page: 0 };
+		// The newest pages were just read; the deeper pass goes on behind them.
+		if (at.listing === 0)
+			at = newest === null ? { listing: 1, page: 0 } : { listing: 0, page: Math.max(at.page, newest) };
+		while (at.listing < queries.length && pages < check.pages) {
+			const stop = await walk(at.listing, at.page, () => true);
+			if (stop !== null) {
+				at = { listing: at.listing, page: stop };
+				break;
+			}
+			at = { listing: at.listing + 1, page: 0 };
+		}
+		const videos = [...found.values()].sort(
+			(a, b) =>
+				Number(b.info.timestamp ?? Number.NEGATIVE_INFINITY) - Number(a.info.timestamp ?? Number.NEGATIVE_INFINITY),
+		);
+		return {
+			videos: limit ? videos.slice(0, limit) : videos,
+			cursor: at.listing < queries.length ? at : null,
+		};
+	}
+
 	/** An episode as its page (found) describes it, checked against what a listing or the queue said of it. */
 	function describe(found: Player, listed?: CatalogVideo): CatalogVideo {
 		const what = `episode ${found.id}`;
@@ -361,12 +445,30 @@ export function createArdCatalog(client: ArdClient, now: () => number = Date.now
 			return showChannel(show);
 		},
 
-		async listing(channelId, { limit = null, season = null } = {}) {
+		async listing(
+			channelId,
+			{ limit = null, season = null, variants = null, known = null, check = null }: ListingOptions = {},
+		) {
 			const nativeId = toNativeId(channelId);
 			refuseBroadcaster(nativeId);
 			const show = await client.grouping(nativeId);
 			const single = show.coreAssetType === "SINGLE";
 			const channel = single ? null : showChannel(show);
+			const owner = (teaser: Teaser) =>
+				channel ?? broadcasterChannel(teaser.publicationService ?? show.publicationService, `show ${nativeId}`);
+			const wanted = (video: CatalogVideo) => variants === null || variants.includes(String(video.metadata.variant));
+			if (check && season === null) {
+				// The listing of every episode holds every variant; without one, each listing is read in turn.
+				const listings = listingsOf(show);
+				const everything = listings.find((query) => variantOfListing(query) === null);
+				const checked = await checkOf(nativeId, everything ? [everything] : listings, show, owner, {
+					limit,
+					known: known ?? new Set(),
+					wanted,
+					check,
+				});
+				return { channel, ...checked };
+			}
 			const queries = listingsOf(show).filter(
 				(query) => season === null || query.get("seasoned") !== "true" || seasonOfListing(query) === season,
 			);
@@ -374,9 +476,7 @@ export function createArdCatalog(client: ArdClient, now: () => number = Date.now
 			for (const query of queries) {
 				for (const teaser of await client.listing(nativeId, query)) {
 					if (!isEpisode(teaser)) continue;
-					const owner =
-						channel ?? broadcasterChannel(teaser.publicationService ?? show.publicationService, `show ${nativeId}`);
-					const listed = listedVideo(teaser, query, show, owner);
+					const listed = listedVideo(teaser, query, show, owner(teaser));
 					// A listing of every season says the season only through titles.
 					if (season !== null && listed.metadata.season !== season) continue;
 					const known = videos.get(listed.id);
@@ -389,10 +489,12 @@ export function createArdCatalog(client: ArdClient, now: () => number = Date.now
 			if (season !== null && videos.size === 0) {
 				throw new CatalogError(`ARD Mediathek lists no season ${season} of show ${nativeId}`, "unavailable");
 			}
-			const newest = [...videos.values()].sort(
-				(a, b) =>
-					Number(b.info.timestamp ?? Number.NEGATIVE_INFINITY) - Number(a.info.timestamp ?? Number.NEGATIVE_INFINITY),
-			);
+			const newest = [...videos.values()]
+				.filter(wanted)
+				.sort(
+					(a, b) =>
+						Number(b.info.timestamp ?? Number.NEGATIVE_INFINITY) - Number(a.info.timestamp ?? Number.NEGATIVE_INFINITY),
+				);
 			return { channel, videos: limit ? newest.slice(0, limit) : newest };
 		},
 
@@ -428,6 +530,23 @@ export function createArdCatalog(client: ArdClient, now: () => number = Date.now
 				info: { ...described.info, ...(timestamp === undefined || timestamp === null ? {} : { timestamp }) },
 				metadata: { ...described.metadata, description },
 			});
+		},
+
+		async availability(videoId) {
+			const nativeId = toNativeId(videoId);
+			refuseBroadcaster(nativeId);
+			let found: Player;
+			try {
+				found = await client.item(nativeId);
+			} catch (error) {
+				// The page of an episode that left the Mediathek answers 404 (or 410); nothing else says it is gone.
+				if (error instanceof CatalogError && error.reason === "unavailable") return "gone";
+				throw error;
+			}
+			// A page still served may itself say that its offer has ended; the stored end date alone never does. The
+			// page is read as strictly as everywhere else: a malformed time fails instead of deciding either way.
+			const until = describe(found).metadata.available_until;
+			return typeof until === "number" && until * 1000 <= now() ? "gone" : "offered";
 		},
 
 		async kindOf(id) {

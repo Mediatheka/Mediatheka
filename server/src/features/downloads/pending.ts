@@ -12,6 +12,8 @@ import {
 	CatalogError,
 	type CatalogVideo,
 	catalogOf,
+	type ListingCheck,
+	type ListingCursor,
 	storedIdFrom,
 	videoUrl,
 } from "../../shared/sources/index.ts";
@@ -93,12 +95,23 @@ export type ChannelObservation = {
 	failure: ChannelFailure | null;
 	/** Listed IDs that were neither archived, queued nor ignored when the check started. */
 	discovered: Set<string>;
+	/** A catalog's bounded check: where its next one goes on (ListingCheck.cursor). */
+	cursor?: ListingCursor | null;
 };
 
 /** ChannelVideoConnectionError: a lost connection during an observed check ends its other videos and tabs. */
 class ChannelVideoConnectionError extends Error {}
 
 type Entry = Record<string, unknown>;
+/**
+ * One URL to queue: limit keeps the newest that many of a channel; variants narrows a catalog's channel to those
+ * variants; check makes it a subscription's bounded check for new videos (ListingCheck), paced here.
+ */
+export type QueueEntry = ParsedUrl & {
+	limit?: number | null;
+	variants?: readonly string[] | null;
+	check?: Omit<ListingCheck, "pause"> | null;
+};
 const ids = z.array(z.object({ id: z.string() }));
 type ToAdd = Record<string, string | number | boolean | null> & { youtube_id: string; title: string };
 
@@ -202,6 +215,8 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	const channelEntries = new Map<string, Record<string, unknown>[]>();
 	const channelDiscovered = new Set<string>();
 	let channelFailure: ChannelFailure | null = null;
+	/** Where a catalog's bounded check goes on next time; undefined while none ran. */
+	let checkCursor: ListingCursor | null | undefined;
 	const catalogFor = deps.catalog ?? catalogOf;
 	/** Channels a catalog filed this URL's videos under, stored with them. */
 	const described = new Map<string, ChannelData>();
@@ -361,7 +376,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	}
 
 	/** A channel link of a source with a catalog: its listing, each video in full unless flat. */
-	async function parseCatalogChannel(catalog: Catalog, entry: ParsedUrl & { limit?: number | null }): Promise<void> {
+	async function parseCatalogChannel(catalog: Catalog, entry: QueueEntry): Promise<void> {
 		const before = { missing: missing.length, thumbs: catalogThumbs.length };
 		try {
 			await readCatalogChannel(catalog, entry);
@@ -375,8 +390,16 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		}
 	}
 
-	async function readCatalogChannel(catalog: Catalog, entry: ParsedUrl & { limit?: number | null }): Promise<void> {
-		const listing = await catalog.listing(entry.url, { limit: entry.limit ?? null, season: entry.season ?? null });
+	async function readCatalogChannel(catalog: Catalog, entry: QueueEntry): Promise<void> {
+		const listing = await catalog.listing(entry.url, {
+			limit: entry.limit ?? null,
+			season: entry.season ?? null,
+			variants: entry.variants ?? null,
+			known: entry.check ? toSkip : null,
+			// Listing pages are paced as the episode pages after them are.
+			check: entry.check ? { ...entry.check, pause: () => randSleep(deps, sleepInterval) } : null,
+		});
+		if (entry.check) checkCursor = listing.cursor ?? null;
 		if (listing.channel) described.set(listing.channel.channel_id, listing.channel);
 		if (observeChannel) {
 			channelEntries.set(
@@ -388,9 +411,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		await checkStored(listing.videos);
 		const name = listing.channel?.channel_name ?? entry.url;
 		const total = listing.videos.length;
+		let read = 0;
 		for (const [index, listed] of listing.videos.entries()) {
 			if (toSkip.has(listed.id) || missing.some((item) => item.youtube_id === listed.id)) continue;
 			if (await stopped()) break;
+			if (entry.check && read >= entry.check.episodes) break;
+			// One page per new episode, paced as yt-dlp's extractions are.
+			if (read > 0) await randSleep(deps, sleepInterval);
+			read += 1;
 			const toAdd = await catalogVideo(catalog, listed.id, listed);
 			missing.push(toAdd);
 			await notifyAdd("channel", name, index + 1, total);
@@ -500,7 +528,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	}
 
 	/** _parse_channel */
-	async function parseChannel(entry: ParsedUrl & { limit?: number | null }): Promise<void> {
+	async function parseChannel(entry: QueueEntry): Promise<void> {
 		const videos = await channelResults(entry);
 		if (!videos?.length) {
 			console.log(`${entry.url}: no videos to add from channel, skipping`);
@@ -525,7 +553,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	}
 
 	/** _channel_results: an observed check lists strictly and records what it listed. */
-	async function channelResults(entry: ParsedUrl & { limit?: number | null }): Promise<Entry[] | null> {
+	async function channelResults(entry: QueueEntry): Promise<Entry[] | null> {
 		let videos: Entry[];
 		try {
 			videos = await lastChannelVideos(deps.ytdlp, entry.url, {
@@ -620,7 +648,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 
 	return {
 		/** parse_url_list: returns how many rows were added. */
-		async parseUrlList(entries: readonly (ParsedUrl & { limit?: number | null })[], status = "pending") {
+		async parseUrlList(entries: readonly QueueEntry[], status = "pending") {
 			targetStatus = status;
 			const settings = await deps.settings();
 			sleepInterval = settings.sleepInterval;
@@ -660,7 +688,13 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		},
 		/** What an observed check saw, after parseUrlList. */
 		observation(added: number): ChannelObservation {
-			return { added, entries: channelEntries, failure: channelFailure, discovered: channelDiscovered };
+			return {
+				added,
+				entries: channelEntries,
+				failure: channelFailure,
+				discovered: channelDiscovered,
+				...(checkCursor === undefined ? {} : { cursor: checkCursor }),
+			};
 		},
 	};
 }

@@ -81,9 +81,10 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 
 		/**
 		 * Claims the first unclaimed (or expired) entry, optionally among the values an SQL subquery selects,
-		 * skipping rows another worker is claiming right now. Returns its value and position, or null.
+		 * skipping rows another worker is claiming right now. Returns its value and position, or null. first orders
+		 * entries ahead of the queue's own order, an SQL expression over runtime_queue_entry (NULLs last).
 		 */
-		async getNext(eligible?: SQL): Promise<{ value: string; position: number } | null> {
+		async getNext(eligible?: SQL, first?: SQL): Promise<{ value: string; position: number } | null> {
 			const owner = randomUUID();
 			const filter = eligible ? sql`AND value IN (${eligible})` : sql``;
 			const rows = await executor.rows(sql`
@@ -91,7 +92,7 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 				WHERE id = (
 					SELECT id FROM runtime_queue_entry
 					WHERE queue = ${name} AND (claimed_until IS NULL OR claimed_until <= now()) ${filter}
-					ORDER BY position LIMIT 1 FOR UPDATE SKIP LOCKED
+					ORDER BY ${first ? sql`${first} NULLS LAST, ` : sql``}position LIMIT 1 FOR UPDATE SKIP LOCKED
 				)
 				RETURNING value, position
 			`);

@@ -12,6 +12,8 @@ export type ChannelOverwrites = {
 	subscriptions_channel_size: number | null;
 	subscriptions_live_channel_size: number | null;
 	subscriptions_shorts_channel_size: number | null;
+	/** The variants a subscription queues; only for a channel whose source has variants, null for its default. */
+	subscriptions_variants?: string[] | null;
 };
 
 export type ChannelWire = {

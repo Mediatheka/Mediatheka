@@ -124,7 +124,15 @@ export type ArdClient = Readonly<{
 	item(videoId: string): Promise<Player>;
 	/** Every teaser of one listing of a show, page after page, or a failure when the pages do not add up to it. */
 	listing(showId: string, query: ListingQuery): Promise<Teaser[]>;
+	/**
+	 * The same listing one page at a time from page from, each checked as it arrives; a reader may stop early. Read
+	 * to the end it fails where listing fails.
+	 */
+	pages(showId: string, query: ListingQuery, from?: number): AsyncGenerator<ListingPage, void, undefined>;
 }>;
+
+/** One page of a listing: its number, its teasers and whether it is the listing's last. */
+export type ListingPage = Readonly<{ page: number; teasers: Teaser[]; last: boolean }>;
 
 function incomplete(what: string, detail = "an unexpected answer"): CatalogError {
 	return new CatalogError(`ARD Mediathek sent ${detail} for ${what}`, "incomplete");
@@ -145,7 +153,9 @@ async function answer<T>(fetch: Fetch, pin: Pin, url: string, schema: z.ZodType<
 		}
 		throw new CatalogError(`ARD Mediathek could not be reached for ${what}`, "network");
 	}
-	if (found.status === 404) throw new CatalogError(`ARD Mediathek has no ${what}`, "unavailable");
+	// 404 is what ARD answers for an episode that left the Mediathek; 410 says the same.
+	if (found.status === 404 || found.status === 410)
+		throw new CatalogError(`ARD Mediathek has no ${what}`, "unavailable");
 	if (!found.body) throw new CatalogError(`ARD Mediathek answered HTTP ${found.status} for ${what}`, "http");
 	let body: unknown;
 	try {
@@ -171,6 +181,52 @@ export function createArdClient({
 	limits?: Partial<Pick<Pin, "maxBytes" | "timeoutMs">>;
 }): ArdClient {
 	const pin: Pin = { ...PIN, ...limits };
+	async function* pages(showId: string, query: ListingQuery, from = 0): AsyncGenerator<ListingPage, void, undefined> {
+		const what = `the episodes of show ${showId}`;
+		let read = 0;
+		const seen = new Set<string>();
+		const params = new URLSearchParams(query);
+		let size = pageSize;
+		let total: number | null = null;
+		if (!Number.isInteger(from) || from < 0) throw new RangeError(`no page ${from}`);
+		for (let page = from; ; page += 1) {
+			if (page >= MAX_PAGES) throw incomplete(what, `more than ${MAX_PAGES} pages`);
+			params.set("pageNumber", String(page));
+			params.set("pageSize", String(size));
+			const found = await answer(fetch, pin, `${API}/widgets/ard/asset/${segment(showId)}?${params}`, assetPage, what);
+			const { pagination } = found;
+			if (pagination.pageNumber !== page) throw incomplete(what, `page ${pagination.pageNumber} instead of ${page}`);
+			if (total === null) {
+				total = pagination.totalElements;
+				if (total > MAX_EPISODES) throw incomplete(what, `more than ${MAX_EPISODES} episodes`);
+				// The service may serve fewer per page than asked; later pages are asked and counted at its size.
+				size = pagination.pageSize;
+				// A read from a later page counts the pages before it as read.
+				read = from * size;
+				// A listing that shrank since its pages were counted ends before the page asked.
+				if (from > 0 && read >= total) {
+					if (found.teasers.length) throw incomplete(what, `episodes after the ${total} it counts`);
+					yield { page, teasers: [], last: true };
+					return;
+				}
+			} else if (pagination.totalElements !== total || pagination.pageSize !== size) {
+				throw incomplete(what, "pages that do not belong to one listing");
+			}
+			if (found.teasers.length > size) throw incomplete(what, "a page longer than its page size");
+			for (const listed of found.teasers) {
+				if (seen.has(listed.id)) throw incomplete(what, `episode ${listed.id} twice`);
+				seen.add(listed.id);
+			}
+			read += found.teasers.length;
+			if (read > total) throw incomplete(what, "more episodes than it counts");
+			// Every page before the last is full; a short or empty one means episodes are missing.
+			if (read < total && found.teasers.length < size) {
+				throw incomplete(what, `${read} of the ${total} episodes it counts`);
+			}
+			yield { page, teasers: found.teasers, last: read === total };
+			if (read === total) return;
+		}
+	}
 	return {
 		async grouping(showId) {
 			const what = `show ${showId}`;
@@ -200,46 +256,10 @@ export function createArdClient({
 			return { ...parsed.data, contentId: found.tracking?.atiCustomVars?.contentId ?? null };
 		},
 		async listing(showId, query) {
-			const what = `the episodes of show ${showId}`;
 			const teasers: Teaser[] = [];
-			const seen = new Set<string>();
-			const params = new URLSearchParams(query);
-			let size = pageSize;
-			let total: number | null = null;
-			for (let page = 0; ; page += 1) {
-				if (page >= MAX_PAGES) throw incomplete(what, `more than ${MAX_PAGES} pages`);
-				params.set("pageNumber", String(page));
-				params.set("pageSize", String(size));
-				const found = await answer(
-					fetch,
-					pin,
-					`${API}/widgets/ard/asset/${segment(showId)}?${params}`,
-					assetPage,
-					what,
-				);
-				const { pagination } = found;
-				if (pagination.pageNumber !== page) throw incomplete(what, `page ${pagination.pageNumber} instead of ${page}`);
-				if (total === null) {
-					total = pagination.totalElements;
-					if (total > MAX_EPISODES) throw incomplete(what, `more than ${MAX_EPISODES} episodes`);
-					// The service may serve fewer per page than asked; later pages are asked and counted at its size.
-					size = pagination.pageSize;
-				} else if (pagination.totalElements !== total || pagination.pageSize !== size) {
-					throw incomplete(what, "pages that do not belong to one listing");
-				}
-				if (found.teasers.length > size) throw incomplete(what, "a page longer than its page size");
-				for (const listed of found.teasers) {
-					if (seen.has(listed.id)) throw incomplete(what, `episode ${listed.id} twice`);
-					seen.add(listed.id);
-					teasers.push(listed);
-				}
-				if (teasers.length > total) throw incomplete(what, "more episodes than it counts");
-				if (teasers.length === total) return teasers;
-				// Every page before the last is full; a short or empty one means episodes are missing.
-				if (found.teasers.length < size) {
-					throw incomplete(what, `${teasers.length} of the ${total} episodes it counts`);
-				}
-			}
+			for await (const page of pages(showId, query)) teasers.push(...page.teasers);
+			return teasers;
 		},
+		pages,
 	};
 }

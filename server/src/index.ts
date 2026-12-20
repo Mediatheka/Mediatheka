@@ -421,8 +421,8 @@ if (role === "worker") {
 				channelTabs: async (channelId) => channelTabs(ytdlp, channelId, (await getSettings(database)).subscriptions),
 				reconcileWindows: (config, task) => reconcileWindows(windows, config, task),
 				// A due check hands its videos-tab listing to the window, which reuses it under the channel's policy lock.
-				reconcileWindow: (channelId, entries, fetchedLimit, config, task) =>
-					reconcileWindow(windows, channelId, config, task, { entries, fetchedLimit }),
+				reconcileWindow: (channelId, entries, fetchedLimit, config, task, variants) =>
+					reconcileWindow(windows, channelId, config, task, { entries, fetchedLimit, variants }),
 				playlistArt,
 			}),
 			...backupJobs({ backups, postgres: env }),

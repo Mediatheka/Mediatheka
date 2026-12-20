@@ -47,6 +47,25 @@ export { RETRY_GAP_SECONDS, RETRY_PERIOD_SECONDS } from "./runs.ts";
 /** This many new failures in a row look like an outage, not broken videos. */
 export const MAX_CONSECUTIVE_FAILURES = 3;
 
+/**
+ * Videos whose source removes them within this horizon are downloaded before the rest of the queue, the soonest
+ * end first; a later end, or none, keeps the queue's order. A week covers ARD's shorter offers without letting
+ * the usual two-year ones jump ahead of everything.
+ */
+export const EXPIRY_HORIZON_SECONDS = 7 * 24 * 60 * 60;
+
+/**
+ * The announced end of the queued video when it is still ahead and within the horizon, else NULL (runtime queue
+ * entries of PENDING_QUEUE): an offer that has ended already can no longer be saved by going first.
+ */
+export function expiringFirst(now: number): SQL {
+	return sql`(SELECT CASE WHEN jsonb_typeof(d.metadata -> 'available_until') = 'number' THEN
+			CASE WHEN (d.metadata ->> 'available_until')::numeric > ${now}
+				AND (d.metadata ->> 'available_until')::numeric <= ${now + EXPIRY_HORIZON_SECONDS}
+				THEN (d.metadata ->> 'available_until')::numeric END END
+		FROM download d WHERE d.id = runtime_queue_entry.value)`;
+}
+
 export const CHANNEL_QUEUE = "download:channel";
 export const VIDEO_QUEUE = "download:video";
 
@@ -190,7 +209,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			passes.push([where(dueRetry(now())), true]);
 		}
 		for (const [eligible, dailyRetry] of passes) {
-			const next = await pending.getNext(eligible);
+			const next = await pending.getNext(eligible, expiringFirst(now()));
 			if (!next) continue;
 			const [row] = await selectRows(
 				deps.database,

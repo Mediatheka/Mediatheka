@@ -3,6 +3,7 @@ import type { Executor } from "../../shared/db/client.ts";
 import { channel, video } from "../../shared/db/schema/index.ts";
 import type { TaskQueue } from "../../shared/jobs/index.ts";
 import { truthy } from "../../shared/lib/python.ts";
+import { subscribedVariants, VARIANTS_OVERRIDE } from "../../shared/sources/index.ts";
 
 // django:channel/src/presets.py: named shortcuts over the per-channel overrides. archive_all and keep_latest only touch
 // rolling_window_size; the shown preset is derived from the stored overrides, so no preset state exists. custom
@@ -18,8 +19,17 @@ export type Config = Record<string, unknown>;
 
 export type Enqueue = TaskQueue["enqueue"];
 
-/** Where a preset is applied: the connection or transaction, the task queue and the settings read for it. */
-export type PresetContext = Readonly<{ executor: Executor; enqueue: Enqueue; config: Config }>;
+/**
+ * Where a preset is applied: the connection or transaction, the task queue and the settings read for it. variants
+ * is a variant choice saved with the preset in one request, which the preset's queueing takes instead of the
+ * stored one (undefined: the stored one; null: the source's default).
+ */
+export type PresetContext = Readonly<{
+	executor: Executor;
+	enqueue: Enqueue;
+	config: Config;
+	variants?: readonly string[] | null;
+}>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -45,10 +55,15 @@ export function defaultPreset(config: Config): { preset: unknown; size: unknown 
 	};
 }
 
-/** derive_preset: any override besides the window is custom, else a window is keep_latest, else archive_all. */
+/**
+ * derive_preset: any override besides the window is custom, else a window is keep_latest, else archive_all. Which
+ * variants a subscription takes is no retention choice, so that override leaves the preset as it is.
+ */
 export function derivePreset(overrides: Record<string, unknown>): { preset: string; window: unknown } {
 	const window = overrides.rolling_window_size ?? null;
-	if (Object.keys(overrides).some((key) => key !== "rolling_window_size")) return { preset: CUSTOM, window };
+	if (Object.keys(overrides).some((key) => key !== "rolling_window_size" && key !== VARIANTS_OVERRIDE)) {
+		return { preset: CUSTOM, window };
+	}
 	if (window !== null) return { preset: KEEP_LATEST, window };
 	return { preset: ARCHIVE_ALL, window: null };
 }
@@ -66,11 +81,27 @@ export async function setWindow(executor: Executor, channelId: string, size: unk
  * queue_all_videos: one extract_download task for every regular video of the channel; the queue skips ignored and
  * known videos and honours auto start.
  */
-async function queueAllVideos({ executor, enqueue, config }: PresetContext, channelId: string): Promise<void> {
+async function queueAllVideos(
+	{ executor, enqueue, config, variants: chosen }: PresetContext,
+	channelId: string,
+): Promise<void> {
+	const [row] = await executor.db
+		.select({ overrides: channel.overrides })
+		.from(channel)
+		.where(eq(channel.id, channelId));
+	const stored = isRecord(row?.overrides) ? row.overrides : {};
+	const { [VARIANTS_OVERRIDE]: _stored, ...others } = stored;
+	const variants = subscribedVariants(
+		channelId,
+		chosen === undefined ? stored : chosen === null ? others : { ...others, [VARIANTS_OVERRIDE]: chosen },
+	);
 	await enqueue(
 		"extract_download",
 		{
-			youtube_ids: [{ type: "channel", url: channelId, vid_type: "videos", limit: null }],
+			// A subscription archives the variants it takes, as its checks queue them.
+			youtube_ids: [
+				{ type: "channel", url: channelId, vid_type: "videos", limit: null, ...(variants ? { variants } : {}) },
+			],
 			auto_start: truthy(get(subscriptionsOf(config), "auto_start", false)),
 		},
 		executor,

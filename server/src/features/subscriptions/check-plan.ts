@@ -14,7 +14,8 @@ export type Prediction = [start: number, end: number, retried: boolean];
 export type Publications = Record<string, string | null>;
 
 export type CheckOutcome = "skipped" | "error" | "hit" | "surprise" | "quiet" | "late" | "miss";
-export type PlanReason = "window" | "fallback" | "checkpoint" | "empty_retry" | "error_retry";
+/** expiry: the plan was moved before the end ARD announced for a queued episode (due.ts boundByExpiry). */
+export type PlanReason = "window" | "fallback" | "checkpoint" | "empty_retry" | "error_retry" | "expiry";
 
 export type CheckRecord = {
 	checked_at: number;

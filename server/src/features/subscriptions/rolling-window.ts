@@ -2,6 +2,7 @@ import { unlink } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
+import { catalogOf, subscribedVariants } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { deleteAndIgnore, VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
@@ -9,7 +10,7 @@ import { joined } from "../downloads/downloader.ts";
 import { IGNORE_ROLLING_WINDOW } from "../downloads/schema.ts";
 import { lockPins } from "../playlists/service.ts";
 import { type Config, subscriptionsOf } from "./presets.ts";
-import { windowSize } from "./scan.ts";
+import { sameVariants, windowSize } from "./scan.ts";
 
 // django:download/src/rolling_window.py: bounded regular-video retention of a subscribed channel (docs/subscriptions.md,
 // Rolling window). It trusts the newest-first order of the videos tab, waits for pending regular downloads, keeps
@@ -23,7 +24,11 @@ export type RollingWindowDeps = Readonly<{
 }>;
 
 /** Entries of a videos-tab lookup the caller already made, with the limit it asked for. */
-export type FetchedEntries = Readonly<{ entries: readonly unknown[]; fetchedLimit: unknown }>;
+export type FetchedEntries = Readonly<{
+	entries: readonly unknown[];
+	fetchedLimit: unknown;
+	variants?: readonly string[] | null | undefined;
+}>;
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -159,12 +164,15 @@ async function fetchEntries(
 	channelId: string,
 	config: Config,
 	size: number,
+	overrides: Record<string, unknown>,
 ): Promise<readonly unknown[] | null> {
 	try {
 		return await lastChannelVideos(deps.ytdlp, channelId, {
 			limit: size,
 			queryFilter: "videos",
 			sizes: subscriptionsOf(config) as SubscriptionSizes,
+			// The window counts the episodes the subscription queues, as the channel check lists them.
+			variants: subscribedVariants(channelId, overrides),
 		});
 	} catch (error) {
 		log(channelId, `skipped, fetch failed: ${error instanceof Error ? error.message : String(error)}`);
@@ -183,13 +191,18 @@ async function pruneLocked(
 	channelId: string,
 	entries: readonly unknown[],
 	size: number,
+	variants: readonly string[] | null,
 	reused: boolean,
 ): Promise<{ plan: Extract<WindowPlan, { blocked: false }>; deleted: number } | null> {
 	const outcome = await deps.database.transaction(async (tx) => {
 		await lockPins(tx.db);
 		const [row] = await tx.rows(sql`SELECT subscribed, overrides FROM channel WHERE id = ${channelId} FOR UPDATE`);
 		const overrides = isRecord(row?.overrides) ? row.overrides : {};
-		const plan = await planWindow(tx, channelId, entries);
+		if (!sameVariants(variants, subscribedVariants(channelId, overrides))) {
+			log(channelId, "skipped, subscription variants changed");
+			return null;
+		}
+		const plan = await planWindow(tx, channelId, entries, { size, overrides });
 		if (plan.blocked) {
 			log(channelId, "skipped, pending downloads");
 			return null;
@@ -216,24 +229,32 @@ export type WindowPlan =
 	| { blocked: false; archived: string[]; kept: string[]; stale: string[]; errored: number }
 	| { blocked: true; errored: number };
 
+/** The window a plan is for: its size and the channel's overrides, which name the variants it keeps. */
+export type WindowRule = Readonly<{ size: number; overrides: Record<string, unknown> }>;
+
 /**
  * The one rule of which archived regular videos a window deletes: those outside the newest entries of the videos
  * tab and in no subscribed or custom playlist. Both the cleanup and the retention preview and apply (retention.ts)
- * use it, so a confirmed count is the count this rule deletes.
+ * use it, so a confirmed count is the count this rule deletes. A channel of a catalog ranks instead
+ * (catalogWindow).
  */
 export async function planWindow(
 	executor: Executor,
 	channelId: string,
 	entries: readonly unknown[],
+	rule: WindowRule,
 ): Promise<WindowPlan> {
-	const targets = new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
 	const { downloadable: pending, errored } = await pendingDownloads(executor, channelId);
+	const ranked = catalogOf(channelId) ? await catalogWindow(executor, channelId, entries, rule) : null;
+	const targets = ranked?.window ?? new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
 	// The video model's ordering (newest published first, then ID) decides the deletion order.
-	const archived = (
-		await executor.rows(sql`
-			SELECT id FROM video WHERE channel_id = ${channelId} AND video_type = 'videos' ORDER BY published DESC, id
-		`)
-	).map((row) => String(row.id));
+	const archived =
+		ranked?.archived ??
+		(
+			await executor.rows(sql`
+				SELECT id FROM video WHERE channel_id = ${channelId} AND video_type = 'videos' ORDER BY published DESC, id
+			`)
+		).map((row) => String(row.id));
 	const pins = await pinned(executor, new Set([...archived, ...pending]));
 	// A queued playlist video outside the window fills no window slot.
 	if ([...pending].some((id) => !pins.has(id) || targets.has(id))) return { blocked: true, errored };
@@ -245,6 +266,40 @@ export async function planWindow(
 		stale: outside.filter((id) => !pins.has(id)),
 		errored,
 	};
+}
+
+/**
+ * The window of a catalog's channel. Its listing shrinks as offers end, so an episode missing from it, or marked
+ * gone, is not older for that: the window is the newest size episodes of the variants the subscription takes, by
+ * broadcast time, among the archived ones and the listed ones together. Only archived episodes of those variants
+ * that rank behind it can be deleted, so a deletion always has size newer episodes to show for it; episodes of
+ * other variants (added by hand) and archived ones without a broadcast time are never candidates.
+ */
+async function catalogWindow(
+	executor: Executor,
+	channelId: string,
+	entries: readonly unknown[],
+	{ size, overrides }: WindowRule,
+): Promise<{ window: Set<string>; archived: string[] }> {
+	const variants = subscribedVariants(channelId, overrides);
+	const rows = await executor.rows(sql`
+		SELECT id, variant, extract(epoch FROM published)::float8 AS published FROM video
+		WHERE channel_id = ${channelId} AND video_type = 'videos' ORDER BY published DESC, id
+	`);
+	const times = new Map<string, number>();
+	for (const entry of entries) {
+		const { id, timestamp } = entry as Record<string, unknown>;
+		if (typeof timestamp === "number" && Number.isFinite(timestamp)) times.set(String(id), timestamp);
+	}
+	const archived: string[] = [];
+	for (const row of rows) {
+		if (variants !== null && !variants.includes(String(row.variant))) continue;
+		if (row.published === null) continue;
+		archived.push(String(row.id));
+		times.set(String(row.id), Number(row.published));
+	}
+	const ranking = [...times].sort(([a, at], [b, bt]) => bt - at || (a < b ? -1 : a > b ? 1 : 0));
+	return { window: new Set(ranking.slice(0, size).map(([id]) => id)), archived };
 }
 
 /**
@@ -278,7 +333,7 @@ export async function reconcileWindow(
 		}
 		entries = fetched.entries;
 	} else {
-		const found = await fetchEntries(deps, channelId, config, size);
+		const found = await fetchEntries(deps, channelId, config, size, settings);
 		if (found === null) return;
 		entries = found;
 	}
@@ -290,7 +345,8 @@ export async function reconcileWindow(
 		log(channelId, "skipped, stopped");
 		return;
 	}
-	const pruned = await pruneLocked(deps, config, channelId, entries, size, fetched !== undefined);
+	const variants = fetched ? (fetched.variants ?? null) : subscribedVariants(channelId, settings);
+	const pruned = await pruneLocked(deps, config, channelId, entries, size, variants, fetched !== undefined);
 	if (!pruned) return;
 	const { archived, kept, errored } = pruned.plan;
 	log(

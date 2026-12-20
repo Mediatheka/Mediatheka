@@ -5,11 +5,12 @@ import type { Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { compareStr, truthy } from "../../shared/lib/python.ts";
 import { setMessage } from "../../shared/runtime/messages.ts";
+import type { ListingCursor } from "../../shared/sources/index.ts";
 import { nextCheck } from "./channel-state.ts";
 import { type CheckRecord, isoSeconds, type Prediction, type Publications, schedule } from "./check-plan.ts";
 import { EFFECTIVE_POLICY } from "./check-policy.ts";
-import { type Config, subscriptionsOf } from "./presets.ts";
-import { channelUrls, type ScanDeps } from "./scan.ts";
+import { type Config, type Enqueue, subscriptionsOf } from "./presets.ts";
+import { catalogPass, channelUrls, nextPass, type ScanDeps, storedPass } from "./scan.ts";
 import { settingsOf } from "./subscribe.ts";
 
 // django:download/src/subscriptions.py due_channels, ChannelSubscription.find_due, _record_check and
@@ -29,6 +30,8 @@ export type ChannelObservation = {
 	entries: Map<string, Record<string, unknown>[]>;
 	failure: { stage: string; reason: string } | null;
 	discovered: Set<string>;
+	/** Where a catalog channel's bounded check ended (ListingCheck.cursor); absent when none ran. */
+	cursor?: ListingCursor | null;
 };
 
 /** Queues the videos of one due channel's URLs as an observed check; the download queue owns it. */
@@ -46,6 +49,7 @@ export type ReconcileWindow = (
 	fetchedLimit: number | null | undefined,
 	config: Config,
 	task?: JobContext,
+	variants?: readonly string[] | null,
 ) => Promise<void>;
 
 export type DueDeps = ScanDeps &
@@ -56,7 +60,46 @@ export type DueDeps = ScanDeps &
 		reconcileWindow?: ReconcileWindow;
 		/** The clock of the checks (timezone.now). */
 		clock?: () => Date;
+		/** Starts the download run of queued episodes that would expire before the next check. */
+		enqueue?: Enqueue;
 	}>;
+
+/** How long before its announced end a queued episode should be downloaded, so a busy queue still makes it. */
+export const EXPIRY_LEAD_SECONDS = 12 * 3600;
+// An episode expiring within the lead still gets checks, but not more often than this.
+const EXPIRY_MIN_GAP_SECONDS = 3600;
+
+type Expiry = { id: string; until: number; autoStart: boolean };
+
+/**
+ * The announced ends of this channel's episodes that wait in the queue to be downloaded, soonest first: pending,
+ * not failed, an end still ahead. Only sources with an end date (ARD's available_until) have any.
+ */
+async function queuedExpiries(executor: Executor, channelId: string, now: number): Promise<Expiry[]> {
+	const rows = await executor.rows(sql`
+		SELECT id, until, auto_start FROM (
+			SELECT id, metadata -> 'auto_start' = 'true'::jsonb AS auto_start,
+				CASE WHEN jsonb_typeof(metadata -> 'available_until') = 'number'
+					THEN (metadata ->> 'available_until')::numeric END AS until
+			FROM download WHERE channel_id = ${channelId} AND status = 'pending' AND NOT (metadata ? 'message')
+		) d
+		WHERE until > ${now} ORDER BY until, id
+	`);
+	return rows.map((row) => ({ id: String(row.id), until: Number(row.until), autoStart: row.auto_start === true }));
+}
+
+/**
+ * The next check, moved before the earliest end of a queued episode (less the lead) when the plan would wait past
+ * it, but never sooner than the minimum gap: however many episodes end close together, an expiry adds at most one
+ * check an hour to a channel. An episode ending within the gap was hurried by this check already.
+ */
+export function boundByExpiry(next: number, expiries: readonly Expiry[], now: number): number {
+	const earliest = expiries[0]?.until;
+	if (earliest === undefined) return next;
+	const latest = earliest - EXPIRY_LEAD_SECONDS;
+	if (latest >= next) return next;
+	return Math.min(next, Math.max(latest, now + EXPIRY_MIN_GAP_SECONDS));
+}
 
 const dueRow = z.object({
 	id: z.string(),
@@ -181,7 +224,9 @@ async function recordCheck(
 	skipped: boolean,
 	checkedAt: number,
 	lastCheck: Record<string, unknown>,
-): Promise<void> {
+	expiries: readonly Expiry[],
+	pass: Record<string, unknown>,
+): Promise<number> {
 	const state = isRecord(channel.state) ? channel.state : {};
 	const known = new Map<string, string | null>(Object.entries(state.history ? history.parse(state.history) : {}));
 	if (known.size === 0) {
@@ -210,7 +255,7 @@ async function recordCheck(
 	const kept = Object.fromEntries(
 		[...known].sort(([, a], [, b]) => compareStr(a ?? "", b ?? "")).slice(-HISTORY_SIZE),
 	) as Publications;
-	const record: CheckRecord = schedule({
+	const planned: CheckRecord = schedule({
 		checkedAt,
 		history: kept,
 		discovered,
@@ -219,15 +264,18 @@ async function recordCheck(
 		skipped,
 		channelId: channel.id,
 	});
+	const bounded = boundByExpiry(planned.next_at, expiries, checkedAt);
+	const record: CheckRecord = bounded < planned.next_at ? { ...planned, next_at: bounded, reason: "expiry" } : planned;
 	await deps.database.transaction(async (tx) => {
 		const updated = await tx.rows(sql`
 			UPDATE channel SET next_subscription_check = to_timestamp(${record.next_at}),
-				subscription_schedule = ${JSON.stringify({ ...record, history: kept, last_check: lastCheck })}::jsonb
+				subscription_schedule = ${JSON.stringify({ ...record, history: kept, last_check: lastCheck, ...pass })}::jsonb
 			WHERE ${currentPlan(channel)}
 			RETURNING id
 		`);
 		if (updated.length) await observeAutoCheck(tx, record.checked_at, lastCheck, discovered);
 	});
+	return planned.next_at;
 }
 
 /**
@@ -243,6 +291,7 @@ export async function findDue(deps: DueDeps, task?: JobContext): Promise<number>
 	const autoStart = truthy(subscriptionsOf(config).auto_start ?? false);
 	const due = await deps.database.rows(dueChannels(now()));
 	let added = 0;
+	let urgent = 0;
 	for (const { id } of due) {
 		if (task && (await task.checkpoint())) break;
 		const checkedAt = now();
@@ -262,19 +311,58 @@ export async function findDue(deps: DueDeps, task?: JobContext): Promise<number>
 				? { outcome: "failed", ...observed.failure }
 				: { outcome: [...observed.entries.values()].some((entries) => entries.length) ? "success" : "empty" };
 		const seconds = Math.trunc(checkedAt.getTime() / 1000);
+		const expiries = await queuedExpiries(deps.database, channel.id, seconds);
+		// A catalog channel's pass goes on where this check ended; a failed check leaves it where it was.
+		const catalog = catalogPass(channel.id, channel.state, isRecord(channel.overrides) ? channel.overrides : {});
+		const pass =
+			catalog && !observed.failure && observed.cursor !== undefined
+				? nextPass(catalog, observed.cursor)
+				: storedPass(channel.state);
+		let planned: number | null;
 		if (channel.policy === "auto") {
-			await recordCheck(deps, channel, observed, !urls.length, seconds, lastCheck);
+			planned = await recordCheck(deps, channel, observed, !urls.length, seconds, lastCheck, expiries, pass);
 		} else {
-			const next = nextCheck(channel.policy, now(), deps.timeZone);
+			const fixed = nextCheck(channel.policy, now(), deps.timeZone);
+			planned = fixed === null ? null : fixed.getTime() / 1000;
+			const next = planned === null ? null : new Date(boundByExpiry(planned, expiries, seconds) * 1000);
 			await deps.database.rows(sql`
 				UPDATE channel SET next_subscription_check = ${next?.toISOString() ?? null}::timestamptz,
-					subscription_schedule = ${JSON.stringify({ checked_at: seconds, last_check: lastCheck })}::jsonb
+					subscription_schedule = ${JSON.stringify({ checked_at: seconds, last_check: lastCheck, ...pass })}::jsonb
 				WHERE ${currentPlan(channel)}
 			`);
 		}
-		if (!observed.failure) await afterCheck(deps, config, channel.id, urls, observed, task);
+		// A failed check changes no queue rows and starts nothing.
+		if (observed.failure) continue;
+		urgent += await hurry(deps, expiries, planned, Math.trunc(now().getTime() / 1000));
+		await afterCheck(deps, config, channel.id, urls, observed, task);
 	}
+	// A run the job starts anyway for what this pass queued takes the hurried episodes too; episodes hurried by an
+	// earlier check are in the run that check started.
+	if (urgent && !(added && autoStart)) await deps.enqueue?.("download_pending", { auto_only: true });
 	return added;
+}
+
+/**
+ * Queued episodes that would expire before the next check (with the lead) go into the next automatic download
+ * run, so waiting for a check or a scheduled run cannot lose them; the queue's order already puts them first.
+ * Each is one conditional update: a row ignored, failed or refused since it was read, or already in automatic
+ * runs, stays as it is. Answers how many were newly moved.
+ */
+async function hurry(deps: DueDeps, expiries: readonly Expiry[], planned: number | null, now: number): Promise<number> {
+	const urgent = expiries
+		.filter((expiry) => !expiry.autoStart && (planned === null || expiry.until - EXPIRY_LEAD_SECONDS <= planned))
+		.map((expiry) => expiry.id);
+	if (!urgent.length) return 0;
+	const moved = await deps.database.rows(sql`
+		UPDATE download SET metadata = metadata || '{"auto_start": true}'::jsonb
+		WHERE id IN (SELECT jsonb_array_elements_text(${JSON.stringify(urgent)}::jsonb))
+			AND status = 'pending' AND NOT (metadata ? 'message') AND NOT (metadata ? 'failure_reason')
+			AND metadata -> 'auto_start' IS DISTINCT FROM 'true'::jsonb
+			AND jsonb_typeof(metadata -> 'available_until') = 'number'
+			AND (metadata ->> 'available_until')::numeric > ${now}
+		RETURNING id
+	`);
+	return moved.length;
 }
 
 /** _after_check: follow-up work that needs a successful listing. */
@@ -288,8 +376,8 @@ async function afterCheck(
 ): Promise<void> {
 	const entries = observed.entries.get("videos");
 	if (entries !== undefined) {
-		const limit = urls.find((url) => url.vid_type === "videos")?.limit;
-		await deps.reconcileWindow?.(channelId, entries, limit, config, task);
+		const videos = urls.find((url) => url.vid_type === "videos");
+		await deps.reconcileWindow?.(channelId, entries, videos?.limit, config, task, videos?.variants);
 	}
 	// refresh_podcasts checks podcast_detection itself, as in Django.
 	await deps.refreshPodcasts?.(channelId, config, task);

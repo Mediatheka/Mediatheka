@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { stat } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
+import { catalogOf, subscribedVariants } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
@@ -17,7 +18,9 @@ import {
 	planWindow,
 	removeStaged,
 	validEntries,
+	type WindowRule,
 } from "./rolling-window.ts";
+import { sameVariants, windowSize } from "./scan.ts";
 import { settingsOf } from "./subscribe.ts";
 
 // The "Keep videos" choice of a channel's settings: a preview that counts what saving a choice does, and the
@@ -92,13 +95,21 @@ function prunes(config: Config, state: ChannelState, size: number): boolean {
 }
 
 /** The videos tab, strictly: a failed lookup refuses instead of counting nothing. */
-async function listVideos(deps: RetentionDeps, channelId: string, config: Config, limit: number | null) {
+async function listVideos(
+	deps: RetentionDeps,
+	channelId: string,
+	config: Config,
+	limit: number | null,
+	overrides: Record<string, unknown>,
+) {
 	try {
 		return await lastChannelVideos(deps.ytdlp, channelId, {
 			limit,
 			queryFilter: "videos",
 			sizes: subscriptionsOf(config) as SubscriptionSizes,
 			strict: true,
+			// Only the variants the subscription queues count, as the window's cleanup counts them.
+			variants: subscribedVariants(channelId, overrides),
 		});
 	} catch (error) {
 		if (!(error instanceof ChannelListingError)) throw error;
@@ -158,9 +169,14 @@ async function candidatesOf(executor: Executor, mediaDir: string, videoIds: read
 }
 
 /** The deletions of a window over a lookup; an empty or invalid lookup deletes nothing, as in the cleanup. */
-async function deletions(executor: Executor, channelId: string, entries: readonly unknown[]): Promise<string[]> {
+async function deletions(
+	executor: Executor,
+	channelId: string,
+	entries: readonly unknown[],
+	rule: WindowRule,
+): Promise<string[]> {
 	if (!validEntries(entries)) return [];
-	const plan = await planWindow(executor, channelId, entries);
+	const plan = await planWindow(executor, channelId, entries, rule);
 	if (plan.blocked) throw new RetentionError(409, PENDING_MESSAGE);
 	return plan.stale;
 }
@@ -187,7 +203,7 @@ export async function previewRetention(
 	if (!state) return null;
 	const config = await settingsOf(deps.database);
 	if (keepLatest === null) {
-		const entries = await listVideos(deps, channelId, config, null);
+		const entries = await listVideos(deps, channelId, config, null, state.overrides);
 		const ids = entries.map((entry) => entry.id).filter((id) => typeof id === "string" && id !== "");
 		return {
 			keep_latest: null,
@@ -198,7 +214,15 @@ export async function previewRetention(
 		};
 	}
 	const stale = prunes(config, state, keepLatest)
-		? await deletions(deps.database, channelId, await listVideos(deps, channelId, config, keepLatest))
+		? await deletions(
+				deps.database,
+				channelId,
+				await listVideos(deps, channelId, config, keepLatest, state.overrides),
+				{
+					size: keepLatest,
+					overrides: state.overrides,
+				},
+			)
 		: [];
 	const candidates = await candidatesOf(deps.database, deps.mediaDir, stale);
 	const present = candidates.filter((item) => item.present).length;
@@ -234,16 +258,24 @@ export async function applyRetention(
 	const before = await channelState(deps.database, channelId);
 	if (!before) return null;
 	// The lookup is network work: it runs before the lock, and the locked recount decides.
-	const entries = prunes(config, before, keepLatest) ? await listVideos(deps, channelId, config, keepLatest) : null;
+	const entries = prunes(config, before, keepLatest)
+		? await listVideos(deps, channelId, config, keepLatest, before.overrides)
+		: null;
 	const outcome = await deps.database.transaction(async (tx) => {
 		// The pin lock first, then the channel row: the lock order of the cleanup and the playlist writers.
 		await lockPins(tx.db);
 		const state = await channelState(tx, channelId, true);
 		if (!state) return null;
+		if (
+			catalogOf(channelId) &&
+			(windowSize(before.overrides) !== windowSize(state.overrides) ||
+				!sameVariants(subscribedVariants(channelId, before.overrides), subscribedVariants(channelId, state.overrides)))
+		)
+			throw new RetentionError(409, CHANGED_MESSAGE);
 		let stale: string[] = [];
 		if (prunes(config, state, keepLatest)) {
 			if (entries === null) throw new RetentionError(409, CHANGED_MESSAGE);
-			stale = await deletions(tx, channelId, entries);
+			stale = await deletions(tx, channelId, entries, { size: keepLatest, overrides: state.overrides });
 		}
 		const candidates = await candidatesOf(tx, deps.mediaDir, stale);
 		if (confirmationOf(keepLatest, candidates) !== confirmation) throw new RetentionError(409, CHANGED_MESSAGE);

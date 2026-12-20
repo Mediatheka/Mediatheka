@@ -10,15 +10,19 @@ import type {
 	CatalogVideo,
 	ChannelListing,
 	DownloadRefusal,
+	ListingCheck,
+	ListingCursor,
+	ListingOptions,
 	Source,
 } from "./source.ts";
+import { CatalogError } from "./source.ts";
 import { youtube } from "./youtube/index.ts";
 
 // The registry of sources and the one place that maps a stored ID to its source. A YouTube ID never holds a dot,
 // so every other source stores "<name>.<native id>": IDs of two sources cannot collide, existing YouTube rows,
 // folders and files keep their names, and an ID stays a single text key in routes such as /api/channel/{id}/.
 
-export { CatalogError, FINAL_REFUSALS } from "./source.ts";
+export { FINAL_REFUSALS } from "./source.ts";
 export type {
 	Catalog,
 	CatalogChannel,
@@ -27,9 +31,12 @@ export type {
 	CatalogVideo,
 	ChannelListing,
 	DownloadRefusal,
+	ListingCheck,
+	ListingCursor,
+	ListingOptions,
 	Source,
 };
-export { ard, MAX_ID_LENGTH, toNativeId, youtube };
+export { ard, CatalogError, MAX_ID_LENGTH, toNativeId, youtube };
 
 const NAME = /^[a-z][a-z0-9]{0,31}$/;
 // Django's <slug:...> converter, which the YouTube routes have always used.
@@ -113,25 +120,75 @@ export function subscriptionRefusal(channelId: string): string | null {
 	return sourceOfId(channelId)?.subscriptionRefusal?.(channelId) ?? null;
 }
 
+/** The channel override that names the variants a subscription queues. */
+export const VARIANTS_OVERRIDE = "subscriptions_variants";
+
+/** Every variant any source knows, for validating the override before its channel's source is known. */
+export function knownVariants(): string[] {
+	return [...new Set([...sources.values()].flatMap((source) => source.variants ?? []))];
+}
+
+/** The variants a channel's source has, or null for a source without any. */
+export function variantsOf(channelId: string): readonly string[] | null {
+	return sourceOfId(channelId)?.variants ?? null;
+}
+
+/**
+ * The variants a subscription of this channel queues: those its override names, else its source's first one. Null
+ * for a source without variants, whose listings are taken as they are.
+ */
+export function subscribedVariants(channelId: string, overrides: Readonly<Record<string, unknown>>): string[] | null {
+	const variants = variantsOf(channelId);
+	if (!variants?.length) return null;
+	const chosen = overrides[VARIANTS_OVERRIDE];
+	if (Array.isArray(chosen)) {
+		const valid = chosen.filter((name): name is string => typeof name === "string" && variants.includes(name));
+		if (valid.length) return valid;
+	}
+	return [variants[0] as string];
+}
+
+/** The sources whose catalog answers whether a stored video is still offered. */
+export function availabilitySources(): Source[] {
+	return [...sources.values()].filter((source) => source.catalog?.availability);
+}
+
 const noLookup: ResolveChannel = async () => {
 	throw new UrlParseError("no channel lookups here");
 };
 
 /**
- * Why one word of a subscribe input cannot be subscribed, before anything is looked up or changed: a stored ID or a
- * link of a source that refuses it. Null when the source has no objection; a word that does not parse is left to the
- * parse that follows.
+ * Why one word of a subscribe input cannot be subscribed, before anything is changed: a stored ID or a link of a
+ * source that refuses it. A word of a source with a catalog names a channel or a video, as the known rows
+ * (resolveKind) or else the catalog say; a video subscribes the channel its page names, which is asked for. Every
+ * owner is settled here, so one that cannot be (a page that cannot be read, a word that does not parse) refuses
+ * the request instead of letting the rest of it go ahead. Null when the source has no objection.
  */
-export async function subscriptionRefusalOf(word: string): Promise<string | null> {
+export async function subscriptionRefusalOf(word: string, resolveKind?: ResolveKind): Promise<string | null> {
 	const link = urlparse(word);
 	const source = link.netloc ? [...sources.values()].find((candidate) => candidate.recognises(link)) : sourceOfId(word);
 	if (!source?.subscriptionRefusal) return null;
-	if (!link.netloc) return source.subscriptionRefusal(word);
+	const catalog = source.catalog;
+	if (!catalog && !link.netloc) return source.subscriptionRefusal(word);
+	if (!catalog) {
+		try {
+			return source.subscriptionRefusal((await source.parseLink(word, link, noLookup)).url);
+		} catch (error) {
+			if (error instanceof UrlParseError) return null;
+			throw error;
+		}
+	}
 	try {
-		return source.subscriptionRefusal((await source.parseLink(word, link, noLookup)).url);
+		const parsed = await source.parseLink(word, link, noLookup, resolveKindThrough(resolveKind ?? (async () => null)));
+		if (parsed.type === "playlist") return null;
+		const owner = parsed.type === "video" ? (await catalog.video(parsed.url)).channel.channel_id : parsed.url;
+		const refusal = source.subscriptionRefusal(owner);
+		if (refusal || (await resolveKind?.(owner)) === "channel") return refusal;
+		if (!(await catalog.channel(owner))) return `${word} has no subscribable channel. Nothing was changed.`;
+		return null;
 	} catch (error) {
-		if (error instanceof UrlParseError) return null;
-		throw error;
+		if (!(error instanceof UrlParseError || error instanceof CatalogError)) throw error;
+		return `${word} cannot be subscribed now: ${error.message.replace(/\.$/, "")}. Nothing was changed.`;
 	}
 }
 

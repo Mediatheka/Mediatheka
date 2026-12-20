@@ -13,7 +13,7 @@ import { knownKind } from "../channels/stored-kind.ts";
 import { downloadPendingData } from "../tasks/jobs/download-pending.ts";
 import { extractDownloadData } from "../tasks/jobs/extract-download.ts";
 import { createDownloader, type DownloaderDeps } from "./downloader.ts";
-import { createPendingList, type PendingDeps, type PlaylistListing } from "./pending.ts";
+import { createPendingList, type PendingDeps, type PlaylistListing, type QueueEntry } from "./pending.ts";
 import { resolveChannelId } from "./resolve-channel.ts";
 import { videoThumbs } from "./thumbnails.ts";
 
@@ -97,16 +97,12 @@ export function videoQueue(deps: DownloadJobsDeps) {
 		...indexer,
 		pendingDeps,
 		queueVideos: (
-			urls: readonly (ParsedUrl & { limit?: number | null })[],
+			urls: readonly QueueEntry[],
 			options: { autoStart: boolean; restoreWindowIgnores?: boolean },
 			task?: JobContext,
 		) => createPendingList(pendingDeps, options, task).parseUrlList(urls),
 		/** PendingList(observe_channel=True) for one due channel check: what it added, listed and failed on. */
-		observeChannel: async (
-			urls: readonly (ParsedUrl & { limit?: number | null })[],
-			options: { autoStart: boolean },
-			task?: JobContext,
-		) => {
+		observeChannel: async (urls: readonly QueueEntry[], options: { autoStart: boolean }, task?: JobContext) => {
 			const pending = createPendingList(pendingDeps, { ...options, observeChannel: true }, task);
 			return pending.observation(await pending.parseUrlList(urls));
 		},

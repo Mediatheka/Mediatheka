@@ -6,12 +6,26 @@ import { pyStrip } from "../../shared/lib/drf-fields.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { split, truthy } from "../../shared/lib/python.ts";
 import type { ResolveChannel, VideoType } from "../../shared/lib/url-parser.ts";
-import { catalogOf, parseLinks, storedIdFrom, subscriptionRefusalOf, videoUrl } from "../../shared/sources/index.ts";
+import {
+	catalogOf,
+	type ListingCursor,
+	parseLinks,
+	resolveKindThrough,
+	storedIdFrom,
+	subscriptionRefusalOf,
+	videoUrl,
+} from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { knownKind } from "../channels/stored-kind.ts";
 import { type PlaylistIndexDeps, subscribePlaylist } from "../playlists/index.ts";
 import { getSettings } from "../settings/index.ts";
-import { changeChannelSubscribe, ensureFollow, type IndexChannel, SubscriptionRefusedError } from "./channel-state.ts";
+import {
+	changeChannelSubscribe,
+	ensureFollow,
+	type IndexChannel,
+	refuseUnsubscribable,
+	SubscriptionRefusedError,
+} from "./channel-state.ts";
 import { applyDefault, applyPreset, type Config, type Enqueue, subscriptionsOf } from "./presets.ts";
 import { fulfilRequests } from "./requests.ts";
 
@@ -23,6 +37,10 @@ export type QueueUrl = {
 	url: string;
 	vid_type: VideoType;
 	limit?: number | null;
+	/** A channel of a source with variants: only these are queued (subscribedVariants); absent queues all of them. */
+	variants?: readonly string[] | null;
+	/** A subscription's bounded check for new videos of a catalog's channel (ListingCheck without its pause). */
+	check?: { cursor: ListingCursor | null; pages: number; episodes: number } | null;
 };
 
 /**
@@ -83,6 +101,8 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 	const expected = data.expected_type ?? false;
 	const accountId = data.account_id ?? null;
 	const playlists: string[] = [];
+	/** The channels of catalog episodes in the input, read before anything is subscribed. */
+	const owners = new Map<string, string>();
 	const playlistDeps: PlaylistIndexDeps = {
 		database: deps.database,
 		ytdlp: deps.ytdlp,
@@ -135,7 +155,7 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 			return;
 		}
 		let channelId: string;
-		if (item.type === "video") channelId = await videoChannel(item.url);
+		if (item.type === "video") channelId = owners.get(item.url) ?? (await videoChannel(item.url));
 		else if (item.type === "channel") channelId = item.url;
 		else throw new Error(`failed to subscribe to: ${item.url}`);
 		if (expected && expected !== "channel") throw wrongType(item.type);
@@ -161,10 +181,19 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 			await task?.progress(["Processing form content."]);
 			// Refused before any word is looked up or subscribed, so a mixed request changes nothing.
 			for (const word of split(data.url_str)) {
-				const refusal = await subscriptionRefusalOf(word);
+				const refusal = await subscriptionRefusalOf(word, knownKind(deps.database));
 				if (refusal) throw new SubscriptionRefusedError(refusal);
 			}
-			const items = await parseLinks(data.url_str, deps.resolveChannel, knownKind(deps.database));
+			// A stored ID no row knows yet is a show or an episode as its catalog says.
+			const items = await parseLinks(data.url_str, deps.resolveChannel, resolveKindThrough(knownKind(deps.database)));
+			// An episode of a source with a catalog subscribes the channel its page names, which may be one that
+			// cannot be subscribed (an ARD broadcaster): those pages are read before anything is subscribed.
+			for (const item of items) {
+				if (item.type !== "video" || !catalogOf(item.url) || owners.has(item.url)) continue;
+				const owner = await videoChannel(item.url);
+				refuseUnsubscribable(owner);
+				owners.set(item.url, owner);
+			}
 			const total = items.length;
 			for (const [idx, item] of items.entries()) {
 				const type = item.type.charAt(0).toUpperCase() + item.type.slice(1);

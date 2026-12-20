@@ -1,6 +1,7 @@
 import type { channel } from "../../shared/db/schema/index.ts";
 import { isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
+import { VARIANTS_OVERRIDE, variantsOf } from "../../shared/sources/index.ts";
 import type { ChannelOverwrites, ChannelWire } from "./schema.ts";
 
 // A channel row as Django's API shows it: common/src/domain.py channel_data, then
@@ -84,7 +85,7 @@ function pyList(value: unknown, item: (entry: unknown) => unknown): unknown[] | 
 	throw new TypeError(`not a list: ${JSON.stringify(value)}`);
 }
 
-function overwrites(value: unknown): ChannelOverwrites | null {
+function overwrites(value: unknown, channelId: string): ChannelOverwrites | null {
 	if (value === null) return null;
 	if (!isRecord(value)) throw new TypeError("channel overrides are not an object");
 	const field = <T>(name: string, convert: (entry: unknown) => T): T | null => {
@@ -100,7 +101,14 @@ function overwrites(value: unknown): ChannelOverwrites | null {
 		subscriptions_channel_size: field("subscriptions_channel_size", pyInt),
 		subscriptions_live_channel_size: field("subscriptions_live_channel_size", pyInt),
 		subscriptions_shorts_channel_size: field("subscriptions_shorts_channel_size", pyInt),
+		// Only a channel whose source has variants has the key, so the answers for YouTube channels stay as they were.
+		...(variantsOf(channelId) ? { [VARIANTS_OVERRIDE]: field(VARIANTS_OVERRIDE, variantList) } : {}),
 	};
+}
+
+function variantList(value: unknown): string[] {
+	if (!Array.isArray(value)) throw new TypeError("subscriptions_variants is not a list");
+	return value.map(pyStr);
 }
 
 /** The channel as GET /api/channel/{id}/ answers it, with the caller's follow state. */
@@ -119,7 +127,7 @@ export function channelWire(row: ChannelRow, followed: boolean): ChannelWire {
 		channel_description: row.description,
 		channel_last_refresh: isoFromEpoch(row.lastRefresh),
 		channel_name: row.name,
-		channel_overwrites: overwrites(row.overrides),
+		channel_overwrites: overwrites(row.overrides, row.id),
 		channel_subscribed: row.subscribed,
 		channel_followed: followed,
 		...("channel_tags" in metadata

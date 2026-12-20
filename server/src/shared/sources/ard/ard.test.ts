@@ -954,97 +954,114 @@ describe("indexing ARD links", () => {
 		}
 	});
 
-	it("refuses subscriptions to ARD channels before changing anything, on the routes and in the worker", async () => {
-		expect(await add(HELLS)).toBe(1);
-		expect(await add(RESCHKE, { flat: true })).toBe(22);
-		for (const [id, subscribed] of [
-			[YT_CHANNEL, true],
-			[YT_OTHER, false],
-		] as const) {
-			await database.rows(sql`
-				INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
-					subscription_schedule, check_generation, check_policy)
-				VALUES (${id}, 'youtube', ${id}, '', true, ${subscribed}, 0, '{}', '{}', '{}', 0, 'inherit')
-			`);
-		}
-		const subscriptions = async () =>
-			database.rows(sql`SELECT id, subscribed FROM channel WHERE subscribed ORDER BY id`);
-		const before = await subscriptions();
-		expect(before).toEqual([{ id: YT_CHANNEL, subscribed: true }]);
-		const subscribeDeps = { database, timeZone: "UTC", indexChannel: never("indexing a channel") };
-		await expect(changeChannelSubscribe(subscribeDeps, WDR, true)).rejects.toThrow(SubscriptionRefusedError);
-		const userId = await insertAccount(database.db, {
-			username: "admin",
-			isStaff: true,
-			isSuperuser: true,
-			passwordHash: null,
-		});
-		const authenticate: Authenticate = async () => ({ userId, isAdmin: true });
-		const enqueued: string[] = [];
-		const app = createApp({
-			build: { version: "local", revision: "unknown" },
-			start: "s1",
-			authenticate,
-			channels: { database, mediaDir: storage.mediaDir },
-			subscriptions: {
-				database,
-				enqueue: async (name) => {
-					enqueued.push(name);
-					return "task";
-				},
-				timeZone: "UTC",
-				indexChannel: subscribeDeps.indexChannel,
-			},
-		});
-		const post = (path: string, body: unknown) =>
-			app.request(path, {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify(body),
+	it("subscribes ARD shows and refuses broadcasters before changing anything, on the routes and in the worker", async () => {
+		vi.stubGlobal("fetch", recorded());
+		try {
+			expect(await add(HELLS)).toBe(1);
+			expect(await add(RESCHKE, { flat: true })).toBe(22);
+			for (const [id, subscribed] of [
+				[YT_CHANNEL, true],
+				[YT_OTHER, false],
+			] as const) {
+				await database.rows(sql`
+					INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
+						subscription_schedule, check_generation, check_policy)
+					VALUES (${id}, 'youtube', ${id}, '', true, ${subscribed}, 0, '{}', '{}', '{}', 0, 'inherit')
+				`);
+			}
+			const subscriptions = async () =>
+				database.rows(sql`SELECT id, subscribed FROM channel WHERE subscribed ORDER BY id`);
+			const before = await subscriptions();
+			expect(before).toEqual([{ id: YT_CHANNEL, subscribed: true }]);
+			const subscribeDeps = { database, timeZone: "UTC", indexChannel: never("indexing a channel") };
+			await expect(changeChannelSubscribe(subscribeDeps, WDR, true)).rejects.toThrow(SubscriptionRefusedError);
+			const userId = await insertAccount(database.db, {
+				username: "admin",
+				isStaff: true,
+				isSuperuser: true,
+				passwordHash: null,
 			});
-		const refusal = async (response: Response) => {
-			expect(response.status).toBe(400);
-			return ((await response.json()) as { error: string }).error;
-		};
-		const broadcaster = /^An ARD broadcaster channel only collects/;
-		const show = "Subscriptions to ARD Mediathek shows are not available yet.";
-		expect(await refusal(await post(`/api/channel/${WDR}/`, { channel_subscribed: true }))).toMatch(broadcaster);
-		expect(await refusal(await post(`/api/channel/${ard_(RESCHKE_ID)}/`, { channel_subscribed: true }))).toBe(show);
-		const listed = (data: unknown[]) => post("/api/channel/", { data });
-		expect(await refusal(await listed([{ channel_id: WDR, channel_subscribed: true }]))).toMatch(broadcaster);
-		expect(await refusal(await listed([{ channel_id: RESCHKE, channel_subscribed: true }]))).toBe(show);
-		expect(await refusal(await listed([{ channel_id: ard_(RESCHKE_ID), channel_subscribed: true }]))).toBe(show);
-		// A mixed request: the YouTube channel is neither unsubscribed nor queued for subscribing.
-		const mixed = [
-			{ channel_id: YT_CHANNEL, channel_subscribed: false },
-			{ channel_id: YT_OTHER, channel_subscribed: true },
-			{ channel_id: `${YT_OTHER} ${HELLS}`, channel_subscribed: true },
-		];
-		expect(await refusal(await listed(mixed))).toBe(show);
-		expect(enqueued).toEqual([]);
-		expect(await (await app.request("/api/channel/subscribe-all/")).json()).toMatchObject({ count: 1 });
-		// The worker path refuses the whole input before subscribing anything in it.
-		const worker = (urlStr: string) =>
-			subscriptionHandler(
-				{
+			const authenticate: Authenticate = async () => ({ userId, isAdmin: true });
+			const enqueued: [string, unknown][] = [];
+			const app = createApp({
+				build: { version: "local", revision: "unknown" },
+				start: "s1",
+				authenticate,
+				channels: { database, mediaDir: storage.mediaDir },
+				subscriptions: {
 					database,
-					enqueue: never("enqueueing"),
+					enqueue: async (name, data) => {
+						enqueued.push([name, data]);
+						return "task";
+					},
 					timeZone: "UTC",
-					ytdlp: noYtDlp,
-					resolveChannel: noLookup,
-					indexChannel: never("indexing a channel"),
-					queueVideos: never("queueing videos"),
-					playlistArt: never("fetching playlist art"),
+					// The show is indexed already.
+					indexChannel: async () => {},
 				},
-				{ url_str: urlStr, expected_type: "channel", account_id: userId },
-			).subscribe();
-		await expect(worker(`${YT_OTHER} ${RESCHKE}`)).rejects.toThrow(new SubscriptionRefusedError(show));
-		await expect(worker(`${YT_OTHER} ${WDR}`)).rejects.toThrow(broadcaster);
-		await expect(worker(`${YT_OTHER} ${ard_(RESCHKE_ID)}`)).rejects.toThrow(show);
-		expect(await subscriptions()).toEqual(before);
-		// Following stays possible.
-		const followed = await app.request(`/api/channel/${WDR}/follow/`, { method: "POST" });
-		expect(await followed.json()).toEqual({ channel_id: WDR, channel_followed: true });
+			});
+			const post = (path: string, body: unknown) =>
+				app.request(path, {
+					method: "POST",
+					headers: { "Content-Type": "application/json" },
+					body: JSON.stringify(body),
+				});
+			const refusal = async (response: Response) => {
+				expect(response.status).toBe(400);
+				return ((await response.json()) as { error: string }).error;
+			};
+			const broadcaster = /^An ARD broadcaster channel only collects/;
+			expect(await refusal(await post(`/api/channel/${WDR}/`, { channel_subscribed: true }))).toMatch(broadcaster);
+			const listed = (data: unknown[]) => post("/api/channel/", { data });
+			expect(await refusal(await listed([{ channel_id: WDR, channel_subscribed: true }]))).toMatch(broadcaster);
+			// A film's link subscribes the broadcaster its page names, so it is refused too.
+			expect(await refusal(await listed([{ channel_id: HELLS, channel_subscribed: true }]))).toMatch(broadcaster);
+			// A mixed request: the YouTube channel is neither unsubscribed nor queued for subscribing.
+			const mixed = [
+				{ channel_id: YT_CHANNEL, channel_subscribed: false },
+				{ channel_id: YT_OTHER, channel_subscribed: true },
+				{ channel_id: `${YT_OTHER} ${HELLS}`, channel_subscribed: true },
+			];
+			expect(await refusal(await listed(mixed))).toMatch(broadcaster);
+			expect(enqueued).toEqual([]);
+			expect(await subscriptions()).toEqual(before);
+			// The worker path refuses the whole input before subscribing anything in it, a film read by its page.
+			const worker = (urlStr: string) =>
+				subscriptionHandler(
+					{
+						database,
+						enqueue: never("enqueueing"),
+						timeZone: "UTC",
+						ytdlp: noYtDlp,
+						resolveChannel: noLookup,
+						indexChannel: never("indexing a channel"),
+						queueVideos: never("queueing videos"),
+						playlistArt: never("fetching playlist art"),
+					},
+					{ url_str: urlStr, expected_type: "channel", account_id: userId },
+				).subscribe();
+			await expect(worker(`${YT_OTHER} ${WDR}`)).rejects.toThrow(broadcaster);
+			await expect(worker(`${YT_OTHER} ${HELLS}`)).rejects.toThrow(broadcaster);
+			await expect(worker(`${YT_OTHER} ${ard_(HELLS_ID)}`)).rejects.toThrow(broadcaster);
+			expect(await subscriptions()).toEqual(before);
+			// A show is subscribed like a YouTube channel, by its ID and by its link.
+			const show = await post(`/api/channel/${ard_(RESCHKE_ID)}/`, { channel_subscribed: true });
+			expect(show.status).toBe(200);
+			expect(await subscriptions()).toEqual(
+				expect.arrayContaining([
+					{ id: ard_(RESCHKE_ID), subscribed: true },
+					{ id: YT_CHANNEL, subscribed: true },
+				]),
+			);
+			expect(await subscriptions()).toHaveLength(2);
+			expect((await listed([{ channel_id: RESCHKE, channel_subscribed: true }])).status).toBe(200);
+			expect(enqueued.map(([name]) => name)).toEqual(["subscribe_to"]);
+			expect(await (await app.request("/api/channel/subscribe-all/")).json()).toMatchObject({ count: 1 });
+			// Following stays possible.
+			const followed = await app.request(`/api/channel/${WDR}/follow/`, { method: "POST" });
+			expect(await followed.json()).toEqual({ channel_id: WDR, channel_followed: true });
+		} finally {
+			vi.unstubAllGlobals();
+		}
 	});
 });
 

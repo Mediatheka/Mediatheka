@@ -9,7 +9,14 @@ import { split, truthy } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
-import { idPattern, subscriptionRefusal, subscriptionRefusalOf } from "../../shared/sources/index.ts";
+import {
+	idPattern,
+	subscriptionRefusal,
+	subscriptionRefusalOf,
+	VARIANTS_OVERRIDE,
+	variantsOf,
+} from "../../shared/sources/index.ts";
+import { knownKind } from "../channels/stored-kind.ts";
 import {
 	cannotIndexChannel,
 	changeChannelSubscribe,
@@ -50,6 +57,7 @@ import {
 	type RequestList,
 	type RequestResult,
 	type SubscribeAllSummary,
+	variantErrors,
 } from "./schema.ts";
 import { settingsOf } from "./subscribe.ts";
 
@@ -257,7 +265,7 @@ export function subscriptionsRouter({
 					if (channelId === undefined || !truthy(item(channelItem, "channel_subscribed"))) continue;
 					// The IDs go on to subscribe_to as words of one input; each may be a stored ID or a link.
 					for (const word of split(String(channelId))) {
-						const refusal = await subscriptionRefusalOf(word);
+						const refusal = await subscriptionRefusalOf(word, knownKind(database));
 						if (refusal) return c.json({ error: refusal } satisfies ErrorBody, 400);
 					}
 				}
@@ -293,6 +301,8 @@ export function subscriptionsRouter({
 				const parsed = await parseChannelUpdate(body.data, isHtmlInput(c.req.header("Content-Type")));
 				if (!parsed.ok) return c.json(parsed.errors, 400);
 				const update = parsed.value;
+				const variants = variantErrors(variantsOf(channelId), update.channel_overwrites?.[VARIANTS_OVERRIDE]);
+				if (variants) return c.json(variants, 400);
 				const wasSubscribed = found.subscribed === true;
 				const overrides = found.overrides;
 				if (update.channel_subscribed !== undefined) {
@@ -307,10 +317,15 @@ export function subscriptionsRouter({
 				// The subscribing admin follows it; unfollowing stays possible.
 				if (update.channel_subscribed && !wasSubscribed) await ensureFollow(database, c.get("userId"), channelId);
 				// An explicit preset (Configuration tab or subscribe menu); otherwise a fresh subscription gets the default.
-				if (update.preset) {
-					await applyPreset(await presetContext(), channelId, update.preset, update.keep_latest ?? null);
-				} else if (update.channel_subscribed && !(wasSubscribed || truthy(overrides))) {
-					await applyDefault(await presetContext(), channelId);
+				if (update.preset || (update.channel_subscribed && !(wasSubscribed || truthy(overrides)))) {
+					// Variants saved in the same request are the ones the preset queues.
+					const chosen = update.channel_overwrites?.[VARIANTS_OVERRIDE];
+					const context = {
+						...(await presetContext()),
+						...(chosen === undefined ? {} : { variants: Array.isArray(chosen) ? (chosen as string[]) : null }),
+					};
+					if (update.preset) await applyPreset(context, channelId, update.preset, update.keep_latest ?? null);
+					else await applyDefault(context, channelId);
 				}
 				const overwrites = update.channel_overwrites;
 				if (overwrites && Object.keys(overwrites).length) {

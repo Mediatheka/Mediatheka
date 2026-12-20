@@ -1,6 +1,6 @@
 import { toNativeId } from "../ids.ts";
 import type { Source } from "../source.ts";
-import { ARD, ARTWORK_ORIGINS, createArdCatalog, isBroadcasterId } from "./catalog.ts";
+import { ARD, ARTWORK_ORIGINS, createArdCatalog, isBroadcasterId, VARIANTS } from "./catalog.ts";
 import { createArdClient } from "./client.ts";
 import { isArdHost, parseArdLink, videoIdOfArdUrl, WEB } from "./links.ts";
 
@@ -10,11 +10,13 @@ import { isArdHost, parseArdLink, videoIdOfArdUrl, WEB } from "./links.ts";
 
 const ID = /^ard\.[A-Za-z0-9_-]+$/;
 
-function subscriptionRefusal(channelId: string): string {
+// A show is subscribed like a YouTube channel; a broadcaster has nothing to check. An episode ID says nothing about
+// its owner without asking ARD, which the subscribe task does before it changes anything.
+function subscriptionRefusal(channelId: string): string | null {
 	if (isBroadcasterId(toNativeId(channelId))) {
 		return "An ARD broadcaster channel only collects the one-off films added to the archive and has no listing to subscribe to; follow it instead.";
 	}
-	return "Subscriptions to ARD Mediathek shows are not available yet.";
+	return null;
 }
 
 export const ard = {
@@ -34,4 +36,6 @@ export const ard = {
 	videoIdOfUrl: videoIdOfArdUrl,
 	catalog: createArdCatalog(createArdClient({ fetch: (url, init) => fetch(url, init) })),
 	subscriptionRefusal,
+	// A subscription queues the standard episodes; the others are separate episodes, switched on per show.
+	variants: VARIANTS,
 } satisfies Source;

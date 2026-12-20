@@ -57,7 +57,8 @@ export class ChannelListingError extends Error {
 
 /**
  * get_last_channel_videos: a tab whose listing fails contributes nothing, or with strict (the channel checks of
- * channel scheduling) throws ChannelListingError. queryFilter null or "unknown" lists every known tab.
+ * channel scheduling) throws ChannelListingError. queryFilter null or "unknown" lists every known tab. variants
+ * narrows a catalog's listing to those variants before the limit; yt-dlp's listings have none.
  */
 export async function lastChannelVideos(
 	ytdlp: Pick<YtDlp, "listEntries">,
@@ -67,11 +68,13 @@ export async function lastChannelVideos(
 		queryFilter = null,
 		sizes,
 		strict = false,
+		variants = null,
 	}: {
 		limit?: null | boolean | number;
 		queryFilter?: string | readonly string[] | null;
 		sizes: SubscriptionSizes;
 		strict?: boolean;
+		variants?: readonly string[] | null;
 	},
 ): Promise<ChannelEntry[]> {
 	const known: readonly string[] = channelListings(channelId);
@@ -90,7 +93,7 @@ export async function lastChannelVideos(
 		if (catalog) {
 			let listing: Awaited<ReturnType<typeof catalog.listing>>;
 			try {
-				listing = await catalog.listing(channelId, { limit: limit === null ? null : query.limit });
+				listing = await catalog.listing(channelId, { limit: limit === null ? null : query.limit, variants });
 			} catch (error) {
 				if (!(error instanceof CatalogError)) throw error;
 				if (!strict) continue;

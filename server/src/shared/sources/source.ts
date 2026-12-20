@@ -20,8 +20,31 @@ export type CatalogVideo = Readonly<{
 	channel: CatalogChannel;
 }>;
 
-/** What a channel link lists: its own channel, or null when it never becomes one, and its videos, newest first. */
-export type CatalogListing = Readonly<{ channel: CatalogChannel | null; videos: readonly CatalogVideo[] }>;
+/**
+ * What a channel link lists: its own channel, or null when it never becomes one, and its videos, newest first. A
+ * bounded check (ListingOptions.check) also answers where its deeper pass goes on next time, null once it reached
+ * the end of the listing.
+ */
+export type CatalogListing = Readonly<{
+	channel: CatalogChannel | null;
+	videos: readonly CatalogVideo[];
+	cursor?: ListingCursor | null;
+}>;
+
+/** A position in a channel's listings: which of them, and which page of it. */
+export type ListingCursor = Readonly<{ listing: number; page: number }>;
+
+/**
+ * A subscription's check for new videos, bounded: pages bounds listing requests and episodes bounds subsequent detail requests. It
+ * reads the newest pages while they hold new videos, then goes on with older pages from cursor (null: from the top),
+ * so videos behind known pages are found within a few checks; pause runs between two page requests.
+ */
+export type ListingCheck = Readonly<{
+	cursor: ListingCursor | null;
+	pages: number;
+	episodes: number;
+	pause: () => Promise<void>;
+}>;
 
 /** A catalog lookup failed; the message is readable and safe to show, the reason a fixed diagnostic category. */
 export class CatalogError extends Error {
@@ -43,9 +66,13 @@ export type Catalog = Readonly<{
 	channel(channelId: string): Promise<CatalogChannel | null>;
 	/**
 	 * Every video a channel link lists, following the service's pages to the end; limit keeps the newest that many,
-	 * season only the videos of that season. Fails rather than answer with part of the listing.
+	 * season only the videos of that season, variants only the videos of those variants (metadata.variant; null for
+	 * all). Fails rather than answer with part of the listing.
+	 *
+	 * known makes it a check for new videos: the IDs the archive knows already. The service's newest-first listing is
+	 * then read only as far as needed, up to the limit, or without one up to a page holding nothing but known videos.
 	 */
-	listing(channelId: string, options?: { limit?: number | null; season?: number | null }): Promise<CatalogListing>;
+	listing(channelId: string, options?: ListingOptions): Promise<CatalogListing>;
 	/** One video in full; listed is the same video as a listing gave it, whose details the listing knows better. */
 	video(videoId: string, listed?: CatalogVideo): Promise<CatalogVideo>;
 	/** Whether the service knows a stored ID as a channel or a video, for IDs whose shape does not say. */
@@ -55,6 +82,20 @@ export type Catalog = Readonly<{
 	 * (queued), or the reason it cannot be downloaded. A source whose catalog lacks it does not download through it.
 	 */
 	download?(videoId: string, queued: CatalogVideo): Promise<CatalogDownload | DownloadRefusal>;
+	/**
+	 * Whether the service still offers a video: "gone" only when it says so itself, "offered" while it serves it,
+	 * whatever end date it announced before. Throws CatalogError when its answer settles neither.
+	 */
+	availability?(videoId: string): Promise<"offered" | "gone">;
+}>;
+
+export type ListingOptions = Readonly<{
+	limit?: number | null;
+	season?: number | null;
+	variants?: readonly string[] | null;
+	/** With check: the videos already archived, queued or ignored, whose pages a check does not need. */
+	known?: ReadonlySet<string> | null;
+	check?: ListingCheck | null;
 }>;
 
 /**
@@ -149,4 +190,9 @@ export type Source = Readonly<{
 	catalog?: Catalog;
 	/** Why a channel cannot be subscribed, as a readable sentence; null when it can. */
 	subscriptionRefusal?(channelId: string): string | null;
+	/**
+	 * The variants this source's videos come in (their metadata.variant), the first the one a subscription takes
+	 * unless the channel's subscriptions_variants override names others. Without it a source has no variants.
+	 */
+	variants?: readonly string[];
 }>;

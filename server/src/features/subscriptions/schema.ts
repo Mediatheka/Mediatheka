@@ -13,6 +13,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import { length } from "../../shared/lib/python.ts";
 import { matchChannelTitles } from "../../shared/lib/title-match.ts";
+import { knownVariants, VARIANTS_OVERRIDE } from "../../shared/sources/index.ts";
 import { CUSTOM, KEEP_LATEST } from "./presets.ts";
 import type { RequestWire } from "./requests.ts";
 
@@ -151,6 +152,39 @@ export function parsePreset(data: { [key: string]: Json }): Parsed<PresetChoiceI
 	return invalid ? { ok: false, errors: invalid } : { ok: true, value };
 }
 
+/**
+ * The variants a subscription queues: a non-empty list of distinct names any source knows. Whether the channel's
+ * own source has them is checked where the channel is known (validateVariants).
+ */
+function variantsField(): Field<string[]> {
+	return {
+		allowNull: true,
+		parse(value) {
+			if (!Array.isArray(value)) throw new FieldError("Expected a list of variant names.");
+			if (!value.length) throw new FieldError("Name at least one variant.");
+			const known = knownVariants();
+			for (const name of value) {
+				if (typeof name !== "string" || !known.includes(name)) {
+					throw new FieldError(`${JSON.stringify(name)} is not a valid variant.`);
+				}
+			}
+			return [...new Set(value as string[])];
+		},
+		represent: (value) => value,
+	};
+}
+
+/** The channel's source must have every variant named; errors in the shape of the other override errors. */
+export function variantErrors(variants: readonly string[] | null, chosen: unknown): Errors | null {
+	if (!Array.isArray(chosen)) return null;
+	const invalid = chosen.filter((name) => !variants?.includes(String(name)));
+	if (!invalid.length) return null;
+	const message = variants?.length
+		? `This channel's source has no variant ${invalid.map((name) => JSON.stringify(name)).join(", ")}.`
+		: "This channel's source has no variants.";
+	return { channel_overwrites: { [VARIANTS_OVERRIDE]: [message] } };
+}
+
 const OVERWRITE_FIELDS: Record<string, Declared> = {
 	auto_ignore_filter: { field: boundedCharField({ allowNull: true, allowBlank: true, trim: false }) },
 	rolling_window_size: { field: { ...rollingWindowSizeField(), allowNull: true } },
@@ -160,6 +194,7 @@ const OVERWRITE_FIELDS: Record<string, Declared> = {
 	subscriptions_channel_size: { field: integerField({ allowNull: true }) },
 	subscriptions_live_channel_size: { field: integerField({ allowNull: true }) },
 	subscriptions_shorts_channel_size: { field: integerField({ allowNull: true }) },
+	[VARIANTS_OVERRIDE]: { field: variantsField() },
 };
 
 export type ChannelUpdate = PresetChoiceInput & {

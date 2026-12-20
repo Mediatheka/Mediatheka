@@ -5,6 +5,7 @@ import type { JobContext } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import type { VideoType } from "../../shared/lib/url-parser.ts";
+import { catalogOf, type ListingCursor, subscribedVariants } from "../../shared/sources/index.ts";
 import type { Config } from "./presets.ts";
 import { subscriptionsOf } from "./presets.ts";
 import { type QueueUrl, type QueueVideos, queuePlaylists, settingsOf } from "./subscribe.ts";
@@ -78,7 +79,59 @@ export function windowSize(overwrites: Record<string, unknown>): number | null {
 	return value;
 }
 
-export const channelRow = z.object({ id: z.string(), overrides: z.unknown(), tabs: z.unknown() });
+export const channelRow = z.object({
+	id: z.string(),
+	overrides: z.unknown(),
+	tabs: z.unknown(),
+	state: z.unknown().optional(),
+});
+
+/**
+ * The bounds of one scheduled check of a catalog's channel (ListingCheck): listing pages, and pages of new
+ * episodes. A full pass, after subscribing or after the channel's variants changed, reads more listing pages per
+ * check until it has covered the whole listing. At 48 episodes a page a show of 2,000 episodes (42 pages) takes 6
+ * checks for a full pass (7 with the usual page size of 50, whose newest pages take two), and the deeper pass of
+ * ordinary checks covers it again every 14 checks (20 with that page size).
+ */
+export const CHECK_PAGES = 4;
+export const FULL_PASS_PAGES = 8;
+export const CHECK_EPISODES = 24;
+
+/** Where a catalog channel's checks stand in its listing, kept in its check state (subscription_schedule). */
+export type CatalogPass = { cursor: ListingCursor | null; full: boolean; variants: string[] | null };
+const PASS_KEY = "catalog_pass";
+const cursorShape = z.object({ listing: z.number().int().min(0), page: z.number().int().min(0) });
+const passShape = z.object({
+	cursor: cursorShape.nullable(),
+	full: z.boolean(),
+	variants: z.array(z.string()).nullable(),
+});
+
+export function sameVariants(a: readonly string[] | null, b: readonly string[] | null): boolean {
+	return JSON.stringify(a === null ? null : [...a].sort()) === JSON.stringify(b === null ? null : [...b].sort());
+}
+
+/**
+ * The pass a check of this channel continues: the stored one, or a new full pass when there is none (the first
+ * check after subscribing) or the variants it was read for changed. Null for a channel without a catalog.
+ */
+export function catalogPass(channelId: string, state: unknown, overrides: Record<string, unknown>): CatalogPass | null {
+	if (!catalogOf(channelId)) return null;
+	const variants = subscribedVariants(channelId, overrides);
+	const parsed = passShape.safeParse(isRecord(state) ? state[PASS_KEY] : undefined);
+	if (!parsed.success || !sameVariants(parsed.data.variants, variants)) return { cursor: null, full: true, variants };
+	return parsed.data;
+}
+
+/** The pass after a check that ended at cursor: a full pass ends at the end of the listing. */
+export function nextPass(pass: CatalogPass, cursor: ListingCursor | null): Record<string, CatalogPass> {
+	return { [PASS_KEY]: { ...pass, cursor, full: pass.full && cursor !== null } };
+}
+
+/** The stored pass of a check state, to keep it unchanged through a failed check. */
+export function storedPass(state: unknown): Record<string, unknown> {
+	return isRecord(state) && PASS_KEY in state ? { [PASS_KEY]: state[PASS_KEY] } : {};
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
@@ -137,8 +190,22 @@ export async function channelUrls(
 		if (size && queries.some(([tab]) => tab === "videos")) {
 			queries = [...queries.filter(([tab]) => tab !== "videos"), ["videos", size]];
 		}
+		const variants = subscribedVariants(channel.id, overwrites);
+		const pass = catalogPass(channel.id, channel.state, overwrites);
+		const check = pass && {
+			cursor: pass.cursor,
+			pages: pass.full ? FULL_PASS_PAGES : CHECK_PAGES,
+			episodes: CHECK_EPISODES,
+		};
 		for (const [vid_type, limit] of queries) {
-			urls.push({ type: "channel", url: channel.id, vid_type, limit: limit as number | null });
+			urls.push({
+				type: "channel",
+				url: channel.id,
+				vid_type,
+				limit: limit as number | null,
+				...(variants ? { variants } : {}),
+				...(check ? { check } : {}),
+			});
 		}
 	}
 	return urls;

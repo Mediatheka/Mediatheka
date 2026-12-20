@@ -65,12 +65,17 @@ function noPodcastsTab(listing: Result<unknown>): boolean {
 	return !listing.ok && listing.failure.reason === "no_tab" && listing.failure.message === NO_PODCASTS_TAB;
 }
 
-/** _lookup: the Podcasts tab's playlists with their videos; null when the task was stopped meanwhile. */
+/**
+ * _lookup: the Podcasts tab's playlists with their videos; null when the task was stopped meanwhile or the
+ * channel's source is not available.
+ */
 async function lookup(deps: PodcastDeps, channelId: string, task?: JobContext): Promise<PodcastPlaylist[] | null> {
 	if (task && (await task.checkpoint())) return null;
 	const source = sourceOfId(channelId);
+	// A source that is not available here says nothing: the marks and the stored lookup stay as they are.
+	if (!source) return null;
 	// A source without a Podcasts tab has no podcasts.
-	if (!source?.podcastsUrl || !source.playlistUrl) return [];
+	if (!source.podcastsUrl || !source.playlistUrl) return [];
 	const tab = await deps.ytdlp.listEntries(source.podcastsUrl(channelId));
 	if (noPodcastsTab(tab)) return [];
 	const playlists: PodcastPlaylist[] = [];

@@ -22,8 +22,8 @@ export const ard = {
 	listings: ["videos"],
 	recognises: isArdHost,
 	parseLink: (word, link, _resolveChannel, resolveKind) => parseArdLink(word, link, resolveKind),
-	// Downloading ARD videos is not built yet; their queue rows wait until it is.
-	downloads: false,
+	// yt-dlp downloads an episode from its page, without the YouTube session; the catalog checks it first.
+	downloads: true,
 	artworkOrigins: ARTWORK_ORIGINS,
 	isChannelId: (id) => ID.test(id),
 	isVideoId: (id) => ID.test(id),

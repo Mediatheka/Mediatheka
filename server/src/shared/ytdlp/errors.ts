@@ -57,6 +57,13 @@ export type YtDlpFailure = Readonly<{
 	kind: FailureKind;
 	reason: DiagnosticReason | "invalid_cookie" | "no_tab" | "incomplete";
 	message: string;
+	/** How a failed download's stream requests ended, with their HTTP status; only where it made any. */
+	streams?: readonly Readonly<{
+		kind: "stream" | "manifest";
+		formatId: string | null;
+		ok: boolean;
+		status: number | null;
+	}>[];
 }>;
 
 export function failure(message: string): YtDlpFailure {

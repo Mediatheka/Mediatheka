@@ -51,6 +51,14 @@ describe("downloadParams", () => {
 		expect(downloadParams(settings({ format: "b" }), "/cache", { format: "worst" }).format).toBe("worst");
 		expect(downloadParams(settings({ format: "b" }), "/cache", { format: null }).format).toBe("b");
 	});
+
+	it("downloads a stored ID's file anew, neither resuming nor keeping one under its fixed name", () => {
+		const fresh = downloadParams(settings(), "/cache", { outputName: "ard.abc", fresh: true });
+		expect([fresh.outtmpl, fresh.continuedl, fresh.overwrites]).toEqual(["/cache/download/ard.abc.mp4", false, true]);
+		// yt-dlp's own names resume a partial download as before.
+		const named = downloadParams(settings(), "/cache");
+		expect([named.continuedl, Object.hasOwn(named, "overwrites")]).toEqual([true, false]);
+	});
 });
 
 describe("audioDownloadParams", () => {

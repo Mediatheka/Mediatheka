@@ -7,6 +7,9 @@ import { isRecord } from "./wire.ts";
 // common/src/domain.py save_video: stores a video document built by a download, rescan or refresh.
 // Building the document (yt-dlp metadata, streams, subtitles, archive tags) belongs to download processing and archive maintenance.
 
+/** What a source with a catalog says of a video beyond YouTube's fields; each has its own column. */
+export const SOURCE_DETAILS = ["variant", "season", "episode", "available_until"] as const;
+
 const VIDEO_FIELDS = new Set([
 	"youtube_id",
 	"channel",
@@ -22,6 +25,7 @@ const VIDEO_FIELDS = new Set([
 	"media_size",
 	"tags",
 	"playlist",
+	...SOURCE_DETAILS,
 ]);
 const RETIRED_VIDEO_STATS = ["view_count", "like_count", "dislike_count", "average_rating"];
 const RETIRED_VIDEO_METADATA = [...RETIRED_VIDEO_STATS, "sponsorblock", "stats"];
@@ -54,6 +58,28 @@ export function timestampLiteral(value: unknown): string | null {
 	if (!match) throw new RangeError(`Invalid isoformat string: '${value}'`);
 	const [, date, time, offset] = match;
 	return `${date}T${time ?? "00:00:00"}${offset ?? "+00:00"}`;
+}
+
+function nullable<T>(value: unknown, check: (value: unknown) => value is T, name: string): T | null {
+	if (value === null || check(value)) return value;
+	throw new TypeError(`${name} is not valid: ${JSON.stringify(value)}`);
+}
+
+const isText = (value: unknown): value is string => typeof value === "string" && value.length <= 32;
+const isCount = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) >= 0;
+
+/** The source detail columns a document sets; one that leaves a detail out keeps the stored value. */
+function sourceDetails(data: Record<string, unknown>) {
+	const has = (key: (typeof SOURCE_DETAILS)[number]) => Object.hasOwn(data, key);
+	const until = has("available_until")
+		? timestampLiteral(nullable(data.available_until, isCount, "available_until"))
+		: null;
+	return {
+		...(has("variant") ? { variant: nullable(data.variant, isText, "variant") } : {}),
+		...(has("season") ? { season: nullable(data.season, isCount, "season") } : {}),
+		...(has("episode") ? { episode: nullable(data.episode, isCount, "episode") } : {}),
+		...(has("available_until") ? { availableUntil: until === null ? null : sql`${until}::timestamptz` } : {}),
+	};
 }
 
 function isPodcast(channelMetadata: unknown, videoId: string): boolean {
@@ -98,6 +124,7 @@ export async function indexVideo(database: Database, data: VideoDocument): Promi
 			mediaSize: get(data, "media_size", 0) as number,
 			tags: get(data, "tags", []),
 			metadata,
+			...sourceDetails(data),
 		};
 		const [row] = await db
 			.insert(video)

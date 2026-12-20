@@ -83,16 +83,36 @@ const player = z.object({
 	// A one-off film is told apart only by its show's type, so an episode without show data is incomplete.
 	show: z.object({ id: z.string().regex(NATIVE_ID), title: text, coreAssetType: text, image: image.nullish() }),
 	publicationService: publicationService.nullish(),
+	// What keeps an episode from being played: an age rating shown only at night or to verified accounts, an
+	// offer limited to Germany. A missing flag is no restriction.
+	geoblocked: z.boolean().nullish(),
+	blockedByFsk: z.boolean().nullish(),
+	blockedByLoginOnly: z.boolean().nullish(),
+	loginOnlyUntil: z.string().nullish(),
+	loginOnlyAfter: z.string().nullish(),
+	maturityContentRating: z.string().nullish(),
 	mediaCollection: z
 		.object({
 			embedded: z
-				.object({ meta: z.object({ durationSeconds: z.number().nonnegative().nullish() }).nullish() })
+				.object({
+					meta: z.object({ durationSeconds: z.number().nonnegative().nullish() }).nullish(),
+					isGeoBlocked: z.boolean().nullish(),
+				})
 				.nullish(),
 		})
 		.nullish(),
 });
-export type Player = z.infer<typeof player>;
-const item = z.object({ widgets: z.array(z.unknown()).min(1) });
+/**
+ * An episode's page: its player, and the numeric content ID ARD's statistics name it by, which yt-dlp reports as
+ * the ID of what it downloaded (null when the page carries none).
+ */
+export type Player = z.infer<typeof player> & { contentId: number | null };
+const item = z.object({
+	widgets: z.array(z.unknown()).min(1),
+	tracking: z
+		.object({ atiCustomVars: z.object({ contentId: z.number().int().positive().nullish() }).nullish() })
+		.nullish(),
+});
 
 /** The query flags of one listing (a show's widget): season and variant. */
 export type ListingQuery = URLSearchParams;
@@ -177,7 +197,7 @@ export function createArdClient({
 			const parsed = player.safeParse(found.widgets[0]);
 			if (!parsed.success) throw incomplete(what);
 			if (parsed.data.id !== videoId) throw incomplete(what, `episode ${parsed.data.id}`);
-			return parsed.data;
+			return { ...parsed.data, contentId: found.tracking?.atiCustomVars?.contentId ?? null };
 		},
 		async listing(showId, query) {
 			const what = `the episodes of show ${showId}`;

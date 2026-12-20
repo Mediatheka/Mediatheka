@@ -44,6 +44,13 @@ export type DriverResult =
 			error_type: "extractor" | "download" | "request" | "invalid_cookie";
 			error: string;
 			cookie: string | null;
+			/** How a download's stream requests ended, format checks and manifests included; missing when it made none. */
+			stream_requests?: readonly {
+				kind: "stream" | "manifest";
+				format_id: string | null;
+				ok: boolean;
+				status: number | null;
+			}[];
 	  }>;
 
 export type DriverVersion = Readonly<{

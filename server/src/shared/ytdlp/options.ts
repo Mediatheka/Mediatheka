@@ -82,11 +82,17 @@ export function potProviderParams(settings: DownloadSettings): YtDlpParams {
 export function downloadParams(
 	settings: DownloadSettings,
 	cacheDir: string,
-	overrides: Readonly<{ format?: string | null }> = {},
+	overrides: Readonly<{
+		format?: string | null;
+		formatSort?: readonly string[];
+		outputName?: string;
+		fresh?: boolean;
+	}> = {},
 ): YtDlpParams {
 	const params: YtDlpParams = {
 		merge_output_format: "mp4",
-		outtmpl: `${cacheDir}/download/%(id)s.mp4`,
+		// A source whose IDs yt-dlp names otherwise gives the stored ID, which names the archived file.
+		outtmpl: `${cacheDir}/download/${overrides.outputName ?? "%(id)s"}.mp4`,
 		noprogress: true,
 		continuedl: true,
 		writethumbnail: false,
@@ -99,6 +105,12 @@ export function downloadParams(
 	if (settings.throttledratelimit) params.throttledratelimit = settings.throttledratelimit * 1000;
 	// A channel's download_format override wins (_set_overwrites).
 	if (overrides.format) params.format = overrides.format;
+	if (overrides.formatSort) params.format_sort = [...overrides.formatSort];
+	// A fixed file name can hold bytes of another attempt, which yt-dlp would resume or keep as they are.
+	if (overrides.fresh) {
+		params.continuedl = false;
+		params.overwrites = true;
+	}
 	params.check_formats = "selected";
 	return params;
 }

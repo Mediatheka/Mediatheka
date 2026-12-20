@@ -2,15 +2,33 @@ import { split } from "../lib/python.ts";
 import { type ParsedUrl, type ResolveChannel, type ResolveKind, UrlParseError, urlparse } from "../lib/url-parser.ts";
 import { ard } from "./ard/index.ts";
 import { MAX_ID_LENGTH, STORED_ID, toNativeId, toStoredId } from "./ids.ts";
-import type { Catalog, CatalogChannel, CatalogListing, CatalogVideo, ChannelListing, Source } from "./source.ts";
+import type {
+	Catalog,
+	CatalogChannel,
+	CatalogDownload,
+	CatalogListing,
+	CatalogVideo,
+	ChannelListing,
+	DownloadRefusal,
+	Source,
+} from "./source.ts";
 import { youtube } from "./youtube/index.ts";
 
 // The registry of sources and the one place that maps a stored ID to its source. A YouTube ID never holds a dot,
 // so every other source stores "<name>.<native id>": IDs of two sources cannot collide, existing YouTube rows,
 // folders and files keep their names, and an ID stays a single text key in routes such as /api/channel/{id}/.
 
-export { CatalogError } from "./source.ts";
-export type { Catalog, CatalogChannel, CatalogListing, CatalogVideo, ChannelListing, Source };
+export { CatalogError, FINAL_REFUSALS } from "./source.ts";
+export type {
+	Catalog,
+	CatalogChannel,
+	CatalogDownload,
+	CatalogListing,
+	CatalogVideo,
+	ChannelListing,
+	DownloadRefusal,
+	Source,
+};
 export { ard, MAX_ID_LENGTH, toNativeId, youtube };
 
 const NAME = /^[a-z][a-z0-9]{0,31}$/;
@@ -120,6 +138,30 @@ export async function subscriptionRefusalOf(word: string): Promise<string | null
 /** The names of the sources the downloader fetches videos of. */
 export function downloadingSources(): string[] {
 	return [...sources.values()].filter((source) => source.downloads).map((source) => source.name);
+}
+
+/** Whether yt-dlp's requests for this ID carry the YouTube session (cookies, PO token, bot check). */
+export function ytdlpSessionOf(id: string): boolean {
+	return sourceOfId(id)?.ytdlpSession ?? false;
+}
+
+/** Whether SponsorBlock may be asked about this video: only the IDs of a source it knows ever reach it. */
+export function sponsorBlockKnows(videoId: string): boolean {
+	return sourceOfId(videoId)?.sponsorBlock ?? false;
+}
+
+/** What yt-dlp downloads a video from. */
+export function downloadTargetOf(videoId: string): string {
+	const source = requireSource(videoId);
+	return source.downloadTarget ? source.downloadTarget(videoId) : source.videoUrl(videoId);
+}
+
+/**
+ * The sources whose videos yt-dlp describes in the archive's IDs, which are all without a catalog: yt-dlp's
+ * answer about another source's video names it by another ID, so checks that compare it say nothing.
+ */
+export function ytdlpDescribedSources(): string[] {
+	return [...sources.values()].filter((source) => !source.catalog).map((source) => source.name);
 }
 
 /** The origins artwork of this ID's source may come from, or null when the source does not limit them. */

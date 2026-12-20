@@ -341,7 +341,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		);
 		const rows = await deps.database.rows(sql`
 			SELECT id, channel_id, metadata ->> 'variant' AS variant FROM download WHERE id IN (${ids})
-			UNION ALL SELECT id, channel_id, metadata ->> 'variant' AS variant FROM video WHERE id IN (${ids})
+			UNION ALL SELECT id, channel_id, variant FROM video WHERE id IN (${ids})
 		`);
 		for (const row of rows) {
 			const listed = known.find((video) => video.id === row.id) as CatalogVideo;

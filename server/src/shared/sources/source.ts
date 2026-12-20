@@ -50,7 +50,58 @@ export type Catalog = Readonly<{
 	video(videoId: string, listed?: CatalogVideo): Promise<CatalogVideo>;
 	/** Whether the service knows a stored ID as a channel or a video, for IDs whose shape does not say. */
 	kindOf(id: string): Promise<"channel" | "video">;
+	/**
+	 * A queued video right before its download: as its page describes it now, checked against the queue row
+	 * (queued), or the reason it cannot be downloaded. A source whose catalog lacks it does not download through it.
+	 */
+	download?(videoId: string, queued: CatalogVideo): Promise<CatalogDownload | DownloadRefusal>;
 }>;
+
+/**
+ * Why a video cannot be downloaded, in the words of its source: a readable message and a fixed reason. It is no
+ * outage of the source, so it never stops a download run nor makes it retry; expired and geo-blocked videos are
+ * not retried automatically at all, an age-restricted one with the daily retries of any failed download.
+ */
+export type DownloadRefusal = Readonly<{
+	refused: "expired" | "geo_blocked" | "age_restricted";
+	message: string;
+}>;
+
+/** The final download refusals: they do not change by waiting, so no automatic retry asks again. */
+export const FINAL_REFUSALS: readonly DownloadRefusal["refused"][] = ["expired", "geo_blocked"];
+
+/** A catalog's video ready to be downloaded through yt-dlp, whose answers the catalog reads in its own terms. */
+export type CatalogDownload = Readonly<{
+	/** The video as its page describes it now; it names the file and is the archive's metadata of it. */
+	video: CatalogVideo;
+	/** yt-dlp's format selection for it, from the configured format and sort (null where none is set). */
+	format(format: string | null, sort: readonly string[] | null): { format: string; sort: string[] };
+	/**
+	 * yt-dlp's info of the download in the archive's terms: the file's formats, chapters and subtitles from yt-dlp,
+	 * the identity and metadata from the catalog. Throws when yt-dlp downloaded another video than this one.
+	 */
+	archiveInfo(info: Readonly<Record<string, unknown>>): Record<string, unknown>;
+	/** The refusal a failed yt-dlp download of it means, or null for an ordinary failure. */
+	refusalOf(failure: DownloadFailure): DownloadRefusal | null;
+}>;
+
+/**
+ * How one stream request of a download ended: a format's download or check ("stream", its format ID) or the fetch of
+ * an HLS manifest ("manifest", no format yet), whether it succeeded and its HTTP status (null for none or unknown).
+ */
+export type StreamRequest = Readonly<{
+	kind: "stream" | "manifest";
+	formatId: string | null;
+	ok: boolean;
+	status: number | null;
+}>;
+
+/**
+ * A failed yt-dlp download: its final message and how every stream request on the way ended, the format checks and
+ * manifests included. The streams tell refused streams from a refused page, which the message alone cannot: after
+ * failed format checks it only says that no format is available, after refused manifests that none was found.
+ */
+export type DownloadFailure = Readonly<{ message: string; streams: readonly StreamRequest[] }>;
 
 /** The channel listings a subscription scan reads, which are also the video types they yield. */
 export type ChannelListing = "videos" | "streams" | "shorts";
@@ -69,6 +120,15 @@ export type Source = Readonly<{
 	parseLink(word: string, link: Split, resolveChannel: ResolveChannel, resolveKind?: ResolveKind): Promise<ParsedUrl>;
 	/** Whether the downloader can fetch this source's videos; queue rows of a source without it wait in the queue. */
 	downloads: boolean;
+	/**
+	 * Whether yt-dlp's requests for this source carry the YouTube session: the stored cookies (and their write-back),
+	 * the PO token provider and the bot check. Without it they carry none of it.
+	 */
+	ytdlpSession?: boolean;
+	/** Whether SponsorBlock knows this source's videos; an ID of a source without it is never sent there. */
+	sponsorBlock?: boolean;
+	/** What yt-dlp downloads a video from; its page (videoUrl) without it. */
+	downloadTarget?(videoId: string): string;
 	/** The HTTPS origins the source's artwork comes from; artwork elsewhere is not fetched. Without it, any. */
 	artworkOrigins?: readonly string[];
 	/** Whether a stored ID has the shape of this source's channel or video IDs. */

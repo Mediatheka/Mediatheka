@@ -1,3 +1,4 @@
+import { sponsorBlockKnows } from "../../shared/sources/index.ts";
 import type { SponsorBlock, SponsorBlockSegment } from "./schema.ts";
 
 // Live SponsorBlock segments for the player (video/src/sponsorblock.py). Nothing is stored in the
@@ -79,6 +80,8 @@ export function createSponsorBlockLookup({
 	const cache = new Map<string, { value: SponsorBlock; expires: number }>();
 	const userAgent = `Mediatheka/${version}`;
 	return async (videoId) => {
+		// Only the IDs of a source SponsorBlock knows (YouTube's) are ever sent to it.
+		if (!sponsorBlockKnows(videoId)) return null;
 		const cached = cache.get(videoId);
 		if (cached && cached.expires > now()) return cached.value;
 		cache.delete(videoId);

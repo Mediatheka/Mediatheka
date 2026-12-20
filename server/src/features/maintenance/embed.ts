@@ -15,7 +15,7 @@ import { isChannelId, isVideoId } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import { type ChannelData, saveChannel, storedChannel } from "../channels/index-channel.ts";
 import { createSubtitles, type SubtitleSettings, type Track } from "../downloads/subtitles.ts";
-import { indexVideo, type VideoDocument } from "../videos/index.ts";
+import { indexVideo, SOURCE_DETAILS, type VideoDocument } from "../videos/index.ts";
 import { EmbedError } from "./embed-error.ts";
 import { channelFromEmbed, videoFromEmbed } from "./serializers.ts";
 
@@ -296,6 +296,12 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 			vid_thumb_url: "",
 			vid_type: block.video_type ?? null,
 		};
+		// A source with a catalog wrote its details after the version 1 keys.
+		for (const key of SOURCE_DETAILS) {
+			if (!Object.hasOwn(block, key)) continue;
+			const value = block[key];
+			doc[key] = key === "available_until" && value !== null && value !== undefined ? isoEpoch(value) : value;
+		}
 		Object.assign(doc, await archiveMedia(deps, filePath));
 		return doc as EmbeddedVideo;
 	}
@@ -377,7 +383,11 @@ function indexableVideo(video: EmbeddedVideo, channel: ChannelData): EmbeddedVid
 	}
 	data.vid_thumb_url = "";
 	data.player = { duration: player.duration ?? null, duration_str: player.duration_str ?? null, watched: false };
-	return { ...videoFromEmbed(data as Record<string, Json>), channel } as EmbeddedVideo;
+	// VideoSerializer knows no source details; indexVideo checks them as it stores them.
+	const details = Object.fromEntries(
+		SOURCE_DETAILS.filter((key) => Object.hasOwn(video, key)).map((key) => [key, video[key]]),
+	);
+	return { ...videoFromEmbed(data as Record<string, Json>), ...details, channel } as EmbeddedVideo;
 }
 
 /** The serializers' representation as the model stores it: Django coerces the string refresh stamps to integers. */

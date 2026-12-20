@@ -15,6 +15,7 @@ import { basename, dirname, extname, join, resolve } from "node:path";
 import { sql } from "drizzle-orm";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { type Json, pyStr } from "../../shared/lib/drf-fields.ts";
+import { long2short, short2long } from "../../shared/lib/iso639.ts";
 import { compareStr } from "../../shared/lib/python.ts";
 import { rgbJpeg } from "../../shared/media-tools/image.ts";
 import { runTool, ToolError } from "../../shared/media-tools/process.ts";
@@ -36,7 +37,6 @@ import {
 	validateImportDestination,
 } from "./embed.ts";
 import { EmbedError } from "./embed-error.ts";
-import { long2short, short2long } from "./iso639.ts";
 import { videoFromMetadata } from "./youtube.ts";
 
 // django:appsettings/src/manual.py: files dropped into <cache>/import are grouped by name, identified (ID in the

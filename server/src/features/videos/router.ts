@@ -6,7 +6,7 @@ import { readBody } from "../../shared/lib/request-body.ts";
 import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
-import { idPattern } from "../../shared/sources/index.ts";
+import { idPattern, sponsorBlockKnows } from "../../shared/sources/index.ts";
 import { pageSizeOf } from "../channels/index.ts";
 import { getSettings } from "../settings/index.ts";
 import { type ErrorBody, parseListQuery, parseProgressBody, parseWatchedBody, type VideoList } from "./schema.ts";
@@ -146,7 +146,8 @@ export function videosRouter({
 					if (!isRecord(downloads)) throw new Error("app_settings has no downloads section");
 					enabled = downloads.integrate_sponsorblock;
 				}
-				if (!truthy(enabled)) return c.body(null, 204, NEVER_CACHE);
+				// SponsorBlock is asked only about videos of a source it knows; another source's ID never leaves here.
+				if (!truthy(enabled) || !sponsorBlockKnows(videoId)) return c.body(null, 204, NEVER_CACHE);
 				const result = await sponsorBlock(videoId);
 				return result ? c.json(result, 200, NEVER_CACHE) : c.body(null, 204, NEVER_CACHE);
 			})

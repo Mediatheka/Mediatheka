@@ -4,6 +4,7 @@ import { sql } from "drizzle-orm";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { compareStr } from "../../shared/lib/python.ts";
+import { catalogOf } from "../../shared/sources/index.ts";
 import { deleteDownload } from "../downloads/service.ts";
 import { type SubtitleSettings, sidecarLanguage, type Track } from "../downloads/subtitles.ts";
 import { indexVideo } from "../videos/index.ts";
@@ -215,6 +216,9 @@ export function createScanner(
 			await cleanup(videoId);
 			return [];
 		}
+		// yt-dlp names another source's videos by IDs of its own, and its catalog describes no file: only the
+		// embedded block restores such a video.
+		if (catalogOf(videoId)) return [reason];
 		try {
 			await indexFromYoutube(reader, videoId, channelId, files);
 		} catch (error) {

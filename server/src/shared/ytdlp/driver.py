@@ -70,6 +70,79 @@ def progress_hook(status):
 	emit(event)
 
 
+def stream_status(error):
+	"""The HTTP status a failed stream request ended with, None for another failure."""
+	seen = set()
+	while error is not None and id(error) not in seen:
+		seen.add(id(error))
+		status = getattr(error, "status", None)
+		if isinstance(status, int):
+			return status
+		following = error.__cause__ or error.__context__
+		exc_info = getattr(error, "exc_info", None)
+		if following is None and exc_info and len(exc_info) > 1:
+			following = exc_info[1]
+		error = following
+	return None
+
+
+def recording_downloader(yt_dlp, stream_requests):
+	"""A YoutubeDL that notes how every stream request ended, the format checks and HLS manifests included.
+
+	With check_formats yt-dlp drops a format whose check failed without saying why, and its final error only
+	says that no format is available; a manifest an extractor could not fetch leaves only "No video formats
+	found". The notes keep what each request answered, the successful ones too, so a caller can tell streams
+	that were all refused from streams of which some were reachable.
+	"""
+	from yt_dlp.extractor.common import InfoExtractor
+
+	def note(kind, format_id, ok, status):
+		stream_requests.append({"kind": kind, "format_id": format_id, "ok": ok, "status": status})
+
+	class Recording(yt_dlp.YoutubeDL):
+		manifest = False
+
+		def urlopen(self, req):
+			if not self.manifest:
+				return super().urlopen(req)
+			try:
+				response = super().urlopen(req)
+			except Exception as err:
+				note("manifest", None, False, stream_status(err))
+				raise
+			note("manifest", None, True, getattr(response, "status", None))
+			return response
+
+		def dl(self, name, info, subtitle=False, test=False):
+			if subtitle:
+				return super().dl(name, info, subtitle=subtitle, test=test)
+			format_id = str(info.get("format_id"))
+			try:
+				result = super().dl(name, info, subtitle=subtitle, test=test)
+			except Exception as err:
+				note("stream", format_id, False, stream_status(err))
+				raise
+			ok = not (isinstance(result, tuple) and not result[0])
+			note("stream", format_id, ok, None)
+			return result
+
+	extract_m3u8 = InfoExtractor._extract_m3u8_formats_and_subtitles
+
+	# Marks the requests of a manifest fetch only; what the extractor does with the answer stays unchanged.
+	def recorded_m3u8(extractor, *args, **kwargs):
+		downloader = extractor._downloader
+		if not isinstance(downloader, Recording) or downloader.manifest:
+			return extract_m3u8(extractor, *args, **kwargs)
+		downloader.manifest = True
+		try:
+			return extract_m3u8(extractor, *args, **kwargs)
+		finally:
+			downloader.manifest = False
+
+	InfoExtractor._extract_m3u8_formats_and_subtitles = recorded_m3u8
+	return Recording
+
+
 def jar_text(cookie_io):
 	if cookie_io is None:
 		return None
@@ -89,11 +162,17 @@ def run(request):
 		cookie_io = io.StringIO(request["cookie"])
 		params["cookiefile"] = cookie_io
 	action = request["action"]
+	stream_requests = []
+	downloader = yt_dlp.YoutubeDL
 	if action == "download":
 		params["progress_hooks"] = [progress_hook]
+		downloader = recording_downloader(yt_dlp, stream_requests)
 
 	def failure(kind, error):
-		return {"event": "result", "ok": False, "error_type": kind, "error": str(error), "cookie": jar_text(cookie_io)}
+		result = {"event": "result", "ok": False, "error_type": kind, "error": str(error), "cookie": jar_text(cookie_io)}
+		if stream_requests:
+			result["stream_requests"] = stream_requests
+		return result
 
 	if action == "fetch_text":
 		try:
@@ -106,7 +185,7 @@ def run(request):
 
 	# Cookie loaders can print malformed lines containing secrets.
 	with redirect_stderr(io.StringIO()):
-		ydl = yt_dlp.YoutubeDL(params)
+		ydl = downloader(params)
 		if action == "extract" and cookie_io is not None:
 			try:
 				_ = ydl.cookiejar

@@ -52,6 +52,10 @@ export const youtube = {
 	recognises: isYoutubeHost,
 	parseLink: parseYoutubeLink,
 	downloads: true,
+	ytdlpSession: true,
+	sponsorBlock: true,
+	// yt-dlp takes a bare YouTube ID as the video.
+	downloadTarget: (videoId) => videoId,
 	isChannelId: (id) => CHANNEL_ID.test(id),
 	isVideoId: (id) => VIDEO_ID.test(id),
 	channelUrl: (channelId, listing) => `${BASE}channel/${channelId}${listing ? `/${listing}` : ""}`,

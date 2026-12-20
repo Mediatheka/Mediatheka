@@ -1,7 +1,7 @@
 import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Executor } from "../../shared/db/client.ts";
-import { downloadingSources } from "../../shared/sources/index.ts";
+import { downloadingSources, FINAL_REFUSALS } from "../../shared/sources/index.ts";
 
 // Download runs own their videos. A run takes on the pending videos it will work on when it starts and keeps
 // them in task_run_video until it ends; it works on nothing else, so a video added meanwhile waits for the next run.
@@ -17,9 +17,17 @@ const UNFINISHED = sql`('PENDING', 'RETRY', 'STARTED')`;
 /** What a download run works on: only automatic-start videos, or only what a failed run left (its retry). */
 export type RunMode = { autoOnly: boolean; retryOf?: string | null };
 
-/** A failure a full run retries now: never retried daily yet, or due within the retry period. */
+/**
+ * A failure a full run retries now: never retried daily yet, or due within the retry period. A source's final
+ * refusal (an expired or geo-blocked video) waits for a retry by hand.
+ */
 export function dueRetry(now: number): SQL {
-	return sql`metadata ? 'message' AND (NOT (metadata ? 'first_failed_at') OR (
+	const final = sql.join(
+		FINAL_REFUSALS.map((reason) => sql`${reason}`),
+		sql`, `,
+	);
+	return sql`metadata ? 'message' AND coalesce(metadata ->> 'failure_reason', '') NOT IN (${final})
+		AND (NOT (metadata ? 'first_failed_at') OR (
 		metadata -> 'first_failed_at' > ${String(now - RETRY_PERIOD_SECONDS)}::jsonb
 		AND metadata -> 'last_failed_at' <= ${String(now - RETRY_GAP_SECONDS)}::jsonb))`;
 }
@@ -94,6 +102,7 @@ export async function claimRunVideos(
 	if (mode.retryOf && claimed.length > 0) {
 		await executor.rows(sql`
 			UPDATE download SET metadata = metadata - 'message' - 'retry_task_id' - 'first_failed_at' - 'last_failed_at'
+				- 'failure_reason'
 			WHERE ${ownedBy(taskId)}
 		`);
 	}

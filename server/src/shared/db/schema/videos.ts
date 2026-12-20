@@ -42,6 +42,13 @@ export const video = pgTable(
 			.references(() => channel.id, { onDelete: "restrict" }),
 		availabilityCheckedAt: timestamp("availability_checked_at", { withTimezone: true }),
 		podcast: boolean("podcast").notNull(),
+		// What a source with a catalog says of a video beyond YouTube's fields, final at download as the rest: which
+		// variant it is (ARD's standard, audio description, original version, sign language), its season and episode,
+		// and until when the source offers it. Null where the source says nothing.
+		variant: varchar("variant", { length: 32 }),
+		season: integer("season"),
+		episode: integer("episode"),
+		availableUntil: timestamp("available_until", { withTimezone: true }),
 	},
 	(t) => [
 		safeInteger("video", t.lastRefresh),

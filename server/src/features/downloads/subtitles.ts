@@ -5,6 +5,7 @@ import { sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { length } from "../../shared/lib/python.ts";
 import { pyRound } from "../../shared/media-tools/image.ts";
+import { ytdlpSessionOf } from "../../shared/sources/index.ts";
 import { YtDlpAbortError } from "../../shared/ytdlp/errors.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { publishNew } from "./archive.ts";
@@ -376,9 +377,12 @@ export function createSubtitles(deps: SubtitleDeps) {
 	}
 
 	/** _fetch_subtitle: parsed cues and their sidecar text from one request. */
-	async function fetchSubtitle(track: Track): Promise<[SubtitleParser, string] | null> {
+	async function fetchSubtitle(video: SubtitleVideo, track: Track): Promise<[SubtitleParser, string] | null> {
 		try {
-			const response = await deps.ytdlp.fetchText(String(track.url));
+			// Another source's subtitles are fetched without YouTube's cookies.
+			const response = ytdlpSessionOf(video.youtubeId)
+				? await deps.ytdlp.fetchText(String(track.url))
+				: await deps.ytdlp.fetchText(String(track.url), { anonymous: true });
 			if (!response.ok || !response.value) return null;
 			if (track.ext === "vtt") {
 				const parser = SubtitleParser.fromVtt(response.value, track.lang, track.source);
@@ -396,7 +400,7 @@ export function createSubtitles(deps: SubtitleDeps) {
 	async function fetchTrack(video: SubtitleVideo, track: Track) {
 		if (track.url) {
 			for (let attempt = 0; attempt < 2; attempt += 1) {
-				const result = await fetchSubtitle(track);
+				const result = await fetchSubtitle(video, track);
 				await deps.randSleep();
 				if (result) return result;
 			}

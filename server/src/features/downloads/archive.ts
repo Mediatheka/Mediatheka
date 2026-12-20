@@ -10,6 +10,7 @@ import {
 } from "../../shared/media-tools/archive-tags.ts";
 import { type ImageTools, imageInfo, rgbJpeg } from "../../shared/media-tools/image.ts";
 import { videoUrl } from "../../shared/sources/index.ts";
+import { SOURCE_DETAILS } from "../videos/index.ts";
 
 // django:video/src/archive_metadata.py: the static, versioned metadata written into an archive MP4 once at
 // download, staged beside the input so a failure leaves it intact, then published by one atomic rename.
@@ -76,6 +77,11 @@ export type ArchiveVideo = {
 	category?: unknown;
 	vid_type: string;
 	channel: { channel_id: string; channel_name: string };
+	/** The details of a source with a catalog (SOURCE_DETAILS); a YouTube video has none. */
+	variant?: unknown;
+	season?: unknown;
+	episode?: unknown;
+	available_until?: unknown;
 };
 
 function stringOr(value: unknown): string | null {
@@ -110,6 +116,21 @@ export function archiveBlock(video: ArchiveVideo, source: Record<string, unknown
 		downloaded_at: isoDatetime(video.date_downloaded),
 		format_id: source.format_id ?? null,
 		yt_dlp_version: ytdlpVersion,
+		...sourceDetails(video),
+	};
+}
+
+/**
+ * The source's details after the version 1 keys, only for a video that has them, so a YouTube block stays as it
+ * was; a rescan restores them from here. available_until is a UTC instant like the other times.
+ */
+function sourceDetails(video: ArchiveVideo): Record<string, unknown> {
+	if (!SOURCE_DETAILS.some((key) => Object.hasOwn(video, key))) return {};
+	return {
+		variant: video.variant ?? null,
+		season: video.season ?? null,
+		episode: video.episode ?? null,
+		available_until: isoDatetime(video.available_until ?? null),
 	};
 }
 

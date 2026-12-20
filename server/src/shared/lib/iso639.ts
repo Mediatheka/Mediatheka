@@ -1,5 +1,6 @@
 // yt_dlp.utils.ISO639Utils (yt-dlp 2026.08.19): ISO 639-1 codes and their ISO 639-2/T counterparts, which manual
-// import uses to tell language suffixes from other secondary extensions and to name extracted subtitles.
+// import uses to tell language suffixes from other secondary extensions and to name extracted subtitles, and ARD
+// downloads use to name their subtitles with the codes YouTube's carry.
 
 const LANG_MAP: Readonly<Record<string, string>> = {
 	aa: "aar",

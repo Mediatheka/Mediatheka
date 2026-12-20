@@ -898,7 +898,7 @@ describe("indexing ARD links", () => {
 		).rejects.toThrow("failed to mark video as watched");
 	});
 
-	it("keeps queue rows of a source the downloader cannot fetch out of every download run", async () => {
+	it("puts ARD queue rows into download runs alongside YouTube's", async () => {
 		expect(await add(HELLS, { autoStart: true })).toBe(1);
 		await database.db.insert(download).values({
 			id: "jNQXAC9IVRw",
@@ -910,7 +910,7 @@ describe("indexing ARD links", () => {
 			metadata: { channel_name: "jawed", channel_indexed: false, duration: "0:19", auto_start: true },
 		});
 		const now = Math.trunc(Date.now() / 1000);
-		expect((await runVideoCounts(database, now)).scheduled).toBe(1);
+		expect((await runVideoCounts(database, now)).scheduled).toBe(2);
 		for (const autoOnly of [true, false]) {
 			await database.rows(sql`DELETE FROM task_run_video`);
 			await database.rows(sql`DELETE FROM task_run`);
@@ -919,11 +919,11 @@ describe("indexing ARD links", () => {
 				VALUES ('run', 'download_pending', 'STARTED', 0, ${JSON.stringify({ auto_only: autoOnly })}::jsonb)
 			`);
 			await claimRunVideos(database, "run", { autoOnly }, { now, resumed: false });
-			expect(await database.rows(sql`SELECT task_id, video_id FROM task_run_video`)).toEqual([
+			expect(await database.rows(sql`SELECT task_id, video_id FROM task_run_video ORDER BY video_id`)).toEqual([
+				{ task_id: "run", video_id: ard_(HELLS_ID) },
 				{ task_id: "run", video_id: "jNQXAC9IVRw" },
 			]);
 		}
-		// The ARD row stays where it is.
 		expect(await queued()).toMatchObject([
 			{ id: ard_(HELLS_ID), metadata: expect.objectContaining({ auto_start: true }) },
 			{ id: "jNQXAC9IVRw" },

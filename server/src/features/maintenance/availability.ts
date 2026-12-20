@@ -2,7 +2,7 @@ import { type SQL, sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
-import { videoUrl } from "../../shared/sources/index.ts";
+import { videoUrl, ytdlpDescribedSources } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { getSettings } from "../settings/index.ts";
 import { randSleep } from "../subscriptions/scan.ts";
@@ -49,11 +49,20 @@ export async function checkAvailability(deps: AvailabilityDeps, task?: JobContex
 	}
 	const now = deps.now ?? (() => new Date());
 	const cutoff = new Date(now().getTime() - RECHECK_DAYS * 24 * 60 * 60 * 1000).toISOString();
-	const [counted] = await deps.database.rows(sql`SELECT count(*)::int AS n FROM video WHERE active`);
+	// yt-dlp's answer about a video of a source with a catalog names it by another ID and proves nothing: such
+	// videos are neither checked nor counted, so they never take a place in a batch nor lose theirs.
+	const described = ytdlpDescribedSources();
+	const ofChecked = described.length
+		? sql`source IN (${sql.join(
+				described.map((name) => sql`${name}`),
+				sql`, `,
+			)})`
+		: sql`FALSE`;
+	const [counted] = await deps.database.rows(sql`SELECT count(*)::int AS n FROM video WHERE active AND ${ofChecked}`);
 	const dueVideos = async (active: boolean, due: SQL, limit: number) => {
 		const rows = await deps.database.rows(sql`
 			SELECT id, availability_checked_at::text AS checked_at FROM video
-			WHERE active = ${active} AND (availability_checked_at IS NULL OR ${due})
+			WHERE active = ${active} AND ${ofChecked} AND (availability_checked_at IS NULL OR ${due})
 			ORDER BY availability_checked_at ASC NULLS FIRST, id LIMIT ${limit}
 		`);
 		return z.array(dueRow).parse(rows);

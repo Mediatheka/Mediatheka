@@ -71,6 +71,20 @@ afterEach(async () => {
 	await database.close();
 });
 
+describe("videos of a source with a catalog", () => {
+	it("are neither checked through yt-dlp nor counted into the batch", async () => {
+		const show = "ard.Y3JpZDovL25kci5kZS8xMDIz";
+		const episode = "ard.Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc";
+		await addChannel(database, show);
+		await addVideo(database, episode, { channelId: show });
+		await checkAvailability(deps(fails(`ERROR: [youtube] ${VID}: Private video`)));
+		expect(lookups).toEqual([VID]);
+		const ard = await row(episode);
+		expect([ard.active, ard.availabilityCheckedAt]).toEqual([true, null]);
+		expect((await row(VID)).active).toBe(false);
+	});
+});
+
 describe("availability needs an explicit reason", () => {
 	it.each([
 		["Private video. Sign in if you've been granted access", false],

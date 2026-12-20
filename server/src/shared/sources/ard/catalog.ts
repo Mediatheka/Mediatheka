@@ -3,6 +3,7 @@ import { onOrigins } from "../../lib/pinned-fetch.ts";
 import { StoredIdError, toNativeId, toStoredId } from "../ids.ts";
 import { type Catalog, type CatalogChannel, CatalogError, type CatalogVideo } from "../source.ts";
 import { type ArdClient, type Grouping, ORIGIN, type Player, type PublicationService, type Teaser } from "./client.ts";
+import { ardDownload, expired, refusalOfPage } from "./download.ts";
 
 // ARD's shows, broadcasters and episodes in the archive's terms. A show is a channel. A one-off film (a show of type
 // SINGLE) is filed under its broadcaster instead: one channel per publication service, named after it, so the film's
@@ -242,7 +243,7 @@ function ownerOf(found: Player, what: string): CatalogChannel {
 	return { channel_id: stored(found.show.id, what), channel_name: found.show.title };
 }
 
-export function createArdCatalog(client: ArdClient): Catalog {
+export function createArdCatalog(client: ArdClient, now: () => number = Date.now): Catalog {
 	function listedVideo(teaser: Teaser, query: URLSearchParams, show: Grouping, owner: CatalogChannel): CatalogVideo {
 		const what = `episode ${teaser.id} of show ${show.id}`;
 		const id = stored(teaser.id, what);
@@ -301,6 +302,53 @@ export function createArdCatalog(client: ArdClient): Catalog {
 		}
 	}
 
+	/** An episode as its page (found) describes it, checked against what a listing or the queue said of it. */
+	function describe(found: Player, listed?: CatalogVideo): CatalogVideo {
+		const what = `episode ${found.id}`;
+		const owner = ownerOf(found, what);
+		if (listed && listed.channel.channel_id !== owner.channel_id) {
+			throw conflict(what, `lists the episode under ${listed.channel.channel_id}, its page under ${owner.channel_id}`);
+		}
+		const own = variantOf(found.id, found.title, what) ?? "standard";
+		if (listed && listed.metadata.variant !== own) {
+			throw conflict(what, `lists the episode as ${listed.metadata.variant}, its page as ${own}`);
+		}
+		const numbers = numbersOfTitle(found.title);
+		for (const key of ["season", "episode"] as const) {
+			const fromList = listed?.metadata[key] ?? null;
+			if (fromList !== null && numbers[key] !== null && fromList !== numbers[key]) {
+				throw conflict(what, `lists the episode as ${key} ${fromList}, its page as ${key} ${numbers[key]}`);
+			}
+		}
+		// The page wins where it says something, null included; where it is silent the listing's value stays.
+		const timestamp =
+			found.broadcastedOn === undefined
+				? ((listed?.info.timestamp as number | undefined) ?? null)
+				: epochSeconds(found.broadcastedOn, what);
+		const availableUntil =
+			found.availableTo === undefined
+				? (listed?.metadata.available_until ?? null)
+				: epochSeconds(found.availableTo, what);
+		return video(
+			stored(found.id, what),
+			{
+				title: found.title,
+				timestamp,
+				duration:
+					found.mediaCollection?.embedded?.meta?.durationSeconds ?? (listed?.info.duration as number | undefined),
+				thumbnail: imageUrl(found.image),
+			},
+			{
+				description: found.synopsis ?? null,
+				season: numbers.season ?? listed?.metadata.season ?? null,
+				episode: numbers.episode ?? listed?.metadata.episode ?? null,
+				variant: own,
+				available_until: availableUntil,
+			},
+			listed?.channel ?? owner,
+		);
+	}
+
 	return {
 		async channel(channelId) {
 			const nativeId = toNativeId(channelId);
@@ -350,54 +398,36 @@ export function createArdCatalog(client: ArdClient): Catalog {
 
 		async video(videoId, listed) {
 			const nativeId = toNativeId(videoId);
-			const what = `episode ${nativeId}`;
 			refuseBroadcaster(nativeId);
-			const found: Player = await client.item(nativeId);
-			const owner = ownerOf(found, what);
-			if (listed && listed.channel.channel_id !== owner.channel_id) {
-				throw conflict(
-					what,
-					`lists the episode under ${listed.channel.channel_id}, its page under ${owner.channel_id}`,
-				);
+			return describe(await client.item(nativeId), listed);
+		},
+
+		async download(videoId, queued) {
+			const nativeId = toNativeId(videoId);
+			refuseBroadcaster(nativeId);
+			let found: Player;
+			try {
+				found = await client.item(nativeId);
+			} catch (error) {
+				// The page of an episode that left the Mediathek answers 404.
+				if (error instanceof CatalogError && error.reason === "unavailable") return expired(videoId);
+				throw error;
 			}
-			const own = variantOf(found.id, found.title, what) ?? "standard";
-			if (listed && listed.metadata.variant !== own) {
-				throw conflict(what, `lists the episode as ${listed.metadata.variant}, its page as ${own}`);
+			const refusal = refusalOfPage(found, now());
+			if (refusal) return refusal;
+			// Without it nothing proves that yt-dlp downloaded this episode.
+			if (found.contentId === null) {
+				throw new CatalogError(`ARD Mediathek sent no content ID for episode ${nativeId}`, "incomplete");
 			}
-			const numbers = numbersOfTitle(found.title);
-			for (const key of ["season", "episode"] as const) {
-				const fromList = listed?.metadata[key] ?? null;
-				if (fromList !== null && numbers[key] !== null && fromList !== numbers[key]) {
-					throw conflict(what, `lists the episode as ${key} ${fromList}, its page as ${key} ${numbers[key]}`);
-				}
-			}
-			// The page wins where it says something, null included; where it is silent the listing's value stays.
-			const timestamp =
-				found.broadcastedOn === undefined
-					? ((listed?.info.timestamp as number | undefined) ?? null)
-					: epochSeconds(found.broadcastedOn, what);
-			const availableUntil =
-				found.availableTo === undefined
-					? (listed?.metadata.available_until ?? null)
-					: epochSeconds(found.availableTo, what);
-			return video(
-				stored(found.id, what),
-				{
-					title: found.title,
-					timestamp,
-					duration:
-						found.mediaCollection?.embedded?.meta?.durationSeconds ?? (listed?.info.duration as number | undefined),
-					thumbnail: imageUrl(found.image),
-				},
-				{
-					description: found.synopsis ?? null,
-					season: numbers.season ?? listed?.metadata.season ?? null,
-					episode: numbers.episode ?? listed?.metadata.episode ?? null,
-					variant: own,
-					available_until: availableUntil,
-				},
-				listed?.channel ?? owner,
-			);
+			const described = describe(found, queued);
+			// What the page leaves out now the queue row still knows; yt-dlp is never asked for it.
+			const timestamp = described.info.timestamp ?? queued.info.timestamp;
+			const description = described.metadata.description || queued.metadata.description || null;
+			return ardDownload(videoId, found, {
+				...described,
+				info: { ...described.info, ...(timestamp === undefined || timestamp === null ? {} : { timestamp }) },
+				metadata: { ...described.metadata, description },
+			});
 		},
 
 		async kindOf(id) {

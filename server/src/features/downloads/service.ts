@@ -5,7 +5,7 @@ import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
-import { requireSameSource, sourceName } from "../../shared/sources/index.ts";
+import { type DownloadRefusal, requireSameSource, sourceName } from "../../shared/sources/index.ts";
 import { releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
@@ -218,7 +218,9 @@ export async function ignoredSummary(executor: Executor, channelId?: string, sea
 
 /** clear_failure: forget a failed download; a retry by hand starts over. */
 function clearFailure(metadata: Record<string, Json>): void {
-	for (const key of ["message", "retry_task_id", "first_failed_at", "last_failed_at"]) delete metadata[key];
+	for (const key of ["message", "retry_task_id", "first_failed_at", "last_failed_at", "failure_reason"]) {
+		delete metadata[key];
+	}
 }
 
 /** The new status and metadata of a row after a status change by hand (update_status, update_bulk). */
@@ -298,15 +300,22 @@ export async function recordDownloadFailure(
 	executor: Executor,
 	videoId: string,
 	message: string,
-	{ taskId = null, now = Math.trunc(Date.now() / 1000) }: { taskId?: string | null; now?: number } = {},
+	{
+		taskId = null,
+		now = Math.trunc(Date.now() / 1000),
+		reason = null,
+	}: { taskId?: string | null; now?: number; reason?: DownloadRefusal["refused"] | null } = {},
 ): Promise<void> {
+	// failure_reason: the refusal of the video's source, kept until the next failure or a reset by hand.
 	await executor.rows(sql`
-		UPDATE download SET metadata = (metadata - 'retry_task_id')
+		UPDATE download SET metadata = (metadata - 'retry_task_id' - 'failure_reason')
 			|| jsonb_build_object('message', ${message}::text,
 				'first_failed_at', coalesce(metadata -> 'first_failed_at', to_jsonb(${now}::bigint)),
 				'last_failed_at', ${now}::bigint)
 			|| CASE WHEN ${taskId}::text IS NULL THEN '{}'::jsonb
 				ELSE jsonb_build_object('retry_task_id', ${taskId}::text) END
+			|| CASE WHEN ${reason}::text IS NULL THEN '{}'::jsonb
+				ELSE jsonb_build_object('failure_reason', ${reason}::text) END
 		WHERE id = ${videoId} AND status = 'pending'
 	`);
 }

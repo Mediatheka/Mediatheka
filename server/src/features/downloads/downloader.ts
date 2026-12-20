@@ -1,4 +1,4 @@
-import { stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import { join } from "node:path";
 import { type SQL, sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
@@ -9,10 +9,18 @@ import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
 import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import {
+	type Catalog,
+	type CatalogDownload,
+	CatalogError,
+	type CatalogVideo,
+	catalogOf,
+	type DownloadRefusal,
+} from "../../shared/sources/index.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import { YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
-import { indexVideo } from "../videos/index.ts";
+import { indexVideo, SOURCE_DETAILS } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
 import { globalTitleFilter } from "./global-filter.ts";
 import { claimRunVideos, downloadable, dueRetry, finishRunVideo, ownedBy } from "./runs.ts";
@@ -31,6 +39,9 @@ import type { VideoThumbs } from "./thumbnails.ts";
 // django:download/src/yt_dlp_handler.py VideoDownloader and video/src/index.py index_new_video: lease the next
 // pending row, download it, build and store the video document, tag the MP4 and publish it as
 // <channel_id>/<video_id>.mp4. A failure stays on the pending row and the queue skips it until it is handled.
+// A video of a source with a catalog is checked with the catalog first, which also names and describes it: yt-dlp
+// only fetches the file. What the catalog refuses (an expired, age-restricted or geo-blocked video) fails with its
+// reason but is no outage: it neither ends the run nor makes it retry.
 
 export { RETRY_GAP_SECONDS, RETRY_PERIOD_SECONDS } from "./runs.ts";
 /** This many new failures in a row look like an outage, not broken videos. */
@@ -50,6 +61,8 @@ export type DownloaderDeps = Readonly<{
 	tools: ImageTools;
 	/** YoutubeChannel.build_json(upload=True, fallback=video metadata), saved through the given transaction. */
 	indexChannel: (database: Database, channelId: string, fallback: Record<string, unknown>) => Promise<ChannelData>;
+	/** The catalog of a video's source (shared/sources catalogOf unless given); null where yt-dlp describes it. */
+	catalog?: (videoId: string) => Catalog | null;
 	/** reconcile_windows after a clean manual run that downloaded something; nothing by default. */
 	reconcileWindows?: (task?: JobContext) => Promise<void>;
 	/** DownloadPostProcess: playlist refresh and matching; nothing by default. */
@@ -84,6 +97,35 @@ export function buildPublished(meta: Record<string, unknown>, videoId: string): 
 	const match = /^(\d{4})(\d{2})(\d{2})$/.exec(uploadDate);
 	if (!match) throw new RangeError(`time data '${uploadDate}' does not match format '%Y%m%d'`);
 	return `${match[1]}-${match[2]}-${match[3]}`;
+}
+
+/** The catalog's view of a queued video, from its queue row, which the catalog's answer is checked against. */
+function queuedVideo(item: DownloadData): CatalogVideo {
+	const detail = (key: string) => {
+		const value = item[key];
+		return typeof value === "string" || typeof value === "number" ? value : null;
+	};
+	const channel = { channel_id: item.channel_id, channel_name: String(item.channel_name ?? "") };
+	return {
+		id: item.youtube_id,
+		info: {
+			id: item.youtube_id,
+			title: item.title,
+			channel_id: channel.channel_id,
+			channel: channel.channel_name,
+			// The broadcast time the queue took from the catalog, for a page that no longer says it.
+			...(typeof item.published === "number" && item.published ? { timestamp: item.published } : {}),
+		},
+		metadata: {
+			description: detail("description"),
+			season: detail("season"),
+			episode: detail("episode"),
+			// The catalog files every episode that names no variant as the standard one.
+			variant: detail("variant") ?? "standard",
+			available_until: detail("available_until"),
+		},
+		channel,
+	};
 }
 
 /** Why a download task stopped early; it is not a failure of the video. */
@@ -213,18 +255,66 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		await recordDownloadFailure(deps.database, videoId, message, { taskId, now: now() });
 	}
 
-	/** _dl_single_vid: the yt-dlp metadata of the download, or null after recording the failure. */
-	async function downloadOne(item: DownloadData, dailyRetry: boolean) {
+	/** A failure with the source's reason: no job retry asks again, a final one no daily retry either. */
+	async function refuse(item: DownloadData, refusal: DownloadRefusal): Promise<"refused"> {
+		await recordDownloadFailure(deps.database, item.youtube_id, refusal.message, {
+			now: now(),
+			reason: refusal.refused,
+		});
+		await notify(item, refusal.message);
+		console.warn(`Video download refused by its source: video_id=${item.youtube_id} reason=${refusal.refused}`);
+		return "refused";
+	}
+
+	/**
+	 * The catalog's check of a video of a source with one, null for any other: the video as it stands now, or the
+	 * refusal, or a failure the catalog could not answer for (recorded like a failed download).
+	 */
+	async function prepare(
+		item: DownloadData & { daily_retry: boolean },
+	): Promise<CatalogDownload | null | "refused" | "failed"> {
+		const catalog = (deps.catalog ?? catalogOf)(item.youtube_id);
+		if (!catalog) return null;
+		if (!catalog.download) {
+			await setDownloadError(item.youtube_id, "Its source cannot download this video", item.daily_retry);
+			return "failed";
+		}
+		let answer: CatalogDownload | DownloadRefusal;
+		try {
+			answer = await catalog.download(item.youtube_id, queuedVideo(item));
+		} catch (error) {
+			if (!(error instanceof CatalogError)) throw error;
+			await setDownloadError(item.youtube_id, error.message, item.daily_retry);
+			return "failed";
+		}
+		return "refused" in answer ? refuse(item, answer) : answer;
+	}
+
+	/** The format selection a catalog makes of the configured one, which the channel's override replaces. */
+	function catalogFormat(prepared: CatalogDownload, format: string | null) {
+		const sort = settings.format_sort ? settings.format_sort.split(",").map((part) => part.trim()) : null;
+		const chosen = prepared.format(format ?? settings.format, sort);
+		return { format: chosen.format, formatSort: chosen.sort, outputName: prepared.video.id, fresh: true };
+	}
+
+	/**
+	 * _dl_single_vid: the yt-dlp metadata of the download, or null after recording the failure; "refused" when the
+	 * catalog reads the failure as one of its refusals.
+	 */
+	async function downloadOne(item: DownloadData, dailyRetry: boolean, prepared: CatalogDownload | null) {
 		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
 		const overrides = (owner?.overrides ?? {}) as Record<string, unknown>;
 		const format = typeof overrides.download_format === "string" ? overrides.download_format : null;
+		const selection = prepared ? catalogFormat(prepared, format) : { format };
+		// A file under a stored ID's name may be one an earlier attempt rejected; yt-dlp would take it as done.
+		if (prepared) await rm(cachePath(item.youtube_id), { force: true });
 		const controller = new AbortController();
 		let lastRenew = Date.now();
 		let leaseLost = false;
 		let wasStopped = false;
 		const result = await deps.ytdlp
 			.download(item.youtube_id, {
-				format,
+				...selection,
 				signal: controller.signal,
 				onProgress: (progress) => {
 					void (async () => {
@@ -257,6 +347,10 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		if (wasStopped || leaseLost)
 			throw new Interrupted(leaseLost ? "Download queue lease expired" : "Download task stopped");
 		if (result.ok && Object.keys(result.value).length > 0) return result.value as Record<string, unknown>;
+		const refusal = result.ok
+			? null
+			: prepared?.refusalOf({ message: result.failure.message, streams: result.failure.streams ?? [] });
+		if (refusal) return refuse(item, refusal);
 		await setDownloadError(
 			item.youtube_id,
 			result.ok ? "Missing download metadata" : result.failure.message,
@@ -266,11 +360,18 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	}
 
 	/** index_new_video for a download, inside the archive transaction. */
-	async function indexNewVideo(tx: Database, item: DownloadData, meta: Record<string, unknown>) {
+	async function indexNewVideo(
+		tx: Database,
+		item: DownloadData,
+		downloaded: Record<string, unknown>,
+		prepared: CatalogDownload | null,
+	) {
 		const videoId = item.youtube_id;
 		const [previousRow] = await tx.rows(sql`SELECT video_type, metadata FROM video WHERE id = ${videoId}`);
 		const previous = previousRow as { video_type: string; metadata: Record<string, unknown> } | undefined;
 		const vidType = previous ? previous.video_type : (item.vid_type as string);
+		// yt-dlp names another source's video by an ID of its own; the catalog checks it is this one and names it.
+		const meta = prepared ? prepared.archiveInfo(downloaded) : downloaded;
 		if (meta.id !== videoId) {
 			throw new RangeError(
 				`[reindex][${videoId}] got an unexpected redirect to ${String(meta.id)}, you are probably getting blocked by YT. See FAQ for more details.`,
@@ -291,6 +392,9 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			channel: undefined as unknown as ChannelData,
 		};
 		if (meta.description) doc.description = meta.description;
+		for (const key of SOURCE_DETAILS) {
+			if (prepared && Object.hasOwn(prepared.video.metadata, key)) doc[key] = prepared.video.metadata[key];
+		}
 		doc.channel = await deps.indexChannel(tx, String(meta.channel_id), meta);
 		doc.media_url = `${doc.channel.channel_id}/${videoId}.mp4`;
 		const path = cachePath(videoId);
@@ -334,11 +438,11 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	}
 
 	/** _archive_download: index, queue for post-processing, leave the queue and publish, all or nothing. */
-	async function archiveDownload(item: DownloadData, meta: Record<string, unknown>) {
+	async function archiveDownload(item: DownloadData, meta: Record<string, unknown>, prepared: CatalogDownload | null) {
 		await notify(item, "Add video metadata to index", 1);
 		await deps.database.transaction(async (tx) => {
 			const db = joined(tx, deps.database);
-			const doc = await indexNewVideo(db, item, meta);
+			const doc = await indexNewVideo(db, item, meta, prepared);
 			await runtimeQueue(tx, CHANNEL_QUEUE).add(item.channel_id, tx);
 			await runtimeQueue(tx, VIDEO_QUEUE).add(item.youtube_id, tx);
 			await tx.rows(sql`DELETE FROM download WHERE id = ${item.youtube_id}`);
@@ -348,28 +452,35 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 	}
 
 	/** _process_queued_video */
-	async function processQueued(item: DownloadData & { daily_retry: boolean }): Promise<boolean> {
+	async function processQueued(
+		item: DownloadData & { daily_retry: boolean },
+	): Promise<"downloaded" | "failed" | "refused"> {
 		console.info(`Video download started: video_id=${item.youtube_id}`);
 		await notify(item, "Validate download format");
-		const meta = await downloadOne(item, item.daily_retry);
-		if (!meta) {
+		const prepared = await prepare(item);
+		if (prepared === "refused") return prepared;
+		const meta = prepared === "failed" ? null : await downloadOne(item, item.daily_retry, prepared);
+		if (meta === "refused") return meta;
+		if (!meta || prepared === "failed") {
 			console.warn(`Video download failed; queue item retained: video_id=${item.youtube_id}`);
-			return false;
+			return "failed";
 		}
 		try {
-			await archiveDownload(item, meta);
+			await archiveDownload(item, meta, prepared);
 		} catch (error) {
 			if (error instanceof Interrupted) throw error;
+			// A download that was not archived, of another episode perhaps, must not be found by the next attempt.
+			if (prepared) await rm(cachePath(item.youtube_id), { force: true });
 			const message =
 				error instanceof ArchiveCoverError || error instanceof ArchivePublishError
 					? error.message
 					: "Could not prepare MP4 archive metadata";
 			console.warn(`${message}: video_id=${item.youtube_id}`, error);
 			await setDownloadError(item.youtube_id, message, item.daily_retry);
-			return false;
+			return "failed";
 		}
 		console.info(`Video download archived and indexed: video_id=${item.youtube_id}`);
-		return true;
+		return "downloaded";
 	}
 
 	return {
@@ -394,7 +505,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 				const item = await getNext(autoOnly);
 				if (!item) break;
 				const isStopped = await stopped();
-				let outcome: "downloaded" | "ignored" | "blocked" | "failed" | "stopped";
+				let outcome: "downloaded" | "ignored" | "blocked" | "refused" | "failed" | "stopped";
 				try {
 					outcome = await pending.keepalive(item.youtube_id, async () => {
 						if (isStopped) return "stopped";
@@ -402,7 +513,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 						if (filter !== "allowed") return filter;
 						if (attempted.size > 0) await randSleep();
 						attempted.add(item.youtube_id);
-						return (await processQueued(item)) ? "downloaded" : "failed";
+						return processQueued(item);
 					});
 				} catch (error) {
 					await pending.release(item.youtube_id).catch(() => false);
@@ -419,7 +530,8 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 					continue;
 				}
 				await pending.release(item.youtube_id);
-				if (outcome === "blocked") continue;
+				// A refusal is the source's answer about one video, not a sign of an outage.
+				if (outcome === "blocked" || outcome === "refused") continue;
 				const newFailure = !isStopped && !item.daily_retry;
 				failed += newFailure ? 1 : 0;
 				consecutive += newFailure ? 1 : 0;

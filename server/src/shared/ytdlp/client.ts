@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { formatBytes, formatRate } from "../lib/units.ts";
-import { youtube } from "../sources/index.ts";
+import { downloadTargetOf, isVideoId, youtube, ytdlpSessionOf } from "../sources/index.ts";
 import { COOKIE_EMPTY, type Cookies, createCookies, EXPIRED_TITLE, type SessionFailure } from "./cookies.ts";
 import {
 	diagnosticReason,
@@ -91,6 +91,12 @@ export type ListOptions = Readonly<{
 export type DownloadOptions = Readonly<{
 	/** A channel's download_format override. */
 	format?: string | null;
+	/** The format sort instead of the settings' one. */
+	formatSort?: readonly string[];
+	/** The file name (without .mp4) instead of yt-dlp's ID: a stored video ID. */
+	outputName?: string;
+	/** Downloads anew, neither resuming a partial file nor keeping a finished one under the same name. */
+	fresh?: boolean;
 	onProgress?: (progress: Progress) => void;
 	signal?: AbortSignal;
 }>;
@@ -269,11 +275,15 @@ export function createYtDlp(config: YtDlpConfig) {
 		options: Omit<DownloadOptions, "format">,
 	): Promise<Result<Info>> {
 		const onProgress = options.onProgress;
+		// Another source's video is fetched without YouTube's cookies and PO token, and touches none of its state.
+		// What is no stored video ID (a URL) goes to yt-dlp as it is, as before sources had targets of their own.
+		const stored = isVideoId(videoId);
+		const session = !stored || ytdlpSessionOf(videoId);
 		const outcome = await call({
 			action: "download",
-			url: videoId,
+			url: stored ? downloadTargetOf(videoId) : videoId,
 			params,
-			jar: { kind: "settings" },
+			jar: session ? { kind: "settings" } : { kind: "none" },
 			checking: false,
 			signal: options.signal,
 			onProgress: onProgress && ((raw) => onProgress(progress(raw))),
@@ -283,9 +293,21 @@ export function createYtDlp(config: YtDlpConfig) {
 			settings: outcome.settings,
 			download: true,
 		});
-		if (!settled.ok) return settled;
-		await writeBack(outcome, false);
-		await clearBlock(false);
+		if (!settled.ok) {
+			const requests = outcome.result.ok ? undefined : outcome.result.stream_requests;
+			if (!requests?.length) return settled;
+			const streams = requests.map((request) => ({
+				kind: request.kind,
+				formatId: request.format_id,
+				ok: request.ok,
+				status: request.status,
+			}));
+			return { ok: false, failure: { ...settled.failure, streams } };
+		}
+		if (session) {
+			await writeBack(outcome, false);
+			await clearBlock(false);
+		}
 		const parsed = infoSchema.safeParse(settled.value);
 		if (!parsed.success)
 			return { ok: false, failure: { kind: "other", reason: "incomplete", message: "Missing download metadata" } };
@@ -334,7 +356,16 @@ export function createYtDlp(config: YtDlpConfig) {
 		 */
 		async download(videoId: string, options: DownloadOptions = {}): Promise<Result<Info>> {
 			const settings = await config.settings();
-			return runDownload(videoId, downloadParams(settings, config.cacheDir, { format: options.format }), options);
+			if (options.outputName !== undefined && !isVideoId(options.outputName)) {
+				throw new TypeError("a download is named after a stored video ID");
+			}
+			const overrides = {
+				format: options.format,
+				...(options.formatSort ? { formatSort: options.formatSort } : {}),
+				...(options.outputName ? { outputName: options.outputName } : {}),
+				...(options.fresh ? { fresh: true } : {}),
+			};
+			return runDownload(videoId, downloadParams(settings, config.cacheDir, overrides), options);
 		},
 
 		/**
@@ -349,12 +380,13 @@ export function createYtDlp(config: YtDlpConfig) {
 			return runDownload(videoId, audioDownloadParams(await config.settings(), directory), options);
 		},
 
-		/** A URL as UTF-8 text through yt-dlp's networking and cookies (subtitles). */
-		async fetchText(url: string): Promise<Result<string>> {
-			const outcome = await call({ action: "fetch_text", url, params: {}, jar: { kind: "settings" }, checking: false });
+		/** A URL as UTF-8 text through yt-dlp's networking and cookies (subtitles); anonymous without the cookies. */
+		async fetchText(url: string, { anonymous = false }: { anonymous?: boolean } = {}): Promise<Result<string>> {
+			const jar: Jar = anonymous ? { kind: "none" } : { kind: "settings" };
+			const outcome = await call({ action: "fetch_text", url, params: {}, jar, checking: false });
 			const settled = await settle(outcome.result, url, { checking: false, settings: outcome.settings });
 			if (!settled.ok) return settled;
-			await writeBack(outcome, false);
+			if (!anonymous) await writeBack(outcome, false);
 			return { ok: true, value: String(settled.value) };
 		},
 

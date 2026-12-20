@@ -1,0 +1,908 @@
+{
+	"api": {
+		"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc?embedded=true&mcV6=true": {
+			"status": 200,
+			"body": {
+				"widgets": [
+					{
+						"type": "player_ondemand",
+						"id": "Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc",
+						"title": "Doku zeigt Entstehung des Holocaust-Mahnmals in Hannover",
+						"synopsis": "Als Mitte der 1990er-Jahre das Mahnmal entsteht, ist auch Margot Kleinberger dabei - 50 Jahre nachdem sie aus dem KZ Theresienstadt befreit wurde.",
+						"broadcastedOn": "2026-12-16T18:30:00Z",
+						"availableTo": "2028-12-16T18:30:00Z",
+						"geoblocked": false,
+						"blockedByFsk": false,
+						"blockedByLoginOnly": false,
+						"loginOnlyUntil": null,
+						"loginOnlyAfter": null,
+						"maturityContentRating": "NONE",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c6270190ced54541?w={width}&ch=4c667d428821f66c"
+						},
+						"show": {
+							"id": "Y3JpZDovL25kci5kZS8xMDIz",
+							"title": "Hallo Niedersachsen",
+							"coreAssetType": "INFINITE_SERIES",
+							"image": {
+								"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:73468b54be9b0cbe?w={width}&ch=7e037433d1ae46db"
+							}
+						},
+						"publicationService": {
+							"id": "b3JnYW5pemF0aW9uX05EUg",
+							"name": "NDR",
+							"partner": "ndr",
+							"logo": {
+								"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+							}
+						},
+						"mediaCollection": {
+							"embedded": {
+								"meta": {
+									"durationSeconds": 191
+								},
+								"isGeoBlocked": false,
+								"streams": [
+									{
+										"kind": "main",
+										"media": [
+											{
+												"url": "https://ndr-progressive.ard-mcdn.de/progressive/2026/1216/TV-20261216-1954-4600.1080.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ndr-progressive.ard-mcdn.de/progressive/2026/1216/TV-20261216-1954-4600.ln.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://adaptive.ndr.de/i/ndr/2026/1216/TV-20261216-1954-4600.,ln,1080,hd,hq,mn,.mp4.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ndr-progressive.ard-mcdn.de/progressive/2026/1216/TV-20261216-1954-4600.hq.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ndr-progressive.ard-mcdn.de/progressive/2026/1216/TV-20261216-1954-4600.hd.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				],
+				"tracking": {
+					"atiCustomVars": {
+						"contentId": 11731543
+					}
+				}
+			}
+		},
+		"https://api.ardmediathek.de/page-gateway/pages/ard/grouping/Y3JpZDovL25kci5kZS8xMDIz?seasoned=true&embedded=true": {
+			"status": 200,
+			"body": {
+				"id": "Y3JpZDovL25kci5kZS8xMDIz",
+				"title": "Hallo Niedersachsen",
+				"synopsis": "Wir sind stets nah dran an den niedersächsischen Themen und Menschen. Uns interessiert, was Sie aufregt und bewegt. \r\n\r\nMehr Nachrichten aus Niedersachsen ab NDR Text Seite 120 und im Internet: www.ndr.de/niedersachsen",
+				"coreAssetType": "INFINITE_SERIES",
+				"image": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:73468b54be9b0cbe?w={width}&ch=7e037433d1ae46db"
+				},
+				"images": {
+					"aspect16x7": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:96ae3aa9963e7437?w={width}&ch=dcf7628eb8ca16c2"
+					},
+					"aspect16x9": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:73468b54be9b0cbe?w={width}&ch=7e037433d1ae46db"
+					},
+					"aspect1x1": {
+						"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:ef8d142afde5a43f?w={width}&ch=86d647676d121497"
+					}
+				},
+				"heroImage": {
+					"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:96ae3aa9963e7437?w={width}&ch=dcf7628eb8ca16c2"
+				},
+				"publicationService": {
+					"id": "b3JnYW5pemF0aW9uX05EUg",
+					"name": "NDR",
+					"partner": "ndr",
+					"logo": {
+						"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+					}
+				},
+				"widgets": [
+					{
+						"type": "gridlist",
+						"links": {
+							"self": {
+								"href": "https://api.ardmediathek.de/page-gateway/widgets/ard/asset/Y3JpZDovL25kci5kZS8xMDIz?pageNumber=0&pageSize=48&embedded=true&seasoned=false&seasonNumber=&withAudiodescription=false&withOriginalWithSubtitle=false&withOriginalversion=false&single=false"
+							}
+						}
+					}
+				]
+			}
+		},
+		"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmc?embedded=true&mcV6=true": {
+			"status": 200,
+			"body": {
+				"widgets": [
+					{
+						"type": "player_ondemand",
+						"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmc",
+						"title": "Folge 1 (S01/E01)",
+						"synopsis": "Fernsehserie Deutschland/Schweden 2025\n\nKopenhagen im Jahr 2040. Die Mathematikerin Smilla Jaspersen (Filippa Coster-Waldau) lebt zurückgezogen in einer Wohnanlage. Nur mit dem Nachbarsjungen Isaiah (Silver Wolfe), der wie sie aus Grönland stammt, fühlt sie sich verbunden. Auch ihr Nachbar Rahid (Elyas M’Barek) kümmert sich um den Jungen. Als Isaiah vom Dach des Hauses stürzt, gibt es für Chefermittler Ravn (Alexandre Willaume) keinen Zweifel an einem Unfall. Doch Smilla liest die Spuren im Schnee anders: Sie glaubt an ein Verbrechen! \n\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+						"broadcastedOn": "2026-12-12T22:40:00Z",
+						"availableTo": "2027-03-14T04:30:00Z",
+						"geoblocked": false,
+						"blockedByFsk": false,
+						"blockedByLoginOnly": false,
+						"loginOnlyUntil": null,
+						"loginOnlyAfter": null,
+						"maturityContentRating": "FSK12",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						},
+						"show": {
+							"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+							"title": "Smillas Gespür für Schnee",
+							"coreAssetType": "SEASON_SERIES",
+							"image": {
+								"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+							}
+						},
+						"publicationService": {
+							"id": "b3JnYW5pemF0aW9uX0FSRA",
+							"name": "ARD",
+							"partner": "ard",
+							"logo": {
+								"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+							}
+						},
+						"mediaCollection": {
+							"embedded": {
+								"meta": {
+									"durationSeconds": 3176
+								},
+								"isGeoBlocked": true,
+								"streams": [
+									{
+										"kind": "main",
+										"media": [
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_klaresprache_480x270-50p-700kbit.mp4,DEGSM316432_3930827_klaresprache_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_klaresprache_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_klaresprache_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_klaresprache_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_audiodeskription_480x270-50p-700kbit.mp4,DEGSM316432_3930827_audiodeskription_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_audiodeskription_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_audiodeskription_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_audiodeskription_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_originalversion_480x270-50p-700kbit.mp4,DEGSM316432_3930827_originalversion_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_originalversion_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_originalversion_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_originalversion_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_sendeton_480x270-50p-700kbit.mp4,DEGSM316432_3930827_sendeton_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_sendeton_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_sendeton_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_sendeton_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				],
+				"tracking": {
+					"atiCustomVars": {
+						"contentId": 11606183
+					}
+				}
+			}
+		},
+		"https://api.ardmediathek.de/page-gateway/pages/ard/item/Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg?embedded=true&mcV6=true": {
+			"status": 200,
+			"body": {
+				"widgets": [
+					{
+						"type": "player_ondemand",
+						"id": "Y3JpZDovL2FyZC5kZS9wbGFuQVJEX2Y5MTJhZTA2LWIyNDgtNDlmYS04ODNkLWRhMWVjNjM2YzNkZV9nYW56ZVNlbmR1bmcvYXVkaW9kZXNrcmlwdGlvbg",
+						"title": "Folge 1 (S01/E01) (Audiodeskription)",
+						"synopsis": "Fernsehserie Deutschland/Schweden 2025\n\nKopenhagen im Jahr 2040. Die Mathematikerin Smilla Jaspersen (Filippa Coster-Waldau) lebt zurückgezogen in einer Wohnanlage. Nur mit dem Nachbarsjungen Isaiah (Silver Wolfe), der wie sie aus Grönland stammt, fühlt sie sich verbunden. Auch ihr Nachbar Rahid (Elyas M’Barek) kümmert sich um den Jungen. Als Isaiah vom Dach des Hauses stürzt, gibt es für Chefermittler Ravn (Alexandre Willaume) keinen Zweifel an einem Unfall. Doch Smilla liest die Spuren im Schnee anders: Sie glaubt an ein Verbrechen! \n\nMit Filippa Coster-Waldau, Elyas M'Barek, Henry Lloyd-Hughes, Amanda Collin u.a. | Buch: Amma Asante, Tanja Bubbel, Clive Bradley und Tina Hastings | Regie: Amma Asante",
+						"broadcastedOn": "2026-12-12T22:40:00Z",
+						"availableTo": "2027-03-14T04:30:00Z",
+						"geoblocked": false,
+						"blockedByFsk": false,
+						"blockedByLoginOnly": false,
+						"loginOnlyUntil": null,
+						"loginOnlyAfter": null,
+						"maturityContentRating": "FSK12",
+						"image": {
+							"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:05bb7f3ffea11062?w={width}&ch=d5e0a7dcca76f3ae"
+						},
+						"show": {
+							"id": "Y3JpZDovL2Rhc2Vyc3RlLmRlL3NtaWxsYXMtZ2VzcHVlci1mdWVyLXNjaG5lZQ",
+							"title": "Smillas Gespür für Schnee",
+							"coreAssetType": "SEASON_SERIES",
+							"image": {
+								"src": "https://api.ardmediathek.de/image-service/images/urn:ard:image:86d88b66eebbb808?w={width}&ch=a11087ca60f926b7"
+							}
+						},
+						"publicationService": {
+							"id": "b3JnYW5pemF0aW9uX0FSRA",
+							"name": "ARD",
+							"partner": "ard",
+							"logo": {
+								"src": "https://api.ardmediathek.de/image-service/image-collections/urn:ard:image-collection:2213972a8d101de1/16x9?w={width}"
+							}
+						},
+						"mediaCollection": {
+							"embedded": {
+								"meta": {
+									"durationSeconds": 3176
+								},
+								"isGeoBlocked": true,
+								"streams": [
+									{
+										"kind": "main",
+										"media": [
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_klaresprache_480x270-50p-700kbit.mp4,DEGSM316432_3930827_klaresprache_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_klaresprache_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_klaresprache_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_klaresprache_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_klaresprache_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "speech-optimized",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_audiodeskription_480x270-50p-700kbit.mp4,DEGSM316432_3930827_audiodeskription_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_audiodeskription_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_audiodeskription_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_audiodeskription_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_audiodeskription_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "audio-description",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_originalversion_480x270-50p-700kbit.mp4,DEGSM316432_3930827_originalversion_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_originalversion_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_originalversion_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_originalversion_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_originalversion_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "eng"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_1280x720-50p-3200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 720p",
+												"maxHResolutionPx": 1280,
+												"maxVResolutionPx": 720,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_960x540-50p-1600kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 540p",
+												"maxHResolutionPx": 960,
+												"maxVResolutionPx": 540,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_640x360-50p-1200kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "SD 360p",
+												"maxHResolutionPx": 640,
+												"maxVResolutionPx": 360,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://universal-vod.daserste.de/i/de/2026/12/11/DEGSM316432/,DEGSM316432_3930827_sendeton_480x270-50p-700kbit.mp4,DEGSM316432_3930827_sendeton_640x360-50p-1200kbit.mp4,DEGSM316432_3930827_sendeton_960x540-50p-1600kbit.mp4,DEGSM316432_3930827_sendeton_1280x720-50p-3200kbit.mp4,DEGSM316432_3930827_sendeton_1920x1080-50p-5000kbit.mp4,.csmil/master.m3u8",
+												"mimeType": "application/vnd.apple.mpegurl",
+												"forcedLabel": "Auto",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											},
+											{
+												"url": "https://ctv-videos.daserste.de/de/2026/12/11/DEGSM316432/DEGSM316432_3930827_sendeton_1920x1080-50p-5000kbit.mp4",
+												"mimeType": "video/mp4",
+												"forcedLabel": "HD 1080p",
+												"maxHResolutionPx": 1920,
+												"maxVResolutionPx": 1080,
+												"videoCodec": "H.264",
+												"audios": [
+													{
+														"kind": "standard",
+														"languageCode": "deu"
+													}
+												]
+											}
+										]
+									}
+								]
+							}
+						}
+					}
+				],
+				"tracking": {
+					"atiCustomVars": {
+						"contentId": 11606183
+					}
+				}
+			}
+		}
+	},
+	"ytdlp": {
+		"https://www.ardmediathek.de/video/Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc": {
+			"id": "11731543",
+			"display_id": "Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc",
+			"title": "Doku zeigt Entstehung des Holocaust-Mahnmals in Hannover",
+			"description": "Als Mitte der 1990er-Jahre das Mahnmal entsteht, ist auch Margot Kleinberger dabei - 50 Jahre nachdem sie aus dem KZ Theresienstadt befreit wurde.",
+			"timestamp": 1797447388,
+			"upload_date": "20261216",
+			"release_year": null,
+			"duration": 191,
+			"duration_string": "3:11",
+			"channel": "NDR Fernsehen",
+			"series": "Hallo Niedersachsen",
+			"episode": "Doku zeigt Entstehung des Holocaust-Mahnmals in Hannover",
+			"thumbnail": "https://api.ardmediathek.de/image-service/images/urn:ard:image:c6270190ced54541?w=960&ch=4c667d428821f66c",
+			"subtitles": {
+				"deu": [
+					{
+						"url": "https://api.ardmediathek.de/player-service/subtitle/ebutt/urn:ard:subtitle:b58c621f753095d4",
+						"ext": "ttml"
+					},
+					{
+						"url": "https://api.ardmediathek.de/player-service/subtitle/webvtt/urn:ard:subtitle:b58c621f753095d4.vtt",
+						"ext": "vtt"
+					}
+				]
+			},
+			"language": "deu",
+			"age_limit": null,
+			"is_live": false,
+			"format_id": "hls-main-3295",
+			"format": "hls-main-3295 - 1920x1080",
+			"ext": "mp4",
+			"width": 1920,
+			"height": 1080,
+			"resolution": "1920x1080",
+			"fps": 50,
+			"tbr": 3295.248,
+			"vcodec": "avc1.64002a",
+			"acodec": "mp4a.40.2",
+			"protocol": "m3u8_native",
+			"webpage_url": "https://www.ardmediathek.de/video/Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc",
+			"webpage_url_basename": "Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc",
+			"webpage_url_domain": "ardmediathek.de",
+			"original_url": "https://www.ardmediathek.de/video/Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc",
+			"extractor": "ARDMediathek",
+			"extractor_key": "ARDBetaMediathek",
+			"_old_archive_ids": ["ardbetamediathek Y3JpZDovL25kci5kZS8wNjJjZGE2My1hNTY4LTQ5YjktODUwOS0yMDJmNmY0NzJlMzc"]
+		}
+	}
+}

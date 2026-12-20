@@ -18,10 +18,41 @@ const SECRET = "synthetic-secret-value";
 type Seen = { url: string; cookie: string | undefined };
 
 function startServer(seen: Seen[], closed: string[]): Promise<Server> {
+	const answered = new Map<string, number>();
 	const server = createServer((request: IncomingMessage, response) => {
 		const url = request.url ?? "/";
+		const html = (body: string) => {
+			response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+			response.end(`<html><body>${body}</body></html>`);
+		};
+		if (url.startsWith("/hls-forbidden-page")) {
+			html('<video src="/forbidden/master.m3u8"></video>');
+			return;
+		}
+		if (url.startsWith("/flaky-page")) {
+			html('<video><source src="/flaky.mp4" type="video/mp4"><source src="/forbidden.mp4" type="video/mp4"></video>');
+			return;
+		}
+		// Answers its first request, its format check, and refuses every later one.
+		if (url.startsWith("/flaky")) {
+			const count = (answered.get(url) ?? 0) + 1;
+			answered.set(url, count);
+			if (count > 1) {
+				response.writeHead(403, { "content-type": "text/plain" }).end("not any more");
+				return;
+			}
+		}
 		seen.push({ url, cookie: request.headers.cookie });
 		response.on("close", () => closed.push(url));
+		if (url.startsWith("/forbidden-page")) {
+			response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
+			response.end('<html><body><video src="/forbidden.mp4" type="video/mp4"></video></body></html>');
+			return;
+		}
+		if (url.startsWith("/forbidden")) {
+			response.writeHead(403, { "content-type": "text/plain" }).end("not from here");
+			return;
+		}
 		if (url.startsWith("/limited")) {
 			response.writeHead(429, { "content-type": "text/plain" }).end("slow down");
 			return;
@@ -96,6 +127,41 @@ describe.skipIf(!available)("driver with yt-dlp", () => {
 		expect(state.get("cookie")).toContain("rotated\tfrom-server");
 		expect(argv()).toContain("driver.py");
 		expect(argv()).not.toContain(SECRET);
+	}, 60_000);
+
+	it("keeps the status of every stream request a download's format checks were refused", async () => {
+		const { ytdlp } = setup();
+		const result = await ytdlp.download(`${base}/forbidden-page`);
+		// yt-dlp's message names no status once the checks dropped every format; the driver keeps them.
+		expect(result).toMatchObject({
+			ok: false,
+			failure: { message: expect.stringContaining("Requested format is not available") },
+		});
+		expect(result.ok ? [] : result.failure.streams).toEqual([
+			{ kind: "stream", formatId: expect.any(String), ok: false, status: 403 },
+		]);
+	}, 60_000);
+
+	it("keeps the refused manifest of an HLS stream, which leaves no format to check", async () => {
+		const { ytdlp } = setup();
+		const result = await ytdlp.download(`${base}/hls-forbidden-page`);
+		expect(result.ok).toBe(false);
+		expect(result.ok ? [] : result.failure.streams).toEqual([
+			{ kind: "manifest", formatId: null, ok: false, status: 403 },
+		]);
+	}, 60_000);
+
+	it("keeps the stream requests that succeeded beside the refused ones", async () => {
+		const { ytdlp } = setup();
+		const result = await ytdlp.download(`${base}/flaky-page`);
+		expect(result.ok).toBe(false);
+		// yt-dlp checks the format it prefers, refused, then the flaky one, which answers, and downloads that, refused:
+		// two 403s, and the check between them shows a stream that could be reached.
+		expect(result.ok ? [] : result.failure.streams).toEqual([
+			{ kind: "stream", formatId: "1", ok: false, status: 403 },
+			{ kind: "stream", formatId: "0", ok: true, status: null },
+			{ kind: "stream", formatId: "0", ok: false, status: 403 },
+		]);
 	}, 60_000);
 
 	it("fetches text through yt-dlp and keeps the anonymous jar", async () => {

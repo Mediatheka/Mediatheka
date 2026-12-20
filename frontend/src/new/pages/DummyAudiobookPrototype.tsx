@@ -594,7 +594,7 @@ function bookPath(b: Book) {
     .join(' - ');
   const folder = `${name}${b.narrator ? ` {${clean(b.narrator)}}` : ''}`;
   return [
-    '/audiobooks',
+    '/media/audiobooks',
     clean(b.author) || 'Unknown author',
     b.series ? clean(b.series) : '',
     folder,
@@ -1057,7 +1057,7 @@ export function Component() {
       </header>
       <p className="flex flex-wrap items-center gap-2 text-sm text-muted-foreground">
         <BookHeadphones className="size-4" aria-hidden="true" />
-        Books are stored in <code>/audiobooks/</code>. Add the same folder as a library in
+        Books are stored in <code>/media/audiobooks/</code>. Add the same folder as a library in
         Audiobookshelf to listen there too.
       </p>
       {inProgress.length > 0 && (

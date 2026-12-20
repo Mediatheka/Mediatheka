@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 
 // The Unraid template must name exactly the variables the server parses. The set is read from env.ts itself, so a
 // variable added there fails this check until the template describes it. Only the folders and the Web UI port show;
-// media, cache and the port are required, audiobooks is optional (the archive runs without it); every variable is optional, under "Show more settings", because the web setup asks for
+// media, cache and the port are required. every variable is optional, under "Show more settings", because the web setup asks for
 // what they would give. The setup's values have no default, so an untouched template runs the setup.
 
 const ENV = 'server/src/shared/lib/env.ts';
@@ -100,10 +100,9 @@ const SETUP_VALUES = [
 ];
 
 // Container folders and the folder mapping (or image folder) each names.
-const FOLDERS = { APP_MEDIA_DIR: '/videos', APP_CACHE_DIR: '/cache', APP_AUDIOBOOKS_DIR: '/audiobooks', APP_APP_DIR: '/app' };
+const FOLDERS = { APP_MEDIA_DIR: '/media', APP_CACHE_DIR: '/cache', APP_APP_DIR: '/app' };
 
 // Folders the server starts without: the feature they hold reports itself unavailable instead.
-const OPTIONAL_FOLDERS = new Set(['/audiobooks']);
 
 export function checkTemplate(xml, envSource) {
 	const template = readTemplate(xml);
@@ -120,12 +119,11 @@ export function checkTemplate(xml, envSource) {
 	const visible = template.configs.filter((config) => config.Display === 'always');
 	assert.deepEqual(
 		visible.map((config) => `${config.Type} ${config.Target}`).sort(),
-		['Path /audiobooks', 'Path /cache', 'Path /videos', 'Port 8000'],
+		['Path /cache', 'Path /media', 'Port 8000'],
 		`${TEMPLATE}: only the folders and the Web UI port show by default`,
 	);
 	for (const config of visible) {
-		const required = OPTIONAL_FOLDERS.has(config.Target) ? 'false' : 'true';
-		assert.equal(config.Required, required, `${TEMPLATE}: ${config.Target} must be ${required === 'true' ? 'required' : 'optional'}`);
+		assert.equal(config.Required, 'true', `${TEMPLATE}: ${config.Target} must be required`);
 		if (config.Type === 'Path') {
 			// A folder path ends with a slash in the form, so it reads as a folder.
 			assert.match(config.Default, /^\/mnt\/user\/.+\/$/, `${TEMPLATE}: ${config.Target} default must end with /`);
@@ -230,7 +228,7 @@ const entry = (name) => new RegExp(`(<Config Name="${name}"[^\n]*)`);
 rejects('required variable', xml.replace(entry('APP_PORT'), (line) => line.replace('Required="false"', 'Required="true"')), envSource, /APP_PORT must be optional/);
 rejects('visible variable', xml.replace(entry('APP_HOST'), (line) => line.replace('Display="advanced"', 'Display="always"')), envSource, /only the folders and the Web UI port/);
 rejects('setup value with a default', xml.replace(entry('POSTGRES_USER'), (line) => line.replace('Default=""', 'Default="app"')), envSource, /POSTGRES_USER must default to empty/);
-rejects('folder without a slash', xml.replaceAll('/mnt/user/mediatheka/media/', '/mnt/user/mediatheka/media'), envSource, /\/videos default must end with \//);
+rejects('folder without a slash', xml.replaceAll('/mnt/user/mediatheka/media/', '/mnt/user/mediatheka/media'), envSource, /\/media default must end with \//);
 for (const [name, path] of Object.entries(FOLDERS)) {
 	rejects(`${name} without a slash`, xml.replace(entry(name), (line) => line.replaceAll(`${path}/`, path)), envSource, new RegExp(`${name} default must be ${path}/`));
 	rejects(`${name} value without a slash`, xml.replace(entry(name), (line) => line.replace(`>${path}/<`, `>${path}<`)), envSource, new RegExp(`${name} value must equal its default`));

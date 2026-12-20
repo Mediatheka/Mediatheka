@@ -1,12 +1,16 @@
+import { sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { createMiddleware } from "hono/factory";
+import type { Database } from "../../shared/db/client.ts";
 import { type AuthEnv, type Authenticate, requireAuth } from "../../shared/middleware/auth.ts";
 import { idPattern } from "../../shared/sources/index.ts";
 import { type Storage, StorageKeyError } from "../../shared/storage/index.ts";
+import { mediaFile, validateMediaIds } from "../../shared/storage/storage.ts";
 import { fileRangeStream } from "./file-stream.ts";
 import { parseRange } from "./range.ts";
 
 export type MediaDeps = {
+	database: Database;
 	storage: Storage;
 	authenticate: Authenticate;
 	/** DISABLE_STATIC_AUTH: every /media/ route is public. */
@@ -47,7 +51,7 @@ const send = (
  * The /media/ routes as common/views_static.py serves them: MP4 with one byte range, subtitles and artwork,
  * each read from disk in chunks. Session or token unless DISABLE_STATIC_AUTH.
  */
-export function mediaRouter({ storage, authenticate, staticAuthDisabled }: MediaDeps) {
+export function mediaRouter({ database, storage, authenticate, staticAuthDisabled }: MediaDeps) {
 	const cacheControl = staticAuthDisabled ? "public, max-age=3600" : "private, max-age=3600";
 	// Per route, not per prefix: a path the routes do not match stays a 404 for everyone, as in Django.
 	const auth = staticAuthDisabled ? createMiddleware<AuthEnv>((_c, next) => next()) : requireAuth(authenticate);
@@ -79,8 +83,30 @@ export function mediaRouter({ storage, authenticate, staticAuthDisabled }: Media
 		return send(c, body, 200, headers);
 	};
 
+	// Keep the public identity stable even if the stored filename changes.
+	async function archived(c: Context, video: string, lang?: string) {
+		const channel = c.req.param("channel") as string;
+		try {
+			validateMediaIds(channel, video, lang);
+		} catch (error) {
+			if (error instanceof StorageKeyError) return c.json({ error: error.message }, 400);
+			throw error;
+		}
+		const [row] = await database.rows(
+			sql`SELECT media_url,metadata->'subtitles' AS tracks FROM video WHERE id=${video} AND channel_id=${channel}`,
+		);
+		if (!row) return notFound(c);
+		const stored =
+			lang === undefined
+				? row.media_url
+				: Array.isArray(row.tracks)
+					? row.tracks.find((track) => track?.lang === lang)?.media_url
+					: null;
+		return typeof stored === "string" ? mediaFile(storage.mediaDir, stored) : notFound(c);
+	}
+
 	app.get(ROUTES.stream, auth, async (c) => {
-		const path = resolve(c, () => storage.mediaPath(c.req.param("channel"), stem(c.req.param("file"))));
+		const path = await archived(c, stem(c.req.param("file")));
 		if (path instanceof Response) return path;
 		const file = await storage.stat(path);
 		if (!file) return notFound(c);
@@ -100,12 +126,14 @@ export function mediaRouter({ storage, authenticate, staticAuthDisabled }: Media
 		return send(c, body, range ? 206 : 200, headers);
 	});
 
-	app.get(ROUTES.subtitle, auth, (c) => {
+	app.get(ROUTES.subtitle, auth, async (c) => {
 		// The language follows the last dot: a video ID may hold its source's.
 		const name = stem(c.req.param("file"));
 		const video = stem(name);
 		const lang = name.slice(video.length + 1);
-		return serveFile(c, () => storage.subtitlePath(c.req.param("channel"), video, lang), "text/vtt");
+		const path = await archived(c, video, lang);
+		if (path instanceof Response) return path;
+		return serveFile(c, () => path, "text/vtt");
 	});
 	app.get(ROUTES.videoThumb, auth, (c) =>
 		serveFile(c, () => storage.cachePath({ kind: "video-thumb", videoId: stem(c.req.param("file")) }), "image/jpeg"),

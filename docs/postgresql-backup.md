@@ -16,7 +16,9 @@ configured `run_backup` rotation count after successful creation; manual and upd
 password reaches `pg_dump`, `pg_restore` and `psql` only as `PGPASSWORD` in their minimal environment (`PATH`, `HOME`,
 locale, `TZ`), never on a command line. Dumps are created with mode 0600; protect them as database data. Dumps exclude
 the administrator-owned `pg_trgm` extension, so the restricted application role can restore them; the bootstrap
-administrator preinstalls it in every target database. Dumps hold no media files: back those up separately.
+administrator preinstalls it in every target database. Dumps hold no media files. Back up the entire `/media` tree separately,
+including hidden audiobook files. Restore it alongside the matching database dump. For backups from
+the split layout, [move the folders](unraid.md#moving-an-existing-library) before starting the server.
 
 ## Offline restore
 

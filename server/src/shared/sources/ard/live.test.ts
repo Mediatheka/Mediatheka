@@ -118,7 +118,7 @@ describe.runIf(live)("live ARD download", () => {
 		);
 		expect(await downloader.runQueue()).toEqual([1, 0]);
 
-		const folder = join(storage.mediaDir, SHOW);
+		const folder = join(storage.mediaDir, "series", SHOW);
 		const published = join(folder, `${VIDEO}.mp4`);
 		expect(readdirSync(folder).sort()).toEqual([`${VIDEO}.de.vtt`, `${VIDEO}.mp4`]);
 		expect(readFileSync(join(folder, `${VIDEO}.de.vtt`), "utf8")).toMatch(/^WEBVTT/);

@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { createHash } from "node:crypto";
-import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, renameSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
@@ -681,13 +681,13 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 		title: TITLE,
 		description: expect.stringContaining("Margot Kleinberger"),
 		published: BROADCAST,
-		media_url: `${SHOW}/${VIDEO}.mp4`,
+		media_url: `series/${SHOW}/${VIDEO}.mp4`,
 		variant: "standard",
 		season: null,
 		episode: null,
 		available_until: 1860604200,
 	};
-	const published = () => join(storage.mediaDir, SHOW, `${VIDEO}.mp4`);
+	const published = () => join(storage.mediaDir, "series", SHOW, `${VIDEO}.mp4`);
 
 	it("publishes <show>/<episode>.mp4 with the catalog's metadata embedded and its subtitles beside it", async () => {
 		const api = serve();
@@ -715,7 +715,7 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 			},
 		]);
 		expect(existsSync(published())).toBe(true);
-		expect(readdirSync(join(storage.mediaDir, SHOW)).sort()).toEqual([`${VIDEO}.de.vtt`, `${VIDEO}.mp4`]);
+		expect(readdirSync(join(storage.mediaDir, "series", SHOW)).sort()).toEqual([`${VIDEO}.de.vtt`, `${VIDEO}.mp4`]);
 		expect(subtitleFetches).toEqual([
 			{
 				url: "https://api.ardmediathek.de/player-service/subtitle/webvtt/urn:ard:subtitle:b58c621f753095d4.vtt",
@@ -766,8 +766,13 @@ describe.runIf(available)("downloading an ARD episode through the queue", () => 
 			block: { ...legacy, channel_kind: "broadcaster" },
 			cover: null,
 		});
+		mkdirSync(join(storage.mediaDir, "films"));
+		renameSync(join(storage.mediaDir, "series", SHOW), join(storage.mediaDir, "films", SHOW));
 		await rescanFilesystem(rescan.deps, true);
 		expect(await restored()).toEqual([{ kind: "films" }]);
+		expect(await database.rows(sql`SELECT media_url FROM video`)).toEqual([
+			{ media_url: `films/${SHOW}/${VIDEO}.mp4` },
+		]);
 	});
 
 	it("keeps the queued broadcast time and description when the page no longer says them", async () => {

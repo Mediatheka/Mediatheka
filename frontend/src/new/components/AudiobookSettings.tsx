@@ -53,7 +53,7 @@ export function AudiobookSettings() {
       <SettingsRow
         label="Audiobooks"
         htmlFor="audiobooks"
-        help="Download YouTube videos and playlists as audiobooks into /audiobooks, in a layout Audiobookshelf reads. Turning it off keeps every book."
+        help="Download YouTube videos and playlists as audiobooks into /media/audiobooks, in a layout Audiobookshelf reads. Turning it off keeps every book."
         states={[row.state]}
       >
         <Switch
@@ -174,7 +174,7 @@ export function AudiobookshelfRows({
       <SettingsRow
         label="Library"
         htmlFor="abs-library"
-        help="The Audiobookshelf library whose folder is this server's /audiobooks."
+        help="The Audiobookshelf library whose folder is this server's /media/audiobooks."
         states={[libraryRow.state]}
       >
         <NativeSelect

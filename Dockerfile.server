@@ -106,7 +106,7 @@ RUN --mount=type=bind,source=docker_assets/apt-install.sh,target=/usr/local/sbin
     && pg_dump --version | grep -Eq ' 18([.]|$)' \
     && pg_restore --version | grep -Eq ' 18([.]|$)' \
     && psql --version | grep -Eq ' 18([.]|$)' \
-    && mkdir -p /cache /videos /audiobooks \
+    && mkdir -p /cache /media \
     && rm -rf /var/lib/apt/lists/*
 
 # APP_APP_DIR layout (features/system/ui.ts): the web UI build in static/. There is no staticfiles/: Django's
@@ -128,7 +128,7 @@ LABEL org.opencontainers.image.title="Mediatheka" \
 RUN python -c 'import json,os; os.makedirs("/app",exist_ok=True); json.dump({"version": os.environ["APP_BUILD_VERSION"], "revision": os.environ["APP_BUILD_REVISION"]}, open("/app/build-identity.json", "w"))'
 
 # volumes
-VOLUME ["/cache", "/videos", "/audiobooks"]
+VOLUME ["/cache", "/media"]
 
 # start
 WORKDIR /app

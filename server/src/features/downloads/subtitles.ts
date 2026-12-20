@@ -1,11 +1,12 @@
 import { lstat, readFile, stat } from "node:fs/promises";
-import { basename, join } from "node:path";
+import { basename } from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { sql } from "drizzle-orm";
 import type { Database } from "../../shared/db/client.ts";
 import { length } from "../../shared/lib/python.ts";
 import { pyRound } from "../../shared/media-tools/image.ts";
 import { ytdlpSessionOf } from "../../shared/sources/index.ts";
+import { mediaFile } from "../../shared/storage/storage.ts";
 import { YtDlpAbortError } from "../../shared/ytdlp/errors.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { publishNew } from "./archive.ts";
@@ -410,7 +411,8 @@ export function createSubtitles(deps: SubtitleDeps) {
 	}
 
 	async function archiveSubtitle(video: SubtitleVideo, track: Track, existing: Track | undefined) {
-		const destination = join(deps.mediaDir, track.media_url);
+		if (existing) track = { ...track, media_url: existing.media_url };
+		const destination = mediaFile(deps.mediaDir, track.media_url);
 		const saved = existing ?? track;
 		if ((await stat(destination).catch(() => null))?.isFile()) {
 			await restoreSidecarIndex(video, destination, saved);

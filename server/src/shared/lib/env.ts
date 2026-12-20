@@ -16,7 +16,6 @@ export type Env = Readonly<{
 	APP_PASSWORD: string;
 	APP_MEDIA_DIR: string;
 	/** The audiobooks root; a missing or unwritable folder only turns that feature off. */
-	APP_AUDIOBOOKS_DIR: string;
 	APP_APP_DIR: string;
 	APP_CACHE_DIR: string;
 	APP_START: string;
@@ -250,8 +249,7 @@ export function parseEnv(
 		APP_PORT: number("APP_PORT", "8000"),
 		APP_USERNAME: username,
 		APP_PASSWORD: secret("APP_PASSWORD", passwordRequired),
-		APP_MEDIA_DIR: folder(rooted(text("APP_MEDIA_DIR") || "/videos")),
-		APP_AUDIOBOOKS_DIR: folder(rooted(text("APP_AUDIOBOOKS_DIR") || "/audiobooks")),
+		APP_MEDIA_DIR: folder(rooted(text("APP_MEDIA_DIR") || "/media")),
 		APP_APP_DIR: folder(text("APP_APP_DIR") || "/app"),
 		APP_CACHE_DIR: cacheDir,
 		APP_START: text("APP_START") || randomUUID().replaceAll("-", ""),

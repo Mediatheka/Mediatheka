@@ -18,9 +18,9 @@ channels.
 - A PostgreSQL 18 server reachable over the network, and its administrator login for the setup at the first start.
   The setup creates a restricted role (`NOSUPERUSER NOCREATEDB NOCREATEROLE`), the database it owns and the `pg_trgm`
   extension; the administrator password is used once and never stored.
-- Two persistent folders: media at `/videos` and cache at `/cache` inside the container, plus an optional third,
-  `/audiobooks`, for audiobooks made from YouTube videos and playlists in the Audiobookshelf layout. Without a
-  writable `/audiobooks` the archive runs as usual and audiobooks show as unavailable.
+- Two persistent folders, `/media` and `/cache`. Setup creates and checks `channels/`, `series/`, `films/` and
+  `audiobooks/` under the media root. Point Audiobookshelf at the last folder.
+  For an existing installation, [move the folders before starting](docs/unraid.md#moving-an-existing-library).
 
 ## Install
 
@@ -37,19 +37,18 @@ channels.
 
    ```sh
    docker run -d --name mediatheka --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-     -v /srv/mediatheka/media/:/videos \
+     -v /srv/mediatheka/media/:/media \
      -v /srv/mediatheka/cache/:/cache \
-     -v /srv/mediatheka/audiobooks/:/audiobooks \
      ghcr.io/mediatheka/mediatheka:latest
    ```
 
 3. Open `http://<server>:8000/`. The setup walks through three screens:
-   - **Folders**: whether the server can write `/videos` and `/cache`, with the exact `chown` command for a folder it
+   - **Folders**: whether the server can write `/media` and `/cache`, with the exact `chown` command for a folder it
      cannot write.
    - **Database**: the PostgreSQL 18 host, port and administrator login. The setup creates the role `mediatheka`
      with a generated password, its database and `pg_trgm`, migrates it and stores the connection in
      `/cache/config/setup.json` (mode `0600`).
-   - **Account**: the first administrator. You land signed in; if `/videos` already holds `<channel_id>/<video_id>.mp4`
+   - **Account**: the first administrator. You land signed in; if `/media` already holds `channels/<channel_id>/<video_id>.mp4`
      files, the last screen offers a filesystem rescan to add them to your library.
 
 Until the setup is done the container answers every page with the setup and every API request with `503`, and the
@@ -72,9 +71,8 @@ CREATE EXTENSION IF NOT EXISTS pg_trgm;
 
 ```sh
 docker run -d --name mediatheka --platform linux/amd64 --user 1000:1000 -p 8000:8000 \
-  -v /srv/mediatheka/media/:/videos \
+  -v /srv/mediatheka/media/:/media \
   -v /srv/mediatheka/cache/:/cache \
-  -v /srv/mediatheka/audiobooks/:/audiobooks \
   -e APP_HOST=http://mediatheka.example.com:8000 \
   -e APP_USERNAME=admin -e APP_PASSWORD=choose-a-password \
   -e POSTGRES_HOST=db.example.com -e POSTGRES_PASSWORD=choose-a-password \

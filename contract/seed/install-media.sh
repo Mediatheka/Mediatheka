@@ -1,12 +1,12 @@
 #!/usr/bin/env bash
 # Writes the contract seed's media and artwork files.
 # Usage: contract/seed/install-media.sh <media-dir> <cache-dir>
-# Run it where the backend reads /videos and /cache, for example through
-# docker exec -i <container> bash -s -- /videos /cache < contract/seed/install-media.sh
+# Run it where the backend reads /media and /cache, for example through
+# docker exec -i <container> bash -s -- /media /cache < contract/seed/install-media.sh
 set -euo pipefail
 
 main() {
-	local media_dir=$1 cache_dir=$2
+	local media_dir=$1/channels cache_dir=$2
 	local channel_a=UCcontractAAAAAAAAAAAAAA channel_b=UCcontractBBBBBBBBBBBBBB
 	# Smallest baseline JPEG; the routes return stored bytes unchanged.
 	local jpeg='/9j/4AAQSkZJRgABAQEASABIAAD/2wBDAP//////////////////////////////////////////////////////////////////////////////////////wgALCAABAAEBAREA/8QAFBABAAAAAAAAAAAAAAAAAAAAAP/aAAgBAQABPxA='

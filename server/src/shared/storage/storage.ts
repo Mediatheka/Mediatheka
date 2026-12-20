@@ -2,8 +2,24 @@ import { mkdir, stat as statPath } from "node:fs/promises";
 import { isAbsolute, join, relative, resolve } from "node:path";
 import { isChannelId, isVideoId } from "../sources/index.ts";
 
-// The media layout <channel_id>/<video_id>.mp4 under APP_MEDIA_DIR and the cache layout under APP_CACHE_DIR,
-// as django:download/src/thumbnails.py and django:common/views_static.py build them.
+export const VIDEO_FOLDERS = ["channels", "series", "films"] as const;
+
+export function videoFolder(kind: unknown) {
+	if (kind === undefined || kind === "channel") return "channels";
+	if (kind === "series" || kind === "films") return kind;
+	throw new StorageKeyError("invalid channel kind");
+}
+
+export function newMediaUrl(owner: { channel_id: string; kind?: unknown }, videoId: string) {
+	const folder = videoFolder(owner.kind);
+	return `${folder}/${check("channel", owner.channel_id)}/${check("video", videoId)}.mp4`;
+}
+
+/** Resolve a stored path for reads, publication and removal. */
+export function mediaFile(root: string, stored: string) {
+	if (isAbsolute(stored)) throw new StorageKeyError("media path must be relative");
+	return below(root, stored);
+}
 
 /** An identifier that cannot name a file of the layout; the message is Django's (common/views_base.py). */
 export class StorageKeyError extends Error {
@@ -25,6 +41,12 @@ const PATTERNS = {
 	art: { pattern: /^(?:banner|thumb|tvart)$/, message: "invalid channel art type" },
 } as const;
 
+export function validateMediaIds(channel: string, video: string, lang?: string) {
+	check("channel", channel);
+	check("video", video);
+	if (lang !== undefined) check("lang", lang);
+}
+
 function check(kind: keyof typeof PATTERNS, value: string): string {
 	const { pattern, message } = PATTERNS[kind];
 	if (!pattern.test(value)) throw new StorageKeyError(message);
@@ -42,10 +64,6 @@ export type CacheItem =
 export type Storage = {
 	readonly mediaDir: string;
 	readonly cacheDir: string;
-	/** <media>/<channel_id>/<video_id>.mp4; throws StorageKeyError on an invalid identifier. */
-	mediaPath(channelId: string, videoId: string): string;
-	/** <media>/<channel_id>/<video_id>.<lang>.vtt; throws StorageKeyError on an invalid identifier. */
-	subtitlePath(channelId: string, videoId: string, lang: string): string;
 	/** Artwork in the cache; throws StorageKeyError on an invalid identifier. */
 	cachePath(item: CacheItem): string;
 	/** The size of a regular file (symbolic links followed, as Path.is_file()), or null when there is none. */
@@ -70,17 +88,6 @@ export function createStorage(dirs: { mediaDir: string; cacheDir: string }): Sto
 	return {
 		mediaDir,
 		cacheDir,
-		mediaPath(channelId, videoId) {
-			check("channel", channelId);
-			check("video", videoId);
-			return below(mediaDir, channelId, `${videoId}.mp4`);
-		},
-		subtitlePath(channelId, videoId, lang) {
-			check("channel", channelId);
-			check("video", videoId);
-			check("lang", lang);
-			return below(mediaDir, channelId, `${videoId}.${lang}.vtt`);
-		},
 		cachePath(item) {
 			switch (item.kind) {
 				case "video-thumb": {

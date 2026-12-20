@@ -88,6 +88,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 	let boss: PgBoss;
 	let queue: TaskQueue;
 	let mediaDir: string;
+	let folder: string;
 	let requests: { url: string; items: string | undefined }[];
 	let listing: string[] | "fails";
 
@@ -152,7 +153,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 	}
 
 	async function addVideo(id: string, published: string, type = "videos") {
-		const mediaUrl = `${CH}/${id}.mp4`;
+		const mediaUrl = `${folder}/${CH}/${id}.mp4`;
 		await database.db.insert(video).values({
 			id,
 			channelId: CH,
@@ -169,7 +170,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			metadata: {},
 			podcast: false,
 		});
-		await mkdir(join(mediaDir, CH), { recursive: true });
+		await mkdir(join(mediaDir, folder, CH), { recursive: true });
 		await writeFile(join(mediaDir, mediaUrl), id);
 	}
 
@@ -218,7 +219,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		return rows.map((row) => `${String(row.id)}:${String(row.reason)}`);
 	}
 
-	const file = (id: string) => existsSync(join(mediaDir, CH, `${id}.mp4`));
+	const file = (id: string) => existsSync(join(mediaDir, folder, CH, `${id}.mp4`));
 
 	/** Five archived regular videos, newest v5; a short; the tab lists v5..v1 and v2 sits in a subscribed playlist. */
 	async function library(fields: { subscribed?: boolean; overrides?: object } = {}) {
@@ -239,6 +240,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		await boss.start();
 		await ensureQueues(boss, TASK_JOBS.keys());
 		queue = createTaskQueue({ database, boss, jobs: TASK_JOBS });
+		folder = "channels";
 		mediaDir = await mkdtemp(join(tmpdir(), "retention-"));
 		requests = [];
 		listing = [];
@@ -288,7 +290,8 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		expect(await videoIds()).toEqual(["s1", "v1", "v2", "v3", "v4", "v5"]);
 	});
 
-	it("saves the window and deletes exactly the confirmed videos and files at once", async () => {
+	it.each(["channels", "series", "films"])("keeps the latest and deletes confirmed files in %s", async (kind) => {
+		folder = kind;
 		await library();
 		const { confirmation } = await preview(2);
 		expect(await save({ keep_latest: 2, confirmation })).toEqual({ keep_latest: 2, deleted: 2, removed: 2, failed: 0 });
@@ -337,7 +340,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 
 	it("counts files, not rows, and reports a video whose file is already missing apart", async () => {
 		await library();
-		await rm(join(mediaDir, CH, "v1.mp4"));
+		await rm(join(mediaDir, folder, CH, "v1.mp4"));
 		const counted = await preview(2);
 		expect([counted.delete_count, counted.missing_count]).toEqual([1, 1]);
 		expect(await save({ keep_latest: 2, confirmation: counted.confirmation })).toEqual({
@@ -351,11 +354,11 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 
 	it("refuses a save when a missing file came back since the preview, and deletes nothing", async () => {
 		await library();
-		await rm(join(mediaDir, CH, "v1.mp4"));
+		await rm(join(mediaDir, folder, CH, "v1.mp4"));
 		const counted = await preview(2);
 		expect([counted.delete_count, counted.missing_count]).toEqual([1, 1]);
 		// The file is restored: the same videos, but one more file than confirmed.
-		await writeFile(join(mediaDir, CH, "v1.mp4"), "media");
+		await writeFile(join(mediaDir, folder, CH, "v1.mp4"), "media");
 		await save({ keep_latest: 2, confirmation: counted.confirmation }, 409);
 		expect(await windowSize()).toBeNull();
 		expect(await videoIds()).toEqual(["s1", "v1", "v2", "v3", "v4", "v5"]);
@@ -399,18 +402,18 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		expect(await videoIds()).toEqual(["s1", "v2", "v4", "v5"]);
 		expect(await ignored()).toEqual(["v1:rolling_window", "v3:rolling_window"]);
 		expect(file("v3")).toBe(false);
-		expect(existsSync(join(mediaDir, CH, "v1.mp4"))).toBe(true);
+		expect(existsSync(join(mediaDir, folder, CH, "v1.mp4"))).toBe(true);
 		expect(errors.mock.calls.flat().join(" ")).toMatch(/orphan file.*v1\.mp4/);
 	});
 
 	it("never unlinks a file that appeared after the recount found it missing", async () => {
 		await library();
-		await rm(join(mediaDir, CH, "v1.mp4"));
+		await rm(join(mediaDir, folder, CH, "v1.mp4"));
 		const counted = (await previewRetention(deps(), CH, 2)) as { delete_count: number; confirmation: string };
 		expect(counted.delete_count).toBe(1);
 		// A download or restore lands after the locked recount: the clock is read while the rows are deleted.
 		const now = () => {
-			writeFileSync(join(mediaDir, CH, "v1.mp4"), "restored");
+			writeFileSync(join(mediaDir, folder, CH, "v1.mp4"), "restored");
 			return 1_700_000_000;
 		};
 		expect(await applyRetention({ ...deps(), now }, CH, 2, counted.confirmation)).toEqual({

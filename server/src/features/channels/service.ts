@@ -1,5 +1,5 @@
-import { readdir, rmdir, unlink } from "node:fs/promises";
-import { join } from "node:path";
+import { lstat, rm } from "node:fs/promises";
+import { dirname } from "node:path";
 import { and, asc, count, desc, eq, inArray, notInArray, type SQL, sql } from "drizzle-orm";
 import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
 import { channel, channelFollow, download, playlist, userSettings, video } from "../../shared/db/schema/index.ts";
@@ -7,6 +7,8 @@ import { webMatch } from "../../shared/db/search.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { isChannelId } from "../../shared/sources/index.ts";
+import { mediaFile, StorageKeyError, VIDEO_FOLDERS, videoFolder } from "../../shared/storage/storage.ts";
 import { PENDING_QUEUE } from "../downloads/service.ts";
 import { getSettings } from "../settings/index.ts";
 import { type ChannelTab, type SubscriptionSizes, tabQuery } from "./remote.ts";
@@ -233,14 +235,35 @@ function isMissing(error: unknown): boolean {
  * before the database changes. Downloads, artwork and follows of other rows stay as Django leaves them.
  */
 export async function deleteChannel(database: Database, mediaDir: string, channelId: string): Promise<boolean> {
-	if (!(await findChannel(database.db, channelId))) return false;
-	const folder = join(mediaDir, channelId);
+	const owner = await findChannel(database.db, channelId);
+	if (!owner) return false;
+	if (!isChannelId(channelId)) throw new StorageKeyError("invalid channel ID");
+
+	// Stored paths win over the current kind. Validate every row before touching the folder.
+	let folder: string | undefined;
+	const rows = await database.db.select({ path: video.mediaUrl }).from(video).where(eq(video.channelId, channelId));
+	for (const { path } of rows) {
+		const [kind, id, file, extra] = path.split("/");
+		if (
+			!VIDEO_FOLDERS.some((name) => name === kind) ||
+			id !== channelId ||
+			!file ||
+			file === "." ||
+			file === ".." ||
+			extra !== undefined ||
+			(folder && folder !== kind)
+		) {
+			throw new StorageKeyError("invalid or inconsistent item folder");
+		}
+		folder = kind;
+	}
+	const item = mediaFile(mediaDir, `${folder ?? videoFolder(owner.kind)}/${channelId}`);
 	try {
-		for (const name of await readdir(folder)) await unlink(join(folder, name));
-		await rmdir(folder);
+		// Recursive removal unlinks symlinks in the item, but would follow a linked parent.
+		if (!(await lstat(dirname(item))).isDirectory()) throw new StorageKeyError("invalid kind folder");
+		await rm(item, { recursive: true, force: true });
 	} catch (error) {
 		if (!isMissing(error)) throw error;
-		console.log(`no videos found for ${folder}`);
 	}
 	await database.transaction(async (tx: Executor) => {
 		const { db } = tx;

@@ -1,3 +1,4 @@
+import { spawnSync } from "node:child_process";
 import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -26,8 +27,8 @@ beforeEach(async () => {
 
 afterEach(async () => {
 	for (const folder of [mediaDir, cacheDir, root]) await chmod(folder, 0o755).catch(() => undefined);
-	for (const entry of await readdir(mediaDir).catch(() => [])) {
-		await chmod(join(mediaDir, entry), 0o755).catch(() => undefined);
+	for (const entry of await readdir(join(mediaDir, "channels")).catch(() => [])) {
+		await chmod(join(mediaDir, "channels", entry), 0o755).catch(() => undefined);
 	}
 	await rm(root, { recursive: true, force: true });
 });
@@ -63,10 +64,47 @@ describe("checkStorageWritable", () => {
 		expect(warnings).toEqual([]);
 		expect(report.media.writable).toBe(true);
 		expect(report.cache.writable).toBe(true);
-		expect(await readdir(mediaDir)).toEqual(["UCchannel"]);
+		expect((await readdir(mediaDir)).sort()).toEqual(["UCchannel", "audiobooks", "channels", "films", "series"]);
 		expect(await readdir(cacheDir)).toEqual([]);
 	});
 
+	it("rejects a flat library before creating an empty tree", async () => {
+		const id = "UCabcdefghijklmnopqrstuv";
+		await mkdir(join(mediaDir, id));
+		expect((await check()).media).toMatchObject({
+			writable: false,
+			reasonCode: "old_media_layout",
+			reason: expect.stringContaining("channels/"),
+		});
+		expect(await readdir(mediaDir)).toEqual([id]);
+	});
+	it("stops startup on the old layout before connecting to PostgreSQL", async () => {
+		const id = "UCabcdefghijklmnopqrstuv";
+		await mkdir(join(mediaDir, id));
+		const result = spawnSync("bun", ["src/index.ts", "migrate"], {
+			encoding: "utf8",
+			timeout: 15000,
+			env: {
+				PATH: process.env.PATH,
+				APP_HOST: "http://localhost:8000",
+				APP_USERNAME: "admin",
+				APP_PASSWORD: "test-only",
+				POSTGRES_HOST: "127.0.0.1",
+				POSTGRES_PORT: "1",
+				POSTGRES_PASSWORD: "test-only",
+				APP_MEDIA_DIR: mediaDir,
+				APP_CACHE_DIR: cacheDir,
+			},
+		});
+		expect(result.status, result.stderr).toBe(1);
+		expect(result.stderr.match(/Old media layout/g)).toHaveLength(1);
+		expect(await readdir(mediaDir)).toEqual([id]);
+	});
+
+	it("checks each required subfolder", async () => {
+		await writeFile(join(mediaDir, "films"), "");
+		expect((await check()).media).toMatchObject({ writable: false, reason: expect.stringContaining("films") });
+	});
 	it("warns with the chown command and goes on when the media root cannot hold files", async () => {
 		// A file where the folder belongs refuses the probe for root too.
 		await rm(mediaDir, { recursive: true });
@@ -133,8 +171,9 @@ describe("checkStorageWritable", () => {
 
 	it.skipIf(isRoot)("warns once about channel folders that are not writable and starts anyway", async () => {
 		const names = ["UC1", "UC2", "UC3", "UC4", "UC5", "UC6", "UCok"];
-		for (const name of names) await mkdir(join(mediaDir, name));
-		for (const name of names.slice(0, 6)) await chmod(join(mediaDir, name), 0o555);
+		await check();
+		for (const name of names) await mkdir(join(mediaDir, "channels", name));
+		for (const name of names.slice(0, 6)) await chmod(join(mediaDir, "channels", name), 0o555);
 		const report = await check();
 		expect(report.lockedChannels).toEqual({ count: 6, named: ["UC1", "UC2", "UC3", "UC4", "UC5"] });
 		expect(warnings).toEqual([
@@ -143,9 +182,10 @@ describe("checkStorageWritable", () => {
 	});
 
 	it.skipIf(isRoot)("names a single unwritable channel folder", async () => {
-		await mkdir(join(mediaDir, "UClocked"));
-		await mkdir(join(mediaDir, "UClocked", "nested"));
-		await chmod(join(mediaDir, "UClocked"), 0o555);
+		await check();
+		await mkdir(join(mediaDir, "channels", "UClocked"));
+		await mkdir(join(mediaDir, "channels", "UClocked", "nested"));
+		await chmod(join(mediaDir, "channels", "UClocked"), 0o555);
 		await check();
 		expect(warnings).toHaveLength(1);
 		expect(warnings[0]).toMatch(/^1 channel folder in .* is not writable .*: UClocked; downloads into it fail/);

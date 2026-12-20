@@ -5,7 +5,7 @@ import { sql } from "drizzle-orm";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { deleteMessage, listKeys, setMessage } from "../../shared/runtime/messages.ts";
-import { mediaFile } from "../videos/service.ts";
+import { mediaFile } from "../../shared/storage/storage.ts";
 
 export class TitleFilterFileError extends Error {}
 

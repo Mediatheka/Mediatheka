@@ -1,8 +1,10 @@
 import { stat } from "node:fs/promises";
+import { relative } from "node:path";
 import type { Database } from "../../shared/db/client.ts";
 import { durationString } from "../../shared/lib/format.ts";
 import { probeMedia } from "../../shared/media-tools/probe.ts";
 import { runTool, ToolError } from "../../shared/media-tools/process.ts";
+import { newMediaUrl } from "../../shared/storage/storage.ts";
 import { buildPublished } from "../downloads/downloader.ts";
 import type { MaintenanceDeps } from "./deps.ts";
 import { archiveMedia, type EmbeddedVideo } from "./embed.ts";
@@ -68,7 +70,7 @@ export async function videoFromMetadata(
 		downloadArt: !archived,
 	});
 	doc.channel = channel;
-	doc.media_url = `${channel.channel_id}/${videoId}.mp4`;
+	doc.media_url = archived ? relative(deps.storage.mediaDir, mediaPath) : newMediaUrl(channel, videoId);
 	if (archived) {
 		Object.assign(doc, await archiveMedia(deps, mediaPath));
 	} else {

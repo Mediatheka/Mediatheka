@@ -10,7 +10,7 @@ import {
 	type RefreshRouterDeps,
 	refreshRouter,
 } from "./features/maintenance/index.ts";
-import { mediaRouter } from "./features/media/index.ts";
+import { type MediaDeps, mediaRouter } from "./features/media/index.ts";
 import { type PlaylistsDeps, playlistsRouter } from "./features/playlists/index.ts";
 import { type SearchDeps, searchRouter } from "./features/search/index.ts";
 import { type CookieDeps, cookieRouter, type SettingsService, settingsRouter } from "./features/settings/index.ts";
@@ -25,7 +25,6 @@ import { appendSlash } from "./shared/middleware/append-slash.ts";
 import { type Authenticate, noAccounts } from "./shared/middleware/auth.ts";
 import { securityHeaders } from "./shared/middleware/security-headers.ts";
 import { startTimestamp } from "./shared/middleware/start-timestamp.ts";
-import type { Storage } from "./shared/storage/index.ts";
 
 export type AppDeps = {
 	build: BuildIdentity;
@@ -61,7 +60,7 @@ export type AppDeps = {
 	/** Django's TIME_ZONE (the TZ variable) for timestamps in answers; UTC by default. */
 	timeZone?: string;
 	/** Media and cache files; without it /media/ is not served. staticAuthDisabled is DISABLE_STATIC_AUTH. */
-	media?: { storage: Storage; staticAuthDisabled: boolean };
+	media?: Omit<MediaDeps, "authenticate">;
 	/** Video routes and /api/watched/; left out by tests that do not need a library database. */
 	videos?: VideosDeps;
 	/** /api/search/; left out by tests that do not need a library database. */

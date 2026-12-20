@@ -3,11 +3,11 @@ import { stat } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { catalogOf, subscribedVariants } from "../../shared/sources/index.ts";
+import { mediaFile } from "../../shared/storage/storage.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
 import { lockPins } from "../playlists/service.ts";
-import { mediaFile } from "../videos/service.ts";
 import { ARCHIVE_ALL, applyPreset, type Config, type Enqueue, setWindow, subscriptionsOf } from "./presets.ts";
 import {
 	absent,

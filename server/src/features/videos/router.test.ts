@@ -106,7 +106,7 @@ async function createHarness(): Promise<Harness> {
 			videoType: "videos",
 			active: true,
 			duration: 100,
-			mediaUrl: `${channelId}/${id}.mp4`,
+			mediaUrl: `channels/${channelId}/${id}.mp4`,
 			mediaSize: 10,
 			tags: [],
 			metadata: {
@@ -115,7 +115,7 @@ async function createHarness(): Promise<Harness> {
 					{
 						ext: "vtt",
 						lang: "en",
-						media_url: `${channelId}/${id}.en.vtt`,
+						media_url: `channels/${channelId}/${id}.en.vtt`,
 						name: "English",
 						source: "user",
 						url: null,
@@ -134,9 +134,9 @@ async function createHarness(): Promise<Harness> {
 			text: `${title} <secret>`,
 			metadata: {},
 		});
-		await mkdir(join(mediaDir, channelId), { recursive: true });
-		await writeFile(join(mediaDir, channelId, `${id}.mp4`), "video");
-		await writeFile(join(mediaDir, channelId, `${id}.en.vtt`), "WEBVTT");
+		await mkdir(join(mediaDir, "channels", channelId), { recursive: true });
+		await writeFile(join(mediaDir, "channels", channelId, `${id}.mp4`), "video");
+		await writeFile(join(mediaDir, "channels", channelId, `${id}.en.vtt`), "WEBVTT");
 	}
 	for (const [id, owner, type, entries] of [
 		[PL_A, CH_A, "regular", [VID_A, VID_A2]],
@@ -528,6 +528,26 @@ describe("deleting a video", () => {
 		expect((await h.as("boss", `/api/video/${VID_A}/`, { method: "PUT" })).status).toBe(405);
 	});
 
+	it.each(["series", "films"])("deletes only the stored video and subtitle in %s", async (folder) => {
+		const base = `${folder}/${CH_A}/${VID_A}`;
+		await mkdir(join(h.mediaDir, folder, CH_A), { recursive: true });
+		await writeFile(join(h.mediaDir, "undefined"), "keep");
+		for (const ext of [".mp4", ".en.vtt"]) await writeFile(join(h.mediaDir, base + ext), "stored");
+		await h.database.db
+			.update(video)
+			.set({
+				mediaUrl: `${base}.mp4`,
+				metadata: { subtitles: [{ media_url: `${base}.en.vtt` }, { lang: "de" }] },
+			})
+			.where(eq(video.id, VID_A));
+		expect((await h.as("boss", `/api/video/${VID_A}/`, { method: "DELETE" })).status).toBe(204);
+		for (const ext of [".mp4", ".en.vtt"]) {
+			await expect(stat(join(h.mediaDir, base + ext))).rejects.toMatchObject({ code: "ENOENT" });
+			await stat(join(h.mediaDir, "channels", CH_A, VID_A + ext));
+		}
+		await stat(join(h.mediaDir, "undefined"));
+	});
+
 	it("removes the row, its files, watches and fragments, and keeps playlists consistent", async () => {
 		await mark("alice", VID_A);
 		const response = await h.as("boss", `/api/video/${VID_A}/`, { method: "DELETE" });
@@ -536,9 +556,9 @@ describe("deleting a video", () => {
 		expect(await db.$count(video, eq(video.id, VID_A))).toBe(0);
 		expect(await db.$count(videoWatch)).toBe(0);
 		expect(await db.$count(subtitleFragment, eq(subtitleFragment.videoId, VID_A))).toBe(0);
-		await expect(stat(join(h.mediaDir, CH_A, `${VID_A}.mp4`))).rejects.toThrow();
-		await expect(stat(join(h.mediaDir, CH_A, `${VID_A}.en.vtt`))).rejects.toThrow();
-		await stat(join(h.mediaDir, CH_A, `${VID_A2}.mp4`));
+		await expect(stat(join(h.mediaDir, "channels", CH_A, `${VID_A}.mp4`))).rejects.toThrow();
+		await expect(stat(join(h.mediaDir, "channels", CH_A, `${VID_A}.en.vtt`))).rejects.toThrow();
+		await stat(join(h.mediaDir, "channels", CH_A, `${VID_A2}.mp4`));
 		// a regular playlist keeps the entry, a custom one drops it
 		expect(
 			await db.$count(playlistEntry, and(eq(playlistEntry.playlistId, PL_A), eq(playlistEntry.videoId, VID_A))),

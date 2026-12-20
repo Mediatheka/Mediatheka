@@ -99,10 +99,10 @@ describe.skipIf(!available)("manual import", () => {
 
 		expect(result).toMatch(/^\[\{'media': '.*Some download\.mp4', 'video_id': 'djWritten01', 'metadata': False/);
 		expect(readdirSync(importDir)).toEqual([]);
-		expect(checksums(storage.mediaDir)).toEqual({ [`${DJ}/djWritten01.mp4`]: before });
+		expect(checksums(storage.mediaDir)).toEqual({ [`channels/${DJ}/djWritten01.mp4`]: before });
 		expect(calls).toEqual([]);
 		expect(await database.rows(sql`SELECT id, channel_id, title, media_url FROM video`)).toEqual([
-			{ id: "djWritten01", channel_id: DJ, title: "Django tést title", media_url: `${DJ}/djWritten01.mp4` },
+			{ id: "djWritten01", channel_id: DJ, title: "Django tést title", media_url: `channels/${DJ}/djWritten01.mp4` },
 		]);
 		expect(existsSync(storage.cachePath({ kind: "video-thumb", videoId: "djWritten01" }))).toBe(true);
 	}, 120_000);
@@ -134,7 +134,7 @@ describe.skipIf(!available)("manual import", () => {
 		await manualImport(deps, false);
 
 		expect(readdirSync(importDir)).toEqual([]);
-		const archived = join(storage.mediaDir, NEW, "imprtJson01.mp4");
+		const archived = join(storage.mediaDir, "channels", NEW, "imprtJson01.mp4");
 		const tags = await readArchiveTags(python, archived);
 		expect(JSON.parse(tags.block ?? "{}")).toMatchObject({
 			video_id: "imprtJson01",
@@ -146,13 +146,20 @@ describe.skipIf(!available)("manual import", () => {
 			yt_dlp_version: "2025.01.01",
 		});
 		expect(tags.cover?.format).toBe("jpeg");
-		expect(existsSync(join(storage.mediaDir, NEW, "imprtJson01.en.vtt"))).toBe(true);
+		expect(existsSync(join(storage.mediaDir, "channels", NEW, "imprtJson01.en.vtt"))).toBe(true);
 		const [row] = await database.rows(sql`SELECT title, video_type, metadata -> 'subtitles' AS subtitles FROM video`);
 		expect(row).toEqual({
 			title: "Imported clip",
 			video_type: "streams",
 			subtitles: [
-				{ ext: "vtt", lang: "en", media_url: `${NEW}/imprtJson01.en.vtt`, name: "en", source: "file", url: null },
+				{
+					ext: "vtt",
+					lang: "en",
+					media_url: `channels/${NEW}/imprtJson01.en.vtt`,
+					name: "en",
+					source: "file",
+					url: null,
+				},
 			],
 		});
 		expect(await database.rows(sql`SELECT text FROM subtitle_fragment`)).toEqual([{ text: "Imported cue" }]);

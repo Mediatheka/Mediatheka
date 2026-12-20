@@ -120,7 +120,7 @@ export function validateLibrary(value: unknown): Library {
   return {
     available: record.available === true,
     reason: typeof record.reason === 'string' ? record.reason : null,
-    root: typeof record.root === 'string' ? record.root : '/audiobooks',
+    root: typeof record.root === 'string' ? record.root : '/media/audiobooks',
     books: record.books,
   };
 }

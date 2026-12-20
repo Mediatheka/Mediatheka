@@ -11,9 +11,8 @@ services:
     ports:
       - 8000:8000
     volumes:
-      - media:/videos
+      - media:/media
       - cache:/cache
-      - audiobooks:/audiobooks
     environment:
       - POSTGRES_HOST=postgres
       - POSTGRES_PORT=5432
@@ -54,5 +53,4 @@ services:
 volumes:
   media:
   cache:
-  audiobooks:
   postgres:

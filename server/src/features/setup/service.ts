@@ -15,6 +15,7 @@ import {
 	writeStoredSetup,
 } from "../../shared/lib/setup-file.ts";
 import { isChannelId, isVideoId } from "../../shared/sources/index.ts";
+import { VIDEO_FOLDERS } from "../../shared/storage/storage.ts";
 import {
 	type HostProbe,
 	inspectStorage,
@@ -121,6 +122,10 @@ const isVideoFile = (name: string) => name.endsWith(".mp4") && isVideoId(name.sl
 
 /** Whether the media folder holds a library in the layout the filesystem rescan indexes: <channel_id>/<video_id>.mp4. */
 export async function hasLibrary(mediaDir: string): Promise<boolean> {
+	for (const folder of VIDEO_FOLDERS) if (await hasVideos(join(mediaDir, folder))) return true;
+	return false;
+}
+async function hasVideos(mediaDir: string) {
 	let channels: string[];
 	try {
 		channels = (await readdir(mediaDir, { withFileTypes: true }))
@@ -279,7 +284,7 @@ export function createSetupService(deps: SetupDeps) {
 	async function requireFolders(): Promise<void> {
 		const report = await folders();
 		if (!report.media.writable || !report.cache.writable) {
-			throw new SetupConflict("The server cannot write the video and appdata folders yet.", "folders");
+			throw new SetupConflict("The server cannot write the media and appdata folders yet.", "folders");
 		}
 	}
 

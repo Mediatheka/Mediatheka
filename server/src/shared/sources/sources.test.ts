@@ -14,6 +14,7 @@ import { createMigratedPgliteDatabase } from "../db/pglite.ts";
 import { UrlParseError } from "../lib/url-parser.ts";
 import type { Authenticate } from "../middleware/auth.ts";
 import { createStorage, StorageKeyError } from "../storage/index.ts";
+import { newMediaUrl } from "../storage/storage.ts";
 import { watchVideoId } from "../ytdlp/errors.ts";
 import {
 	channelUrl,
@@ -151,17 +152,25 @@ describe("with a second source", () => {
 
 	it("names folders and files by the stored ID and refuses malformed YouTube IDs", () => {
 		const storage = createStorage({ mediaDir, cacheDir });
-		expect(storage.mediaPath(TEST_CHANNEL, TEST_VIDEO)).toBe(join(mediaDir, TEST_CHANNEL, `${TEST_VIDEO}.mp4`));
-		expect(storage.subtitlePath(TEST_CHANNEL, TEST_VIDEO, "en")).toBe(
-			join(mediaDir, TEST_CHANNEL, `${TEST_VIDEO}.en.vtt`),
+		expect(join(mediaDir, newMediaUrl({ channel_id: TEST_CHANNEL }, TEST_VIDEO))).toBe(
+			join(mediaDir, "channels", TEST_CHANNEL, `${TEST_VIDEO}.mp4`),
 		);
+
 		expect(storage.cachePath({ kind: "channel-art", channelId: TEST_CHANNEL, artType: "thumb" })).toBe(
 			join(cacheDir, "channels", `${TEST_CHANNEL}_thumb.jpg`),
 		);
-		expect(storage.mediaPath(YT_CHANNEL, YT_VIDEO)).toBe(join(mediaDir, YT_CHANNEL, `${YT_VIDEO}.mp4`));
-		expect(() => storage.mediaPath("UCshort", YT_VIDEO)).toThrow(new StorageKeyError("invalid channel ID"));
-		expect(() => storage.mediaPath(YT_CHANNEL, `youtube.${YT_VIDEO}`)).toThrow(new StorageKeyError("invalid video ID"));
-		expect(() => storage.mediaPath(TEST_CHANNEL, `${NAME}.v${"V".repeat(99)}/`)).toThrow(StorageKeyError);
+		expect(join(mediaDir, newMediaUrl({ channel_id: YT_CHANNEL }, YT_VIDEO))).toBe(
+			join(mediaDir, "channels", YT_CHANNEL, `${YT_VIDEO}.mp4`),
+		);
+		expect(() => join(mediaDir, newMediaUrl({ channel_id: "UCshort" }, YT_VIDEO))).toThrow(
+			new StorageKeyError("invalid channel ID"),
+		);
+		expect(() => join(mediaDir, newMediaUrl({ channel_id: YT_CHANNEL }, `youtube.${YT_VIDEO}`))).toThrow(
+			new StorageKeyError("invalid video ID"),
+		);
+		expect(() => join(mediaDir, newMediaUrl({ channel_id: TEST_CHANNEL }, `${NAME}.v${"V".repeat(99)}/`))).toThrow(
+			StorageKeyError,
+		);
 	});
 
 	it("stores a channel, a video and a download with their source", async () => {
@@ -171,7 +180,8 @@ describe("with a second source", () => {
 			youtube_id: TEST_VIDEO,
 			channel: { channel_id: TEST_CHANNEL },
 			title: "Test video",
-			media_url: `${TEST_CHANNEL}/${TEST_VIDEO}.mp4`,
+			media_url: "series/Show/Episode.mp4",
+			subtitles: [{ lang: "en", media_url: "series/Show/English.vtt" }],
 		});
 		await database.transaction((tx) =>
 			saveDownload(tx, {
@@ -198,16 +208,16 @@ describe("with a second source", () => {
 	});
 
 	it("serves the channel and its media under the existing routes", async () => {
-		await mkdir(join(mediaDir, TEST_CHANNEL), { recursive: true });
-		await writeFile(join(mediaDir, TEST_CHANNEL, `${TEST_VIDEO}.mp4`), "video");
-		await writeFile(join(mediaDir, TEST_CHANNEL, `${TEST_VIDEO}.en.vtt`), "WEBVTT\n");
+		await mkdir(join(mediaDir, "series", "Show"), { recursive: true });
+		await writeFile(join(mediaDir, "series", "Show", "Episode.mp4"), "video");
+		await writeFile(join(mediaDir, "series", "Show", "English.vtt"), "WEBVTT\n");
 		const authenticate: Authenticate = async () => ({ userId: 1, isAdmin: true });
 		const app = createApp({
 			build: { version: "local", revision: "unknown" },
 			start: "s1",
 			authenticate,
 			channels: { database, mediaDir },
-			media: { storage: createStorage({ mediaDir, cacheDir }), staticAuthDisabled: true },
+			media: { database, storage: createStorage({ mediaDir, cacheDir }), staticAuthDisabled: true },
 		});
 		const detail = await app.request(`/api/channel/${TEST_CHANNEL}/`);
 		expect(detail.status).toBe(200);

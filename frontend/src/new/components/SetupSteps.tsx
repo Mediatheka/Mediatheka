@@ -124,7 +124,8 @@ function FolderRow({
           On the server: <code>{state.hostFolder}</code>
         </p>
       )}
-      {!state.writable && (
+      {state.reason && <p role="alert">{state.reason}</p>}
+      {!state.writable && state.reasonCode !== 'old_media_layout' && (
         <div className="space-y-1 text-sm">
           <p>
             Mediatheka runs as user {owner.uid}, group {owner.gid}. Give it the folder: run this in
@@ -160,20 +161,20 @@ export function FoldersStep({
         <span id="setup-folders">Folders</span>
       </StepHeading>
       <p>
-        Mediatheka keeps videos in the video folder and thumbnails, backups and its settings in
-        appdata.
+        Setup checks channels/, series/, films/ and audiobooks/ in Media. Thumbnails, backups and
+        settings go in appdata.
       </p>
       <ul className="space-y-2">
-        <FolderRow label="Videos" state={folders.media} owner={folders.owner} />
+        <FolderRow label="Media" state={folders.media} owner={folders.owner} />
         <FolderRow label="Appdata" state={folders.cache} owner={folders.owner} />
       </ul>
       {count > 0 && (
         <div role="note" className="space-y-1 text-sm">
           <p>
-            {countOf(count, 'channel folder', 'channel folders')} in the video folder{' '}
+            {countOf(count, 'channel folder', 'channel folders')} in the media folder{' '}
             {plural(count, 'is', 'are')} not writable: {named.join(', ')}
             {count > named.length ? ', …' : ''}. Downloads into {plural(count, 'it', 'them')} fail
-            until you give the video folder to the server
+            until you give the media folder to the server
             {folders.media.writable
               ? ': run this in the Unraid terminal.'
               : ' with its command above.'}
@@ -483,7 +484,7 @@ export function DoneStep({
           </a>{' '}
           with that account
           {mediaHasVideos
-            ? ', then add the videos already in your video folder with the filesystem rescan under Settings → System.'
+            ? ', then add the videos already in your media folder with the filesystem rescan under Settings → System.'
             : '.'}
         </p>
       )}

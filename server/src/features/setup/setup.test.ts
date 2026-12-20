@@ -489,8 +489,8 @@ describe("setup mode", () => {
 	});
 
 	it("resumes at the account after a restart and offers the rescan for an existing library", async () => {
-		await mkdir(join(mediaDir, "UCabcdefghijklmnopqrstuv"));
-		await writeFile(join(mediaDir, "UCabcdefghijklmnopqrstuv", "dQw4w9WgXcQ.mp4"), "");
+		await mkdir(join(mediaDir, "channels", "UCabcdefghijklmnopqrstuv"), { recursive: true });
+		await writeFile(join(mediaDir, "channels", "UCabcdefghijklmnopqrstuv", "dQw4w9WgXcQ.mp4"), "");
 		expect((await post(harness().app, "/api/setup/database/", ADMIN)).status).toBe(200);
 		// A new process reads what the first one stored.
 		const { app } = harness();
@@ -585,10 +585,10 @@ describe("hasLibrary", () => {
 		expect(await hasLibrary(mediaDir)).toBe(false);
 		await mkdir(join(mediaDir, "not-a-channel"));
 		await writeFile(join(mediaDir, "not-a-channel", "dQw4w9WgXcQ.mp4"), "");
-		await mkdir(join(mediaDir, "UCabcdefghijklmnopqrstuv"));
-		await writeFile(join(mediaDir, "UCabcdefghijklmnopqrstuv", "notes.txt"), "");
+		await mkdir(join(mediaDir, "channels", "UCabcdefghijklmnopqrstuv"), { recursive: true });
+		await writeFile(join(mediaDir, "channels", "UCabcdefghijklmnopqrstuv", "notes.txt"), "");
 		expect(await hasLibrary(mediaDir)).toBe(false);
-		await writeFile(join(mediaDir, "UCabcdefghijklmnopqrstuv", "dQw4w9WgXcQ.mp4"), "");
+		await writeFile(join(mediaDir, "channels", "UCabcdefghijklmnopqrstuv", "dQw4w9WgXcQ.mp4"), "");
 		expect(await hasLibrary(mediaDir)).toBe(true);
 		expect(await hasLibrary(join(root, "missing"))).toBe(false);
 	});

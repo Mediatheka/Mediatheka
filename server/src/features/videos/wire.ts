@@ -189,7 +189,8 @@ export type Positions = ReadonlyMap<string, unknown>;
 export function processVideo(data: Doc, positions?: Positions): Doc {
 	const out: Doc = { ...data };
 	const videoId = String(data.youtube_id);
-	out.media_url = `/media/stream/${quote(pyStr(data.media_url || ""))}`;
+	const identity = `${record(data.channel, "channel").channel_id}/${videoId}`;
+	out.media_url = `/media/stream/${quote(identity)}.mp4`;
 	out.vid_last_refresh = dateParser(data.vid_last_refresh);
 	out.published = dateParser(data.published);
 	out.vid_thumb_url = `/media/thumb/video/${videoId}.jpg`;
@@ -204,7 +205,10 @@ export function processVideo(data: Doc, positions?: Positions): Doc {
 		if (!Array.isArray(subtitles)) throw new TypeError("subtitles are not a list");
 		out.subtitles = subtitles.map((subtitle) => {
 			const item = record(subtitle, "subtitle");
-			return { ...item, media_url: `/media/subtitle/${pyStr(item.media_url)}` };
+			return {
+				...item,
+				media_url: `/media/subtitle/${identity}.${pyStr(item.lang)}.vtt`,
+			};
 		});
 	} else out.subtitles = [];
 	if (!("playlist" in out)) out.playlist = [];

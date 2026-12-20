@@ -1,4 +1,5 @@
 import { readdir } from "node:fs/promises";
+import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { createApp } from "./app.ts";
 import {
@@ -259,6 +260,7 @@ if (role === "migrate") {
 			owner,
 			(line) => console.warn(line),
 		);
+		if (storage.media.reasonCode === "old_media_layout") process.exit(1);
 		// The container starts with its database: wait for it like Django's connection command did.
 		await waitForPostgres(database);
 		const convertDjango = createDjangoConversion({ oidcIssuer: env.APP_OIDC_ISSUER, log: (line) => console.log(line) });
@@ -269,13 +271,6 @@ if (role === "migrate") {
 			await createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR }).ensureCacheFolders();
 		}
 		await recoverTitleFilterFiles(database, env.APP_MEDIA_DIR);
-		// Audiobooks are optional: without their folder the video archive starts as usual and health says degraded.
-		const audiobooks = await audiobooksAvailability(env.APP_AUDIOBOOKS_DIR);
-		if (!audiobooks.available) {
-			console.warn(
-				`audiobooks: ${env.APP_AUDIOBOOKS_DIR} is not available (${audiobooks.reason}); mount a writable folder there to use audiobooks`,
-			);
-		}
 		for (const line of await applyStartupDefaults(database)) console.log(line);
 		// The startup step creates the signing secret, so no web request pays for it.
 		await loadAuthSecret(database);
@@ -338,6 +333,7 @@ const audiobookSettings = audiobookSettingsService(
 const audiobookshelfNotify = audiobookshelfNotifier(() => audiobookSettings.connection());
 // The image's Python: it runs yt-dlp and the mutagen tag helper; its PATH comes from the minimal subprocess env.
 const PYTHON: PythonCommand = ["python"];
+const audiobookRoot = join(env.APP_MEDIA_DIR, "audiobooks");
 const storage = createStorage({ mediaDir: env.APP_MEDIA_DIR, cacheDir: env.APP_CACHE_DIR });
 const ytdlpFor = (sysPath: readonly string[]) =>
 	createYtDlp({
@@ -389,7 +385,7 @@ if (role === "worker") {
 	const playlistDeps = { database, ytdlp, indexChannel: videos.indexChannel, art: playlistArt };
 	const audiobookDeps: AudiobookJobDeps = {
 		database,
-		root: env.APP_AUDIOBOOKS_DIR,
+		root: audiobookRoot,
 		ytdlp,
 		tools: audioTools({ python: PYTHON, env: env.SUBPROCESS_ENV }),
 		enqueue: (name, data, executor) => queue.enqueue(name, data, executor),
@@ -397,7 +393,7 @@ if (role === "worker") {
 		enabled: (executor) => audiobookSettings.enabled(executor),
 	};
 	// Moves and deletes a stopped process left half done are settled before any job touches a book folder.
-	if ((await audiobookSettings.enabled()) && (await audiobooksAvailability(env.APP_AUDIOBOOKS_DIR)).available) {
+	if ((await audiobookSettings.enabled()) && (await audiobooksAvailability(audiobookRoot)).available) {
 		await createAudiobookDownloader(audiobookDeps)
 			.recover()
 			.catch((error: unknown) => {
@@ -537,10 +533,7 @@ if (role === "worker") {
 		},
 		filesystem: { queue: { enqueue } },
 		backups: { backups, queue: { enqueue } },
-		media: {
-			storage,
-			staticAuthDisabled: env.DISABLE_STATIC_AUTH,
-		},
+		media: { database, storage, staticAuthDisabled: env.DISABLE_STATIC_AUTH },
 		videos: {
 			database,
 			mediaDir: env.APP_MEDIA_DIR,
@@ -560,13 +553,13 @@ if (role === "worker") {
 		origins,
 		audiobooks: {
 			database,
-			root: env.APP_AUDIOBOOKS_DIR,
+			root: audiobookRoot,
 			enqueue: (name, data, executor) => enqueue(name, data, executor),
 			stopTask: queue.requestStop,
 			ytdlp: webYtdlp,
 			tools: audioTools({ python: PYTHON, env: env.SUBPROCESS_ENV }),
 			followSchedule: () => createScheduleService(database).ensure("check_audiobooks"),
-			availability: cachedAvailability(() => audiobooksAvailability(env.APP_AUDIOBOOKS_DIR)),
+			availability: cachedAvailability(() => audiobooksAvailability(audiobookRoot)),
 			notify: audiobookshelfNotify,
 			settings: audiobookSettings,
 		},

@@ -245,7 +245,7 @@ describe.runIf(available)("download pending", () => {
 		const run = task();
 		expect(await createDownloader(h.deps, run).runQueue()).toEqual([1, 0]);
 
-		const published = join(h.storage.mediaDir, CH, `${VIDEO}.mp4`);
+		const published = join(h.storage.mediaDir, "channels", CH, `${VIDEO}.mp4`);
 		expect(existsSync(published)).toBe(true);
 		expect(existsSync(join(h.storage.cacheDir, "download", `${VIDEO}.mp4`))).toBe(false);
 		expect(await pendingRow()).toBeUndefined();
@@ -258,19 +258,25 @@ describe.runIf(available)("download pending", () => {
 		const [video] = await database.rows(
 			sql`SELECT title, video_type, media_url, metadata FROM video WHERE id = ${VIDEO}`,
 		);
-		expect(video).toMatchObject({ title: "Me at the zoo", video_type: "videos", media_url: `${CH}/${VIDEO}.mp4` });
+		expect(video).toMatchObject({
+			title: "Me at the zoo",
+			video_type: "videos",
+			media_url: `channels/${CH}/${VIDEO}.mp4`,
+		});
 		const metadata = (video as { metadata: Record<string, unknown> }).metadata;
 		expect(metadata.subtitles).toEqual([
 			{
 				ext: "vtt",
 				lang: "en",
-				media_url: `${CH}/${VIDEO}.en.vtt`,
+				media_url: `channels/${CH}/${VIDEO}.en.vtt`,
 				name: "English",
 				source: "user",
 				url: "https://example.com/en.vtt",
 			},
 		]);
-		expect(readFileSync(join(h.storage.mediaDir, CH, `${VIDEO}.en.vtt`), "utf8")).toContain("Hello <b>zoo</b>");
+		expect(readFileSync(join(h.storage.mediaDir, "channels", CH, `${VIDEO}.en.vtt`), "utf8")).toContain(
+			"Hello <b>zoo</b>",
+		);
 		const [fragment] = await database.rows(sql`SELECT text, position FROM subtitle_fragment WHERE video_id = ${VIDEO}`);
 		expect(fragment).toEqual({ text: "Hello zoo & friends", position: 1 });
 		expect(existsSync(h.thumbs.path(VIDEO))).toBe(true);
@@ -365,7 +371,7 @@ describe.runIf(available)("download pending", () => {
 		const deps = { ...h.deps, thumbs: { ...h.thumbs, isPlaceholder: async () => true } };
 		expect(await createDownloader(deps, task()).runQueue()).toEqual([0, 1]);
 		expect((await pendingRow())?.metadata.message).toBe("No usable video thumbnail to archive");
-		expect(existsSync(join(h.storage.mediaDir, CH, `${VIDEO}.mp4`))).toBe(false);
+		expect(existsSync(join(h.storage.mediaDir, "channels", CH, `${VIDEO}.mp4`))).toBe(false);
 		const videos = await database.rows(sql`SELECT id FROM video`);
 		expect(videos).toEqual([]);
 	});
@@ -399,7 +405,7 @@ describe("title filter", () => {
 			const clock = { now: 2_000_000_000 };
 			const h = harness({ clock });
 			expect(await createDownloader(h.deps, task()).runQueue()).toEqual([1, 0]);
-			expect(existsSync(join(h.storage.mediaDir, CH, `${VIDEO}.mp4`))).toBe(true);
+			expect(existsSync(join(h.storage.mediaDir, "channels", CH, `${VIDEO}.mp4`))).toBe(true);
 			expect(await pending.getAll()).toEqual(blockedIds);
 			for (const id of blockedIds) {
 				const row = await pendingRow(id);

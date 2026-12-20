@@ -63,7 +63,7 @@ import { inReadingOrder, LinkError, parseLinks } from "./sources.ts";
 
 export type AudiobooksDeps = {
 	database: Database;
-	/** APP_AUDIOBOOKS_DIR. */
+	/** APP_MEDIA_DIR/audiobooks. */
 	root: string;
 	/** Queues a task, inside the given transaction when there is one. */
 	enqueue: Enqueue;

@@ -47,7 +47,7 @@ beforeEach(async () => {
 /** A copy of the fixture folder with its own empty cache. */
 function folder() {
 	const base = mkdtempSync(join(tmpdir(), "rescan-"));
-	cpSync(fixture, join(base, "media"), { recursive: true, verbatimSymlinks: true });
+	cpSync(fixture, join(base, "media", "channels"), { recursive: true, verbatimSymlinks: true });
 	return createStorage({ mediaDir: join(base, "media"), cacheDir: join(base, "cache") });
 }
 
@@ -84,15 +84,18 @@ async function snapshot(cacheDir: string, message: string) {
 }
 
 const EXPECTED_FAILURES = [
-	["notachannel/abcdefghij1.mp4", "invalid archive filename"],
-	[`${NEW}/duplicate01.mp4`, "multiple archive paths for this video ID"],
-	[`${OTHER}/duplicate01.mp4`, "multiple archive paths for this video ID"],
+	["channels/notachannel/abcdefghij1.mp4", "invalid archive filename"],
+	[`channels/${NEW}/duplicate01.mp4`, "multiple archive paths for this video ID"],
+	[`channels/${OTHER}/duplicate01.mp4`, "multiple archive paths for this video ID"],
 	[
-		`${OTHER}/mismatch001.mp4`,
+		`channels/${OTHER}/mismatch001.mp4`,
 		"unreadable embedded metadata; not available on YouTube (Missing metadata for this archive path)",
 	],
-	[`${NEW}/noAnswer001.mp4`, "no embedded metadata; not available on YouTube (Missing metadata for this archive path)"],
-	[`${NEW}/not-an-id.mp4`, "invalid archive filename"],
+	[
+		`channels/${NEW}/noAnswer001.mp4`,
+		"no embedded metadata; not available on YouTube (Missing metadata for this archive path)",
+	],
+	[`channels/${NEW}/not-an-id.mp4`, "invalid archive filename"],
 ];
 
 describe.skipIf(!available)("filesystem rescan", () => {
@@ -137,8 +140,8 @@ describe.skipIf(!available)("filesystem rescan", () => {
 			published: 1709164800,
 			downloaded_at: 1767225600,
 			last_refresh: 1767225600,
-			media_url: `${DJ}/djWritten01.mp4`,
-			media_size: statSync(join(storage.mediaDir, DJ, "djWritten01.mp4")).size,
+			media_url: `channels/${DJ}/djWritten01.mp4`,
+			media_size: statSync(join(storage.mediaDir, "channels", DJ, "djWritten01.mp4")).size,
 			tags: ["django", "fixture"],
 		});
 		expect(byId.tsWritten01).toMatchObject({
@@ -147,7 +150,14 @@ describe.skipIf(!available)("filesystem rescan", () => {
 			published: 1746057600,
 			metadata: {
 				subtitles: [
-					{ ext: "vtt", lang: "en", media_url: `${NEW}/tsWritten01.en.vtt`, name: "en", source: "file", url: null },
+					{
+						ext: "vtt",
+						lang: "en",
+						media_url: `channels/${NEW}/tsWritten01.en.vtt`,
+						name: "en",
+						source: "file",
+						url: null,
+					},
 				],
 			},
 		});
@@ -175,8 +185,8 @@ describe.skipIf(!available)("filesystem rescan", () => {
 			VALUES (9001, 'viewer', 'viewer@example.com', 'viewer', false, false)
 		`);
 		await database.rows(sql`INSERT INTO video_watch (watched_at, user_id, video_id) VALUES (1, 9001, 'djWritten01')`);
-		unlinkSync(join(storage.mediaDir, DJ, "djWritten01.mp4"));
-		unlinkSync(join(storage.mediaDir, CH, "jNQXAC9IVRw.mp4"));
+		unlinkSync(join(storage.mediaDir, "channels", DJ, "djWritten01.mp4"));
+		unlinkSync(join(storage.mediaDir, "channels", CH, "jNQXAC9IVRw.mp4"));
 		// A missing cover and missing cue index are repaired on the unchanged row; nothing else is rewritten.
 		rmSync(join(storage.cacheDir, "videos/t/tsWritten01.jpg"));
 		await database.rows(sql`DELETE FROM subtitle_fragment`);

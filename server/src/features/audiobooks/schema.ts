@@ -168,7 +168,7 @@ export type BookDetail = BookSummary & {
 	description: string;
 	/** Where the book's files are now, as the container sees it: library_folder, or the work area while unfinished. */
 	folder: string;
-	/** The book's folder in the library, e.g. "/audiobooks/Peter Watts/2006 - Blindsight {Zachary Reed}". */
+	/** The book's folder in the library, e.g. "/media/audiobooks/Peter Watts/2006 - Blindsight {Zachary Reed}". */
 	library_folder: string;
 	parts: PartWire[];
 };

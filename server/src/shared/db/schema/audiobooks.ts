@@ -19,7 +19,7 @@ import { appUser } from "./auth.ts";
 import { safeInteger } from "./safe-integer.ts";
 
 // Audiobooks: their own records, unrelated to the video archive. A book's files live below
-// APP_AUDIOBOOKS_DIR in the Audiobookshelf layout. Every part is a YouTube video, and its video ID is its identity
+// APP_MEDIA_DIR/audiobooks in the Audiobookshelf layout. Every part is a YouTube video, and its video ID is its identity
 // within the book: in the API, in progress and at the end of its file name, so no other part ID exists.
 
 /**
@@ -79,7 +79,7 @@ export const audiobook = pgTable(
 		partOrder: varchar("part_order", { length: 16 }).notNull().default("playlist"),
 		status: varchar("status", { length: 16 }).notNull(),
 		error: text("error"),
-		// The book folder relative to APP_AUDIOBOOKS_DIR, "<Author>/[<Series>/]<name>", reserved for the book while it
+		// The book folder relative to APP_MEDIA_DIR/audiobooks, "<Author>/[<Series>/]<name>", reserved for the book while it
 		// is still unfinished.
 		folder: text("folder").notNull(),
 		// In the library: complete and with its details confirmed. Until then its files are in the work area.

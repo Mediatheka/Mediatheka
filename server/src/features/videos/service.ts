@@ -1,5 +1,4 @@
 import { unlink } from "node:fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
 import { and, asc, desc, eq, exists, inArray, ne, not, type SQL, sql } from "drizzle-orm";
 import type { AnyPgColumn } from "drizzle-orm/pg-core";
 import type { AppDatabase, Database, Executor } from "../../shared/db/client.ts";
@@ -11,6 +10,7 @@ import { truthy } from "../../shared/lib/python.ts";
 import { type ResolveChannel, UrlParseError } from "../../shared/lib/url-parser.ts";
 import { deleteMessage, getMessage, listKeys, listMessages, setMessage } from "../../shared/runtime/messages.ts";
 import { parseLinks } from "../../shared/sources/index.ts";
+import { mediaFile } from "../../shared/storage/storage.ts";
 import { channelWires, followedChannels, podcastDetection } from "../channels/index.ts";
 import { knownKind } from "../channels/stored-kind.ts";
 import {
@@ -369,16 +369,6 @@ function isMissing(error: unknown): boolean {
 	return error instanceof Error && "code" in error && error.code === "ENOENT";
 }
 
-/** A stored relative path below the media folder; a path that would leave it is refused, not deleted. */
-export function mediaFile(mediaDir: string, stored: string): string {
-	const base = resolve(mediaDir);
-	const path = resolve(base, stored);
-	const inside = relative(base, path);
-	if (inside === "" || inside.startsWith("..") || isAbsolute(inside))
-		throw new Error(`media path escapes ${base}: ${stored}`);
-	return path;
-}
-
 async function removeFile(path: string): Promise<void> {
 	try {
 		await unlink(path);
@@ -405,7 +395,7 @@ export async function deleteVideo(
 	const record = await findVideoRecord(database.db, videoId);
 	if (!record) return false;
 	const data = videoData(record);
-	await remove(mediaFile(mediaDir, String(data.media_url)));
+	await remove(mediaFile(mediaDir, record.row.mediaUrl));
 	await database.transaction(async ({ db }: Executor) => {
 		for (const playlistId of record.playlists) {
 			const [list] = await db.select().from(playlist).where(eq(playlist.id, playlistId));
@@ -447,7 +437,8 @@ export async function deleteVideo(
 	const subtitles = data.subtitles;
 	if (Array.isArray(subtitles)) {
 		for (const subtitle of subtitles) {
-			await remove(mediaFile(mediaDir, String((subtitle as Record<string, unknown>).media_url)));
+			const path = subtitle?.media_url;
+			if (typeof path === "string" && path) await remove(mediaFile(mediaDir, path));
 		}
 	}
 	return true;

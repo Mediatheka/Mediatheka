@@ -13,6 +13,7 @@ import { type ImageTools, imageInfo, rgbJpeg } from "../../shared/media-tools/im
 import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
 import { isChannelId, isVideoId } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
+import { newMediaUrl } from "../../shared/storage/storage.ts";
 import { type ChannelData, saveChannel, storedChannel } from "../channels/index-channel.ts";
 import { createSubtitles, type SubtitleSettings, type Track } from "../downloads/subtitles.ts";
 import { indexVideo, SOURCE_DETAILS, type VideoDocument } from "../videos/index.ts";
@@ -50,13 +51,19 @@ function inside(base: string, path: string): boolean {
 }
 
 /** validate_import_destination: IDs of a source only, and the archive path stays inside the resolved media root. */
-export async function validateImportDestination(mediaDir: string, channelId: unknown, videoId: unknown): Promise<void> {
+export async function validateImportDestination(
+	mediaDir: string,
+	channelId: unknown,
+	videoId: unknown,
+	stored?: string,
+): Promise<void> {
 	if (typeof videoId !== "string" || !isVideoId(videoId)) throw new EmbedError("Invalid manual import video ID");
 	if (typeof channelId !== "string" || !isChannelId(channelId)) {
 		throw new EmbedError("Invalid manual import channel ID");
 	}
+	if (!stored) return;
 	const base = await realpathLoose(mediaDir);
-	const target = await realpathLoose(join(base, channelId, `${videoId}.mp4`));
+	const target = await realpathLoose(join(base, stored));
 	if (!inside(base, target)) throw new EmbedError("Invalid manual import destination outside the archive");
 }
 
@@ -131,7 +138,8 @@ export function joined(tx: Executor, database: Database): Database {
 }
 
 /** A video document with the fields the rescan and import set. */
-export type EmbeddedVideo = VideoDocument & { media_url: string; title: string; channel: ChannelData };
+type ArchiveVideo = VideoDocument & { title: string; channel: ChannelData };
+export type EmbeddedVideo = ArchiveVideo & { media_url: string };
 
 /** add_archive_media: streams and duration from one local probe of an archive MP4, and its size. */
 export async function archiveMedia(deps: EmbedDeps, path: string) {
@@ -251,24 +259,8 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 		return parsed;
 	}
 
-	/** _current_path: version 1 and an identity that names this archive path. */
-	async function currentPath(block: Record<string, unknown>, youtubeId: string, mediaUrl: string | undefined) {
-		if (block.schema_version !== 1) throw new EmbedError("Unsupported archive metadata version");
-		const channelId = block.channel_id;
-		const path = `${String(channelId)}/${youtubeId}.mp4`;
-		try {
-			await validateImportDestination(mediaDir, channelId, youtubeId);
-			if (block.video_id !== youtubeId || (mediaUrl !== undefined && mediaUrl !== path)) {
-				throw new EmbedError("Archive identity mismatch");
-			}
-		} catch (error) {
-			throw new InvalidArchivePath("Invalid archive path metadata", { cause: error });
-		}
-		return path;
-	}
-
 	/** _static_video: the video document of the block, the tags and one probe. */
-	async function staticVideo(block: Record<string, unknown>, path: string): Promise<EmbeddedVideo> {
+	async function staticVideo(block: Record<string, unknown>): Promise<ArchiveVideo> {
 		const tagged = await read();
 		const channelId = block.channel_id as string;
 		const stamp =
@@ -290,7 +282,6 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 			category: block.category || [],
 			date_downloaded: stamp,
 			description: tagged.longDescription || tagged.description,
-			media_url: path,
 			published,
 			tags: block.tags || [],
 			title: tagged.title,
@@ -305,7 +296,7 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 			doc[key] = key === "available_until" && value !== null && value !== undefined ? isoEpoch(value) : value;
 		}
 		Object.assign(doc, await archiveMedia(deps, filePath));
-		return doc as EmbeddedVideo;
+		return doc as ArchiveVideo;
 	}
 
 	/** restore_artwork: missing cover and channel art from the file; an unreadable file restores nothing. */
@@ -329,11 +320,18 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 		},
 
 		/** read_metadata: the video document of a valid block, null without one; throws on anything else. */
-		async readMetadata(youtubeId: string, mediaUrl?: string): Promise<EmbeddedVideo | null> {
+		async readMetadata(youtubeId: string, mediaUrl?: string): Promise<ArchiveVideo | null> {
 			const block = await embedded();
 			if (block === null) return null;
-			const path = await currentPath(block, youtubeId, mediaUrl);
-			return staticVideo(block, path);
+			if (block.schema_version !== 1) throw new EmbedError("Unsupported archive metadata version");
+			try {
+				await validateImportDestination(mediaDir, block.channel_id, youtubeId, mediaUrl);
+				if (block.video_id !== youtubeId || (mediaUrl !== undefined && mediaUrl.split("/")[1] !== block.channel_id))
+					throw new EmbedError("Archive identity mismatch");
+			} catch (error) {
+				throw new InvalidArchivePath("Invalid archive path metadata", { cause: error });
+			}
+			return staticVideo(block);
 		},
 
 		/**
@@ -342,14 +340,16 @@ export function embedReader(deps: EmbedDeps, filePath: string, mediaDir = deps.s
 		 */
 		async runIndex(
 			database: Database,
-			video: EmbeddedVideo,
+			video: ArchiveVideo,
 			subtitleFiles: readonly string[],
 			settings: SubtitleSettings,
+			stored?: string,
 		): Promise<EmbeddedVideo> {
 			return database.transaction(async (tx) => {
 				const db = joined(tx, database);
 				const channel = await indexChannel(db, video.channel);
-				const doc = indexableVideo(video, channel);
+				const media_url = stored ?? newMediaUrl(channel, video.youtube_id);
+				const doc = indexableVideo({ ...video, media_url }, channel);
 				doc.media_size = (await stat(filePath)).size;
 				await indexVideo(db, toStored(doc));
 				const tracks = await indexSidecars(deps, db, doc, subtitleFiles, { settings });

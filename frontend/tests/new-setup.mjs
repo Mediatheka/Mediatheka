@@ -78,7 +78,7 @@ const folders = (media, cache, count = 0) => ({
 
 test('the stepper names four steps and marks the current one', () => {
   const steps = setup.setupSteps({
-    folders: folders(writable('/videos'), writable('/cache')),
+    folders: folders(writable('/media'), writable('/cache')),
     database: null,
     databaseStep: {
       mode: 'ask',
@@ -103,11 +103,24 @@ test('the stepper names four steps and marks the current one', () => {
   );
 });
 
+test('folders: old layout shows the server reason once without ownership advice', () => {
+  const reason = 'Move the folders first.';
+  const media = { ...locked('/media', null), reason, reasonCode: 'old_media_layout' };
+  const screen = screens.FoldersStep({
+    folders: folders(media, writable('/cache')),
+    checking: false,
+    onCheck: () => {},
+    onContinue: () => {},
+  });
+  assert.equal(text(screen).split(reason).length, 2);
+  assert.doesNotMatch(text(screen), /chown/);
+});
+
 test('folders: an unwritable root shows its exact command and blocks Continue', () => {
   const command = 'chown -R 99:100 /mnt/user/appdata/mediatheka/cache/';
   const tree = nodes(
     screens.FoldersStep({
-      folders: folders(writable('/videos'), locked('/cache', command), 1),
+      folders: folders(writable('/media'), locked('/cache', command), 1),
       checking: false,
       onCheck: () => {},
       onContinue: () => {},
@@ -120,13 +133,13 @@ test('folders: an unwritable root shows its exact command and blocks Continue', 
   assert.equal(buttons[0].props.disabled, false);
   assert.match(
     text(tree.find(node => node.props?.role === 'note')),
-    /1 channel folder in the video folder is not\s+writable: UC1/,
+    /1 channel folder in the media folder is not\s+writable: UC1/,
   );
 });
 
-test('folders: locked channel folders under a writable video folder show its command too', () => {
+test('folders: locked channel folders under a writable media folder show its command too', () => {
   const command = 'chown -R 99:100 /mnt/user/youtube/';
-  const media = { ...writable('/videos'), command };
+  const media = { ...writable('/media'), command };
   const tree = nodes(
     screens.FoldersStep({
       folders: folders(media, writable('/cache'), 1),
@@ -143,12 +156,12 @@ test('folders: locked channel folders under a writable video folder show its com
 
 test('folders: without a known host folder the command names what to replace', () => {
   assert.equal(
-    setup.chownAdvice(locked('/videos', null), owner),
-    'chown -R 99:100 <the host folder you mapped to /videos>',
+    setup.chownAdvice(locked('/media', null), owner),
+    'chown -R 99:100 <the host folder you mapped to /media>',
   );
   const tree = nodes(
     screens.FoldersStep({
-      folders: folders(writable('/videos'), writable('/cache')),
+      folders: folders(writable('/media'), writable('/cache')),
       checking: false,
       onCheck: () => {},
       onContinue: () => {},
@@ -321,8 +334,8 @@ test('validation mirrors the server rules', () => {
 });
 
 test('the steps follow what the container settings give', () => {
-  const ready = folders(writable('/videos'), writable('/cache'));
-  const blocked = folders(writable('/videos'), locked('/cache', null));
+  const ready = folders(writable('/media'), writable('/cache'));
+  const blocked = folders(writable('/media'), locked('/cache', null));
   const state = overrides => ({
     complete: false,
     folders: ready,

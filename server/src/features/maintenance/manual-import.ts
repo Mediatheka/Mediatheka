@@ -21,6 +21,7 @@ import { rgbJpeg } from "../../shared/media-tools/image.ts";
 import { runTool, ToolError } from "../../shared/media-tools/process.ts";
 import { sourceOfId } from "../../shared/sources/index.ts";
 import { videoIdInFilename, youtube } from "../../shared/sources/youtube/index.ts";
+import { mediaFile } from "../../shared/storage/storage.ts";
 import { ArchiveMetadataError, ArchivePublishError, prepareArchive, publishArchive } from "../downloads/archive.ts";
 import { deleteDownload, recordDownloadFailure } from "../downloads/service.ts";
 import { type SubtitleSettings, sidecarLanguage } from "../downloads/subtitles.ts";
@@ -350,7 +351,8 @@ export function createImporter(
 
 	/** _move_to_archive: subtitles are staged beside the destination and replace nothing but regular files. */
 	async function moveToArchive(item: ImportItem, doc: EmbeddedVideo) {
-		const destination = join(mediaDir, doc.media_url);
+		await validateImportDestination(mediaDir, doc.channel.channel_id, doc.youtube_id, doc.media_url);
+		const destination = mediaFile(mediaDir, doc.media_url);
 		const [base] = splitext(destination);
 		const subtitles = new Map<string, string>();
 		for (const subtitle of item.subtitle) {
@@ -388,13 +390,19 @@ export function createImporter(
 	}
 
 	/** _import_embedded: a file whose archive block is intact is indexed from it and moved as it is. */
-	async function importEmbedded(item: ImportItem, database: Parameters<typeof videoFromMetadata>[1]): Promise<boolean> {
+	async function importEmbedded(
+		item: ImportItem,
+		database: Parameters<typeof videoFromMetadata>[1],
+		existing?: string,
+	): Promise<boolean> {
 		const reader = embedReader(deps, item.media as string, mediaDir);
 		let doc: EmbeddedVideo;
 		try {
 			const embedded = await reader.readMetadata(item.video_id as string);
 			if (embedded === null) return false;
-			doc = await savepoint(database, () => reader.runIndex(database, embedded, item.subtitle, subtitleSettings));
+			doc = await savepoint(database, () =>
+				reader.runIndex(database, embedded, item.subtitle, subtitleSettings, existing),
+			);
 		} catch (error) {
 			if (error instanceof InvalidArchivePath) throw error;
 			return false;
@@ -405,7 +413,9 @@ export function createImporter(
 
 	/** _run_import: embedded block first; otherwise prepare, describe, tag the file, index, and move it. */
 	async function runImport(item: ImportItem, database: Parameters<typeof videoFromMetadata>[1]): Promise<boolean> {
-		if (await importEmbedded(item, database)) return true;
+		const [row] = await database.rows(sql`SELECT media_url FROM video WHERE id=${item.video_id}`);
+		const existing = row ? String(row.media_url) : undefined;
+		if (await importEmbedded(item, database, existing)) return true;
 		const sidecar = await validateInput(item);
 		await prepareFiles(item);
 		let built: Awaited<ReturnType<typeof buildVideo>>;
@@ -416,6 +426,7 @@ export function createImporter(
 			return false;
 		}
 		const { doc, meta } = built;
+		if (existing) doc.media_url = existing;
 		await cacheThumbnail(item, doc);
 		const provenance = sidecar?._version;
 		const version =

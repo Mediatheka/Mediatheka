@@ -5,6 +5,7 @@ import type { JobContext } from "../../shared/jobs/index.ts";
 import { countOf } from "../../shared/lib/plural.ts";
 import { compareStr } from "../../shared/lib/python.ts";
 import { catalogOf } from "../../shared/sources/index.ts";
+import { mediaFile, VIDEO_FOLDERS } from "../../shared/storage/storage.ts";
 import { deleteDownload } from "../downloads/service.ts";
 import { type SubtitleSettings, sidecarLanguage, type Track } from "../downloads/subtitles.ts";
 import { indexVideo } from "../videos/index.ts";
@@ -21,10 +22,8 @@ import {
 import { EmbedError } from "./embed-error.ts";
 import { videoFromMetadata } from "./youtube.ts";
 
-// django:appsettings/src/filesystem.py Scanner: the media folder is the archive and the database its index
-//. The rescan reads only <channel_id>/<video_id>.mp4 and its WebVTT sidecars, never follows links and never
-// writes to a media file. New files are indexed from their embedded block, else from YouTube; rows whose file is
-// gone are dropped unless an account watched them; files that cannot be indexed are reported and left alone.
+// Read only <kind>/<channel_id>/<video_id>.mp4 and WebVTT sidecars, without following links.
+// Drop missing videos unless an account has watch history for them.
 
 /** A failure the rescan stops on unless it ignores errors (Django's ValueError). */
 export class RescanError extends Error {
@@ -55,20 +54,24 @@ export function createScanner(
 	}
 
 	/** _get_downloaded: one level of channel folders, regular files only (no link is followed). */
-	async function getDownloaded(): Promise<Map<string, Pair>> {
+	async function getDownloaded(idsByPath: Map<string, string>): Promise<Map<string, Pair>> {
 		await progress(["Scan your filesystem for videos."]);
 		const downloaded = new Map<string, Pair>();
-		for (const channel of await readdir(mediaDir, { withFileTypes: true })) {
-			if (!channel.isDirectory()) continue;
-			for (const entry of await readdir(join(mediaDir, channel.name), { withFileTypes: true })) {
-				if (!entry.isFile()) continue;
-				if (entry.name.endsWith(".mp4")) {
-					const pair = { id: entry.name.slice(0, -4), url: `${channel.name}/${entry.name}` };
-					downloaded.set(key(pair.id, pair.url), pair);
-				} else if (sidecarLanguage(entry.name)) {
-					const base = entry.name.split(".").slice(0, -2).join(".");
-					const url = `${channel.name}/${base}.mp4`;
-					sidecars.set(url, [...(sidecars.get(url) ?? []), join(mediaDir, channel.name, entry.name)]);
+		for (const folder of await readdir(mediaDir, { withFileTypes: true })) {
+			if (!folder.isDirectory() || !VIDEO_FOLDERS.some((name) => name === folder.name)) continue;
+			for (const channel of await readdir(join(mediaDir, folder.name), { withFileTypes: true })) {
+				if (!channel.isDirectory()) continue;
+				for (const entry of await readdir(join(mediaDir, folder.name, channel.name), { withFileTypes: true })) {
+					if (!entry.isFile()) continue;
+					if (entry.name.endsWith(".mp4")) {
+						const url = `${folder.name}/${channel.name}/${entry.name}`;
+						const pair = { id: idsByPath.get(url) ?? entry.name.slice(0, -4), url };
+						downloaded.set(key(pair.id, pair.url), pair);
+					} else if (sidecarLanguage(entry.name)) {
+						const base = entry.name.split(".").slice(0, -2).join(".");
+						const url = `${folder.name}/${channel.name}/${base}.mp4`;
+						sidecars.set(url, [...(sidecars.get(url) ?? []), join(mediaDir, folder.name, channel.name, entry.name)]);
+					}
 				}
 			}
 		}
@@ -163,7 +166,7 @@ export function createScanner(
 		try {
 			const embedded = await reader.readMetadata(videoId, mediaUrl);
 			if (embedded === null) return "no embedded metadata";
-			await reader.runIndex(deps.database, embedded, files, subtitleSettings);
+			await reader.runIndex(deps.database, embedded, files, subtitleSettings, mediaUrl);
 		} catch (error) {
 			console.log(`[scanner] ${mediaUrl}: ${error instanceof Error ? error.message : String(error)}`);
 			return "unreadable embedded metadata";
@@ -198,17 +201,18 @@ export function createScanner(
 
 	/** _index_single: the reasons a file could not be indexed, none on success. */
 	async function indexSingle(videoId: string, mediaUrl: string): Promise<string[]> {
-		const channelId = mediaUrl.split("/", 1)[0] as string;
-		try {
-			await validateImportDestination(mediaDir, channelId, videoId);
-		} catch {
-			return ["invalid archive filename"];
-		}
-		const reader = embedReader(deps, join(mediaDir, mediaUrl), mediaDir);
+		const reader = embedReader(deps, mediaFile(mediaDir, mediaUrl), mediaDir);
 		if (indexed.get(videoId) === mediaUrl) {
 			await repairExisting(reader, videoId);
 			return [];
 		}
+		const channelId = mediaUrl.split("/")[1] as string;
+		try {
+			await validateImportDestination(mediaDir, channelId, videoId, mediaUrl);
+		} catch {
+			return ["invalid archive filename"];
+		}
+		if (indexed.has(videoId)) return ["video already indexed at another path"];
 		if ((copies.get(videoId) ?? 0) > 1) return ["multiple archive paths for this video ID"];
 		const files = [...(sidecars.get(mediaUrl) ?? [])].sort(compareStr);
 		const reason = await indexFromEmbed(reader, videoId, mediaUrl, files);
@@ -244,12 +248,13 @@ export function createScanner(
 		async scan(): Promise<void> {
 			subtitleSettings = await deps.subtitleSettings();
 			sidecars.clear();
-			const downloaded = await getDownloaded();
+
 			await progress(["Get all videos indexed."]);
 			const rows = (
 				await deps.database.rows(sql`SELECT id, media_url, metadata -> 'subtitles' AS tracks FROM video`)
 			).map((row) => ({ id: String(row.id), url: String(row.media_url), tracks: row.tracks }));
 			indexed = new Map(rows.map((row) => [row.id, row.url]));
+			const downloaded = await getDownloaded(new Map(rows.map((row) => [row.url, row.id])));
 			copies = new Map();
 			for (const pair of downloaded.values()) copies.set(pair.id, (copies.get(pair.id) ?? 0) + 1);
 			toDelete.clear();

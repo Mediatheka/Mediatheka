@@ -9,6 +9,7 @@ export type FolderState = {
   hostFolder: string | null;
   writable: boolean;
   reason: string | null;
+  reasonCode?: 'old_media_layout';
   command: string | null;
 };
 

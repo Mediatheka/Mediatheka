@@ -4,19 +4,22 @@ import { access, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promise
 import { hostname } from "node:os";
 import { join } from "node:path";
 import { countOf, plural } from "../lib/plural.ts";
+import { isChannelId } from "../sources/index.ts";
+import { VIDEO_FOLDERS } from "./storage.ts";
 
 /** The user and group the server runs as; folders it writes must belong to them. */
 export type ProcessOwner = { uid: number; gid: number };
 
 /** One storage root as the server sees it, with the command that gives it to the server when it cannot write. */
 export type FolderState = {
-	/** The container path, /videos or /cache. */
+	/** The container path, /media or /cache. */
 	folder: string;
 	/** The host folder mapped to it, when the container's mount table names it (Unraid's user shares). */
 	hostFolder: string | null;
 	writable: boolean;
 	/** The error code of the failed write probe, null while writable. */
 	reason: string | null;
+	reasonCode?: "old_media_layout";
 	/** The exact command to run on the host; null when neither the host folder nor the container is known. */
 	command: string | null;
 };
@@ -32,6 +35,8 @@ export type StorageReport = {
 /** Where the mount table and the container's name come from; tests replace them. */
 export type HostProbe = { mountinfo: () => Promise<string>; hostname: () => string };
 
+const OLD_LAYOUT =
+	"Old media layout detected. Move each item folder into channels/, series/ or films/ according to its kind before starting.";
 const MAX_NAMED = 5;
 
 const SYSTEM_PROBE: HostProbe = {
@@ -39,7 +44,7 @@ const SYSTEM_PROBE: HostProbe = {
 	hostname,
 };
 
-// Quotes only a path the shell would split or expand, so the usual /videos and /cache read as typed.
+// Quotes only a path the shell would split or expand, so the usual /media and /cache read as typed.
 export function shellWord(path: string): string {
 	return /^[\w/.,:@%+=-]+$/.test(path) ? path : `'${path.replaceAll("'", "'\\''")}'`;
 }
@@ -150,7 +155,30 @@ export async function inspectStorage(
 	};
 	const media = await state(dirs.mediaDir);
 	const cache = await state(dirs.cacheDir);
-	const locked = await lockedChannels(dirs.mediaDir);
+	const locked: string[] = [];
+	const legacy = (
+		await readdir(dirs.mediaDir, { withFileTypes: true }).catch((error) => {
+			if (media.writable) throw error;
+			return [];
+		})
+	).find((entry) => entry.isDirectory() && isChannelId(entry.name));
+	if (legacy) {
+		media.writable = false;
+		media.reason = OLD_LAYOUT;
+		media.reasonCode = "old_media_layout";
+		media.command = null;
+	} else if (media.writable) {
+		for (const folder of [...VIDEO_FOLDERS, "audiobooks"]) {
+			const path = join(dirs.mediaDir, folder);
+			const reason = await probe(path);
+			if (reason) {
+				media.writable = false;
+				media.reason = `${folder}: ${reason}`;
+				break;
+			}
+			if (folder !== "audiobooks") locked.push(...(await lockedChannels(path)));
+		}
+	}
 	return { owner, media, cache, lockedChannels: { count: locked.length, named: locked.slice(0, MAX_NAMED) } };
 }
 
@@ -164,6 +192,10 @@ export function storageWarnings(report: StorageReport): string[] {
 		["cache", report.cache],
 	] as const) {
 		if (state.writable) continue;
+		if (state.reasonCode === "old_media_layout") {
+			lines.push(OLD_LAYOUT);
+			continue;
+		}
 		lines.push(
 			`${label} folder ${state.folder} is not writable by the server (${ids}, ${state.reason}); ${chownHint(state, owner)}`,
 		);

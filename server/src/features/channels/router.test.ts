@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { eq } from "drizzle-orm";
@@ -24,7 +24,7 @@ import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { insertAccount } from "../auth/accounts.ts";
 import { PENDING_QUEUE } from "../downloads/service.ts";
 import { followedChannelIds } from "./index.ts";
-import { listChannels } from "./service.ts";
+import { deleteChannel, listChannels } from "./service.ts";
 
 // Ported from django:channel/tests/test_follows.py: the channel routes and the follow scoping they own.
 // Video, playlist, stats, search and media cases of that file belong to those features' ports.
@@ -92,10 +92,10 @@ async function createHarness(): Promise<Harness> {
 			videoType: "videos",
 			active: true,
 			duration: 100,
-			mediaUrl: `${id}/${videoId}.mp4`,
+			mediaUrl: `channels/${id}/${videoId}.mp4`,
 			mediaSize: 10,
 			tags: [],
-			metadata: { streams: [] },
+			metadata: { streams: [], subtitles: [{ media_url: `channels/${id}/${videoId}.en.vtt` }] },
 			podcast: false,
 		});
 		await db.insert(subtitleFragment).values({
@@ -117,9 +117,9 @@ async function createHarness(): Promise<Harness> {
 			timestamp: 0,
 			metadata: {},
 		});
-		await mkdir(join(mediaDir, id), { recursive: true });
-		await writeFile(join(mediaDir, id, `${videoId}.mp4`), "video");
-		await writeFile(join(mediaDir, id, `${videoId}.en.vtt`), "WEBVTT");
+		await mkdir(join(mediaDir, "channels", id), { recursive: true });
+		await writeFile(join(mediaDir, "channels", id, `${videoId}.mp4`), "video");
+		await writeFile(join(mediaDir, "channels", id, `${videoId}.en.vtt`), "WEBVTT");
 	}
 	for (const [id, name, owner, entries] of [
 		[PL_A, "Plist A", CH_A, [VID_A]],
@@ -605,7 +605,7 @@ describe("channel answers", () => {
 		const response = await h.as("boss", `/api/channel/${CH_A}/`, { method: "DELETE" });
 		expect(response.status).toBe(204);
 		expect(await response.text()).toBe("");
-		expect(await readdir(h.mediaDir)).toEqual([CH_B]);
+		expect(await readdir(join(h.mediaDir, "channels"))).toEqual([CH_B]);
 		const { db } = h.database;
 		expect(await db.$count(channel, eq(channel.id, CH_A))).toBe(0);
 		expect(await db.$count(video, eq(video.channelId, CH_A))).toBe(0);
@@ -626,8 +626,50 @@ describe("channel answers", () => {
 		expect((await h.as("boss", `/api/channel/${CH_A}/`)).status).toBe(404);
 	});
 
+	it.each(["series", "films"])("removes the entire stored item folder under %s", async (folder) => {
+		const item = join(h.mediaDir, folder, CH_A);
+		await mkdir(item, { recursive: true });
+		await mkdir(join(h.mediaDir, folder, CH_B));
+		await writeFile(join(h.mediaDir, "undefined"), "keep");
+		for (const file of [`${VID_A}.mp4`, "unindexed.mp4", "stray.en.vtt"]) await writeFile(join(item, file), file);
+		await h.database.db
+			.update(video)
+			.set({
+				mediaUrl: `${folder}/${CH_A}/${VID_A}.mp4`,
+				metadata: { subtitles: [{ lang: "en" }] },
+			})
+			.where(eq(video.id, VID_A));
+		expect((await h.as("boss", `/api/channel/${CH_A}/`, { method: "DELETE" })).status).toBe(204);
+		expect(await readdir(join(h.mediaDir, folder))).toEqual([CH_B]);
+		expect(await readdir(join(h.mediaDir, "channels", CH_A))).toContain(`${VID_A}.mp4`);
+		expect(await readdir(h.mediaDir)).toContain("undefined");
+	});
+
+	it("uses the owner kind without rows and refuses a linked kind folder", async () => {
+		const { db } = h.database;
+		await db.delete(video).where(eq(video.channelId, CH_A));
+		await db.update(channel).set({ kind: "series" }).where(eq(channel.id, CH_A));
+		const series = join(h.mediaDir, "series");
+		await symlink(join(h.mediaDir, "channels"), series, "dir");
+		await expect(deleteChannel(h.database, h.mediaDir, CH_A)).rejects.toThrow("invalid kind folder");
+		await rm(series);
+		await mkdir(join(series, CH_A), { recursive: true });
+		await writeFile(join(series, CH_A, "unindexed.mp4"), "leftover");
+		expect(await deleteChannel(h.database, h.mediaDir, CH_A)).toBe(true);
+		expect(await readdir(series)).toEqual([]);
+		expect(await readdir(join(h.mediaDir, "channels", CH_A))).toContain(`${VID_A}.mp4`);
+	});
+
+	it("refuses paths outside the owner's folder before removing anything", async () => {
+		for (const mediaUrl of ["file.mp4", "channels/file.mp4", `channels/${CH_B}/file.mp4`, `../${CH_A}/file.mp4`]) {
+			await h.database.db.update(video).set({ mediaUrl }).where(eq(video.id, VID_A));
+			await expect(deleteChannel(h.database, h.mediaDir, CH_A)).rejects.toThrow("invalid or inconsistent");
+			expect((await readdir(join(h.mediaDir, "channels"))).sort()).toEqual([CH_A, CH_B]);
+		}
+	});
+
 	it("deletes a channel whose media folder is missing", async () => {
-		await rm(join(h.mediaDir, CH_B), { recursive: true });
+		await rm(join(h.mediaDir, "channels", CH_B), { recursive: true });
 		expect((await h.as("boss", `/api/channel/${CH_B}/`, { method: "DELETE" })).status).toBe(204);
 	});
 

@@ -169,4 +169,4 @@ Live streams and Shorts tabs leave podcasts out. Downloads, title filters and ro
 ## Existing media
 
 A new server can index an existing media folder: Rescan filesystem (Settings → System → Library) reads the layout
-`<channel_id>/<video_id>.mp4`, using the archive metadata embedded in each file first and YouTube as the fallback.
+`<channel_id>/<video_id>.mp4` under `channels/`, `series/` and `films/`, using the archive metadata embedded in each file first and YouTube as the fallback.

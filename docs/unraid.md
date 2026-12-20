@@ -12,19 +12,14 @@ In Docker → Add Container → Template, select **mediatheka**. The template us
 
 ## Install
 
-The template shows four entries by default.
+The template shows three entries by default.
 
 - **Web UI port** `8000`.
-- **Media** (`/videos` in the container), for example `/mnt/user/mediatheka/media/`: the videos, one folder per
-  channel (`<channel_id>/<video_id>.mp4`).
+- **Media** (`/media` in the container), for example `/mnt/user/mediatheka/media/`: setup creates and checks
+  `channels/`, `series/`, `films/` and `audiobooks/`. Point Audiobookshelf at the last folder.
 - **Cache** (`/cache`), for example `/mnt/user/appdata/mediatheka/cache/`: the setup's settings
   (`config/setup.json`), thumbnails, artwork, the native backups in `backup/`. Back it up
   separately; database dumps hold no files.
-- **Audiobooks** (`/audiobooks`), optional, for example `/mnt/user/mediatheka/audiobooks/`: audiobooks made from
-  YouTube videos and playlists, one folder per book in the Audiobookshelf layout
-  (`<Author>/[<Series>/][Vol <n> - ][<Year> - ]<Title>[ {<Narrator>}]/`). Point an Audiobookshelf book library at the
-  same folder. It must be writable by `99:100` like the others (`chown -R 99:100 <folder>`); without a writable folder
-  the video archive runs as usual, `/api/health/features/` reports audiobooks unavailable and adding them is refused.
 
 Choose Apply, then open the Web UI. The container always starts; until the setup is done it answers every page with the
 setup and every API request with `503`, and the worker does not run.
@@ -47,7 +42,7 @@ setup and every API request with `503`, and the worker does not run.
    function, type, extension, large object, publication or any other object), never a template or PostgreSQL's own
    `postgres`, `template0` and `template1`, and reports anything else instead. Running the step again resets the password of the role it created.
 3. **Account.** Choose the first administrator's name and password (at least 8 characters). You land signed in.
-4. **Done.** If Media already holds videos in the `<channel_id>/<video_id>.mp4` layout, the setup offers the
+4. **Done.** If Media already holds videos in the `channels/<channel_id>/<video_id>.mp4` layout, the setup offers the
    filesystem rescan, which adds them to the library; otherwise it opens Home.
 
 The setup accepts requests only from its own page. It records the address you ran it at as an accepted web address;
@@ -94,20 +89,30 @@ recorded earlier in `/cache/config/setup.json`; without any the start stops nami
 administrator login has no template entry on purpose, so Unraid never saves it.
 
 The remaining entries (OIDC, yt-dlp updates, proxies, ports and folders inside the container) have defaults that fit
-this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without a trailing slash (`/videos/` is
-`/videos`). The template lists every variable the server reads.
+this image. Folder entries such as `APP_MEDIA_DIR` read the same with or without a trailing slash (`/media/` is
+`/media`). The template lists every variable the server reads.
+
+## Moving an existing library
+
+Stop the server and back up the database, cache and media files. Choose a new, empty media root
+on the same filesystem. Rename the old video folder to `<media>/channels` and the old audiobook
+folder to `<media>/audiobooks`. If you already have series or film holders, move their ID folders
+from `channels/` to `series/` or `films/` according to `SELECT id, kind FROM channel`.
+Mount the parent at `/media`, remove the separate audiobook mapping and update any library clients.
+The startup migration updates stored paths. It never moves files. Verify playback before resuming downloads.
+Back up the whole root separately from database dumps.
 
 ## Importing videos from TubeArchivist
 
 Mediatheka can index existing video files. You’ll need a separate PostgreSQL 18 database.
 Watch history, playlists and settings stored in Elasticsearch stay with the original installation.
 
-1. Follow the installation steps above. Set **Media** to the existing video folder, for example
-   `/mnt/user/youtube/`.
+1. Follow the installation steps above. Place the existing video folder at `<media>/channels`
+   and map **Media** to its parent.
 2. Check write access on the setup screen. If the files belong to root, review the ownership command
    shown for your folder before running it in the Unraid terminal. Then check access again.
 3. On the last setup screen, start the filesystem rescan to index files named
-   `<channel_id>/<video_id>.mp4`. You can also start it later under Settings → System → Library.
+   `channels/<channel_id>/<video_id>.mp4`. You can also start it later under Settings → System → Library.
 
 ## Manual install with environment variables
 

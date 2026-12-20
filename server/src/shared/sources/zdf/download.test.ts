@@ -927,13 +927,13 @@ describe.runIf(available)("downloading a ZDF episode through the queue", () => {
 		title: TITLE,
 		description: expect.stringContaining("Gefährliche Böller"),
 		published: BROADCAST,
-		media_url: `${SHOW}/${VIDEO}.mp4`,
+		media_url: `series/${SHOW}/${VIDEO}.mp4`,
 		variant: "standard",
 		season: 2026,
 		episode: 347,
 		available_until: UNTIL,
 	};
-	const published = () => join(storage.mediaDir, SHOW, `${VIDEO}.mp4`);
+	const published = () => join(storage.mediaDir, "series", SHOW, `${VIDEO}.mp4`);
 
 	it("publishes <show>/<episode>.mp4 with the catalog's metadata embedded and its subtitles beside it", async () => {
 		const api = serve();
@@ -955,7 +955,7 @@ describe.runIf(available)("downloading a ZDF episode through the queue", () => {
 				},
 			},
 		]);
-		expect(readdirSync(join(storage.mediaDir, SHOW)).sort()).toEqual([`${VIDEO}.de.vtt`, `${VIDEO}.mp4`]);
+		expect(readdirSync(join(storage.mediaDir, "series", SHOW)).sort()).toEqual([`${VIDEO}.de.vtt`, `${VIDEO}.mp4`]);
 		expect(subtitleFetches).toEqual([
 			{
 				url: "https://utstreaming.zdf.de/mtt/zdf/26/12/261218_1925_sendung_log/4/logo_181226.vtt",

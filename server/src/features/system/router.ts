@@ -14,7 +14,7 @@ export function systemRouter(deps: {
 	return (
 		new Hono<AuthEnv>()
 			.get("/api/health/", (c) => c.json("OK"))
-			// Apart from /api/health/, whose plain "OK" container checks read: a missing optional folder is degraded, not down.
+			// Apart from /api/health/, whose plain "OK" container checks read: an unavailable audiobook library is degraded, not down.
 			.get("/api/health/features/", async (c) => {
 				const features = (await deps.features?.()) ?? {};
 				const degraded = Object.values(features).some((feature) => feature.enabled !== false && !feature.available);

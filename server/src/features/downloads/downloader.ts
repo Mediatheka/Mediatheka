@@ -17,6 +17,7 @@ import {
 	catalogOf,
 	type DownloadRefusal,
 } from "../../shared/sources/index.ts";
+import { mediaFile, newMediaUrl } from "../../shared/storage/storage.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import { YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
@@ -389,7 +390,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		prepared: CatalogDownload | null,
 	) {
 		const videoId = item.youtube_id;
-		const [previousRow] = await tx.rows(sql`SELECT video_type, metadata FROM video WHERE id = ${videoId}`);
+		const [previousRow] = await tx.rows(sql`SELECT media_url, video_type, metadata FROM video WHERE id = ${videoId}`);
 		const previous = previousRow as { video_type: string; metadata: Record<string, unknown> } | undefined;
 		const vidType = previous ? previous.video_type : (item.vid_type as string);
 		// yt-dlp names another source's video by an ID of its own; the catalog checks it is this one and names it.
@@ -418,7 +419,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			if (prepared && Object.hasOwn(prepared.video.metadata, key)) doc[key] = prepared.video.metadata[key];
 		}
 		doc.channel = await deps.indexChannel(tx, String(meta.channel_id), meta);
-		doc.media_url = `${doc.channel.channel_id}/${videoId}.mp4`;
+		doc.media_url = previousRow?.media_url ?? newMediaUrl(doc.channel, videoId);
 		const path = cachePath(videoId);
 		const probed = await probe(path, { archived: false });
 		doc.player = { duration: probed.duration, duration_str: durationString(probed.duration), watched: false };
@@ -469,7 +470,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			await runtimeQueue(tx, VIDEO_QUEUE).add(item.youtube_id, tx);
 			await tx.rows(sql`DELETE FROM download WHERE id = ${item.youtube_id}`);
 			await notify(item, "Move downloaded file to archive");
-			await publishArchive(cachePath(item.youtube_id), join(deps.mediaDir, String(doc.media_url)));
+			await publishArchive(cachePath(item.youtube_id), mediaFile(deps.mediaDir, String(doc.media_url)));
 		});
 	}
 

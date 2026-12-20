@@ -7,8 +7,11 @@ import { join } from "node:path";
 import { serve } from "@hono/node-server";
 import { afterEach, beforeAll, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
+import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
 import { createStorage } from "../../shared/storage/index.ts";
+import { saveChannel } from "../channels/index-channel.ts";
+import { indexVideo } from "../videos/index-video.ts";
 
 const CHANNEL = "UCcontractAAAAAAAAAAAAAA";
 const VIDEO = "contractV01";
@@ -32,6 +35,20 @@ const authenticate: Authenticate = async (c) => {
 	return { failure: "missing" };
 };
 
+let database: Awaited<ReturnType<typeof createMigratedPgliteDatabase>>;
+beforeAll(async () => {
+	database = await createMigratedPgliteDatabase();
+	await saveChannel(database, { channel_id: CHANNEL, channel_name: "Channel" });
+	for (const id of [VIDEO, "contractE00", "contractBIG"])
+		await indexVideo(database, {
+			youtube_id: id,
+			title: id,
+			channel: { channel_id: CHANNEL },
+			media_url: `channels/${CHANNEL}/${id}.mp4`,
+			subtitles: [{ lang: "en", media_url: `channels/${CHANNEL}/${id}.en.vtt` }],
+		});
+	return () => database.close();
+});
 let root: string;
 let mediaDir: string;
 let cacheDir: string;
@@ -41,17 +58,17 @@ const appWith = (staticAuthDisabled = false) =>
 		build: { version: "local", revision: "unknown" },
 		start: "s1",
 		authenticate,
-		media: { storage: createStorage({ mediaDir, cacheDir }), staticAuthDisabled },
+		media: { database, storage: createStorage({ mediaDir, cacheDir }), staticAuthDisabled },
 	});
 
 beforeEach(async () => {
 	root = await mkdtemp(join(tmpdir(), "media-"));
 	mediaDir = join(root, "youtube");
 	cacheDir = join(root, "cache");
-	await mkdir(join(mediaDir, CHANNEL), { recursive: true });
-	await writeFile(join(mediaDir, CHANNEL, `${VIDEO}.mp4`), VIDEO_BYTES);
-	await writeFile(join(mediaDir, CHANNEL, "contractE00.mp4"), "");
-	await writeFile(join(mediaDir, CHANNEL, `${VIDEO}.en.vtt`), SUBTITLE);
+	await mkdir(join(mediaDir, "channels", CHANNEL), { recursive: true });
+	await writeFile(join(mediaDir, "channels", CHANNEL, `${VIDEO}.mp4`), VIDEO_BYTES);
+	await writeFile(join(mediaDir, "channels", CHANNEL, "contractE00.mp4"), "");
+	await writeFile(join(mediaDir, "channels", CHANNEL, `${VIDEO}.en.vtt`), SUBTITLE);
 	await mkdir(join(cacheDir, "videos", "c"), { recursive: true });
 	await mkdir(join(cacheDir, "channels"), { recursive: true });
 	await mkdir(join(cacheDir, "playlists"), { recursive: true });
@@ -68,6 +85,23 @@ const get = (path: string, headers: Record<string, string> = {}, method = "GET")
 const bytes = async (response: Response) => Buffer.from(await response.arrayBuffer());
 
 describe("GET /media/stream/<channel_id>/<video_id>.mp4", () => {
+	it.each(["series", "films"])("streams stored video and subtitle paths under %s", async (folder) => {
+		const id = folder === "series" ? "contractS01" : "contractF01";
+		const base = `${folder}/${CHANNEL}/${id}`;
+		await mkdir(join(mediaDir, folder, CHANNEL), { recursive: true });
+		await writeFile(join(mediaDir, `${base}.mp4`), VIDEO_BYTES);
+		await writeFile(join(mediaDir, `${base}.captions.vtt`), SUBTITLE);
+		await indexVideo(database, {
+			youtube_id: id,
+			title: id,
+			channel: { channel_id: CHANNEL },
+			media_url: `${base}.mp4`,
+			subtitles: [{ lang: "en", media_url: `${base}.captions.vtt` }],
+		});
+		expect(await bytes(await get(`/media/stream/${CHANNEL}/${id}.mp4`))).toEqual(VIDEO_BYTES);
+		expect(await (await get(`/media/subtitle/${CHANNEL}/${id}.en.vtt`)).text()).toBe(SUBTITLE);
+	});
+
 	it("serves the whole file with Accept-Ranges", async () => {
 		const response = await get(STREAM);
 		expect(response.status).toBe(200);
@@ -289,8 +323,8 @@ describe("streaming a large sparse file over HTTP", () => {
 
 	beforeAll(async () => {
 		bigRoot = await mkdtemp(join(tmpdir(), "media-big-"));
-		await mkdir(join(bigRoot, "youtube", CHANNEL), { recursive: true });
-		const handle = await open(join(bigRoot, "youtube", CHANNEL, "contractBIG.mp4"), "w");
+		await mkdir(join(bigRoot, "youtube", "channels", CHANNEL), { recursive: true });
+		const handle = await open(join(bigRoot, "youtube", "channels", CHANNEL, "contractBIG.mp4"), "w");
 		await handle.truncate(SIZE);
 		await handle.write(MARK, 0, MARK.length, SIZE - MARK.length);
 		await handle.close();
@@ -299,6 +333,7 @@ describe("streaming a large sparse file over HTTP", () => {
 			start: "s1",
 			authenticate,
 			media: {
+				database,
 				storage: createStorage({ mediaDir: join(bigRoot, "youtube"), cacheDir: join(bigRoot, "cache") }),
 				staticAuthDisabled: true,
 			},

@@ -41,7 +41,7 @@ export type Availability = { available: boolean; reason: string | null };
 
 /**
  * Whether the folder exists and the server can write it, probed with a file it writes and removes. A missing folder
- * is not created: the container mounts it, and without the mount the feature stays off.
+ * is created by setup only. A missing library during operation must stay untouched.
  */
 export async function audiobooksAvailability(root: string): Promise<Availability> {
 	try {
@@ -62,7 +62,7 @@ export class UnavailableError extends Error {
 
 	constructor(root: string, reason: string | null) {
 		super(
-			`The audiobooks folder ${root} is not available (${reason ?? "unknown"}): mount a writable folder there to add and download audiobooks.`,
+			`The audiobooks folder ${root} is not available (${reason ?? "unknown"}): check that the media root is mounted and its audiobooks folder is writable.`,
 		);
 	}
 }

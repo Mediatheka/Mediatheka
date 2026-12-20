@@ -1,52 +1,52 @@
 // The allowlisted tasks with their titles and groups (django:task/src/task_config.py). The names and groups stay
-// as Django has them; the titles are display text in the task API and the progress messages, in sentence case.
+// as Django has them; the titles are display text in the task API and the progress messages, in title case.
 // "Downloading" is the title the recorded contract asserts.
 
 export type TaskConfig = Readonly<{ title: string; group: string; api_start: boolean; api_stop: boolean }>;
 
 export const TASK_CONFIG = {
-	update_subscribed: { title: "Check subscriptions", group: "download:scan", api_start: true, api_stop: true },
+	update_subscribed: { title: "Check Subscriptions", group: "download:scan", api_start: true, api_stop: true },
 	refresh_podcasts: {
-		title: "Refresh podcast labels",
+		title: "Refresh Podcast Labels",
 		group: "subscription:podcasts",
 		api_start: false,
 		api_stop: true,
 	},
 	download_pending: { title: "Downloading", group: "download:run", api_start: true, api_stop: true },
-	extract_download: { title: "Add to download queue", group: "download:add", api_start: false, api_stop: true },
-	check_reindex: { title: "Refresh channels and playlists", group: "reindex:run", api_start: false, api_stop: false },
+	extract_download: { title: "Add to Download Queue", group: "download:add", api_start: false, api_stop: true },
+	check_reindex: { title: "Refresh Channels and Playlists", group: "reindex:run", api_start: false, api_stop: false },
 	check_video_availability: {
-		title: "Check video availability",
+		title: "Check Video Availability",
 		group: "availability:check",
 		api_start: false,
 		api_stop: false,
 	},
-	manual_import: { title: "Manual video import", group: "setting:import", api_start: false, api_stop: false },
-	run_backup: { title: "Database backup", group: "setting:backup", api_start: true, api_stop: false },
-	restore_backup: { title: "Restore backup", group: "setting:restore", api_start: false, api_stop: false },
+	manual_import: { title: "Manual Video Import", group: "setting:import", api_start: false, api_stop: false },
+	run_backup: { title: "Database Backup", group: "setting:backup", api_start: true, api_stop: false },
+	restore_backup: { title: "Restore Backup", group: "setting:restore", api_start: false, api_stop: false },
 	rescan_filesystem: {
-		title: "Rescan filesystem",
+		title: "Rescan Filesystem",
 		group: "setting:filesystemscan",
 		api_start: false,
 		api_stop: false,
 	},
 	thumbnail_check: {
-		title: "Check thumbnails",
+		title: "Check Thumbnails",
 		group: "setting:thumbnailcheck",
 		api_start: true,
 		api_stop: false,
 	},
 	index_playlists: {
-		title: "Index channel playlists",
+		title: "Index Channel Playlists",
 		group: "channel:indexplaylist",
 		api_start: false,
 		api_stop: false,
 	},
-	subscribe_to: { title: "Add subscription", group: "subscription:add", api_start: false, api_stop: false },
+	subscribe_to: { title: "Add Subscription", group: "subscription:add", api_start: false, api_stop: false },
 	// Audiobooks, not Django tasks.
-	download_audiobook: { title: "Download audiobook", group: "audiobook:download", api_start: false, api_stop: true },
+	download_audiobook: { title: "Download Audiobook", group: "audiobook:download", api_start: false, api_stop: true },
 	check_audiobooks: {
-		title: "Check audiobook playlists",
+		title: "Check Audiobook Playlists",
 		group: "audiobook:check",
 		api_start: true,
 		api_stop: true,

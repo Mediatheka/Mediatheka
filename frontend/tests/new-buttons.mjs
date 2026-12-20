@@ -205,7 +205,7 @@ test('toggles keep one variant in both states; primary actions stay primary', ()
   assert.equal(branch(autoplay.icon, true), '<CirclePause aria-hidden="true" />');
   assert.equal(branch(autoplay.icon, false), '<CirclePlay aria-hidden="true" />');
   assert.equal(branch(autoplay.text, true), "'Turn Off Autoplay'");
-  assert.equal(branch(autoplay.text, false), "'Turn on Autoplay'");
+  assert.equal(branch(autoplay.text, false), "'Turn On Autoplay'");
 });
 
 // The branch of a `{condition ? a : b}` expression that applies when the condition is `state`.

@@ -548,7 +548,7 @@ function Player({
       className="rounded-full bg-transparent text-white tabular-nums hover:bg-transparent hover:text-white hover:opacity-80"
       aria-label={`Playback Speed, ${playerSpeedLabel(speed)}`}
       aria-keyshortcuts="j k n"
-      title="Playback Speed (j / k, n to toggle normal speed)"
+      title="Use j and k to adjust playback speed. Press n to toggle normal speed."
     >
       <Gauge aria-hidden="true" />
       <span className="min-w-[4ch]">{playerSpeedLabel(speed)}</span>
@@ -976,7 +976,7 @@ function Player({
                   ) : (
                     <span
                       className="flex items-center gap-3 self-stretch pl-4 @lg:pl-6"
-                      title="Playback Speed (j / k, n to toggle normal speed)"
+                      title="Use j and k to adjust playback speed. Press n to toggle normal speed."
                     >
                       <Gauge aria-hidden="true" className="size-4" />
                       {speedSlider}
@@ -994,7 +994,7 @@ function Player({
           </div>
           {help && (
             <p className="pointer-events-none absolute inset-x-0 bottom-1/4 text-center text-sm text-white drop-shadow-md">
-              Keyboard Shortcuts · press ? to hide
+              Keyboard Shortcuts <span>Press ? to hide.</span>
               <span className="sr-only">
                 Space play or pause, m mute, c subtitles, p picture-in-picture, t theater, f
                 fullscreen, h or Left back 5 seconds, l or Right forward 5 seconds, j or Down

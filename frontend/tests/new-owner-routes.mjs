@@ -3,7 +3,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createElement } from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
-import { MemoryRouter, useRoutes } from 'react-router-dom';
+import { createMemoryRouter, MemoryRouter, useRoutes } from 'react-router-dom';
 import { createServer } from 'vite';
 import { previewData } from './fixtures/preview-data.mjs';
 import { ardShow, ardBroadcaster, ardFilm, ardEpisode } from './fixtures/ard-data.mjs';
@@ -80,6 +80,47 @@ test('owner routes and primary navigation', async t => {
   const { useUserAccountStore } = await server.ssrLoadModule('/src/stores/UserAccountStore.ts');
   Object.assign(useUserAccountStore.getInitialState(), {
     userAccount: { can_manage_app: true, can_administer: true },
+  });
+  await t.test(
+    'old addresses replace the current entry and Back returns to the preceding page',
+    async () => {
+      const children = routes[0].children.find(route => route.path === '/').children;
+      for (const [from, to] of [
+        ['/downloads/', '/activity/'],
+        ['/settings/tasks/', '/activity/'],
+        ['/settings/user/', '/settings/general/'],
+        ['/', '/videos/'],
+      ]) {
+        const router = createMemoryRouter(children, { initialEntries: ['/films/', '/series/'] });
+        try {
+          await router.navigate(from + '?page=2');
+          assert.equal(router.state.location.pathname, to);
+          assert.equal(router.state.location.search, '?page=2');
+          assert.equal(router.state.historyAction, 'REPLACE');
+          await router.navigate(-1);
+          assert.equal(router.state.location.pathname, '/films/');
+        } finally {
+          router.dispose();
+        }
+      }
+    },
+  );
+  await t.test('Skip to Content bypasses the video tabs even while the video loads', t => {
+    const previous = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+    Object.defineProperty(globalThis, 'localStorage', {
+      configurable: true,
+      value: { getItem: () => null },
+    });
+    t.after(() => {
+      if (previous) Object.defineProperty(globalThis, 'localStorage', previous);
+      else delete globalThis.localStorage;
+    });
+    const html = render('/video/local-video');
+    assert.equal(html.match(/<main\b/g)?.length, 1);
+    assert.match(
+      html,
+      /href="#main".*<nav aria-label="Video".*<\/nav><main id="main".*Loading video…/s,
+    );
   });
   await t.test('header keeps Search beside the sections and Add Media last', () => {
     const headerAt = path => render(path).match(/<header\b[\s\S]*?<\/header>/)[0];

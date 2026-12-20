@@ -160,7 +160,7 @@ export default function Video() {
                   )}
                   {autoplayPlaylist === item.playlist_meta.playlist_id
                     ? 'Turn Off Autoplay'
-                    : 'Turn on Autoplay'}
+                    : 'Turn On Autoplay'}
                 </Button>
                 <div className="grid gap-4 sm:grid-cols-2">
                   {(['playlist_previous', 'playlist_next'] as const).map(key => {
@@ -218,7 +218,9 @@ export default function Video() {
   return (
     <>
       <SectionNav label="Video" links={videoTabs} parent={parent} />
-      <div className="p-4">{content}</div>
+      <main id="main" className="mx-auto max-w-screen-2xl p-4">
+        {content}
+      </main>
     </>
   );
 }

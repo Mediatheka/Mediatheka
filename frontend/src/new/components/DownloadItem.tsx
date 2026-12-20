@@ -43,7 +43,7 @@ export function DownloadItem({
   // Untitled rows still need a name for their links, actions and confirmations.
   const name = download.title.trim() || download.youtube_id;
   // A members-only lookup can store a channel without its name.
-  const channelName = download.channel_name.trim() || download.channel_id || 'Unknown channel';
+  const channelName = download.channel_name.trim() || download.channel_id || 'Unknown Channel';
   const source = sourceOf(download);
   const page = source.videoUrl(download);
   const failure = failureText(download.failure_reason);

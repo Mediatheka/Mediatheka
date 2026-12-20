@@ -167,7 +167,7 @@ test('the header LED and its popover name the state and offer one action', async
     assert.equal(focused, 2);
     lib.recoverFocus(null, body);
     const trigger = renderToStaticMarkup(createElement(ExtensionIndicator));
-    assert.match(trigger, /aria-label="Browser Extension: checking"/);
+    assert.match(trigger, /aria-label="Browser Extension: Checking"/);
     assert.match(trigger, /aria-haspopup="dialog"/);
     assert.match(trigger, /data-led="checking"/);
 

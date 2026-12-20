@@ -76,7 +76,7 @@ export function playlistRow(playlist: PlaylistType, actions: ReactNode): Row {
   return {
     id: playlist.playlist_id,
     title: playlist.playlist_name,
-    subtitle: custom ? 'Custom playlist' : playlist.playlist_channel,
+    subtitle: custom ? 'Custom Playlist' : playlist.playlist_channel,
     image: playlist.playlist_thumbnail || '/img/default-playlist-thumb.jpg',
     columns: [
       refreshed(playlist.playlist_last_refresh),
@@ -95,7 +95,7 @@ export function playlistRow(playlist: PlaylistType, actions: ReactNode): Row {
       [
         'Source',
         custom ? 'Custom' : playlist.playlist_active ? 'Active' : 'Deactivated',
-        custom ? 'Local' : subscribed ? 'Subscribed' : 'Not subscribed',
+        custom ? 'Local' : subscribed ? 'Subscribed' : 'Not Subscribed',
         custom ? 'Custom' : playlist.playlist_active ? 'Active' : 'Deactivated',
       ],
     ],
@@ -118,7 +118,7 @@ export function channelRow(
   return {
     id: channel.channel_id,
     title: channel.channel_name,
-    subtitle: following ? 'Following' : 'Not following',
+    subtitle: following ? 'Following' : 'Not Following',
     image: channel.channel_thumb_url,
     ...(channel.source ? { badge: <SourceBadges item={channel} /> } : {}),
     columns: [
@@ -138,7 +138,7 @@ export function channelRow(
       [
         'Source',
         channel.channel_active ? 'Active' : 'Deactivated',
-        subscribed ? 'Subscribed' : 'Not subscribed',
+        subscribed ? 'Subscribed' : 'Not Subscribed',
         channel.channel_active ? 'Active' : 'Deactivated',
       ],
     ],

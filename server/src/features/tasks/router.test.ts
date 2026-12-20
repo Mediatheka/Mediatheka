@@ -254,7 +254,7 @@ describe("task runs list", () => {
 			{
 				task_id: "2",
 				name: "rescan_filesystem",
-				title: "Rescan filesystem",
+				title: "Rescan Filesystem",
 				status: "STARTED",
 				command: null,
 				api_stop: false,
@@ -339,7 +339,7 @@ describe("task runs list", () => {
 		};
 
 		const taskId = await rescan();
-		expect(await find(taskId)).toMatchObject([{ section: "waiting", status: "PENDING", title: "Rescan filesystem" }]);
+		expect(await find(taskId)).toMatchObject([{ section: "waiting", status: "PENDING", title: "Rescan Filesystem" }]);
 		const reported = gate();
 		const proceed = gate();
 		const finished = work(async (_data, context) => {

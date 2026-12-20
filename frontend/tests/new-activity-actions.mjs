@@ -8,7 +8,7 @@ process.env.TZ = 'UTC';
 const run = overrides => ({
   task_id: 't',
   name: 'rescan_filesystem',
-  title: 'Rescan filesystem',
+  title: 'Rescan Filesystem',
   status: 'FAILURE',
   command: null,
   api_stop: false,
@@ -20,7 +20,7 @@ const run = overrides => ({
   ...overrides,
 });
 const errors = [
-  run({ task_id: 'e1', name: 'update_subscribed', title: 'Check subscriptions', result: '429' }),
+  run({ task_id: 'e1', name: 'update_subscribed', title: 'Check Subscriptions', result: '429' }),
   run({ task_id: 'e2', name: 'download_pending', title: 'Downloading', result: 'Disk full' }),
 ];
 
@@ -146,12 +146,12 @@ test('Dismiss removes the error for an administrator; a failed request keeps it 
   assert.match(history(), /2 errors/);
 
   answer = Promise.resolve(null);
-  buttons(view.render(), 'Dismiss Check subscriptions Error')[0].props.onClick();
+  buttons(view.render(), 'Dismiss Check Subscriptions Error')[0].props.onClick();
   assert.equal(buttons(view.render(), 'Dismiss Downloading Error')[0].props.disabled, true);
   await flush();
   assert.deepEqual(calls, ['POST /api/task/errors/e1/dismiss/']);
-  assert.equal(buttons(view.render(), 'Dismiss Check subscriptions Error').length, 0);
-  assert.doesNotMatch(history(), /Check subscriptions/);
+  assert.equal(buttons(view.render(), 'Dismiss Check Subscriptions Error').length, 0);
+  assert.doesNotMatch(history(), /Check Subscriptions/);
   assert.match(history(), /1 error/);
 
   answer = Promise.reject(new Error('Request failed (500)'));
@@ -170,7 +170,7 @@ test('accounts that are not administrators see open errors without Dismiss', () 
   const get = page({ admin: false });
   const { HistorySection } = get('new/pages/Activity.tsx');
   const tree = mount(() => jsxRuntime.jsx(HistorySection, { errors, canDismiss: false })).render();
-  assert.match(text(tree), /Check subscriptions[\s\S]*Downloading/);
+  assert.match(text(tree), /Check Subscriptions[\s\S]*Downloading/);
   assert.equal(find(tree, node => /^Dismiss/.test(node.props?.['aria-label'] ?? '')).length, 0);
 });
 
@@ -302,7 +302,7 @@ test('an open history sheet stays open when the latest run becomes an open error
     status: 'SUCCESS',
     result: 'Backed up',
   });
-  const failed = run({ task_id: 'f2', title: 'Rescan filesystem', result: 'Disk full' });
+  const failed = run({ task_id: 'f2', title: 'Rescan Filesystem', result: 'Disk full' });
   const props = {
     errors: [],
     runs: { waiting: [], running: [], finished: [[failed], [finished]] },

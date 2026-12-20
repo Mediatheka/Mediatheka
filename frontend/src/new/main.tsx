@@ -17,7 +17,9 @@ import {
   Link,
   Navigate,
   redirect,
+  replace,
   useLocation,
+  useMatch,
   type LoaderFunctionArgs,
 } from 'react-router-dom';
 import useIsAdmin from '../functions/useIsAdmin';
@@ -142,9 +144,9 @@ function App() {
   const path = location.pathname.replace(/\/?$/, '/');
   const audio = path.startsWith(NewRoutes.Audiobooks);
   const bookOpen = audio && new URLSearchParams(location.search).has('book');
-  const watching = path.startsWith('/video/');
+  const watching = useMatch('/video/:videoId');
   const section = videoTabs.find(tab => path.startsWith(tab.href));
-  const video = watching || Boolean(section);
+  const video = Boolean(watching) || Boolean(section);
   const settings = path.startsWith(NewRoutes.Settings) || path === NewRoutes.Dashboard;
   const links = [
     { label: 'Video', href: NewRoutes.Videos, icon: VideoIcon, active: video },
@@ -247,9 +249,13 @@ function App() {
         <SectionNav label="Video" links={videoTabs} parent={section?.href} />
       )}
       {audio && audiobooks && <SectionNav detail={bookOpen} label="Audio" links={audioTabs} />}
-      <main id="main" className={`mx-auto max-w-screen-2xl ${watching ? '' : 'space-y-4 p-4'}`}>
-        {audio && !audiobooks ? <Audiobooks /> : <Outlet />}
-      </main>
+      {watching ? (
+        <Outlet />
+      ) : (
+        <main id="main" className="mx-auto max-w-screen-2xl space-y-4 p-4">
+          {audio && !audiobooks ? <Audiobooks /> : <Outlet />}
+        </main>
+      )}
       <AudiobookPlayer />
     </>
   );
@@ -318,7 +324,7 @@ const router = createBrowserRouter([
           { path: 'audiobooks', element: <Audiobooks /> },
           ...['downloads', 'settings/tasks'].map(path => ({
             path,
-            loader: ({ request }: LoaderFunctionArgs) => redirect(activityRedirect(request.url)),
+            loader: ({ request }: LoaderFunctionArgs) => replace(activityRedirect(request.url)),
           })),
           { path: 'dashboard', element: <DashboardRedirect /> },
           { path: 'settings', element: <Settings /> },
@@ -328,7 +334,7 @@ const router = createBrowserRouter([
             section => ({
               path: `settings/${section}`,
               loader: ({ request }: LoaderFunctionArgs) =>
-                redirect(legacySettingsPath(section)! + new URL(request.url).search),
+                replace(legacySettingsPath(section)! + new URL(request.url).search),
             }),
           ),
           { path: '*', element: <NotFound /> },

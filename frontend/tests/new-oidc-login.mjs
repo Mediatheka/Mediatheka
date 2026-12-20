@@ -56,7 +56,7 @@ function isSignInLink(node) {
       .flat()
       .filter(child => typeof child === 'string')
       .join('')
-      .trim() === 'Sign in with Single Sign-On'
+      .trim() === 'Sign In with Single Sign-On'
   );
 }
 

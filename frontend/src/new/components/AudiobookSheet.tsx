@@ -159,16 +159,16 @@ export function StatusBadge({ book }: { book: BookSummary }) {
 }
 
 function sourceLabel(book: BookSummary) {
-  if (book.source_kind === 'playlist') return 'YouTube playlist';
-  if (book.source_kind === 'list') return 'Your list of videos';
-  return 'YouTube video';
+  if (book.source_kind === 'playlist') return 'YouTube Playlist';
+  if (book.source_kind === 'list') return 'Your List of Videos';
+  return 'YouTube Video';
 }
 
 const partStatus: Record<Part['status'], string> = {
   pending: 'Waiting',
   downloading: 'Downloading',
   ready: '',
-  skipped_unavailable: 'Unavailable on YouTube · skipped',
+  skipped_unavailable: 'Unavailable on YouTube · Skipped',
   error: 'Failed',
 };
 
@@ -535,9 +535,13 @@ function AddVideos({ book, onDone }: { book: BookDetail; onDone: (book: BookDeta
         }}
       >
         <label htmlFor={`append-${book.id}`} className="text-sm font-medium">
-          Video Links, one per line, in reading order
+          Video Links
         </label>
+        <p id={`append-hint-${book.id}`} className="text-sm text-muted-foreground">
+          Enter one link per line in reading order.
+        </p>
         <Textarea
+          aria-describedby={`append-hint-${book.id}`}
           id={`append-${book.id}`}
           rows={3}
           value={links}
@@ -724,7 +728,7 @@ export function BookSheet({
         <SheetHeader>
           <SheetTitle>{shown.title}</SheetTitle>
           <SheetDescription>
-            {shown.author || 'Unknown author'}
+            {shown.author || 'Unknown Author'}
             {shown.narrator && ` · read by ${shown.narrator}`}
           </SheetDescription>
         </SheetHeader>
@@ -860,6 +864,9 @@ export function BookSheet({
                 <div className="flex flex-wrap gap-2">
                   <NativeSelect
                     id={`order-${book.id}`}
+                    aria-describedby={
+                      book.source_kind === 'playlist' ? `order-help-${book.id}` : undefined
+                    }
                     value={reordering ? 'manual' : orderKind(book.parts)}
                     disabled={order.state.phase === 'saving' || book.parts.length < 2}
                     onChange={event => {
@@ -876,11 +883,7 @@ export function BookSheet({
                     <option value="playlist">
                       {book.source_kind === 'playlist' ? 'As in the Playlist' : 'As Pasted'}
                     </option>
-                    <option value="reversed">
-                      {book.source_kind === 'playlist'
-                        ? 'Reversed (playlist lists newest first)'
-                        : 'Reversed'}
-                    </option>
+                    <option value="reversed">Reversed</option>
                     <option value="manual">Manual Order</option>
                   </NativeSelect>
                   <Button
@@ -892,6 +895,11 @@ export function BookSheet({
                   </Button>
                 </div>
               </div>
+              {book.source_kind === 'playlist' && (
+                <p id={`order-help-${book.id}`} className="text-sm text-muted-foreground">
+                  Use Reversed if the playlist lists the newest videos first.
+                </p>
+              )}
               {reordering && (
                 <Reorder
                   parts={book.parts}

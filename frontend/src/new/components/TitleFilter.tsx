@@ -437,7 +437,7 @@ export function TitleFilter({
                             {row.channel_name || row.channel_id}
                           </Link>
                         ) : (
-                          row.channel_name || row.channel_id || 'Unknown channel'
+                          row.channel_name || row.channel_id || 'Unknown Channel'
                         )}
                       </span>
                     )}

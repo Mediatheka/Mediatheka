@@ -115,8 +115,8 @@ variable with `_FILE` appended; a non-empty plain value takes precedence, an emp
 `unraid/mediatheka.xml` describes every variable the server reads. Single sign-on through an OIDC provider is optional; [OIDC sign-in](docs/oidc.md)
 describes it.
 
-Administrators configure download formats and subscription defaults under Settings → Video.
-Channel Checks and the YouTube Cookie are under Settings → Sources. Database Backups and the API Token are under Settings → System.
+Administrators choose Video Quality under Settings → Video → Media and the Default Preset under Settings → Video → Subscriptions.
+Channel Checks, Check Subscriptions and the YouTube Cookie are under Settings → Sources. Database Backups and the API Token are under Settings → System.
 [Subscriptions and channels](docs/subscriptions.md) explains presets, rolling windows, follows and podcast detection.
 
 Under Settings → General → Interface, **Appearance** lets each browser follow the system setting or choose Light or

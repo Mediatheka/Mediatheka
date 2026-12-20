@@ -38,7 +38,7 @@ export function isoDate(value: string | number): string {
   // Video indexing stores either YYYY-MM-DD or a Unix timestamp in seconds.
   const timestamp = Number(value);
   const date = Number.isFinite(timestamp) ? new Date(timestamp * 1000) : new Date(value);
-  return Number.isNaN(date.getTime()) ? 'Unknown date' : date.toISOString().slice(0, 10);
+  return Number.isNaN(date.getTime()) ? 'Unknown Date' : date.toISOString().slice(0, 10);
 }
 
 export function duration(value: number): string {

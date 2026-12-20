@@ -221,20 +221,20 @@ describe("download runs own their videos", () => {
 			{
 				task_id: "scheduled:check_reindex",
 				name: "check_reindex",
-				title: "Refresh channels and playlists",
+				title: "Refresh Channels and Playlists",
 				scheduled_at: hour(15, 1),
 			},
 			{
 				task_id: "scheduled:channel_checks",
 				name: "channel_checks",
-				title: "Channel checks",
+				title: "Channel Checks",
 				scheduled_at: hour(15, 20),
 				channels: 2,
 			},
 			{
 				task_id: "scheduled:update_subscribed",
 				name: "update_subscribed",
-				title: "Check subscriptions",
+				title: "Check Subscriptions",
 				scheduled_at: hour(15, 30),
 			},
 			{
@@ -248,7 +248,7 @@ describe("download runs own their videos", () => {
 			{
 				task_id: "scheduled:thumbnail_check",
 				name: "thumbnail_check",
-				title: "Check thumbnails",
+				title: "Check Thumbnails",
 				scheduled_at: hour(17),
 			},
 		]);
@@ -277,7 +277,7 @@ describe("download runs own their videos", () => {
 		expect((await scheduled())[1]).toEqual({
 			task_id: "scheduled:channel_checks",
 			name: "channel_checks",
-			title: "Channel checks",
+			title: "Channel Checks",
 			scheduled_at: hour(15, 1),
 			channels: 1,
 		});

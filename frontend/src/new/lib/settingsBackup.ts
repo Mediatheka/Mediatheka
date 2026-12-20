@@ -5,11 +5,11 @@ import { isoDateTime } from './settingsApplication';
 
 export function backupDate(value: string): string {
   const match = /^(\d{4})(\d{2})(\d{2})T(\d{2})(\d{2})(\d{2})Z$/.exec(value);
-  if (!match) return 'Unknown date';
+  if (!match) return 'Unknown Date';
   const iso = `${match[1]}-${match[2]}-${match[3]}T${match[4]}:${match[5]}:${match[6]}Z`;
   const date = new Date(iso);
   return !Number.isFinite(date.getTime()) || date.toISOString() !== iso.replace('Z', '.000Z')
-    ? 'Unknown date'
+    ? 'Unknown Date'
     : isoDateTime(iso);
 }
 
@@ -32,7 +32,7 @@ export function validateBackups(value: unknown): BackupListType {
         // The server also lists native dumps created before the prefix changed.
         /^backup-\d{8}T\d{6}Z-(auto|manual|update)\.dump$/.test(item.filename) &&
         typeof item.timestamp === 'string' &&
-        backupDate(item.timestamp) !== 'Unknown date' &&
+        backupDate(item.timestamp) !== 'Unknown Date' &&
         ['auto', 'manual', 'update'].includes(item.reason) &&
         Number.isSafeInteger(item.file_size) &&
         item.file_size >= 0,

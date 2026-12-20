@@ -131,7 +131,7 @@ export function AudiobookshelfRows({
         label="API Key"
         htmlFor={audioAnchors.key}
         help="An Audiobookshelf administrator's API key. Stored encrypted and never shown again."
-        detail={connection.api_key_set ? 'set' : 'not set'}
+        detail={connection.api_key_set ? 'Set' : 'Not Set'}
         states={[keyRow.state]}
       >
         <TextField
@@ -139,7 +139,7 @@ export function AudiobookshelfRows({
           type="password"
           className="w-72"
           row={keyRow}
-          placeholder={connection.api_key_set ? 'Enter a new key to replace it' : 'Not set'}
+          placeholder={connection.api_key_set ? 'Enter a new key to replace it' : 'Not Set'}
           value=""
           parse={draft => {
             const key = draft.trim();

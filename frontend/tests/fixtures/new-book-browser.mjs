@@ -75,9 +75,28 @@ try {
     await focused(trigger);
   }
 
-  await page.goto(origin + '/audiobooks/?book=1&add=');
+  await page.goto(origin + '/audiobooks/?book=1&add=%20');
   await close(book).click();
   await page.waitForURL(origin + '/audiobooks/');
+
+  async function currentVisible(nav, name) {
+    const active = nav.locator('[aria-current]');
+    await nav.getByRole('link', { name, exact: true }).and(active).waitFor();
+    await page.evaluate(() => document.fonts.ready);
+    assert.ok(
+      await active.evaluate(link => {
+        const row = link.parentElement.getBoundingClientRect();
+        const tab = link.getBoundingClientRect();
+        return tab.left >= row.left && tab.right <= row.right;
+      }),
+      name,
+    );
+  }
+  await page.goto(origin + '/settings/info/');
+  const settingsRow = page.getByRole('navigation', { name: 'Settings', exact: true });
+  await currentVisible(settingsRow, 'System Information');
+  await settingsRow.getByRole('link', { name: 'General' }).evaluate(link => link.click());
+  await currentVisible(settingsRow, 'General');
 
   await page.goto(origin + '/channel/UC_LOCAL_FIXTURE/about/');
   const section = page.getByRole('navigation', { name: 'Video', exact: true });
@@ -86,13 +105,38 @@ try {
   assert.equal(await section.locator('[aria-current="true"]').innerText(), 'Channels');
   assert.equal(await channel.locator('[aria-current="page"]').innerText(), 'About');
   assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 390);
-  assert.ok(
-    await channel.evaluate(row => {
-      row.scrollLeft = row.scrollWidth;
-      return row.scrollLeft > 0;
-    }),
-    'long channel navigation scrolls within its own row',
+  await currentVisible(section, 'Channels');
+  await currentVisible(channel, 'About');
+  const position = () => channel.evaluate(row => row.scrollLeft);
+  const initial = await position();
+  assert.ok(initial > 0);
+  await channel.hover();
+  await page.mouse.wheel(-Math.ceil(initial / 2), 0);
+  await page.waitForFunction(
+    left => document.querySelector('nav[aria-label="Channel Sections"]').scrollLeft < left,
+    initial,
   );
+  await painted();
+  const manual = await position();
+  assert.ok(manual > 0 && manual < initial);
+
+  // The pending mutation re-renders Channel without changing the route.
+  let finish;
+  const pending = new Promise(resolve => (finish = resolve));
+  await page.route('**/api/channel/*/follow/', async route => {
+    await pending;
+    await route.fulfill({ json: {} });
+  });
+  const follow = page.getByRole('button', { name: /^(Unfollow|Follow)$/ });
+  await follow.click();
+  await page.getByRole('button', { name: 'Saving…' }).first().waitFor();
+  await painted();
+  finish();
+  await follow.waitFor();
+  await painted();
+  assert.equal(await position(), manual);
+  await channel.getByRole('link', { name: 'Videos', exact: true }).evaluate(link => link.click());
+  await currentVisible(channel, 'Videos');
   for (const row of [section, channel]) {
     const underline = await row.locator('[aria-current]').evaluate(link => {
       const style = getComputedStyle(link);
@@ -147,6 +191,9 @@ try {
     );
     await page.goto(origin + '/video/local-video');
     await page.getByText('Local fixture video', { exact: true }).first().waitFor();
+    await currentVisible(section, kind === 'film' ? 'Films' : 'Series');
+    assert.equal(await page.locator('main#main').count(), 1);
+    assert.ok(await section.evaluate(nav => nav.nextElementSibling?.matches('main#main')));
     await page.locator(`nav[aria-label="Video"] a[aria-current="true"][href="${tab}"]`).click();
     await page.waitForURL(origin + tab);
   }

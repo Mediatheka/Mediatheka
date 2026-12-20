@@ -1,4 +1,4 @@
-import { redirect } from 'react-router-dom';
+import { replace } from 'react-router-dom';
 import NewRoutes from '../routes';
 
 const knownPath =
@@ -27,7 +27,7 @@ export function safeReturnTo(value: string | null): string {
 /** "/" with a query string is an old Videos page link: it goes on to /videos/ with the same query. */
 export function indexRedirect(url: string): Response | null {
   const { search, hash } = new URL(url);
-  return search ? redirect(NewRoutes.Videos + search + hash) : null;
+  return search ? replace(NewRoutes.Videos + search + hash) : null;
 }
 
 /** Downloads and Settings → Tasks became Activity; their links keep the query, such as ?channel=. */

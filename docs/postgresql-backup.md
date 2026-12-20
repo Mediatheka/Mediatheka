@@ -5,7 +5,7 @@ The web UI creates, lists, downloads and deletes backups; restoring one is an of
 ## Creating backups
 
 The worker's `run_backup` task writes native custom-format dumps as the application role with the PostgreSQL 18
-`pg_dump`. Start one from Settings → System → Database Backups, or through the API with an administrator's API token:
+`pg_dump`. Start one from Settings → System → Database Backups → Create Backup, or through the API with an administrator's API token:
 
 ```sh
 curl --fail -X POST -H "Authorization: Token <API token>" https://youtube.example.com/api/appsettings/backup/

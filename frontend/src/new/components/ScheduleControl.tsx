@@ -78,7 +78,7 @@ export function ScheduleControl({
       )}
       {(draft.mode === 'daily' || draft.mode === 'weekly') && (
         <Input
-          aria-label={`${label} Time (HH:MM, ${zone})`}
+          aria-label={`${label} Time`}
           title={`HH:MM, ${zone}`}
           className="w-20 tabular-nums"
           inputMode="numeric"
@@ -93,8 +93,8 @@ export function ScheduleControl({
       )}
       {draft.mode === 'custom' && (
         <Input
-          aria-label={`${label} Cron (minute hour weekday, ${zone}; Sunday is 0)`}
-          title={`minute hour weekday, ${zone}; Sunday is 0`}
+          aria-label={`${label} Cron`}
+          title={`Enter the minute, hour and weekday in ${zone}. Sunday is 0.`}
           className="w-36 font-mono"
           autoComplete="off"
           maxLength={121}

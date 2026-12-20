@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useRevealCurrentTab } from '../lib/revealCurrentTab';
 import { Link, useLocation, useMatch } from 'react-router-dom';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { ignoredSettingsPath, settingsTopics } from '../lib/settingsTopics';
@@ -31,22 +31,18 @@ export function SectionNav({
   links: { label: string; href: string }[];
 }) {
   const { pathname } = useLocation();
-  const row = useRef<HTMLElement>(null);
-  // On narrow screens the row scrolls sideways; keep the active topic visible.
-  useEffect(() => {
-    row.current
-      ?.querySelector('[aria-current]')
-      ?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
-  }, [pathname, parent]);
+  const path = pathname.replace(/\/?$/, '/');
+  const currentRef = useRevealCurrentTab(parent ?? path);
   return (
-    <nav ref={row} aria-label={label} className="sticky top-0 z-20 border-b bg-background">
+    <nav aria-label={label} className="sticky top-0 z-20 border-b bg-background">
       <div className="mx-auto flex max-w-screen-2xl gap-1 overflow-x-auto px-2 sm:px-4">
         {links.map(({ href, label }) => {
-          const exact = pathname.replace(/\/?$/, '/') === href;
+          const exact = path === href;
           const isActive = exact || parent === href;
           return (
             <Link
               key={href}
+              ref={isActive ? currentRef : undefined}
               to={href}
               aria-current={isActive ? (detail || !exact ? 'true' : 'page') : undefined}
               className={`border-b-2 px-2 py-2 sm:px-3 text-sm font-medium whitespace-nowrap focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring ${isActive ? 'border-primary text-foreground' : 'border-transparent text-muted-foreground hover:text-foreground'}`}

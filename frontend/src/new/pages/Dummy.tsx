@@ -83,7 +83,7 @@ export function Component() {
           value={chosen[key]}
           onChange={event => setChosen({ ...chosen, [key]: Number(event.target.value) })}
         >
-          {!names.length && <option value="0">No examples</option>}
+          {!names.length && <option value="0">No Examples</option>}
           {names.map((name, i) => (
             <option key={i} value={i}>
               {name}

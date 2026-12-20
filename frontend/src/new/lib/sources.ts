@@ -69,9 +69,9 @@ const youtube: SourceDescriptor = {
   audioDescription: false,
   variants: [],
   seasons: false,
-  gone: 'No longer available',
+  gone: 'No Longer Available',
   refreshHelp:
-    'Fetches the name, description, pictures and tags from YouTube again, corrects which archived videos count as videos, Shorts or live streams, and on a subscribed channel looks for playlists that hold archived videos. Settings and videos stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
+    'Fetches the name, description, pictures and tags from YouTube again, corrects which archived videos count as videos, Shorts or live streams, and on a subscribed channel looks for playlists that hold archived videos. Settings and videos stay. This also happens by itself on the schedule “Refresh Channels and Playlists”.',
   channelUrl: channel =>
     channel.source === 'youtube' && channel.channel_url !== undefined
       ? (channel.channel_url ?? null)
@@ -95,13 +95,13 @@ const ard: SourceDescriptor = {
   audioDescription: false,
   variants: VARIANTS,
   seasons: true,
-  gone: 'No longer in the Mediathek',
+  gone: 'No Longer in the Mediathek',
   refreshHelp:
-    'Fetches the name, description and pictures from the ARD Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
+    'Fetches the name, description and pictures from the ARD Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh Channels and Playlists”.',
   keep: {
     title: 'Keep Episodes',
     help: 'Which episodes of this show stay in the archive, counting only the variants its subscription takes.',
-    unit: 'Episodes',
+    unit: 'episodes',
   },
   channelUrl: channel => channel.channel_url ?? null,
   videoUrl: video => video.video_url ?? null,
@@ -121,13 +121,13 @@ const zdf: SourceDescriptor = {
   audioDescription: true,
   variants: [],
   seasons: true,
-  gone: 'No longer in the Mediathek',
+  gone: 'No Longer in the Mediathek',
   refreshHelp:
-    'Fetches the name, description and pictures from the ZDF Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
+    'Fetches the name, description and pictures from the ZDF Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh Channels and Playlists”.',
   keep: {
     title: 'Keep Episodes',
     help: 'Which episodes of this show stay in the archive.',
-    unit: 'Episodes',
+    unit: 'episodes',
   },
   channelUrl: channel => channel.channel_url ?? null,
   videoUrl: video => video.video_url ?? null,
@@ -164,7 +164,7 @@ const youtubeSeries: SourceDescriptor = checked({
   keep: {
     title: 'Keep Episodes',
     help: 'Keep the most recently published episodes. Higher episode numbers break ties.',
-    unit: 'Episodes',
+    unit: 'episodes',
   },
   refreshHelp:
     'Refreshes playlist details from YouTube. The series title and episode numbers stay the same.',
@@ -280,10 +280,10 @@ export function variantBadge(item: { variant?: string | null }): string | null {
   return item.variant && item.variant !== 'standard' ? variantLabel(item.variant) : null;
 }
 
-/** "Season 2, episode 5", or the part that is known; null when neither is. */
+/** "Season 2, Episode 5", or the part that is known; null when neither is. */
 export function episodeLabel(item: { season?: number | null; episode?: number | null }) {
   const { season, episode } = item;
-  if (season != null && episode != null) return `Season ${season}, episode ${episode}`;
+  if (season != null && episode != null) return `Season ${season}, Episode ${episode}`;
   if (season != null) return `Season ${season}`;
   if (episode != null) return `Episode ${episode}`;
   return null;

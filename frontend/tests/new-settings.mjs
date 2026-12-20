@@ -94,7 +94,7 @@ test('native backup timestamps display ISO local time; malformed dates fail clos
   const expected = `${date.getFullYear()}-${String(date.getMonth() + 1).padStart(2, '0')}-${String(date.getDate()).padStart(2, '0')} ${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
   assert.equal(backupDate('20240229T123000Z'), expected);
   for (const value of ['20260229T120000Z', '20240229', 'bad'])
-    assert.equal(backupDate(value), 'Unknown date');
+    assert.equal(backupDate(value), 'Unknown Date');
 });
 test('scheduler preserves cron protocol and both config keys without defaults', () => {
   assert.equal(JSON.stringify(scheduleConfig('days', '90')), '{"config":{"days":90}}');

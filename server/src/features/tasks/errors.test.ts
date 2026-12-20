@@ -290,7 +290,7 @@ describe.each(backends)("task errors on $name", (backend) => {
 		expect(items).toEqual([
 			{
 				id: "quiet",
-				title: "Check subscriptions",
+				title: "Check Subscriptions",
 				group: "download:scan",
 				api_start: true,
 				api_stop: true,

@@ -307,7 +307,7 @@ test('outbound links go to the source of each item', async () => {
     assert.ok(episode.includes(`href="/series/${ardIds.show}"`));
     assert.match(episode, /Subscribe/);
     assert.match(episode, />Audio Description</);
-    assert.match(episode, /Season 2, episode 5/);
+    assert.match(episode, /Season 2, Episode 5/);
     // The outbound link sits in the collapsed details and comes from the descriptor checked above.
     const local = details(youtube.videos[0]);
     assert.match(local, /subscribe/i);
@@ -328,7 +328,7 @@ test('a queued episode shows the date it leaves the Mediathek, marked within a w
       date: '2027-01-31',
       dateTime: '2027-01-31',
       soon: false,
-      text: 'Available until 2027-01-31',
+      text: 'Available Until 2027-01-31',
     });
     assert.deepEqual(expiryOf({ available_until: seconds(local(2026, 11, 23, 23, 59)) }, now), {
       date: '2026-12-23',
@@ -348,9 +348,9 @@ test('a queued episode shows the date it leaves the Mediathek, marked within a w
       /data-expiry="soon"[^>]*>.*Leaves the Mediathek on \d{4}-\d{2}-\d{2}, in 3 days/,
     );
     const later = row(ardQueued(Date.now(), 30));
-    assert.match(later, /data-expiry="later"[^>]*>.*Available until \d{4}-\d{2}-\d{2}</);
+    assert.match(later, /data-expiry="later"[^>]*>.*Available Until \d{4}-\d{2}-\d{2}</);
     assert.match(later, />Original Version</);
-    assert.match(later, /Season 1, episode 3/);
+    assert.match(later, /Season 1, Episode 3/);
     const bare = row(ardQueuedBare());
     assert.doesNotMatch(bare, /data-expiry|Season|Original Version/);
     assert.match(bare, /Source: /);
@@ -374,11 +374,11 @@ test('a queued episode shows the date it leaves the Mediathek, marked within a w
     const gone = routed(
       createElement(VideoCard, { video: ardFilm({ active: false }), refresh() {} }),
     );
-    assert.match(gone, /No longer in the Mediathek/);
+    assert.match(gone, /No Longer in the Mediathek/);
     assert.match(gone, /href="\/video\/ard\.Y3JpZDovL25kci5kZS9maWxtLTE"/);
     assert.doesNotMatch(
       routed(createElement(VideoCard, { video: previewData().videos[0], refresh() {} })),
-      /No longer|Source: /,
+      /No Longer|Source: /,
     );
   });
 });
@@ -622,13 +622,13 @@ test('every video layout says until when an episode is offered, or that it is go
       assert.match(render(tomorrow), /data-expiry="soon"/, name);
       assert.match(
         render(ardEpisode(Date.now(), 30)),
-        /data-expiry="later"[^>]*>.*Available until/,
+        /data-expiry="later"[^>]*>.*Available Until/,
         name,
       );
       const html = render(gone);
-      assert.match(html, /No longer in the Mediathek/, name);
+      assert.match(html, /No Longer in the Mediathek/, name);
       assert.doesNotMatch(html, /data-expiry/, name);
-      assert.doesNotMatch(render(previewData().videos[0]), /data-expiry|No longer/, name);
+      assert.doesNotMatch(render(previewData().videos[0]), /data-expiry|No Longer/, name);
     }
     assert.match(
       routed(createElement(DownloadItem, { download: ardQueued(Date.now(), 1), refresh() {} })),
@@ -914,11 +914,11 @@ test('Videos hides later dates while details name the source', async () => {
     const later = ardEpisode(Date.now(), 30);
     assert.equal(render(later, '/videos/'), '');
     assert.match(render(ardEpisode(Date.now(), 1), '/videos'), /data-expiry="soon"/);
-    assert.match(render(ardFilm({ active: false }), '/videos/'), /No longer/);
-    assert.match(render(later, '/channel/id/'), /Available until/);
+    assert.match(render(ardFilm({ active: false }), '/videos/'), /No Longer/);
+    assert.match(render(later, '/channel/id/'), /Available Until/);
     assert.match(
       render(later, '/video/id', true),
-      /Available on ARD Mediathek until \d{4}-\d{2}-\d{2}/,
+      /Available on ARD Mediathek Until \d{4}-\d{2}-\d{2}/,
     );
   });
 });

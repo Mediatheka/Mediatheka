@@ -135,7 +135,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
             'schedule-check_video_availability',
           ])
             assert.equal(render('/settings/system/#' + id, createElement(Settings)), html);
-          assert.match(html, />Manual Import</);
+          assert.match(html, />Manual Video Import</);
           assert.match(html, />Rescan Filesystem</);
         }
         if (topic === 'info') {
@@ -169,7 +169,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
           }
           assert.doesNotMatch(html, /installation-theme-url/);
         }
-        if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual Import/);
+        if (!account.can_manage_app) assert.doesNotMatch(html, /Cast|Library|Manual Video Import/);
         if (!account.can_administer)
           assert.doesNotMatch(html, /Database Backups|API Token|YouTube Access/);
       }
@@ -286,11 +286,11 @@ test('each topic renders one page; navigation and operator topics follow the rol
       ],
       sources: [
         'Channel Checks',
-        'Playlist Checks',
+        'Check Subscriptions',
         'Auto Download',
-        'Download Everything Waiting',
+        'Downloading',
         'Download Speed',
-        'Pause between Requests',
+        'Pause Between Requests',
         'Restart When Slower Than',
         'YouTube Cookie',
         'PO Token Provider',
@@ -298,15 +298,15 @@ test('each topic renders one page; navigation and operator topics follow the rol
       filters: ['Global Title Filter'],
       system: [
         'Database Backups',
-        'Automatic Backup',
+        'Database Backup',
         'Create Backup',
         'Stored Backups',
         'Restore',
         'API Token',
         'Web Addresses',
         'Rescan Filesystem',
-        'Manual Import',
-        'Artwork Repair',
+        'Manual Video Import',
+        'Check Thumbnails',
         'Check Video Availability',
         'Refresh Channels and Playlists',
       ],
@@ -322,7 +322,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
       'YouTube Cookie',
       'PO Token Provider',
       'Database Backups',
-      'Automatic Backup',
+      'Database Backup',
       'Create Backup',
       'Stored Backups',
       'Restore',
@@ -444,7 +444,8 @@ test('actual router redirects legacy sections, removes product About, keeps chan
           },
           Navigate: 'Navigate',
           useLocation: () => location,
-          redirect: value => value,
+          useMatch: () => null,
+          replace: value => value,
         };
       if (path === 'react') return { useState: initial => [initial, () => {}], useEffect() {} };
       if (path === '../functions/useIsAdmin') return () => true;
@@ -457,6 +458,8 @@ test('actual router redirects legacy sections, removes product About, keeps chan
               auth: { version: '0.5.1' },
             }),
         };
+      if (path === './lib/navigation')
+        return { activityRedirect: url => '/activity/' + new URL(url).search };
       if (path === './lib/theme') return { readTheme: () => 'system', applyTheme() {} };
       if (path === './routes') return routes;
       if (path === './lib/settingsTopics')
@@ -516,6 +519,14 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   assert.ok(paths.includes('channel/:channelId/podcasts'));
   assert.ok(paths.includes('*'));
   assert.ok(!paths.includes('about/'));
+  for (const path of ['downloads', 'settings/tasks']) {
+    assert.equal(
+      await app.children
+        .find(route => route.path === path)
+        .loader({ request: { url: 'http://localhost/?a=1#old' } }),
+      '/activity/?a=1',
+    );
+  }
   for (const section of [
     'user',
     'application',

@@ -5,32 +5,32 @@ import { ScheduleControl } from './ScheduleControl';
 import { SettingsGroup, SettingsRow } from './SettingsRows';
 
 const reasons: Record<string, string> = {
-  window: 'Predicted publication window',
+  window: 'Predicted Publication Window',
   fallback: 'No reliable cadence; check within 6 hours',
-  checkpoint: '48-hour checkpoint before the predicted window',
-  empty_retry: 'Retry after a missed prediction',
-  error_retry: 'Retry after a check error',
+  checkpoint: '48-Hour Checkpoint Before the Predicted Window',
+  empty_retry: 'Retry After a Missed Prediction',
+  error_retry: 'Retry After a Check Error',
   expiry: 'Moved earlier: a queued episode is about to leave the Mediathek',
 };
 
 const failureStages = new Map([
-  ['listing', 'listing'],
-  ['channel_details', 'channel details'],
-  ['video_details', 'individual video details'],
+  ['listing', 'Listing'],
+  ['channel_details', 'Channel Details'],
+  ['video_details', 'Individual Video Details'],
 ]);
 const failureReasons = new Map([
-  ['rate_limit', 'rate limited'],
-  ['bot', 'bot detection'],
-  ['auth', 'authentication required'],
-  ['format', 'format unavailable'],
-  ['unavailable', 'unavailable'],
-  ['incomplete', 'incomplete metadata'],
-  ['http', 'HTTP error'],
-  ['network', 'network error'],
-  ['js-runtime', 'JavaScript runtime error'],
-  ['signature', 'signature error'],
-  ['members', 'members only'],
-  ['private', 'private'],
+  ['rate_limit', 'Rate Limited'],
+  ['bot', 'Bot Detection'],
+  ['auth', 'Authentication Required'],
+  ['format', 'Format Unavailable'],
+  ['unavailable', 'Unavailable'],
+  ['incomplete', 'Incomplete Metadata'],
+  ['http', 'HTTP Error'],
+  ['network', 'Network Error'],
+  ['js-runtime', 'JavaScript Runtime Error'],
+  ['signature', 'Signature Error'],
+  ['members', 'Members-Only'],
+  ['private', 'Private'],
 ]);
 
 export function ChannelCheckSchedule({
@@ -99,8 +99,8 @@ export function ChannelCheckSchedule({
     if (last.outcome === 'empty') result = 'Succeeded — no videos returned';
     if (last.outcome === 'success') result = 'Succeeded — videos returned';
     if (last.outcome === 'failed') {
-      const stage = failureStages.get(String(last.stage)) ?? 'unknown stage';
-      const reason = failureReasons.get(String(last.reason)) ?? 'unknown reason';
+      const stage = failureStages.get(String(last.stage)) ?? 'Unknown Stage';
+      const reason = failureReasons.get(String(last.reason)) ?? 'Unknown Reason';
       result = `Failed — ${stage}: ${reason}`;
     }
   }
@@ -108,12 +108,12 @@ export function ChannelCheckSchedule({
     effective === 'off'
       ? 'Automatic checks are off.'
       : current?.subscribed === false
-        ? 'Not subscribed.'
+        ? 'Not Subscribed'
         : due
           ? due
           : effective === 'auto'
-            ? 'Prediction pending — awaiting an automatic check.'
-            : 'Next check pending.';
+            ? 'Prediction Pending — awaiting an automatic check.'
+            : 'Next Check Pending';
   const why =
     effective === 'auto' && due && typeof current?.reason === 'string'
       ? reasons[current.reason]
@@ -128,7 +128,7 @@ export function ChannelCheckSchedule({
           label="Schedule"
           detail={
             effective &&
-            `${scheduleModes[effective]} (${current?.source === 'global' ? 'global setting' : 'channel override'})`
+            `${scheduleModes[effective]} (${current?.source === 'global' ? 'Global Setting' : 'Channel Override'})`
           }
         >
           {current && typeof current.timezone === 'string' ? (

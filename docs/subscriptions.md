@@ -44,7 +44,7 @@ the channel stores no preset of its own.
 The Subscribe and Approve menus offer Keep Everything and Keep Latest 30. The API still accepts the retired `custom`
 preset, which changes no override, and the API still reports a channel with other overrides as `custom`.
 
-A channel's **Settings** tab (administrators) has two parts. **Keep Videos** chooses Keep Everything or Keep the Latest
+A channel's **Settings** tab (administrators) has two parts. **Keep Videos** chooses Keep Everything or Keep the latest
 N regular videos; **Save** is enabled once the choice differs from the saved one. Before saving, the server counts
 what the choice does (`GET /api/channel/{id}/retention/?keep_latest=N`, empty for Keep Everything):
 

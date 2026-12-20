@@ -97,7 +97,7 @@ function Backups({ schedules }: { schedules: ReturnType<typeof useSchedules> }) 
         <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
       ) : (
         <TaskScheduleRow
-          label="Automatic Backup"
+          label="Database Backup"
           help="Retention applies only to automatic backups after a successful one. Manual and update backups are kept."
           name="run_backup"
           tasks={schedules.data.tasks}

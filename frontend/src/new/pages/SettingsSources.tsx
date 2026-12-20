@@ -51,7 +51,7 @@ function Limits({ downloads }: { downloads: Downloads }) {
       />
       <TextSetting
         id="sleep-interval"
-        label="Pause between Requests"
+        label="Pause Between Requests"
         help="Randomized by ±50%. At least 10 seconds is recommended."
         unit="s"
         numeric
@@ -89,7 +89,7 @@ export default function SettingsSources() {
                   reload={schedules.reload}
                 />
                 <TaskScheduleRow
-                  label="Playlist Checks"
+                  label="Check Subscriptions"
                   name="update_subscribed"
                   tasks={schedules.data.tasks}
                   zone={schedules.data.zone}
@@ -105,7 +105,7 @@ export default function SettingsSources() {
                   />
                 )}
                 <TaskScheduleRow
-                  label="Download Everything Waiting"
+                  label="Downloading"
                   help="Catches up on the whole queue, including videos added by hand without starting them. Failed videos are retried once a day for a week."
                   name="download_pending"
                   tasks={schedules.data.tasks}

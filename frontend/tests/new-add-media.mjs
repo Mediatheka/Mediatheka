@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { createMemoryRouter, matchRoutes } from 'react-router-dom';
+import { createMemoryRouter, matchPath, matchRoutes } from 'react-router-dom';
 import {
   create,
   find,
@@ -36,6 +36,7 @@ function shell({ admin = true, enabled = true } = {}) {
           pages = root.children;
         },
         useLocation: location,
+        useMatch: pattern => matchPath(pattern, location().pathname),
         useSearchParams: () => [new URLSearchParams(location().search)],
         useNavigate: () => router.navigate,
         useParams: () => ({ videoId: location().pathname.split('/')[2] }),

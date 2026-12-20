@@ -93,6 +93,12 @@ function groupFinished(runs: TaskRun[]): FinishedRunGroup[] {
 	return groups;
 }
 
+// Progress snapshots include the catalog title as it was when the worker ran.
+function progressTitle(stored: string | undefined, current: string | undefined): string | undefined {
+	if (!stored || !current) return stored ?? current;
+	return stored.toLowerCase() === current.toLowerCase() ? current : stored;
+}
+
 async function selectRuns(database: Database, where: SQL): Promise<TaskRun[]> {
 	const rows = await database.rows(sql`
 		SELECT task_id, name, status, command, progress, result, traceback,
@@ -109,7 +115,7 @@ async function selectRuns(database: Database, where: SQL): Promise<TaskRun[]> {
 			return {
 				task_id: row.task_id,
 				name: row.name,
-				title: progress?.title ?? config?.title ?? row.name,
+				title: progressTitle(progress?.title, config?.title) ?? row.name,
 				status: row.status,
 				command: row.command,
 				api_stop: config?.api_stop ?? false,
@@ -189,7 +195,7 @@ export function createTaskService({
 			scheduled.push({
 				task_id: `${SCHEDULED_RUN}:${CHANNEL_CHECKS}`,
 				name: CHANNEL_CHECKS,
-				title: "Channel checks",
+				title: "Channel Checks",
 				scheduled_at: at(channels.at),
 				channels: channels.channels,
 			});
@@ -335,6 +341,9 @@ export function createTaskService({
 				.map((row): Record<string, unknown> => {
 					const config = isTaskName(row.name) ? TASK_CONFIG[row.name] : { title: row.name, group: "" };
 					const message = byId.get(row.task_id) ?? { ...config, level: "info", id: row.task_id, messages: [] };
+					if (typeof message.title === "string" && isTaskName(row.name)) {
+						return { ...message, title: progressTitle(message.title, config.title), command: row.command };
+					}
 					return { ...message, command: row.command };
 				});
 			return [...running, ...messages.filter((item) => !runIds.has(String(item.id ?? "")))]

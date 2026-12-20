@@ -4,6 +4,7 @@ import {
   parseCollection,
   formatCollection,
   archiveRequest,
+  videoTypeSummary,
 } from '../src/new/lib/collectionQuery.ts';
 
 const sorts = [
@@ -137,4 +138,12 @@ test('archive drops progress only when the effective result types cannot have pr
   }
   const mixed = 'type:channel,playlist subscribed:yes status:progress';
   assert.equal(archiveRequest(parseCollection(mixed, 'archive', sorts)), mixed);
+});
+
+test('compact video type summaries use the switch labels', () => {
+  assert.equal(videoTypeSummary('videos,shorts'), 'Videos, Shorts');
+  assert.equal(videoTypeSummary('streams'), 'Streams');
+  assert.equal(videoTypeSummary('none'), 'No Video Types');
+  assert.equal(videoTypeSummary('all'), 'All Video Types');
+  assert.equal(videoTypeSummary(), 'All Video Types');
 });

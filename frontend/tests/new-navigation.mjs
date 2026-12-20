@@ -5,14 +5,23 @@ import { runInNewContext } from 'node:vm';
 import { createRequire } from 'node:module';
 import test from 'node:test';
 import ts from 'typescript';
+import * as React from 'react';
+import { createRoot } from 'react-dom/client';
+import { flushSync } from 'react-dom';
+import * as router from 'react-router-dom';
 
-function load(relativePath, imports = {}) {
+function load(relativePath, imports = {}, globals = {}) {
   const exports = {};
   runInNewContext(
     ts.transpileModule(readFileSync(new URL(relativePath, import.meta.url), 'utf8'), {
-      compilerOptions: { module: ts.ModuleKind.CommonJS, esModuleInterop: false },
+      compilerOptions: {
+        jsx: ts.JsxEmit.ReactJSX,
+        target: ts.ScriptTarget.ES2022,
+        module: ts.ModuleKind.CommonJS,
+        esModuleInterop: false,
+      },
     }).outputText,
-    { exports, URL, require: name => imports[name] },
+    { ...globals, exports, URL, require: name => imports[name] },
   );
   return exports;
 }
@@ -159,15 +168,124 @@ test('API 401 redirects safely without logout; 403 preserves session', async () 
 test('old Videos page links on "/" keep their query on /videos/', () => {
   const { indexRedirect } = load('../src/new/lib/navigation.ts', {
     '../routes': { default: routes },
-    'react-router-dom': { redirect: to => ({ redirect: to }) },
+    'react-router-dom': { replace: to => ({ replace: to }) },
   });
   assert.equal(indexRedirect('https://local.test/'), null);
   assert.deepEqual(
     { ...indexRedirect('https://local.test/?videoId=abc&t=5') },
-    { redirect: '/videos/?videoId=abc&t=5' },
+    { replace: '/videos/?videoId=abc&t=5' },
   );
   assert.deepEqual(
     { ...indexRedirect('https://local.test/?page=3#top') },
-    { redirect: '/videos/?page=3#top' },
+    { replace: '/videos/?page=3#top' },
   );
+});
+
+test('Router links reveal the current tab on mount, tab changes and font readiness', async t => {
+  const fonts = Promise.withResolvers();
+  const doc = {
+    fonts: { ready: fonts.promise },
+    addEventListener() {},
+    createElement: name => new Element(name),
+  };
+  const require = createRequire(import.meta.url);
+  const { SectionNav } = load('../src/new/components/SettingsNav.tsx', {
+    'react/jsx-runtime': require('react/jsx-runtime'),
+    'react-router-dom': router,
+    '../lib/revealCurrentTab': load(
+      '../src/new/lib/revealCurrentTab.ts',
+      { react: React },
+      { document: doc },
+    ),
+  });
+
+  // React DOM owns reconciliation, Link refs and effects. Supply only the host nodes and layout.
+  let width = 100;
+  class Element extends EventTarget {
+    nodeType = 1;
+    ownerDocument = doc;
+    children = [];
+    scrollLeft = 0;
+    constructor(name) {
+      super();
+      this.tagName = name.toUpperCase();
+    }
+    setAttribute(name, value) {
+      this[name] = value;
+    }
+    removeAttribute(name) {
+      delete this[name];
+    }
+    appendChild(child) {
+      child.parentElement = this;
+      this.children.push(child);
+    }
+    removeChild(child) {
+      this.children.splice(this.children.indexOf(child), 1);
+    }
+    getBoundingClientRect() {
+      if (this.tagName !== 'A') return { left: 12, right: 378 };
+      const left = (this.href === '/last/' ? 281 : 12) - this.parentElement.scrollLeft;
+      return { left, right: left + width };
+    }
+    scrollBy({ left, behavior }) {
+      assert.equal(behavior, 'instant');
+      this.scrollLeft = Math.max(0, this.scrollLeft + left);
+    }
+  }
+  const host = new Element('div');
+  let root = createRoot(host);
+  globalThis.window = { HTMLIFrameElement: class {} };
+  t.after(async () => {
+    await new Promise(resolve => setImmediate(resolve));
+    delete globalThis.window;
+  });
+  const links = ['first', 'last'].map(label => ({ label, href: '/' + label + '/' }));
+  const render = path =>
+    flushSync(() =>
+      root.render(
+        React.createElement(
+          router.MemoryRouter,
+          null,
+          React.createElement(
+            router.Routes,
+            { location: path },
+            React.createElement(router.Route, {
+              path: '*',
+              element: React.createElement(SectionNav, { links, label: 'Topics' }),
+            }),
+          ),
+        ),
+      ),
+    );
+  render('/first/');
+  const row = host.children[0].children[0];
+  render('/last/');
+  assert.equal(row.scrollLeft, 3);
+
+  width = 110;
+  fonts.resolve();
+  await fonts.promise;
+  assert.equal(row.scrollLeft, 13);
+
+  row.scrollLeft = 0;
+  render('/last/?other=1');
+  await Promise.resolve();
+  assert.equal(row.scrollLeft, 0);
+  row.scrollLeft = 10.5;
+  render('/first/');
+  assert.equal(row.scrollLeft, 0);
+  root.unmount();
+
+  const pending = Promise.withResolvers();
+  doc.fonts.ready = pending.promise;
+  root = createRoot(host);
+  render('/last/');
+  const detached = host.children[0].children[0];
+  assert.equal(detached.scrollLeft, 13);
+  root.unmount();
+  width = 120;
+  pending.resolve();
+  await pending.promise;
+  assert.equal(detached.scrollLeft, 13);
 });

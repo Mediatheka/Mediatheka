@@ -21,6 +21,7 @@ runInNewContext(
   {
     exports: nav,
     require: path => {
+      if (path === '../lib/revealCurrentTab') return require('../src/new/lib/revealCurrentTab.ts');
       if (path === 'react-router-dom')
         return { Link: 'a', useLocation: () => ({ pathname: '/video/item' }) };
       if (path === '../routes') return require('../src/new/routes.ts');

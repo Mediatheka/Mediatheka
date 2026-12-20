@@ -24,11 +24,11 @@ export function BookRows({
       state === 'finished' ? (
         'Finished'
       ) : state === 'new' ? (
-        'Not started'
+        'Not Started'
       ) : book.duration > 0 ? (
         <ProgressPie value={percent} aria-label="Listened" />
       ) : (
-        'In progress'
+        'In Progress'
       );
     const remaining =
       state === 'progress'
@@ -71,7 +71,7 @@ export function BookRows({
             metadata={
               <span className="truncate">
                 {[
-                  book.author || 'Unknown author',
+                  book.author || 'Unknown Author',
                   book.narrator && 'Read by ' + book.narrator,
                   series,
                 ]
@@ -104,7 +104,7 @@ export function BookRows({
               {book.title}
             </button>
           ),
-          subtitle: book.author || 'Unknown author',
+          subtitle: book.author || 'Unknown Author',
           image: cover,
           badge,
           columns: [

@@ -144,7 +144,13 @@ test('the start page greets, charts arrivals and shows the archive', async () =>
     assert.match(loading, /\d{4}-\d{2}-\d{2}/);
     assert.match(loading, /role="status"[^>]*>Loading the archive…/);
     assert.match(loading, /Loading Continue Watching…/);
-    assert.doesNotMatch(loading, /Continue Listening/);
+    const { ContinueListening } = await server.ssrLoadModule('/src/new/pages/Audiobooks.tsx');
+    const heading = /<h2[^>]*>Continue Listening<\/h2>/;
+    assert.match(
+      render(createElement(ContinueListening, { books: [], failure: 'Unavailable' })),
+      heading,
+    );
+    assert.doesNotMatch(loading, heading);
     assert.doesNotMatch(loading, /Fresh Arrivals|Your Channels|From the Vault|Your Archive/);
 
     const stats = (await server.ssrLoadModule('/src/new/lib/start.ts')).validateStart(raw);

@@ -5,6 +5,21 @@ import { SOURCE_NAMES, type SourceName } from './sources.ts';
 export type CollectionKind = 'videos' | 'channels' | 'playlists' | 'books' | 'archive';
 type Direction = 'asc' | 'desc';
 export type SortOption<Key extends string = string> = readonly [Key, string, Direction | null];
+export const videoTypeLabels: Record<string, string> = {
+  videos: 'Videos',
+  shorts: 'Shorts',
+  streams: 'Streams',
+};
+
+export function videoTypeSummary(value = 'all') {
+  if (value === 'all') return 'All Video Types';
+  if (value === 'none') return 'No Video Types';
+  return value
+    .split(',')
+    .map(type => videoTypeLabels[type])
+    .join(', ');
+}
+
 export const progressLabels = {
   new: 'Unstarted',
   progress: 'Ongoing',

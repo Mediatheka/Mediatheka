@@ -13,11 +13,12 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
         <>
           <TaskScheduleRow
             label="Refresh Channels and Playlists"
+            help="A refresh interval of 90 days is recommended."
             name="check_reindex"
             tasks={schedules.data.tasks}
             config={{
               key: 'days',
-              label: 'Refresh after Days (90 recommended)',
+              label: 'Refresh After Days',
               unit: ['day', 'days'],
             }}
             zone={schedules.data.zone}
@@ -32,7 +33,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
             reload={schedules.reload}
           />
           <TaskScheduleRow
-            label="Artwork Repair"
+            label="Check Thumbnails"
             name="thumbnail_check"
             tasks={schedules.data.tasks}
             zone={schedules.data.zone}
@@ -41,7 +42,7 @@ export function LibrarySettings({ schedules }: { schedules: ReturnType<typeof us
         </>
       )}
       <ActionRow
-        label="Manual Import"
+        label="Manual Video Import"
         help="Imports files from /cache/import, starting with the metadata inside each MP4."
         action="Import"
         icon={Import}

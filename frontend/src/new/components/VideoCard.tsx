@@ -165,7 +165,7 @@ export default function VideoCard({
             )}
             <time dateTime={video.published}>
               {video.kind === 'film'
-                ? video.published?.slice(0, 4) || 'Unknown year'
+                ? video.published?.slice(0, 4) || 'Unknown Year'
                 : publishedAt(video.published)}
             </time>
           </span>

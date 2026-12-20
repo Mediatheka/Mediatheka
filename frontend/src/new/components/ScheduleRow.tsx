@@ -74,7 +74,7 @@ export function ScheduleRow({
       label={label}
       help={help}
       // last_run_at moves when a schedule is saved; last_done_at is the last run the task history knows.
-      detail={task?.last_done_at ? `last run ${scheduleTimestamp(task.last_done_at)}` : undefined}
+      detail={task?.last_done_at ? `Last Run ${scheduleTimestamp(task.last_done_at)}` : undefined}
       states={[row.state, configRow.state]}
     >
       {children}

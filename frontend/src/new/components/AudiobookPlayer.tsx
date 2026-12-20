@@ -264,7 +264,7 @@ export function PlayerBar({ book, start }: { book: BookDetail; start: Spot }) {
             {book.title}
           </Link>
           <p className="truncate text-xs text-muted-foreground">
-            {book.author || 'Unknown author'}
+            {book.author || 'Unknown Author'}
             {where && ` · ${where}`}
           </p>
           <div className="mt-1 flex items-center gap-2 text-xs text-muted-foreground tabular-nums">

@@ -4,6 +4,7 @@ import { Link, useLoaderData } from 'react-router-dom';
 import type { ViewStylesType } from '../../configuration/constants/ViewStyle';
 import type { VideoType } from '../../pages/Home';
 import { SortControl, VideoTypeControl, ViewSwitcher } from '../components/CollectionToolbar';
+import { videoTypeSummary } from '../lib/collectionQuery';
 import { ControlBar } from '../components/ControlBar';
 import { useMobile } from '../lib/buttonSize';
 import { SearchFilterBar } from '../components/SearchFilterBar';
@@ -193,7 +194,7 @@ function Example({
         summary={
           option && filters && !archive
             ? [
-                videoTypes && (type === 'all' ? 'All video types' : type.split(',').join(', ')),
+                videoTypes && videoTypeSummary(type),
                 choice,
                 ...switches
                   .filter(label => changedSwitches.includes(label))

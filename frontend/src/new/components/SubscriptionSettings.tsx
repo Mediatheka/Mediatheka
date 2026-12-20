@@ -33,7 +33,7 @@ function DefaultPreset({ preset, keepLatest }: { preset: string; keepLatest: num
           </option>
         ))}
         {/* The retired custom default leaves a new subscription as it is: no window, nothing
-            queued. Keep everything would queue and Keep latest would add a window, so neither may
+            queued. Keep Everything would queue and Keep Latest would add a window, so neither may
             stand in for it; it shows as No default and stays stored until another is chosen. */}
         {!(preset in PRESET_LABELS) && (
           <option value={preset} disabled>
@@ -124,7 +124,7 @@ export function SubscriptionSettings({
       </SettingsGroup>
       <SettingsGroup
         title="Downloaded from Channels"
-        help="Each check looks at the newest uploads of a channel and queues those not archived yet. Raise the number if a channel can publish more between two checks; blank goes through the whole channel every time. Channels with Keep latest use their own number for videos, and channels can override all of this."
+        help="Each check looks at the newest uploads of a channel and queues those not archived yet. Raise the number if a channel can publish more between two checks; blank goes through the whole channel every time. Channels with Keep Latest use their own number for videos, and channels can override all of this."
       >
         <UploadType label="Videos" name="channel_size" value={subscriptions.channel_size} />
         <UploadType

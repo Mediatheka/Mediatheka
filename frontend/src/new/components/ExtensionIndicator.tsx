@@ -19,47 +19,47 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 
 const copy: Record<ExtensionView, { label: string; detail: string; led: string }> = {
   checking: {
-    label: 'checking',
+    label: 'Checking',
     detail: 'Looking for the Mediatheka extension…',
     led: 'bg-muted-foreground motion-safe:animate-pulse',
   },
   missing: {
-    label: 'not found',
+    label: 'Not Found',
     detail: 'The Mediatheka extension did not answer on this page.',
     led: 'border border-muted-foreground bg-transparent',
   },
   available: {
-    label: 'not connected',
+    label: 'Not Connected',
     detail: 'Installed, but not connected to this server.',
     led: 'bg-primary',
   },
   cancelled: {
-    label: 'not connected',
+    label: 'Not Connected',
     detail: 'Not connected. The server was not confirmed in the extension.',
     led: 'bg-primary',
   },
   pending: {
-    label: 'waiting for confirmation',
+    label: 'Waiting for Confirmation',
     detail: 'Confirm this server in the extension’s dialog.',
     led: 'bg-warning motion-safe:animate-pulse',
   },
   connecting: {
-    label: 'connecting',
+    label: 'Connecting',
     detail: 'Connecting to this server…',
     led: 'bg-warning motion-safe:animate-pulse',
   },
   connected: {
-    label: 'connected',
+    label: 'Connected',
     detail: 'Connected to this server.',
     led: 'bg-success',
   },
   error: {
-    label: 'error',
+    label: 'Error',
     detail: 'The extension could not connect to this server.',
     led: 'bg-destructive',
   },
   timeout: {
-    label: 'no answer',
+    label: 'No Answer',
     detail: 'The extension did not answer in time.',
     led: 'bg-destructive',
   },

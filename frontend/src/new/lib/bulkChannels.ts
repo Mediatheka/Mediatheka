@@ -14,17 +14,17 @@ export function followAllConfirmation(count: number, series = false) {
   };
 }
 
-// States every consequence: a window deletes, Keep everything queues whole channels.
+// States every consequence: a window deletes, Keep Everything queues whole channels.
 export function subscribeAllConfirmation(summary: SubscribeAllSummary) {
   const parts = ['You follow them, and new uploads are queued with the regular channel checks.'];
   if (summary.default_preset === 'archive_all')
     parts.push(
-      'Your default preset is Keep everything: every regular video of every channel without its own settings is queued.',
+      'Your default preset is Keep Everything: every regular video of every channel without its own settings is queued.',
     );
   if (summary.with_window === 0) parts.push('Videos already in the library stay.');
   else
     parts.push(
-      `Of these, ${channels(summary.with_window)} still ${plural(summary.with_window, 'has', 'have')} Keep latest set, so checks delete older regular videos there.`,
+      `Of these, ${channels(summary.with_window)} still ${plural(summary.with_window, 'has', 'have')} Keep Latest set, so checks delete older regular videos there.`,
     );
   return {
     title: `Subscribe to ${countOf(summary.count, 'Channel', 'Channels')}?`,

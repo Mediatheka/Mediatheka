@@ -8,6 +8,8 @@ import {
   progressValues,
   progressFilter,
   sourceSelection,
+  videoTypeLabels,
+  videoTypeSummary,
 } from '../lib/collectionQuery';
 import { ControlBar } from './ControlBar';
 import { SearchFilterBar } from './SearchFilterBar';
@@ -35,6 +37,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 import { FilterSwitches, SubscriptionSwitches } from './FilterSwitches';
 import { SOURCE_NAMES, sourceFilterLabels } from '../lib/sources';
+
 export function VideoTypeControl({
   value,
   onChange,
@@ -50,7 +53,7 @@ export function VideoTypeControl({
     <FilterSwitches
       label="Type"
       options={types}
-      labels={{ videos: 'Videos', shorts: 'Shorts', streams: 'Streams' }}
+      labels={videoTypeLabels}
       selected={value === 'all' ? types : value.split(',')}
       disabled={disabled}
       onChange={next => onChange(next.length === types.length ? 'all' : next.join(',') || 'none')}
@@ -154,26 +157,24 @@ function CollectionToolbar({
   const summary = archive
     ? undefined
     : [
-        kind === 'videos' &&
-          (!types || types.length > 1) &&
-          (videoType ? videoType.split(',').join(', ') : 'All video types'),
+        kind === 'videos' && (!types || types.length > 1) && videoTypeSummary(videoType),
         kind === 'playlists' &&
           (category === 'regular'
             ? 'YouTube'
             : category === 'custom'
               ? 'Custom'
               : category === 'none'
-                ? 'No types'
-                : 'All playlists'),
+                ? 'No Types'
+                : 'All Playlists'),
         followed && 'Following',
         source &&
           (sourceSelection(source)
             .map(name => sourceFilterLabels[name])
             .join(', ') ||
-            'No sources selected'),
+            'No Sources Selected'),
         subscribed !== null &&
           (subscribed === 'none'
-            ? 'No subscriptions selected'
+            ? 'No Subscriptions Selected'
             : subscribed
               ? 'Subscribed'
               : 'Unsubscribed'),
@@ -182,7 +183,7 @@ function CollectionToolbar({
             .filter(key => progressValues(status).includes(key))
             .map(key => labels[key])
             .join(', ') ||
-            'No progress selected'),
+            'No Progress Selected'),
         sortLabel + ' ' + (order === 'asc' ? '↑' : '↓'),
       ]
         .filter(Boolean)

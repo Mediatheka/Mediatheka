@@ -13,11 +13,11 @@ export function videoTypeLabel(type: string): string | undefined {
 
 /** The index stores date-only uploads as midnight UTC without a precision flag. */
 export function publishedAt(value: string | number | null | undefined): string {
-  if (value == null || value === '') return 'Unknown date';
+  if (value == null || value === '') return 'Unknown Date';
   if (typeof value === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(value)) return value;
   const stamp = typeof value === 'string' && /^\d+$/.test(value) ? Number(value) : value;
   const instant = typeof stamp === 'number' ? new Date(stamp * 1000) : new Date(stamp);
-  if (!Number.isFinite(instant.getTime())) return 'Unknown date';
+  if (!Number.isFinite(instant.getTime())) return 'Unknown Date';
   const utc = instant.toISOString();
   if (utc.endsWith('T00:00:00.000Z')) return utc.slice(0, 10);
   const local = new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000);

@@ -101,7 +101,8 @@ export function ChannelConfiguration({
   const source = profile?.source;
   const noun = profile?.noun ?? 'channel';
   const subscribable = profile?.subscribable !== false;
-  const keepUnit = source?.keep?.unit ?? 'Regular Videos';
+  const keepTitle = source?.keep?.title ?? 'Keep Videos';
+  const keepUnit = source?.keep?.unit ?? 'regular videos';
   const variants = source?.variants ?? [];
 
   // Download settings save on their own; the page-level alert carries the server's message.
@@ -178,14 +179,14 @@ export function ChannelConfiguration({
           {/* A channel that cannot be subscribed is never checked, so nothing is kept or downloaded by rule. */}
           {subscribable && (
             <SettingsGroup
-              title={source?.keep?.title ?? 'Keep Videos'}
+              title={keepTitle}
               help={
                 source?.keep?.help ??
                 'Which regular videos of this channel stay in the archive. Shorts and live streams follow their own settings.'
               }
             >
               <fieldset className="space-y-2 px-4 py-3" disabled={pending}>
-                <legend className="sr-only">Keep Videos</legend>
+                <legend className="sr-only">{keepTitle}</legend>
                 <label className="flex items-center gap-2 text-sm">
                   <input
                     type="radio"
@@ -205,9 +206,9 @@ export function ChannelConfiguration({
                     checked={mode === 'latest'}
                     onChange={() => setMode('latest')}
                   />
-                  <label htmlFor="channel-keep-latest">Keep the Latest</label>
+                  <label htmlFor="channel-keep-latest">Keep the latest</label>
                   <Input
-                    aria-label={`Number of ${keepUnit} to Keep`}
+                    aria-label={`Number of ${source?.keep ? 'Episodes' : 'Regular Videos'} to Keep`}
                     className="w-20 text-right tabular-nums"
                     inputMode="numeric"
                     value={draft}
@@ -247,7 +248,7 @@ export function ChannelConfiguration({
                     ? 'Download Settings for This Show'
                     : 'Download Settings for This Channel'
                 }
-                help={`These replace the global settings for this ${noun}. Use global setting follows the global value, also when that changes.`}
+                help={`These replace the global settings for this ${noun}. Use Global Setting follows the global value, also when that changes.`}
               >
                 <ChannelUploadTypes
                   values={values}

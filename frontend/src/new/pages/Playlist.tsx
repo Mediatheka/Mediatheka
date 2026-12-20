@@ -195,7 +195,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
       <header className="space-y-2">
         <ContentHeading title={playlist.playlist_name} count={entries.length} />
         <p className="text-sm text-muted-foreground">
-          Last refreshed: {isoDate(playlist.playlist_last_refresh)}
+          Last Refreshed: {isoDate(playlist.playlist_last_refresh)}
         </p>
         {!custom && (
           <div className="flex flex-wrap items-center gap-3 rounded-lg border p-3 text-sm">
@@ -223,7 +223,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 {channel.channel_subscribed ? 'Unsubscribe Channel' : 'Subscribe Channel'}
               </Button>
             )}
-            <span>Playlist {playlist.playlist_subscribed ? 'subscribed' : 'not subscribed'}</span>
+            <span>Playlist {playlist.playlist_subscribed ? 'Subscribed' : 'Not Subscribed'}</span>
             {isAdmin && (
               <Button
                 variant="secondary"
@@ -297,7 +297,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
       )}
       <section className="flex flex-wrap items-center gap-2 rounded-lg border p-3 text-sm">
         <span>
-          Archived videos: {archived}/{entries.length}
+          Archived Videos: {archived}/{entries.length}
         </span>
         {archived > 0 && (
           <>
@@ -337,7 +337,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
         {isAdmin && (
           <>
             {scheduled ? (
-              <p role="status">Refresh scheduled</p>
+              <p role="status">Refresh Scheduled</p>
             ) : (
               <Button
                 variant="secondary"

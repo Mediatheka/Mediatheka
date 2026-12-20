@@ -97,7 +97,7 @@ export function BookCard({
         }
         metadata={
           <span className="truncate">
-            {book.author || 'Unknown author'}
+            {book.author || 'Unknown Author'}
             {book.narrator && ` · read by ${book.narrator}`}
             {book.series && ` · ${book.series}${book.volume ? ' ' + book.volume : ''}`}
           </span>
@@ -235,7 +235,7 @@ export default function Audiobooks({ preview }: { preview?: { limit: number } } 
   const navigate = useNavigate();
   const openId = preview ? undefined : Number(params.get('book')) || undefined;
   // The extension hands over non-empty links to look up in the add sheet.
-  const handedLinks = admin && !preview ? params.get('add') : null;
+  const handedLinks = admin && !preview ? params.get('add')?.trim() : null;
   const setOpenId = (id: number | undefined) => {
     if (!id && hasAppHistory()) {
       void navigate(-1);

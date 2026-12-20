@@ -293,14 +293,14 @@ export function Start({ introOnly = false }: { introOnly?: boolean } = {}) {
   );
   const watching = useLoad(
     async () => (await loadVideos({ watch: 'continue' })).items,
-    'Could not load Continue watching',
+    'Could not load Continue Watching',
     !introOnly,
   );
   // Listening saves progress as it goes: the cards, the time left and the summary follow it.
   const listened = useAudiobookPlayer(state => state.saved);
   const books = useLoad<BookSummary[]>(
     signal => loadContinue(signal),
-    'Could not load Continue listening',
+    'Could not load Continue Listening',
     audiobooks,
     listened,
   );

@@ -112,7 +112,7 @@ Watch history, playlists and settings stored in Elasticsearch stay with the orig
 2. Check write access on the setup screen. If the files belong to root, review the ownership command
    shown for your folder before running it in the Unraid terminal. Then check access again.
 3. On the last setup screen, start the filesystem rescan to index files named
-   `channels/<channel_id>/<video_id>.mp4`. You can also start it later under Settings → System → Library.
+   `channels/<channel_id>/<video_id>.mp4`. You can also start it later with Settings → System → Library → Rescan Filesystem.
 
 ## Manual install with environment variables
 

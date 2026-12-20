@@ -95,14 +95,14 @@ export function ActivityIndicator({ current }: { current: boolean }) {
   const label = youtubeWarning
     ? youtubeWarning.title
     : errors.length
-      ? `Activity: ${countOf(errors.length, 'error', 'errors')}`
+      ? `Activity: ${countOf(errors.length, 'Error', 'Errors')}`
       : errorsError
         ? 'Activity: open errors could not be loaded'
         : loadError
-          ? 'Activity: error'
+          ? 'Activity: Error'
           : tasks.length
-            ? `Activity: ${tasks.length} running`
-            : 'Activity: idle';
+            ? `Activity: ${tasks.length} Running`
+            : 'Activity: Idle';
   return (
     <Popover
       open={open}

@@ -385,7 +385,7 @@ export function createPreviewServer({
   const failedRun = fixtureRun({
     task_id: 'local-failed',
     name: 'update_subscribed',
-    title: 'Check subscriptions',
+    title: 'Check Subscriptions',
     status: 'FAILURE',
     api_stop: false,
     result: 'Synthetic subscription failure',
@@ -437,7 +437,7 @@ export function createPreviewServer({
       fixtureRun({
         task_id: 'local-rescan-running',
         name: 'rescan_filesystem',
-        title: 'Rescan filesystem',
+        title: 'Rescan Filesystem',
         status: 'STARTED',
         api_stop: false,
         messages: ['Index or repair video Hx7Kp2LmQ9w, 120/480'],
@@ -446,7 +446,7 @@ export function createPreviewServer({
       fixtureRun({
         task_id: 'local-stopping',
         name: 'update_subscribed',
-        title: 'Check subscriptions',
+        title: 'Check Subscriptions',
         status: 'STARTED',
         command: 'STOP',
         messages: ['Extracting URL 3/9'],
@@ -458,13 +458,13 @@ export function createPreviewServer({
       fixtureRun({
         task_id: 'local-retry-wait',
         name: 'update_subscribed',
-        title: 'Check subscriptions',
+        title: 'Check Subscriptions',
         status: 'RETRY',
       }),
       fixtureRun({
         task_id: 'local-stop-wait',
         name: 'thumbnail_check',
-        title: 'Check thumbnails',
+        title: 'Check Thumbnails',
         command: 'STOP',
       }),
     ],
@@ -472,12 +472,12 @@ export function createPreviewServer({
     scheduled: [
       ...base.scheduled,
       ...[
-        ['check_audiobooks', 'Check audiobook playlists', 6],
-        ['update_subscribed', 'Check subscriptions', 8],
-        ['check_reindex', 'Refresh channels and playlists', 12],
-        ['check_video_availability', 'Check video availability', 13],
-        ['thumbnail_check', 'Check thumbnails', 17],
-        ['run_backup', 'Database backup', 18],
+        ['check_audiobooks', 'Check Audiobook Playlists', 6],
+        ['update_subscribed', 'Check Subscriptions', 8],
+        ['check_reindex', 'Refresh Channels and Playlists', 12],
+        ['check_video_availability', 'Check Video Availability', 13],
+        ['thumbnail_check', 'Check Thumbnails', 17],
+        ['run_backup', 'Database Backup', 18],
       ].map(([name, title, hour]) => ({
         task_id: `scheduled:${name}`,
         name,
@@ -487,7 +487,7 @@ export function createPreviewServer({
       {
         task_id: 'scheduled:channel_checks',
         name: 'channel_checks',
-        title: 'Channel checks',
+        title: 'Channel Checks',
         scheduled_at: nextAt(9, 30),
         channels: dueChannels().channels.length,
       },
@@ -599,7 +599,7 @@ export function createPreviewServer({
         fixtureRun({
           task_id: 'local-rescan',
           name: 'rescan_filesystem',
-          title: 'Rescan filesystem',
+          title: 'Rescan Filesystem',
           api_stop: false,
         }),
         ...(data.retried
@@ -607,7 +607,7 @@ export function createPreviewServer({
               fixtureRun({
                 task_id: 'local-retry',
                 name: 'update_subscribed',
-                title: 'Check subscriptions',
+                title: 'Check Subscriptions',
               }),
             ]
           : []),

@@ -271,7 +271,7 @@ const OUTCOMES: Record<FinishedVideo['outcome'], string> = {
   downloaded: 'Finished',
   ignored: 'Ignored',
   failed: 'Failed',
-  waiting: 'Back in the queue',
+  waiting: 'Back in the Queue',
   removed: 'Removed',
 };
 

@@ -45,7 +45,7 @@ function ExpiryNotice({
   if (!expiry || (videos && !expiry.soon)) return null;
   const text =
     details && !expiry.soon
-      ? `Available on ${sourceOf(item).label} until ${expiry.date}`
+      ? `Available on ${sourceOf(item).label} Until ${expiry.date}`
       : expiry.text;
   return (
     // A notice can run long (date, time and hours left): it wraps within the width it gets instead of keeping one

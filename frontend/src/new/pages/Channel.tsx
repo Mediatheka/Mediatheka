@@ -1,3 +1,4 @@
+import { useRevealCurrentTab } from '../lib/revealCurrentTab';
 import { useCollection } from '../lib/useCollection';
 import { videoSorts, channelSorts } from '../lib/pageSort';
 import { ContentHeading } from '../components/ContentHeading';
@@ -198,6 +199,7 @@ export default function Channel({
     },
   });
   const channel = channelResult?.id === channelId ? channelResult.data : undefined;
+  const currentRef = useRevealCurrentTab(channel ? tab : undefined);
   const refresh = () => setCount(n => n + 1);
   // Every settled reload, also a failed one that keeps the old channel, so settings waiting for one can go on.
   const [reload, setReload] = useState<ChannelReload>({ settled: 0, failed: false });
@@ -415,6 +417,7 @@ export default function Channel({
             <Link
               key={item.key}
               to={item.to}
+              ref={item.current ? currentRef : undefined}
               aria-current={item.current ? 'page' : undefined}
               className="-mb-px flex h-9 shrink-0 items-center border-b-2 border-transparent px-3 whitespace-nowrap text-muted-foreground outline-none hover:text-foreground focus-visible:ring-[3px] focus-visible:ring-ring/50 aria-[current=page]:border-primary aria-[current=page]:text-foreground"
             >

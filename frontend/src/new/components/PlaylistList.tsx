@@ -135,7 +135,7 @@ function PlaylistListItem({
             {playlist.playlist_type !== 'custom' && playlist.playlist_channel && (
               <span aria-hidden="true">·</span>
             )}
-            Last refreshed: {isoDate(playlist.playlist_last_refresh)}
+            Last Refreshed: {isoDate(playlist.playlist_last_refresh)}
           </span>
         </>
       }

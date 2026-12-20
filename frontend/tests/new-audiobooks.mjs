@@ -406,7 +406,7 @@ test('the library grid shows cover, title, people, series and status', async () 
       }),
     );
     assert.doesNotMatch(unavailable, /aria-pressed/);
-    assert.match(cards[2], /Needs Details[\s\S]*Unknown author/);
+    assert.match(cards[2], /Needs Details[\s\S]*Unknown Author/);
     assert.match(cards[3], /Error[\s\S]*Classics/);
     assert.match(cards[4], /Finished/);
     assert.match(cards[5], /Queued/);
@@ -1728,10 +1728,12 @@ test('audio items keep the originating list and filters', async () => {
     node('BookSheet').props.onClose();
     assert.equal(location().pathname + location().search, path + '?view=list');
     historyAvailable = false;
-    await router.navigate(path + '?view=list&book=7&add=');
-    assert.equal(node('AddSheet'), undefined);
-    node('BookSheet').props.onClose();
-    assert.equal(location().pathname + location().search, path + '?view=list');
+    for (const add of ['', '%20']) {
+      await router.navigate(path + '?view=list&book=7&add=' + add);
+      assert.equal(node('AddSheet'), undefined);
+      node('BookSheet').props.onClose();
+      assert.equal(location().pathname + location().search, path + '?view=list');
+    }
     historyAvailable = true;
     await router.navigate(path + '?view=list');
     await router.navigate('/audiobooks/?book=7');

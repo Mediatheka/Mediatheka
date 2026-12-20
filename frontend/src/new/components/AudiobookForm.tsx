@@ -107,7 +107,7 @@ export function DetailsForm({
           ))}
         </datalist>
         <p id={`${id}-language-name`} className="text-xs text-muted-foreground">
-          {language ? languageName(language) || 'Language code' : 'Not set'}
+          {language ? languageName(language) || 'Language Code' : 'Not Set'}
         </p>
       </Field>
       <Field id={`${id}-description`} label="Description" wide>

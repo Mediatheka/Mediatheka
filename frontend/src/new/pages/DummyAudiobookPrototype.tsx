@@ -655,10 +655,10 @@ function Field({
 }
 function sourceLabel(b: Book) {
   return b.source === 'playlist'
-    ? 'YouTube playlist'
+    ? 'YouTube Playlist'
     : b.source === 'list'
-      ? 'Your list of videos'
-      : 'YouTube video';
+      ? 'Your List of Videos'
+      : 'YouTube Video';
 }
 
 function BookForm({ book, onChange }: { book: Book; onChange: (b: Book) => void }) {
@@ -763,7 +763,7 @@ function Parts({ book, play }: { book: Book; play: () => void }) {
               ) : (
                 <p className="flex items-center gap-3 px-3 py-2 text-muted-foreground italic">
                   <span className="w-8 text-right not-italic tabular-nums">{n}</span>
-                  Unavailable on YouTube · skipped
+                  Unavailable on YouTube · Skipped
                 </p>
               )}
             </li>
@@ -794,7 +794,7 @@ function BookSheet({
         <SheetHeader>
           <SheetTitle>{book.title}</SheetTitle>
           <SheetDescription>
-            {book.author || 'Unknown author'}
+            {book.author || 'Unknown Author'}
             {book.narrator && ` · read by ${book.narrator}`}
           </SheetDescription>
         </SheetHeader>
@@ -877,11 +877,17 @@ function BookSheet({
               </label>
               <label className="flex items-center justify-between gap-3">
                 <span className="font-medium">Part Order</span>
-                <NativeSelect defaultValue={book.newestFirst ? 'reverse' : 'playlist'}>
+                <NativeSelect
+                  aria-describedby="part-order-help"
+                  defaultValue={book.newestFirst ? 'reverse' : 'playlist'}
+                >
                   <option value="playlist">As in the Playlist</option>
-                  <option value="reverse">Reversed (playlist lists newest first)</option>
+                  <option value="reverse">Reversed</option>
                 </NativeSelect>
               </label>
+              <p id="part-order-help" className="text-sm text-muted-foreground">
+                Use Reversed if the playlist lists the newest videos first.
+              </p>
             </div>
           )}
           <Parts book={book} play={() => play(book)} />
@@ -1153,7 +1159,7 @@ export function Component() {
                 <div>
                   <p className="line-clamp-2 font-medium group-hover:underline">{b.title}</p>
                   <p className="line-clamp-1 text-sm text-muted-foreground">
-                    {b.author || 'Unknown author'}
+                    {b.author || 'Unknown Author'}
                     {b.series && ` · ${b.series}${b.sequence ? ` ${b.sequence}` : ''}`}
                   </p>
                   <p className="text-sm text-muted-foreground">

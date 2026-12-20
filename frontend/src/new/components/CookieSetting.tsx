@@ -112,8 +112,8 @@ function CookieDialog({ replace, onSaved }: { replace: boolean; onSaved: () => v
 
 function cookieDetail(cookie: CookieStateType) {
   if (!cookie.cookie_enabled) return 'Off';
-  const checked = cookie.validated ? isoDateTime(cookie.validated) : 'never';
-  return cookie.status === false ? `Invalid · checked ${checked}` : `On · checked ${checked}`;
+  const checked = cookie.validated ? isoDateTime(cookie.validated) : 'Never';
+  return cookie.status === false ? `Invalid · Checked ${checked}` : `On · Checked ${checked}`;
 }
 
 export function CookieSetting() {

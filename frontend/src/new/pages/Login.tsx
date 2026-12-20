@@ -144,7 +144,7 @@ export default function Login() {
           {authOptions?.oidc_enabled && authOptions.oidc_login_url === '/api/user/oidc/login/' && (
             <Button asChild className="mb-4">
               <a href={`${authOptions.oidc_login_url}?next=${encodeURIComponent(returnTo)}`}>
-                <LogIn aria-hidden="true" /> Sign in with Single Sign-On
+                <LogIn aria-hidden="true" /> Sign In with Single Sign-On
               </a>
             </Button>
           )}

@@ -208,7 +208,7 @@ function ChannelCard({
       }
       metadata={
         <>
-          <span>Last refreshed: {refreshed}</span>
+          <span>Last Refreshed: {refreshed}</span>
           <SourceBadges item={channel} />
         </>
       }

@@ -151,7 +151,7 @@ export function FormatSettings({
           }
           value={format ?? ''}
           parse={optionalText}
-          placeholder={inherit ? 'Global setting' : 'Default'}
+          placeholder={inherit ? 'Global Setting' : 'Default'}
           className="w-96 max-w-full"
           onSave={save}
         />

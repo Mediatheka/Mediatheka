@@ -82,8 +82,8 @@ test('Home renders its loading state and Library table without backend writes', 
       assert.equal(publishedAt(instant.getTime() / 1000), '2026-01-12 09:05');
       assert.equal(publishedAt('2026-01-12'), '2026-01-12');
       assert.equal(publishedAt('2026-01-12T00:00:00+00:00'), '2026-01-12');
-      assert.equal(publishedAt(null), 'Unknown date');
-      assert.equal(publishedAt('invalid'), 'Unknown date');
+      assert.equal(publishedAt(null), 'Unknown Date');
+      assert.equal(publishedAt('invalid'), 'Unknown Date');
     });
 
     await t.test('renders search before the controls without a selection control', () => {

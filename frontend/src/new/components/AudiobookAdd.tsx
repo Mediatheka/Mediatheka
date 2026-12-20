@@ -84,13 +84,17 @@ function ProposalForm({
             </label>
             <NativeSelect
               id="add-order"
+              aria-describedby="add-order-help"
               value={partOrder}
               onChange={event => setPartOrder(event.target.value as PartOrder)}
             >
               <option value="playlist">As in the Playlist</option>
-              <option value="reversed">Reversed (playlist lists newest first)</option>
+              <option value="reversed">Reversed</option>
             </NativeSelect>
           </div>
+          <p id="add-order-help" className="text-sm text-muted-foreground">
+            Use Reversed if the playlist lists the newest videos first.
+          </p>
         </div>
       )}
       <FolderPreview
@@ -115,7 +119,7 @@ function ProposalForm({
               >
                 {part.available
                   ? (part.title ?? part.youtube_id)
-                  : 'Unavailable on YouTube · skipped'}
+                  : 'Unavailable on YouTube · Skipped'}
               </span>
               <span className="text-muted-foreground tabular-nums">
                 {part.duration === null ? '' : clock(part.duration)}

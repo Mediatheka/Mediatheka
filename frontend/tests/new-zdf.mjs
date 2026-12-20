@@ -139,7 +139,7 @@ test('a ZDF show displays as a show of its source and can be subscribed, its bro
     assert.match(html, /<span>Subscribe<\/span>/);
     assert.doesNotMatch(html, />Follow</);
     assert.match(html, /title="ZDF Mediathek"><span class="sr-only">Source: <\/span>ZDF</);
-    assert.match(html, /Season 2026, episode 1/);
+    assert.match(html, /Season 2026, Episode 1/);
     assert.doesNotMatch(html, /youtube\.com|ardmediathek/);
     // The standard rendition gets no badge.
     assert.doesNotMatch(html, />Standard</);
@@ -197,7 +197,7 @@ test('outbound links go to the ZDF Mediathek, and only over https', async () => 
     const queued = row(zdfQueued());
     assert.match(queued, /href="https:\/\/www\.zdf\.de\/video\/heute-show-vom-6-februar-2026-100"/);
     assert.match(queued, /aria-label="Open heute-show vom 6\. Februar 2026 on ZDF Mediathek"/);
-    assert.match(queued, /Season 2026, episode 2/);
+    assert.match(queued, /Season 2026, Episode 2/);
     assert.doesNotMatch(queued, /youtube\.com|ardmediathek/);
     for (const url of ['javascript:alert(1)', 'http://www.zdf.de/video/x', '//example.com/x', '']) {
       assert.equal(sourceOf(zdfShow()).channelUrl(zdfShow({ channel_url: url })), null, url);
@@ -268,14 +268,14 @@ test("every video layout shows a ZDF episode's source, season, end date, or that
     for (const [name, render] of Object.entries(layouts)) {
       const html = render(zdfEpisode());
       assert.match(html, /Source: <\/span>ZDF/, name);
-      assert.match(html, /data-expiry="later"[^>]*>.*Available until/, name);
+      assert.match(html, /data-expiry="later"[^>]*>.*Available Until/, name);
       assert.match(
         render(zdfEpisode({ available_until: Math.trunc(Date.now() / 1000) + 3600 })),
         /data-expiry="soon"/,
         name,
       );
       const gone = render(zdfEpisode({ active: false }));
-      assert.match(gone, /No longer in the Mediathek/, name);
+      assert.match(gone, /No Longer in the Mediathek/, name);
       assert.doesNotMatch(gone, /data-expiry/, name);
     }
   });

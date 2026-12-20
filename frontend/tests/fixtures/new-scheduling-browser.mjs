@@ -33,7 +33,7 @@ try {
   const settings = '/settings/sources/';
   const channel = `/channel/${encodeURIComponent(SCHEDULE_TEST_CHANNEL)}/configuration/`;
   const checks = 'Channel Checks';
-  const playlists = 'Playlist Checks';
+  const playlists = 'Check Subscriptions';
   // Settings: each schedule is edited in its row and saves on change.
   const row = title => page.getByRole('combobox', { name: `${title} Schedule`, exact: true });
   const saved = title =>
@@ -45,7 +45,7 @@ try {
     await row(playlists).waitFor();
     assert.equal(await row(playlists).inputValue(), 'custom');
     assert.equal(
-      await page.getByRole('textbox', { name: /^Playlist Checks Cron/ }).inputValue(),
+      await page.getByRole('textbox', { name: /^Check Subscriptions Cron/ }).inputValue(),
       '15 8,21 1-5',
     );
   }
@@ -85,7 +85,7 @@ try {
   ]);
   await page.goto(new URL(channel, base).href);
   await checkMode(checks, 'inherit');
-  await panel(checks).getByText('Auto (global setting)', { exact: true }).waitFor();
+  await panel(checks).getByText('Auto (Global Setting)', { exact: true }).waitFor();
   await panel(checks)
     .getByText('No reliable cadence; check within 6 hours', { exact: true })
     .waitFor();
@@ -105,7 +105,7 @@ try {
   await checkPlaylists();
   await page.goto(new URL(channel, base).href);
   await checkMode(checks, 'inherit');
-  await panel(checks).getByText('Daily (global setting)', { exact: true }).waitFor();
+  await panel(checks).getByText('Daily (Global Setting)', { exact: true }).waitFor();
   await panel(checks)
     .getByText(/^\d{4}-\d{2}-\d{2} 19:45$/)
     .waitFor();
@@ -120,15 +120,15 @@ try {
   await save(checks);
   await page.reload();
   await checkMode(checks, 'auto');
-  await panel(checks).getByText('Auto (channel override)', { exact: true }).waitFor();
+  await panel(checks).getByText('Auto (Channel Override)', { exact: true }).waitFor();
   await panel(checks)
-    .getByText(/Prediction pending/)
+    .getByText(/Prediction Pending/)
     .waitFor();
   await mode(checks).selectOption('off');
   await save(checks);
   await page.reload();
   await checkMode(checks, 'off');
-  await panel(checks).getByText('Off (channel override)', { exact: true }).waitFor();
+  await panel(checks).getByText('Off (Channel Override)', { exact: true }).waitFor();
   await panel(checks).getByText('Automatic checks are off.', { exact: true }).waitFor();
   assert.equal(
     await panel(checks)
@@ -138,7 +138,7 @@ try {
   );
   await mode(checks).selectOption('inherit');
   await save(checks);
-  await panel(checks).getByText('Daily (global setting)', { exact: true }).waitFor();
+  await panel(checks).getByText('Daily (Global Setting)', { exact: true }).waitFor();
   console.log('Scheduling and channel configuration read, save, reload and validation passed.');
 } finally {
   await browser.close();

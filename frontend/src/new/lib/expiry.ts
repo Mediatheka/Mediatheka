@@ -57,6 +57,6 @@ export function expiryOf(
     soon,
     text: soon
       ? `Leaves the Mediathek on ${date}, in ${countOf(days, 'day', 'days')}`
-      : `Available until ${date}`,
+      : `Available Until ${date}`,
   };
 }

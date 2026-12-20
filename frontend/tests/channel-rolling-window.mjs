@@ -222,7 +222,7 @@ test('Keep Videos offers two choices and one Save; Cancel, Reset and Custom are 
   assert.equal(ui.checked(), 'latest');
   assert.equal(ui.value(), '8');
   assert.match(ui.text(), /"Keep Everything"/);
-  assert.match(ui.text(), /"Keep the Latest"[\s\S]*"Regular Videos"/);
+  assert.match(ui.text(), /"Keep the latest"[\s\S]*"regular videos"/);
   assert.deepEqual(
     ui.buttons().filter(text => /Save|Cancel|Reset|Archive all/.test(text)),
     ['Save'],

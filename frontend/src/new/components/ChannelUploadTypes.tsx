@@ -18,8 +18,8 @@ type Mode = 'global' | 'on' | 'off';
 
 /** What the global setting does for a type: 0 is off, nothing set is the whole channel. */
 function globalResult(value: number | null | undefined) {
-  if (value === 0) return 'off';
-  return value ? `newest ${value} per check` : 'everything per check';
+  if (value === 0) return 'Off';
+  return value ? `Newest ${value} per Check` : 'Everything per Check';
 }
 
 /**

@@ -37,7 +37,7 @@ type Bar = { key: string; label: ReactNode; value: number; text: string };
 function BarList({ rows, measure }: { rows: Bar[]; measure: string }) {
   const values = rows.map(row => row.value);
   return (
-    <ul className="space-y-3" aria-label={`Bars show ${measure}`}>
+    <ul className="space-y-3" aria-label={`Bars Show ${measure}`}>
       {rows.map(row => (
         <li
           key={row.key}
@@ -175,7 +175,7 @@ export default function SettingsInfo() {
           <div className="grid gap-4 lg:grid-cols-2">
             <Section title="Media Types">
               <BarList
-                measure="media size"
+                measure="Media Size"
                 rows={(['videos', 'shorts', 'streams'] as const).map((type, index) => {
                   const row = video![`type_${type}`] as StatRecord;
                   return {
@@ -193,7 +193,7 @@ export default function SettingsInfo() {
               </p>
               {data.history.length ? (
                 <BarList
-                  measure="media size"
+                  measure="Media Size"
                   rows={[...data.history]
                     .sort((a, b) => String(b.date).localeCompare(String(a.date)))
                     .map(row => ({
@@ -230,7 +230,7 @@ export default function SettingsInfo() {
             }
           >
             <BarList
-              measure={sortLabels[sort].toLocaleLowerCase()}
+              measure={sortLabels[sort]}
               rows={data.channels.rows.map(row => ({
                 key: String(row.id),
                 label: (

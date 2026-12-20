@@ -60,8 +60,8 @@ test('counts in confirmations and labels read 0, 1 and several correctly', async
       ['Follow 0 Channels?', 'Follow 1 Channel?', 'Follow 2 Channels?'],
     );
     for (const [withWindow, text] of [
-      [1, '1 channel still has Keep latest set'],
-      [2, '2 channels still have Keep latest set'],
+      [1, '1 channel still has Keep Latest set'],
+      [2, '2 channels still have Keep Latest set'],
     ])
       assert.match(
         subscribeAllConfirmation({
@@ -109,7 +109,7 @@ test('a schedule setting names its unit by the saved value', async () => {
               last_done_at: null,
             },
           ],
-          config: { key: 'days', label: 'Refresh after Days', unit: ['day', 'days'] },
+          config: { key: 'days', label: 'Refresh After Days', unit: ['day', 'days'] },
           zone: 'UTC',
           reload: () => {},
         }),

@@ -58,7 +58,7 @@ export type ChannelFilter = Pick<ListQuery, "sort" | "order"> & {
 	followed: boolean;
 	q?: string;
 	subscribed?: boolean;
-	source?: string;
+	source?: string[];
 };
 
 /** One page of channels, and how many match. */
@@ -71,7 +71,7 @@ export async function listChannels(
 	if (filter.q) conditions.push(webMatch([channel.name, channel.description], filter.q));
 	if (filter.followed) conditions.push(inArray(channel.id, followedChannels(db, filter.userId)));
 	if (filter.subscribed !== undefined) conditions.push(eq(channel.subscribed, filter.subscribed));
-	if (filter.source) conditions.push(eq(channel.source, filter.source));
+	if (filter.source) conditions.push(inArray(channel.source, filter.source));
 	const where = conditions.length ? and(...conditions) : undefined;
 	const key =
 		filter.sort === "videos"

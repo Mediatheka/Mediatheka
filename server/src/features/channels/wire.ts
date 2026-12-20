@@ -1,7 +1,13 @@
 import type { channel } from "../../shared/db/schema/index.ts";
 import { isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
-import { channelPageUrl, VARIANTS_OVERRIDE, variantsOf, youtube } from "../../shared/sources/index.ts";
+import {
+	channelOverridesOf,
+	channelPageUrl,
+	VARIANTS_OVERRIDE,
+	variantsOf,
+	youtube,
+} from "../../shared/sources/index.ts";
 import type { ChannelOverwrites, ChannelWire } from "./schema.ts";
 
 // A channel row as Django's API shows it: common/src/domain.py channel_data, then
@@ -103,8 +109,14 @@ function overwrites(value: unknown, channelId: string): ChannelOverwrites | null
 		subscriptions_shorts_channel_size: field("subscriptions_shorts_channel_size", pyInt),
 		// Only a channel whose source has variants has the key, so the answers for YouTube channels stay as they were.
 		...(variantsOf(channelId) ? { [VARIANTS_OVERRIDE]: field(VARIANTS_OVERRIDE, variantList) } : {}),
+		// A source's own switch, likewise only for a channel of a source that takes it.
+		...(channelOverridesOf(channelId).includes(AUDIO_DESCRIPTION)
+			? { [AUDIO_DESCRIPTION]: field(AUDIO_DESCRIPTION, pyBool) }
+			: {}),
 	};
 }
+
+const AUDIO_DESCRIPTION = "download_audio_description";
 
 function variantList(value: unknown): string[] {
 	if (!Array.isArray(value)) throw new TypeError("subscriptions_variants is not a list");

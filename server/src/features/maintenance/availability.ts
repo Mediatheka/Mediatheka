@@ -18,7 +18,7 @@ import { isConfirmedUnavailable } from "./gone.ts";
 // django:appsettings/src/reindex.py VideoAvailability: a bounded, paced batch of active and of inactive videos is
 // looked up on YouTube. Only an explicit reason deactivates an active video, only its own metadata reactivates an
 // inactive one; every lookup records availability_checked_at and nothing else of the archived video changes.
-// Videos of a source whose catalog answers for them (ARD) are looked up there instead, in batches of their own, so
+// Videos of a source whose catalog answers for them (ARD, ZDF) are looked up there instead, in batches of their own, so
 // an outage of one source or an invalid YouTube session leaves the other's checks as they are.
 
 export const ACTIVE_MAX_BATCH_SIZE = 9999;

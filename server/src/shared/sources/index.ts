@@ -114,6 +114,19 @@ export function sourceNames(): string[] {
 	return [...sources.keys()];
 }
 
+/**
+ * The sources a list's ?source= filter names: one source's name, or several separated by commas in any order. The
+ * first word that names no source makes the filter invalid; a single unknown name is reported as it always was.
+ */
+export function sourceFilter(raw: string): { ok: true; names: string[] } | { ok: false; invalid: string } {
+	const names: string[] = [];
+	for (const word of raw.split(",")) {
+		if (!sources.has(word)) return { ok: false, invalid: word };
+		if (!names.includes(word)) names.push(word);
+	}
+	return { ok: true, names };
+}
+
 export function channelListings(channelId: string): readonly ChannelListing[] {
 	return requireSource(channelId).listings;
 }
@@ -159,6 +172,21 @@ export function subscribedVariants(channelId: string, overrides: Readonly<Record
 		if (valid.length) return valid;
 	}
 	return [variants[0] as string];
+}
+
+/** The variant a subscription of this channel counts an archived video of this variant as (Source.renditionOf). */
+export function listedVariant(channelId: string, variant: string): string {
+	return sourceOfId(channelId)?.renditionOf?.[variant] ?? variant;
+}
+
+/** The channel overrides only this channel's source takes (Source.channelOverrides). */
+export function channelOverridesOf(channelId: string): readonly string[] {
+	return sourceOfId(channelId)?.channelOverrides ?? [];
+}
+
+/** Every channel override only some source takes, for validating one before its channel's source is known. */
+export function sourceOverrides(): string[] {
+	return [...new Set([...sources.values()].flatMap((source) => source.channelOverrides ?? []))];
 }
 
 /** The sources whose catalog answers whether a stored video is still offered. */

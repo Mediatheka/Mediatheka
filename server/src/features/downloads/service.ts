@@ -147,7 +147,13 @@ function listFilter(query: ListQuery): SQL {
 	const parts: SQL[] = [sql`TRUE`];
 	if (query.filter) parts.push(sql`status = ${query.filter}`);
 	if (query.channel) parts.push(sql`channel_id = ${query.channel}`);
-	if (query.source) parts.push(sql`source = ${query.source}`);
+	if (query.source)
+		parts.push(
+			sql`source IN (${sql.join(
+				query.source.map((name) => sql`${name}`),
+				sql`, `,
+			)})`,
+		);
 	if (query.vid_type) parts.push(sql`video_type = ${query.vid_type}`);
 	if (query.q) parts.push(sql`upper(title) LIKE upper(${startsWith(query.q)})`);
 	if (query.error === true) parts.push(sql`metadata ? 'message'`);

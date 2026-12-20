@@ -49,7 +49,7 @@ export const MAX_CONSECUTIVE_FAILURES = 3;
 
 /**
  * Videos whose source removes them within this horizon are downloaded before the rest of the queue, the soonest
- * end first; a later end, or none, keeps the queue's order. A week covers ARD's shorter offers without letting
+ * end first; a later end, or none, keeps the queue's order. A week covers the Mediatheks' shorter offers without letting
  * the usual two-year ones jump ahead of everything.
  */
 export const EXPIRY_HORIZON_SECONDS = 7 * 24 * 60 * 60;
@@ -309,10 +309,13 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		return "refused" in answer ? refuse(item, answer) : answer;
 	}
 
-	/** The format selection a catalog makes of the configured one, which the channel's override replaces. */
-	function catalogFormat(prepared: CatalogDownload, format: string | null) {
+	/**
+	 * The format selection a catalog makes of the configured one, which the channel's format override replaces; the
+	 * catalog reads its own overrides of the channel.
+	 */
+	function catalogFormat(prepared: CatalogDownload, format: string | null, overrides: Record<string, unknown>) {
 		const sort = settings.format_sort ? settings.format_sort.split(",").map((part) => part.trim()) : null;
-		const chosen = prepared.format(format ?? settings.format, sort);
+		const chosen = prepared.format(format ?? settings.format, sort, overrides);
 		return { format: chosen.format, formatSort: chosen.sort, outputName: prepared.video.id, fresh: true };
 	}
 
@@ -324,7 +327,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		const [owner] = await deps.database.rows(sql`SELECT overrides FROM channel WHERE id = ${item.channel_id}`);
 		const overrides = (owner?.overrides ?? {}) as Record<string, unknown>;
 		const format = typeof overrides.download_format === "string" ? overrides.download_format : null;
-		const selection = prepared ? catalogFormat(prepared, format) : { format };
+		const selection = prepared ? catalogFormat(prepared, format, overrides) : { format };
 		// A file under a stored ID's name may be one an earlier attempt rejected; yt-dlp would take it as done.
 		if (prepared) await rm(cachePath(item.youtube_id), { force: true });
 		const controller = new AbortController();

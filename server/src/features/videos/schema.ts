@@ -10,7 +10,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { length, type QueryDict, strip } from "../../shared/lib/python.ts";
-import { sourceNames } from "../../shared/sources/index.ts";
+import { sourceFilter } from "../../shared/sources/index.ts";
 import type { ChannelWire } from "../channels/index.ts";
 
 // Answers keep Django's shapes (decision 3): video/serializers.py and common/serializers.py, field order included.
@@ -111,8 +111,8 @@ export type ListQuery = {
 	order?: "asc" | "desc";
 	type?: string;
 	height?: number;
-	/** Not in Django: only the videos of this source; every source without it. */
-	source?: string;
+	/** Not in Django: only the videos of these sources (?source=ard or ?source=ard,zdf); every source without it. */
+	source?: string[];
 };
 
 // DRF reads an empty query value of an optional field as if the field were missing.
@@ -159,8 +159,9 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 	}
 	const source = optional(query, "source");
 	if (source !== undefined) {
-		const parsed = run(choiceField(sourceNames(), { allowNull: false }), source, "source", errors);
-		if (parsed !== undefined) value.source = parsed;
+		const parsed = sourceFilter(source);
+		if (parsed.ok) value.source = parsed.names;
+		else errors.source = [`"${parsed.invalid}" is not a valid choice.`];
 	}
 	return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: value as ListQuery };
 }

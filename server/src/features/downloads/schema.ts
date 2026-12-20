@@ -10,7 +10,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { type QueryDict, strip } from "../../shared/lib/python.ts";
-import { sourceNames } from "../../shared/sources/index.ts";
+import { sourceFilter } from "../../shared/sources/index.ts";
 
 // Request and answer shapes of django:download/serializers.py, field order and DRF messages included (decision 3).
 
@@ -99,6 +99,8 @@ function queryValue(query: QueryDict, name: string, { required = false } = {}): 
 type QueryField =
 	| { name: string; kind: "choice"; choices: readonly string[]; required?: boolean }
 	| { name: string; kind: "char" }
+	// One source's name or several separated by commas, each checked like a choice.
+	| { name: string; kind: "sources" }
 	| { name: string; kind: "integer" }
 	| { name: string; kind: "boolean"; allowNull?: boolean };
 
@@ -146,7 +148,11 @@ function parseQuery(
 			continue;
 		}
 		try {
-			if (field.kind === "choice")
+			if (field.kind === "sources") {
+				const parsed = sourceFilter(got.value);
+				if (!parsed.ok) throw new FieldError(`"${parsed.invalid}" is not a valid choice.`);
+				value[field.name] = parsed.names;
+			} else if (field.kind === "choice")
 				value[field.name] = choiceField(field.choices, { allowNull: false }).parse(got.value);
 			else if (field.kind === "integer") value[field.name] = integerField({ allowNull: false }).parse(got.value);
 			else {
@@ -166,8 +172,8 @@ export type ListQuery = {
 	filter?: "pending" | "ignore";
 	vid_type?: VideoType;
 	channel?: string;
-	/** Only the rows of this source; every source without it. */
-	source?: string;
+	/** Only the rows of these sources; every source without it. */
+	source?: string[];
 	q?: string;
 	search?: string;
 	error: boolean | null;
@@ -204,8 +210,8 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 			{ name: "channel_unknown", kind: "boolean" },
 			// Not in Django: text anywhere in the title, or in the channel name when no channel is selected.
 			{ name: "search", kind: "char" },
-			// Not in Django: only the rows of one source.
-			{ name: "source", kind: "choice", choices: sourceNames() },
+			// Not in Django: only the rows of the sources named, one or several separated by commas.
+			{ name: "source", kind: "sources" },
 		],
 		{ rejectUnknown: true },
 	);

@@ -104,6 +104,7 @@ export const OVERWRITE_KEYS = [
 	"subscriptions_live_channel_size",
 	"subscriptions_shorts_channel_size",
 	"subscriptions_variants",
+	"download_audio_description",
 ] as const;
 
 /**

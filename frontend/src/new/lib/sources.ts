@@ -3,12 +3,11 @@
 // YouTube's (`source`); an item without one is YouTube's, as every item was before there were other sources.
 // The texts are English and kept together so that they can be localised in one place.
 
-// The sources of the source filter. ZDF is not among them yet: the filter holds one source or all of them, which a
-// third source needs reworked for; its items are listed under all sources until then.
-export const SOURCE_NAMES = ['youtube', 'ard'] as const;
+// The sources of the source filter, which can hold any of them.
+export const SOURCE_NAMES = ['youtube', 'ard', 'zdf'] as const;
 export type SourceName = (typeof SOURCE_NAMES)[number];
 /** Every source this UI describes. */
-type DescribedName = SourceName | 'zdf';
+type DescribedName = SourceName;
 
 const VARIANTS = [
   'standard',
@@ -43,6 +42,8 @@ export type SourceDescriptor = Readonly<{
   /** Channel settings that only this source knows. */
   sponsorBlock: boolean;
   playlistIndexing: boolean;
+  /** Whether a show's downloads can take an episode's described sound instead of its normal sound. */
+  audioDescription: boolean;
   /** The variants a subscription can take, the first preselected; none for a source without variants. */
   variants: readonly Variant[];
   /** Whether a show's episodes are grouped by season. */
@@ -51,8 +52,6 @@ export type SourceDescriptor = Readonly<{
   gone: string;
   /** What refreshing a channel fetches again. */
   refreshHelp: string;
-  /** Why the source's shows can only be followed for now; absent where they can be subscribed. */
-  showsFollowOnly?: string;
   /** How the rolling window names what it keeps, where that is not a channel's regular videos. */
   keep?: Readonly<{ title: string; help: string; unit: string }>;
   channelUrl(channel: LinkedChannel): string | null;
@@ -68,6 +67,7 @@ const youtube: SourceDescriptor = {
   uploadTypes: ['videos', 'shorts', 'streams'],
   sponsorBlock: true,
   playlistIndexing: true,
+  audioDescription: false,
   variants: [],
   seasons: false,
   gone: 'No longer available',
@@ -88,6 +88,7 @@ const ard: SourceDescriptor = {
   uploadTypes: ['videos'],
   sponsorBlock: false,
   playlistIndexing: false,
+  audioDescription: false,
   variants: VARIANTS,
   seasons: true,
   gone: 'No longer in the Mediathek',
@@ -102,8 +103,9 @@ const ard: SourceDescriptor = {
   videoUrl: video => video.video_url ?? null,
 };
 
-// ZDF's links come from the server too. Its episodes are indexed but not yet downloaded or subscribed, and audio
-// description and sign language are renditions of one episode there, so it has no variants to choose.
+// ZDF's links come from the server too. Audio description and sign language are renditions of one episode there,
+// not episodes of their own; the server downloads the standard one, so there are no variants to choose, only whether
+// a show's downloads take the described sound.
 const zdf: SourceDescriptor = {
   name: 'zdf',
   label: 'ZDF Mediathek',
@@ -112,13 +114,17 @@ const zdf: SourceDescriptor = {
   uploadTypes: ['videos'],
   sponsorBlock: false,
   playlistIndexing: false,
+  audioDescription: true,
   variants: [],
   seasons: true,
   gone: 'No longer in the Mediathek',
   refreshHelp:
-    'Fetches the name, description and pictures from the ZDF Mediathek again. Settings and episodes stay.',
-  showsFollowOnly:
-    'Subscriptions to ZDF Mediathek shows are not available yet. You can follow this show and add its episodes by their links.',
+    'Fetches the name, description and pictures from the ZDF Mediathek again. Settings and episodes stay. This also happens by itself on the schedule “Refresh channels and playlists”.',
+  keep: {
+    title: 'Keep episodes',
+    help: 'Which episodes of this show stay in the archive.',
+    unit: 'episodes',
+  },
   channelUrl: channel => channel.channel_url ?? null,
   videoUrl: video => video.video_url ?? null,
 };
@@ -215,8 +221,6 @@ export function channelProfile(
       subscribable: false,
       followOnly: `This broadcaster collects the one-off films you added from the ${source.label}. It has no listing to check, so it can be followed but not subscribed.`,
     };
-  if (source.showsFollowOnly)
-    return { source, kind: 'show', noun: 'show', subscribable: false, followOnly: source.showsFollowOnly };
   return { source, kind: 'show', noun: 'show', subscribable: true };
 }
 

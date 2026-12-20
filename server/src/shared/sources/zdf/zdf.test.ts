@@ -1128,8 +1128,8 @@ describe("indexing ZDF links", () => {
 		expect(await add(z(HEUTE_SHOW), { flat: true, resolveKind: knownKind(database) })).toBe(33);
 	});
 
-	it("keeps ZDF queue rows out of every download run, as its source cannot be downloaded yet", async () => {
-		expect(downloadingSources()).not.toContain("zdf");
+	it("takes ZDF queue rows into download runs like any other source's", async () => {
+		expect(downloadingSources()).toContain("zdf");
 		expect(await add(`${WEB}/video/${JANUARY}`, { autoStart: true })).toBe(1);
 		await database.db.insert(download).values({
 			id: "jNQXAC9IVRw",
@@ -1150,19 +1150,19 @@ describe("indexing ZDF links", () => {
 				VALUES ('run', 'download_pending', 'STARTED', 0, ${JSON.stringify({ auto_only: autoOnly })}::jsonb)
 			`);
 			await claimRunVideos(database, "run", { autoOnly }, { now, resumed: false });
-			expect(await database.rows(sql`SELECT task_id, video_id FROM task_run_video`)).toEqual([
+			expect(await database.rows(sql`SELECT task_id, video_id FROM task_run_video ORDER BY video_id`)).toEqual([
 				{ task_id: "run", video_id: "jNQXAC9IVRw" },
+				{ task_id: "run", video_id: z(JANUARY) },
 			]);
 		}
-		expect(scheduled).toBe(1);
-		// The ZDF row stays where it is.
+		expect(scheduled).toBe(2);
 		expect(await queued()).toMatchObject([
 			{ id: "jNQXAC9IVRw" },
 			{ id: z(JANUARY), metadata: expect.objectContaining({ auto_start: true }) },
 		]);
 	});
 
-	it("refuses subscriptions to ZDF channels before changing anything, on the routes and in the worker", async () => {
+	it("refuses subscriptions to the ZDF broadcaster before changing anything, on the routes and in the worker", async () => {
 		vi.stubGlobal("fetch", recorded());
 		try {
 			expect(await add(`${WEB}/video/dokus/${FILM_COLLECTION}/${FILM}`)).toBe(1);
@@ -1183,9 +1183,6 @@ describe("indexing ZDF links", () => {
 			expect(before).toEqual([{ id: YT_CHANNEL, subscribed: true }]);
 			const subscribeDeps = { database, timeZone: "UTC", indexChannel: never("indexing a channel") };
 			await expect(changeChannelSubscribe(subscribeDeps, BROADCASTER, true)).rejects.toThrow(SubscriptionRefusedError);
-			await expect(changeChannelSubscribe(subscribeDeps, z(HEUTE_SHOW), true)).rejects.toThrow(
-				SubscriptionRefusedError,
-			);
 			const userId = await insertAccount(database.db, {
 				username: "admin",
 				isStaff: true,
@@ -1220,26 +1217,22 @@ describe("indexing ZDF links", () => {
 				return ((await response.json()) as { error: string }).error;
 			};
 			const broadcaster = /^The ZDF broadcaster channel only collects/;
-			const show = "Subscriptions to ZDF Mediathek shows are not available yet.";
 			const showLink = `${WEB}/shows/${HEUTE_SHOW}`;
-			const episodeLink = `${WEB}/video/shows/${HEUTE_SHOW}/${JANUARY}`;
 			const filmLink = `${WEB}/video/dokus/${FILM_COLLECTION}/${FILM}`;
 			expect(await refusal(await post(`/api/channel/${BROADCASTER}/`, { channel_subscribed: true }))).toMatch(
 				broadcaster,
 			);
-			expect(await refusal(await post(`/api/channel/${z(HEUTE_SHOW)}/`, { channel_subscribed: true }))).toBe(show);
 			const listed = (data: unknown[]) => post("/api/channel/", { data });
-			expect(await refusal(await listed([{ channel_id: showLink, channel_subscribed: true }]))).toBe(show);
-			// An episode's or film's link subscribes the channel its page names, so it is refused too.
-			expect(await refusal(await listed([{ channel_id: episodeLink, channel_subscribed: true }]))).toBe(show);
+			// A film's link subscribes the channel its page names, the broadcaster, so it is refused too.
 			expect(await refusal(await listed([{ channel_id: filmLink, channel_subscribed: true }]))).toMatch(broadcaster);
-			// A mixed request: the YouTube channel is neither unsubscribed nor queued for subscribing.
+			// A mixed request: neither the YouTube channel nor the ZDF show is unsubscribed or queued for subscribing.
 			const mixed = [
 				{ channel_id: YT_CHANNEL, channel_subscribed: false },
 				{ channel_id: YT_OTHER, channel_subscribed: true },
-				{ channel_id: `${YT_OTHER} ${showLink}`, channel_subscribed: true },
+				{ channel_id: showLink, channel_subscribed: true },
+				{ channel_id: `${YT_OTHER} ${filmLink}`, channel_subscribed: true },
 			];
-			expect(await refusal(await listed(mixed))).toBe(show);
+			expect(await refusal(await listed(mixed))).toMatch(broadcaster);
 			expect(enqueued).toEqual([]);
 			expect(await subscriptions()).toEqual(before);
 			// The worker path refuses the whole input before subscribing anything in it.
@@ -1257,10 +1250,8 @@ describe("indexing ZDF links", () => {
 					},
 					{ url_str: urlStr, expected_type: "channel", account_id: userId },
 				).subscribe();
-			await expect(worker(`${YT_OTHER} ${showLink}`)).rejects.toThrow(new SubscriptionRefusedError(show));
-			await expect(worker(`${YT_OTHER} ${episodeLink}`)).rejects.toThrow(show);
-			await expect(worker(`${YT_OTHER} ${BROADCASTER}`)).rejects.toThrow(broadcaster);
-			await expect(worker(`${YT_OTHER} ${z(FILM)}`)).rejects.toThrow(broadcaster);
+			await expect(worker(`${YT_OTHER} ${showLink} ${BROADCASTER}`)).rejects.toThrow(SubscriptionRefusedError);
+			await expect(worker(`${YT_OTHER} ${showLink} ${z(FILM)}`)).rejects.toThrow(broadcaster);
 			expect(await subscriptions()).toEqual(before);
 			// Following stays possible.
 			for (const id of [BROADCASTER, z(HEUTE_SHOW)]) {

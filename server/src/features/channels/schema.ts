@@ -1,6 +1,6 @@
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { parseInt10, type QueryDict, strip } from "../../shared/lib/python.ts";
-import { sourceNames } from "../../shared/sources/index.ts";
+import { sourceFilter } from "../../shared/sources/index.ts";
 
 // Answers keep Django's shapes (decision 3): channel/serializers.py, field order included.
 
@@ -15,6 +15,8 @@ export type ChannelOverwrites = {
 	subscriptions_shorts_channel_size: number | null;
 	/** The variants a subscription queues; only for a channel whose source has variants, null for its default. */
 	subscriptions_variants?: string[] | null;
+	/** Whether downloads take the described sound; only for a channel whose source takes it (ZDF), null for off. */
+	download_audio_description?: boolean | null;
 };
 
 export type ChannelWire = {
@@ -103,8 +105,8 @@ export type ListQuery = {
 	order?: "asc" | "desc";
 	filter?: "subscribed" | "unsubscribed";
 	followed: boolean;
-	/** Not in Django: only the channels of this source; every source without it. */
-	source?: string;
+	/** Not in Django: only the channels of these sources (?source=ard or ?source=ard,zdf); every source without it. */
+	source?: string[];
 };
 
 /** ChannelListQuerySerializer: filter, followed, page. */
@@ -124,8 +126,9 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 
 	const source = optional(query, "source");
 	if (source !== undefined) {
-		if (sourceNames().includes(source)) value.source = source;
-		else errors.source = [`"${source}" is not a valid choice.`];
+		const parsed = sourceFilter(source);
+		if (parsed.ok) value.source = parsed.names;
+		else errors.source = [`"${parsed.invalid}" is not a valid choice.`];
 	}
 
 	const followed = optional(query, "followed");

@@ -116,10 +116,20 @@ export const FINAL_REFUSALS: readonly DownloadRefusal["refused"][] = ["expired",
 
 /** A catalog's video ready to be downloaded through yt-dlp, whose answers the catalog reads in its own terms. */
 export type CatalogDownload = Readonly<{
-	/** The video as its page describes it now; it names the file and is the archive's metadata of it. */
+	/**
+	 * The video as its page describes it now; it names the file and is the archive's metadata of it. archiveInfo may
+	 * settle what only the download decides, such as the variant of a video whose renditions are formats of it.
+	 */
 	video: CatalogVideo;
-	/** yt-dlp's format selection for it, from the configured format and sort (null where none is set). */
-	format(format: string | null, sort: readonly string[] | null): { format: string; sort: string[] };
+	/**
+	 * yt-dlp's format selection for it, from the configured format and sort (null where none is set) and the
+	 * channel's overrides, of which a source reads only its own (Source.channelOverrides).
+	 */
+	format(
+		format: string | null,
+		sort: readonly string[] | null,
+		overrides?: Readonly<Record<string, unknown>>,
+	): { format: string; sort: string[] };
 	/**
 	 * yt-dlp's info of the download in the archive's terms: the file's formats, chapters and subtitles from yt-dlp,
 	 * the identity and metadata from the catalog. Throws when yt-dlp downloaded another video than this one.
@@ -200,4 +210,11 @@ export type Source = Readonly<{
 	 * unless the channel's subscriptions_variants override names others. Without it a source has no variants.
 	 */
 	variants?: readonly string[];
+	/**
+	 * The variant an archived video of another variant counts as, for a source whose renditions are formats of one
+	 * episode: it is that episode, listed and kept under the variant a subscription takes.
+	 */
+	renditionOf?: Readonly<Record<string, string>>;
+	/** Channel overrides only this source's channels take, absent from the answers for every other channel. */
+	channelOverrides?: readonly string[];
 }>;

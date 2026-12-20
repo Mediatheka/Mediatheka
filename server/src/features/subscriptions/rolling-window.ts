@@ -2,7 +2,7 @@ import { unlink } from "node:fs/promises";
 import { sql } from "drizzle-orm";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
-import { catalogOf, subscribedVariants } from "../../shared/sources/index.ts";
+import { catalogOf, listedVariant, subscribedVariants } from "../../shared/sources/index.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { deleteAndIgnore, VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
@@ -293,7 +293,7 @@ async function catalogWindow(
 	}
 	const archived: string[] = [];
 	for (const row of rows) {
-		if (variants !== null && !variants.includes(String(row.variant))) continue;
+		if (variants !== null && !variants.includes(listedVariant(channelId, String(row.variant)))) continue;
 		if (row.published === null) continue;
 		archived.push(String(row.id));
 		times.set(String(row.id), Number(row.published));

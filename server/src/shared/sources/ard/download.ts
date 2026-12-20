@@ -1,4 +1,5 @@
 import { long2short } from "../../lib/iso639.ts";
+import { DEFAULT_FORMAT, sizeBox, within } from "../formats.ts";
 import { toNativeId } from "../ids.ts";
 import type { CatalogDownload, CatalogVideo, DownloadFailure, DownloadRefusal } from "../source.ts";
 import type { Variant } from "./catalog.ts";
@@ -25,11 +26,6 @@ const VARIANT_AUDIO: Record<Variant, { filter: string; strict: boolean }> = {
 	original_with_subtitles: { filter: `${MAIN_STREAM}[language!^=?deu]`, strict: false },
 	sign_language: { filter: "[format_id*=-sign-language]", strict: false },
 };
-// yt-dlp's default format selection, which a missing setting means.
-const DEFAULT_FORMAT = "bv*+ba/b";
-// The size limits a format string sets, e.g. a preset's "[width<=1280][height<=720]" and its portrait box's
-// "[width<=720][height<=1280]".
-const SIZE_LIMIT = /\[(?:height|width)<=?(\d+)\]/g;
 // The original language ARD marks: yt-dlp's ARD extractor gives German audio language preference 10, others -10.
 const ORIGINAL_LANGUAGE = "[language_preference>0]";
 // The age check of yt-dlp's extractor, and yt-dlp's own words for a geo restriction.
@@ -49,38 +45,6 @@ const PUBLICATION_FIELDS = [
 
 function isoMinutes(epochMs: number): string {
 	return `${new Date(epochMs).toISOString().slice(0, 16).replace("T", " ")} UTC`;
-}
-
-/**
- * The box a format string limits video to: its short side, the smallest of its size limits, and its long side, the
- * largest where it sets two different ones (a preset's 1280 × 720), else null. Null for no limit at all.
- */
-type SizeBox = Readonly<{ short: number; long: number | null }>;
-function sizeBox(format: string): SizeBox | null {
-	const limits = [...format.matchAll(SIZE_LIMIT)].map((match) => Number(match[1]));
-	if (!limits.length) return null;
-	const short = Math.min(...limits);
-	const long = Math.max(...limits);
-	return { short, long: long > short ? long : null };
-}
-
-/** The box as yt-dlp filters, landscape and portrait, the way the frontend's presets write it for video. */
-function boxFilters(box: SizeBox): string[] {
-	const long = (side: "width" | "height") => (box.long === null ? "" : `[${side}<=${box.long}]`);
-	return [
-		`[aspect_ratio>=1]${long("width")}[height<=${box.short}]`,
-		`[aspect_ratio<1][width<=${box.short}]${long("height")}`,
-	];
-}
-
-/**
- * The configured format with its box applied to every alternative within it. ARD offers only streams with video and
- * audio together, so a preset's "best video within 1280 × 720 + best audio" never matches there and falls through
- * to its unlimited "best".
- */
-function within(base: string, box: SizeBox | null, filter: string): string[] {
-	if (box === null) return [`(${base})${filter}`];
-	return boxFilters(box).map((size) => `(${base})${size}${filter}`);
 }
 
 /** A refusal for an episode the service no longer has. */

@@ -73,7 +73,7 @@ type Expiry = { id: string; until: number; autoStart: boolean };
 
 /**
  * The announced ends of this channel's episodes that wait in the queue to be downloaded, soonest first: pending,
- * not failed, an end still ahead. Only sources with an end date (ARD's available_until) have any.
+ * not failed, an end still ahead. Only sources with an end date (the Mediatheks' available_until) have any.
  */
 async function queuedExpiries(executor: Executor, channelId: string, now: number): Promise<Expiry[]> {
 	const rows = await executor.rows(sql`

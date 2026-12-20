@@ -7,6 +7,7 @@ import {
   progressKeys,
   progressValues,
   progressFilter,
+  sourceSelection,
 } from '../lib/collectionQuery';
 import { ControlBar } from './ControlBar';
 import { SearchFilterBar } from './SearchFilterBar';
@@ -163,7 +164,11 @@ function CollectionToolbar({
                 ? 'No types'
                 : 'All playlists'),
         followed && 'Following',
-        source && (source === 'none' ? 'No sources selected' : sourceFilterLabels[source]),
+        source &&
+          (sourceSelection(source)
+            .map(name => sourceFilterLabels[name])
+            .join(', ') ||
+            'No sources selected'),
         subscribed !== null &&
           (subscribed === 'none'
             ? 'No subscriptions selected'
@@ -243,10 +248,10 @@ function CollectionToolbar({
           label="Source"
           options={SOURCE_NAMES}
           labels={sourceFilterLabels}
-          selected={source === 'none' ? [] : source ? [source] : SOURCE_NAMES}
+          selected={sourceSelection(source)}
           onChange={next =>
             change({
-              source: next.length === SOURCE_NAMES.length ? undefined : (next[0] ?? 'none'),
+              source: next.length === SOURCE_NAMES.length ? undefined : next.join(',') || 'none',
             })
           }
         />

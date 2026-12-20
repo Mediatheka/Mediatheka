@@ -10,6 +10,7 @@ import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { methodNotAllowed } from "../../shared/middleware/method-not-allowed.ts";
 import {
+	channelOverridesOf,
 	idPattern,
 	subscriptionRefusal,
 	subscriptionRefusalOf,
@@ -33,7 +34,7 @@ import {
 	UnknownChannelError,
 	validatePolicy,
 } from "./check-policy.ts";
-import { applyDefault, applyPreset, type Config, defaultPreset, type Enqueue } from "./presets.ts";
+import { applyDefault, applyPreset, type Config, configured, defaultPreset, type Enqueue } from "./presets.ts";
 import {
 	ChannelAddressError,
 	createRequest,
@@ -57,6 +58,7 @@ import {
 	type RequestList,
 	type RequestResult,
 	type SubscribeAllSummary,
+	sourceOverrideErrors,
 	variantErrors,
 } from "./schema.ts";
 import { settingsOf } from "./subscribe.ts";
@@ -303,6 +305,8 @@ export function subscriptionsRouter({
 				const update = parsed.value;
 				const variants = variantErrors(variantsOf(channelId), update.channel_overwrites?.[VARIANTS_OVERRIDE]);
 				if (variants) return c.json(variants, 400);
+				const own = sourceOverrideErrors(channelOverridesOf(channelId), update.channel_overwrites);
+				if (own) return c.json(own, 400);
 				const wasSubscribed = found.subscribed === true;
 				const overrides = found.overrides;
 				if (update.channel_subscribed !== undefined) {
@@ -317,7 +321,7 @@ export function subscriptionsRouter({
 				// The subscribing admin follows it; unfollowing stays possible.
 				if (update.channel_subscribed && !wasSubscribed) await ensureFollow(database, c.get("userId"), channelId);
 				// An explicit preset (Configuration tab or subscribe menu); otherwise a fresh subscription gets the default.
-				if (update.preset || (update.channel_subscribed && !(wasSubscribed || truthy(overrides)))) {
+				if (update.preset || (update.channel_subscribed && !(wasSubscribed || configured(overrides)))) {
 					// Variants saved in the same request are the ones the preset queues.
 					const chosen = update.channel_overwrites?.[VARIANTS_OVERRIDE];
 					const context = {

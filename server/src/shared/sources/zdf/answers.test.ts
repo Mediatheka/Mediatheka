@@ -162,4 +162,28 @@ describe("ZDF in the channel, video and download answers", () => {
 		expect(await ids("/api/download/?source=zdf", "youtube_id")).toEqual([QUEUED]);
 		expect(await ids("/api/channel/?source=youtube", "channel_id")).toEqual([YT_CHANNEL]);
 	});
+
+	it("filters every list by several sources, separated by commas, and refuses an unknown one", async () => {
+		const ids = async (path: string, key: string) =>
+			items((await request(path)).body)
+				.map((item) => item[key])
+				.sort();
+		for (const both of ["youtube,zdf", "zdf,youtube", "zdf,ard,youtube", "zdf,zdf,youtube"]) {
+			expect(await ids(`/api/channel/?source=${both}`, "channel_id")).toEqual([BROADCASTER, SHOW, YT_CHANNEL].sort());
+			expect(await ids(`/api/video/?source=${both}`, "youtube_id")).toEqual([EPISODE, FILM, YT_VIDEO].sort());
+			expect(await ids(`/api/download/?source=${both}`, "youtube_id")).toEqual([QUEUED, YT_QUEUED].sort());
+		}
+		expect(await ids("/api/video/?source=ard", "youtube_id")).toEqual([]);
+		for (const path of ["/api/channel/", "/api/video/", "/api/download/"]) {
+			for (const [value, invalid] of [
+				["vimeo", "vimeo"],
+				["zdf,vimeo", "vimeo"],
+				["zdf,", ""],
+			]) {
+				const answer = await request(`${path}?source=${value}`);
+				expect(answer.status).toBe(400);
+				expect(answer.body).toEqual({ source: [`"${invalid}" is not a valid choice.`] });
+			}
+		}
+	});
 });

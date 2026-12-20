@@ -1,7 +1,16 @@
 import { onOrigins } from "../../lib/pinned-fetch.ts";
 import { StoredIdError, toNativeId, toStoredId } from "../ids.ts";
-import { type Catalog, type CatalogChannel, CatalogError, type CatalogVideo, type ListingOptions } from "../source.ts";
-import type { Collection, Season, Video, ZdfClient } from "./client.ts";
+import {
+	type Catalog,
+	type CatalogChannel,
+	CatalogError,
+	type CatalogVideo,
+	type ListingCheck,
+	type ListingCursor,
+	type ListingOptions,
+} from "../source.ts";
+import type { Collection, Playable, Season, Video, ZdfClient } from "./client.ts";
+import { contentIdOf, expired, expiredBy, zdfDownload } from "./download.ts";
 
 // ZDF's shows, films and episodes in the archive's terms. A show (any collection with seasons) is a channel and its
 // seasons are the years or seasons ZDF files its episodes under. A one-off film (a collection of type MOVIE, or a
@@ -144,22 +153,33 @@ function ownerOf(found: Video): CatalogChannel {
 
 /**
  * A video in the archive's terms, as one answer (found) describes it. listed is what a listing said of it, which
- * must agree with it; the listing's channel is the fuller description of the same owner.
+ * must agree with it; the listing's channel is the fuller description of the same owner. queued instead is the queue
+ * row's view of it, checked the same way except for ZDF's internal ID, which a queue row does not keep; what the
+ * answer leaves out now, the queue row still knows.
  */
-function describe(found: Video, listed?: CatalogVideo): CatalogVideo {
+function describe(found: Video, listed?: CatalogVideo, { queued = false } = {}): CatalogVideo {
 	const what = `episode ${found.canonical}`;
 	const id = stored(found.canonical, what);
 	if (listed && listed.id !== id) throw conflict(what, `lists the episode as ${listed.id}`);
-	if (listed && listedItems.get(listed) !== found.id) throw conflict(what, "lists another item than its page");
+	if (listed && !queued && listedItems.get(listed) !== found.id) {
+		throw conflict(what, "lists another item than its page");
+	}
 	const owner = ownerOf(found);
 	if (listed && listed.channel.channel_id !== owner.channel_id) {
 		throw conflict(what, `lists the episode under ${listed.channel.channel_id}, its page under ${owner.channel_id}`);
 	}
-	const timestamp = epochSeconds(found.editorialDate, what);
+	const kept = queued ? listed?.info.timestamp : undefined;
+	const timestamp = epochSeconds(found.editorialDate, what) ?? (typeof kept === "number" ? kept : null);
 	if (timestamp === null) throw conflict(what, "names no broadcast date");
-	// The episode's own numbers only, so an episode reads the same whether a listing or its link found it first.
-	const season = found.episodeInfo?.seasonNumber ?? null;
-	const episode = found.episodeInfo?.episodeNumber ?? null;
+	const visibleTo = found.availability?.vod?.visibleTo;
+	// The episode's own numbers only, so an episode reads the same whether a listing or its link found it first; an
+	// answer silent about them leaves a queue row's numbers as they were.
+	const keptNumber = (key: "season" | "episode") => {
+		const value = queued ? listed?.metadata[key] : null;
+		return typeof value === "number" ? value : null;
+	};
+	const season = found.episodeInfo?.seasonNumber ?? keptNumber("season");
+	const episode = found.episodeInfo?.episodeNumber ?? keptNumber("episode");
 	for (const [key, own] of [
 		["season", season],
 		["episode", episode],
@@ -185,12 +205,17 @@ function describe(found: Video, listed?: CatalogVideo): CatalogVideo {
 			vid_type: "videos",
 		},
 		metadata: {
-			description: found.leadParagraph?.trim() || found.teaser?.description?.trim() || null,
+			description:
+				found.leadParagraph?.trim() ||
+				found.teaser?.description?.trim() ||
+				(queued ? (listed?.metadata.description ?? null) : null),
 			season,
 			episode,
 			variant: "standard",
 			// What the episode page states as "Verfügbar bis" and as its schema.org expiry; null where it states none.
-			available_until: epochSeconds(found.availability?.vod?.visibleTo, what),
+			// An answer silent about it leaves a queue row's end as it was.
+			available_until:
+				queued && visibleTo === undefined ? (listed?.metadata.available_until ?? null) : epochSeconds(visibleTo, what),
 		},
 		channel: listed?.channel ?? owner,
 	};
@@ -198,7 +223,10 @@ function describe(found: Video, listed?: CatalogVideo): CatalogVideo {
 
 const newestFirst = (a: CatalogVideo, b: CatalogVideo) => Number(b.info.timestamp) - Number(a.info.timestamp);
 
-export function createZdfCatalog(client: ZdfClient): Catalog {
+/** A place in a check's reading order: a season in the order read (newest number first), a page from its end. */
+type Place = { season: number; page: number };
+
+export function createZdfCatalog(client: ZdfClient, now: () => number = Date.now): Catalog {
 	function refuseBroadcaster(nativeId: string): void {
 		if (isBroadcasterId(nativeId)) {
 			throw new CatalogError(
@@ -232,6 +260,77 @@ export function createZdfCatalog(client: ZdfClient): Catalog {
 		return listedAs(describe(film), film);
 	}
 
+	/**
+	 * A subscription's check for new episodes, bounded by check. ZDF files a show's episodes under seasons, years for
+	 * most shows, names them in no fixed order and lists each one oldest first in pages of up to 100. A check reads
+	 * the seasons by their number, the newest first, and each from its newest page back: first the newest pages while
+	 * they hold new wanted episodes (with a limit, until it has that many), on into older seasons, then older pages
+	 * from the check's cursor. The cursor names a season by its number and a page counted from that season's newest
+	 * end, so neither a new season nor new episodes move it past pages it has not read. No order within a page is
+	 * relied on: what a check finds is sorted by broadcast time, and what it leaves unread the next one reads.
+	 *
+	 * The budget of a check is one show (collection) request, which listing makes before it, plus at most check.pages
+	 * season-page requests (4, 8 in a full pass), plus at most check.episodes (24) episode requests, which the queue
+	 * makes for the new episodes it takes. Renewing the API token and resolving a show's former slug can add requests
+	 * beyond it.
+	 */
+	async function checkOf(
+		show: Collection,
+		channel: CatalogChannel,
+		seasons: readonly Season[],
+		{
+			limit,
+			known,
+			wanted,
+			check,
+		}: { limit: number | null; known: ReadonlySet<string>; wanted: boolean; check: ListingCheck },
+	): Promise<{ videos: CatalogVideo[]; cursor: ListingCursor | null }> {
+		// A season without episodes has no page to read.
+		const order = seasons.filter((node) => node.countEpisodes > 0).sort((a, b) => b.number - a.number);
+		const found = new Map<string, CatalogVideo>();
+		let pages = 0;
+		/** Reads the page at a place; answers how many new wanted episodes it held and the place after it. */
+		async function read(at: Place): Promise<{ fresh: number; next: Place }> {
+			const season = order[at.season] as Season;
+			if (pages > 0) await check.pause();
+			pages += 1;
+			const { videos, last } = await client.seasonPage(show.canonical, season, at.page);
+			let fresh = 0;
+			for (const listed of videos) {
+				if (!published(listed, `episode ${listed.canonical}`)) continue;
+				const video = listedVideo(listed, show, season, channel);
+				if (found.has(video.id)) throw conflict(`episode ${video.id}`, "lists the episode in two seasons");
+				if (!wanted) continue;
+				found.set(video.id, video);
+				if (!known.has(video.id)) fresh += 1;
+			}
+			return { fresh, next: last ? { season: at.season + 1, page: 0 } : { season: at.season, page: at.page + 1 } };
+		}
+		let newest: Place = { season: 0, page: 0 };
+		while (newest.season < order.length && pages < check.pages) {
+			const { fresh, next } = await read(newest);
+			newest = next;
+			// Reserve a request for the cursor even when every newest page has unfamiliar episodes.
+			if (!(pages < check.pages - 1 && (limit ? found.size < limit : fresh > 0))) break;
+		}
+		// The cursor's season, or the next older one listed; a season older than all of them starts from the top.
+		const resumed = check.cursor;
+		const index = resumed === null ? -1 : order.findIndex((node) => node.number <= resumed.listing);
+		let at: Place =
+			resumed === null || index < 0
+				? { season: 0, page: 0 }
+				: { season: index, page: order[index]?.number === resumed.listing ? resumed.page : 0 };
+		// The newest pages were just read; the deeper pass goes on behind them.
+		if (at.season < newest.season || (at.season === newest.season && at.page < newest.page)) at = newest;
+		while (at.season < order.length && pages < check.pages) at = (await read(at)).next;
+		const videos = [...found.values()].sort(newestFirst);
+		const season = order[at.season];
+		return {
+			videos: limit ? videos.slice(0, limit) : videos,
+			cursor: season ? { listing: season.number, page: at.page } : null,
+		};
+	}
+
 	return {
 		async channel(channelId) {
 			const nativeId = toNativeId(channelId);
@@ -243,11 +342,12 @@ export function createZdfCatalog(client: ZdfClient): Catalog {
 			return showChannel(show);
 		},
 
-		async listing(channelId, { limit = null, season = null, variants = null, check = null }: ListingOptions = {}) {
+		async listing(
+			channelId,
+			{ limit = null, season = null, variants = null, known = null, check = null }: ListingOptions = {},
+		) {
 			const nativeId = toNativeId(channelId);
 			refuseBroadcaster(nativeId);
-			// Subscriptions of ZDF shows are refused before they get here; a check would need bounds of its own.
-			if (check) throw new CatalogError("ZDF Mediathek shows cannot be checked by a subscription yet", "unavailable");
 			const show = await client.collection(nativeId);
 			const wanted = variants === null || variants.includes("standard");
 			if (show.collectionType === MOVIE) {
@@ -261,6 +361,10 @@ export function createZdfCatalog(client: ZdfClient): Catalog {
 			const seasons = show.seasons.nodes.map((node, index) => ({ index, ...node }));
 			const numbers = new Set(seasons.map((node) => node.number));
 			if (numbers.size !== seasons.length) throw conflict(`show ${show.canonical}`, "lists a season twice");
+			if (check && season === null) {
+				const checked = await checkOf(show, channel, seasons, { limit, known: known ?? new Set(), wanted, check });
+				return { channel, ...checked };
+			}
 			const chosen = seasons.filter((node) => season === null || node.number === season);
 			if (season !== null && chosen.length === 0) {
 				throw new CatalogError(`ZDF Mediathek lists no season ${season} of show ${show.canonical}`, "unavailable");
@@ -286,6 +390,60 @@ export function createZdfCatalog(client: ZdfClient): Catalog {
 				throw new CatalogError(`ZDF Mediathek offers no video of episode ${found.canonical} yet`, "unavailable");
 			}
 			return describe(found, listed);
+		},
+
+		async download(videoId, queued) {
+			const nativeId = toNativeId(videoId);
+			refuseBroadcaster(nativeId);
+			let found: Playable;
+			try {
+				found = await client.playable(nativeId);
+			} catch (error) {
+				// ZDF answers "not found" for an episode that left the Mediathek.
+				if (error instanceof CatalogError && error.reason === "unavailable") return expired(videoId);
+				throw error;
+			}
+			// An end date it states, once passed, refuses the episode even when ZDF already sends no video for it;
+			// the answer still has to be this episode.
+			const described = describe(found, queued, { queued: true });
+			const until = described.metadata.available_until;
+			const ended = expiredBy(typeof until === "number" ? until : null, now());
+			if (ended) return ended;
+			if (!published(found, `episode ${found.canonical}`)) {
+				throw new CatalogError(`ZDF Mediathek offers no video of episode ${found.canonical} now`, "unavailable");
+			}
+			// Without it nothing proves that yt-dlp downloaded this episode.
+			const contentId = contentIdOf(found);
+			if (contentId === null) {
+				throw new CatalogError(`ZDF Mediathek sent no content ID for episode ${nativeId}`, "incomplete");
+			}
+			return zdfDownload(videoId, found, described, contentId, now);
+		},
+
+		async availability(videoId) {
+			const nativeId = toNativeId(videoId);
+			refuseBroadcaster(nativeId);
+			let found: Video;
+			try {
+				found = await client.video(nativeId);
+			} catch (error) {
+				// Only ZDF's own "not found" says that an episode has left; nothing else does.
+				if (error instanceof CatalogError && error.reason === "unavailable") return "gone";
+				throw error;
+			}
+			// The end date it states is read as strictly as anywhere, and a passed one says the episode has left even
+			// when ZDF already sends no video for it. Otherwise an answer without a video to play says neither.
+			const what = `episode ${found.canonical}`;
+			const until = epochSeconds(found.availability?.vod?.visibleTo, what);
+			if (until !== null && until * 1000 <= now()) {
+				stored(found.canonical, what);
+				return "gone";
+			}
+			if (!published(found, what)) {
+				throw new CatalogError(`ZDF Mediathek names no video of episode ${found.canonical}`, "incomplete");
+			}
+			describe(found);
+			return "offered";
 		},
 
 		async kindOf(id) {

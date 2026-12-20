@@ -5,7 +5,7 @@ import { Button } from '../ui/button';
 import { Input } from '../ui/input';
 import { ChannelUploadTypes } from './ChannelUploadTypes';
 import { FormatSettings } from './FormatSettings';
-import { SelectSetting, SettingsGroup } from './SettingsRows';
+import { SelectSetting, SettingsGroup, SwitchSetting } from './SettingsRows';
 import { errorMessage } from '../videoMetadata';
 import { DEFAULT_KEEP_LATEST } from '../lib/channelPresets';
 import type { RetentionPreview, RetentionResult } from '../../api/actions/channelRetention';
@@ -24,6 +24,7 @@ export type ConfigValues = {
   subscriptions_shorts_channel_size?: number | null;
   subscriptions_live_channel_size?: number | null;
   subscriptions_variants?: string[] | null;
+  download_audio_description?: boolean | null;
 };
 
 type KeepMode = 'everything' | 'latest';
@@ -255,6 +256,16 @@ export function ChannelConfiguration({
                     chosen={values.subscriptions_variants}
                     reload={reload}
                     save={value => savedOverride('subscriptions_variants', value)}
+                  />
+                )}
+                {/* Off is no override, as for a show that never had the switch. */}
+                {source?.audioDescription && (
+                  <SwitchSetting
+                    id="channel-audio-description"
+                    label="Audio description"
+                    help="Downloads take the described sound where an episode offers it, otherwise the normal sound. It applies to future downloads; archived episodes stay as they are."
+                    checked={values.download_audio_description === true}
+                    onSave={value => savedOverride('download_audio_description', value || null)}
                   />
                 )}
                 {source?.playlistIndexing !== false && (

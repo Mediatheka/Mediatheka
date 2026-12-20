@@ -13,7 +13,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import { length } from "../../shared/lib/python.ts";
 import { matchChannelTitles } from "../../shared/lib/title-match.ts";
-import { knownVariants, VARIANTS_OVERRIDE } from "../../shared/sources/index.ts";
+import { knownVariants, sourceOverrides, VARIANTS_OVERRIDE } from "../../shared/sources/index.ts";
 import { CUSTOM, KEEP_LATEST } from "./presets.ts";
 import type { RequestWire } from "./requests.ts";
 
@@ -185,6 +185,22 @@ export function variantErrors(variants: readonly string[] | null, chosen: unknow
 	return { channel_overwrites: { [VARIANTS_OVERRIDE]: [message] } };
 }
 
+/** A source's own override set for a channel of a source without it; errors in the shape of the other override errors. */
+export function sourceOverrideErrors(
+	accepted: readonly string[],
+	overwrites: Readonly<Record<string, unknown>> | undefined,
+): Errors | null {
+	const refused = Object.keys(overwrites ?? {}).filter(
+		(name) => sourceOverrides().includes(name) && !accepted.includes(name),
+	);
+	if (!refused.length) return null;
+	return {
+		channel_overwrites: Object.fromEntries(
+			refused.map((name) => [name, ["This channel's source has no such setting."]]),
+		),
+	};
+}
+
 const OVERWRITE_FIELDS: Record<string, Declared> = {
 	auto_ignore_filter: { field: boundedCharField({ allowNull: true, allowBlank: true, trim: false }) },
 	rolling_window_size: { field: { ...rollingWindowSizeField(), allowNull: true } },
@@ -195,6 +211,8 @@ const OVERWRITE_FIELDS: Record<string, Declared> = {
 	subscriptions_live_channel_size: { field: integerField({ allowNull: true }) },
 	subscriptions_shorts_channel_size: { field: integerField({ allowNull: true }) },
 	[VARIANTS_OVERRIDE]: { field: variantsField() },
+	// Only for a channel whose source takes it (sourceOverrideErrors): ZDF's audio description switch.
+	download_audio_description: { field: booleanField({ allowNull: true }) },
 };
 
 export type ChannelUpdate = PresetChoiceInput & {

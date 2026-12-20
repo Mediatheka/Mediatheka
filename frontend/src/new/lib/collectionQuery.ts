@@ -41,8 +41,8 @@ export type Selection = {
   category?: 'regular' | 'custom' | 'none';
   followed: boolean;
   subscribed: boolean | null | 'none';
-  /** One source of channels or videos; every source without it. */
-  source?: SourceName | 'none';
+  /** The sources of channels or videos, comma-separated as the server takes them; every source without it. */
+  source?: string;
   by: string;
   order: Direction;
 };
@@ -104,7 +104,8 @@ export function parseCollection<Key extends string>(
   }
   if (sources && (kind === 'channels' || kind === 'videos')) {
     const result = readSelection(tokens, 'source', SOURCE_NAMES);
-    if (result.selected.length < SOURCE_NAMES.length) state.source = result.selected[0] ?? 'none';
+    if (result.selected.length < SOURCE_NAMES.length)
+      state.source = result.selected.join(',') || 'none';
     tokens = result.rest;
   }
   if (kind === 'playlists' || kind === 'channels') {
@@ -139,6 +140,12 @@ export function parseCollection<Key extends string>(
     state.status = undefined;
   return { ...state, by: sort[0], order };
 }
+/** The sources a selection's source filter keeps, in the filter's order; every source without one. */
+export function sourceSelection(source?: string): SourceName[] {
+  if (source === undefined) return [...SOURCE_NAMES];
+  const chosen = source.split(',');
+  return SOURCE_NAMES.filter(name => chosen.includes(name));
+}
 export function archiveRequest(state: Selection) {
   return [state.terms, state.status && 'status:' + state.status].filter(Boolean).join(' ');
 }
@@ -151,8 +158,7 @@ export function formatCollection(state: Selection, sorts: readonly SortOption[])
         ['video', 'short', 'stream'],
       ),
     state.category && 'type:' + state.category,
-    state.source &&
-      selectionToken('source', state.source === 'none' ? [] : [state.source], SOURCE_NAMES),
+    state.source && selectionToken('source', sourceSelection(state.source), SOURCE_NAMES),
     state.status && selectionToken('status', progressValues(state.status), progressKeys),
     state.followed && 'followed:yes',
     state.subscribed !== null &&

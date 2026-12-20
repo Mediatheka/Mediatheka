@@ -75,6 +75,23 @@ const collection = z.object({
 });
 export type Collection = z.infer<typeof collection>;
 
+// Every rendition of an episode on demand has its media template and where it is offered ("NONE" for everywhere).
+const playable = video.extend({
+	streamingOptions: z.object({ fsk: z.string().nullish() }).nullish(),
+	currentMedia: z.object({
+		nodes: z.array(
+			z.object({
+				vodMediaType: z.string().nullish(),
+				duration: z.number().nonnegative().nullish(),
+				ptmdTemplate: z.string().nullish(),
+				geoLocation: z.string().nullish(),
+			}),
+		),
+	}),
+});
+/** An episode as its download sees it: the video with its media and its age rating. */
+export type Playable = z.infer<typeof playable>;
+
 const seasonPage = z.object({
 	canonical,
 	seasons: z.object({
@@ -86,6 +103,19 @@ const seasonPage = z.object({
 					nodes: z.array(video),
 					pageInfo: z.object({ hasNextPage: z.boolean(), endCursor: z.string().nullish() }),
 				}),
+			}),
+		),
+	}),
+});
+
+const checkPage = z.object({
+	canonical,
+	seasons: z.object({
+		nodes: z.array(
+			z.object({
+				number: z.number().int(),
+				countEpisodes: count,
+				episodes: z.object({ nodes: z.array(video), pageInfo: z.object({ hasNextPage: z.boolean() }) }),
 			}),
 		),
 	}),
@@ -131,6 +161,31 @@ ${VIDEO_FIELDS}`,
 ${VIDEO_FIELDS}`,
 	Episode: `query Episode($canonical: String!) { videoByCanonical(canonical: $canonical) { ...Video } }
 ${VIDEO_FIELDS}`,
+	// One page of a season by its place in the season: ZDF lists a season's episodes oldest first, so a check reads
+	// its newest episodes from the end.
+	SeasonPage: `query SeasonPage($canonical: String!, $seasonIndex: Int!, $first: Int!, $offset: Int!) {
+	smartCollectionByCanonical(canonical: $canonical) {
+		canonical
+		... on ISeriesSmartCollection {
+			seasons(first: 1, offset: $seasonIndex) {
+				nodes {
+					number countEpisodes
+					episodes(first: $first, offset: $offset) { nodes { ...Video } pageInfo { hasNextPage } }
+				}
+			}
+		}
+	}
+}
+${VIDEO_FIELDS}`,
+	// An episode right before its download: also its renditions' media and where and to whom ZDF offers them.
+	Download: `query Download($canonical: String!) {
+	videoByCanonical(canonical: $canonical) {
+		...Video
+		streamingOptions { fsk }
+		currentMedia { nodes { ptmdTemplate ... on VodMedia { vodMediaType geoLocation } } }
+	}
+}
+${VIDEO_FIELDS}`,
 } as const;
 export type Operation = keyof typeof QUERIES;
 
@@ -154,6 +209,13 @@ export type ZdfClient = Readonly<{
 	season(canonical: string, season: Season): Promise<Video[]>;
 	/** One episode or film; an alias resolves to its canonical one, any other answer fails. */
 	video(canonical: string): Promise<Video>;
+	/**
+	 * One page of a season of a show (canonical) for a check, counted from the season's newest end: page 0 holds its
+	 * newest episodes. last says that no older page follows. Fails when the page does not belong to the season counted.
+	 */
+	seasonPage(canonical: string, season: Season, page: number): Promise<{ videos: Video[]; last: boolean }>;
+	/** One episode or film with its media, as video() resolves it. */
+	playable(canonical: string): Promise<Playable>;
 }>;
 
 function incomplete(what: string, detail = "an unexpected answer"): CatalogError {
@@ -295,9 +357,49 @@ export function createZdfClient({
 		return parsed.data;
 	}
 
+	async function playableOf(asked: string): Promise<Playable | null> {
+		const what = `episode ${asked}`;
+		const found = await query("Download", { canonical: asked }, "videoByCanonical", what);
+		if (found === null) return null;
+		const parsed = playable.safeParse(found);
+		if (!parsed.success) throw incomplete(what);
+		return parsed.data;
+	}
+
 	return {
 		collection: (asked) => canonicalItem(asked, collectionOf, (id) => `show ${id}`),
 		video: (asked) => canonicalItem(asked, videoOf, (id) => `episode ${id}`),
+		playable: (asked) => canonicalItem(asked, playableOf, (id) => `episode ${id}`),
+
+		async seasonPage(showId, { index, number, countEpisodes }, page) {
+			const what = `season ${number} of show ${showId}`;
+			if (countEpisodes > MAX_EPISODES) throw incomplete(what, `more than ${MAX_EPISODES} episodes`);
+			const end = countEpisodes - page * pageSize;
+			if (end <= 0) return { videos: [], last: true };
+			const offset = Math.max(0, end - pageSize);
+			const first = end - offset;
+			const found = await query(
+				"SeasonPage",
+				{ canonical: showId, seasonIndex: index, first, offset },
+				"smartCollectionByCanonical",
+				what,
+			);
+			if (found === null) throw new CatalogError(`ZDF Mediathek has no show ${showId}`, "unavailable");
+			const parsed = checkPage.safeParse(found);
+			if (!parsed.success) throw incomplete(what);
+			if (parsed.data.canonical !== showId) throw incomplete(what, `show ${parsed.data.canonical}`);
+			const [node, ...more] = parsed.data.seasons.nodes;
+			if (!node || more.length) throw incomplete(what, "no single season");
+			if (node.number !== number) throw incomplete(what, `season ${node.number}`);
+			// A season that changed since its show was read moves every page; the next check reads it anew.
+			if (node.countEpisodes !== countEpisodes) throw incomplete(what, "pages that do not belong to one listing");
+			const videos = node.episodes.nodes;
+			if (videos.length !== first) throw incomplete(what, `${videos.length} of the ${first} episodes of a page`);
+			if (new Set(videos.map((listed) => listed.canonical)).size !== videos.length) {
+				throw incomplete(what, "an episode twice");
+			}
+			return { videos, last: offset === 0 };
+		},
 
 		async season(showId, { index, number, countEpisodes }) {
 			const what = `season ${number} of show ${showId}`;

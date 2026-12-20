@@ -125,6 +125,13 @@ export async function applyPreset(
 	}
 }
 
+// A saved sound choice says nothing about whether the show has a retention policy.
+export function configured(overrides: unknown): boolean {
+	return isRecord(overrides)
+		? Object.keys(overrides).some((key) => key !== "download_audio_description")
+		: truthy(overrides);
+}
+
 /**
  * apply_default: the global default preset for a freshly subscribed channel. A default window deletes videos, so a
  * configured channel, or for keep_latest one that already holds videos, keeps what it has.
@@ -132,7 +139,7 @@ export async function applyPreset(
 export async function applyDefault(context: PresetContext, channelId: string): Promise<void> {
 	const { db } = context.executor;
 	const [row] = await db.select({ overrides: channel.overrides }).from(channel).where(eq(channel.id, channelId));
-	if (!row || truthy(row.overrides)) return;
+	if (!row || configured(row.overrides)) return;
 	const { preset, size } = defaultPreset(context.config);
 	if (preset === KEEP_LATEST) {
 		const held = await db

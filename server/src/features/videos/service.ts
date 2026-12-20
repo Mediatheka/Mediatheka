@@ -213,7 +213,7 @@ export async function listVideos(
 			),
 		);
 	if (query.channel) conditions.push(eq(video.channelId, query.channel));
-	if (query.source) conditions.push(eq(video.source, query.source));
+	if (query.source) conditions.push(inArray(video.source, query.source));
 	if (query.playlist) {
 		const listId = query.playlist;
 		if (!(await db.$count(playlist, eq(playlist.id, listId)))) return none;

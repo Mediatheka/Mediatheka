@@ -371,12 +371,13 @@ test('channels and videos filter by source with the one-word switches', async ()
     const sorts = [['name', 'Name', 'asc']];
     const read = query => parseCollection(query, 'channels', sorts, undefined, true);
     assert.equal(read('source:ard').source, 'ard');
-    assert.equal(read('-source:ard').source, 'youtube');
+    assert.equal(read('-source:ard').source, 'youtube,zdf');
     assert.equal(read('source:none').source, 'none');
-    assert.equal(read('source:youtube,ard').source, undefined);
+    assert.equal(read('source:youtube,ard').source, 'youtube,ard');
+    assert.equal(read('source:youtube,ard,zdf').source, undefined);
     assert.equal(read('reschke').source, undefined);
     // A source this UI does not know stays search text.
-    assert.equal(read('source:zdf').terms, 'source:zdf');
+    assert.equal(read('source:vimeo').terms, 'source:vimeo');
     assert.equal(formatCollection({ ...read(''), source: 'ard' }, sorts), 'source:ard');
     assert.equal(parseCollection('source:ard', 'videos', sorts, undefined, true).source, 'ard');
     assert.equal(
@@ -410,7 +411,7 @@ test('channels and videos filter by source with the one-word switches', async ()
     assert.match(urls[2], /[?&]source=youtube(&|$)/);
     assert.match(urls[3], /[?&]source=ard(&|$)/);
     const { sourceFilterLabels } = await load('/src/new/lib/sources.ts');
-    assert.deepEqual(sourceFilterLabels, { youtube: 'YouTube', ard: 'ARD' });
+    assert.deepEqual(sourceFilterLabels, { youtube: 'YouTube', ard: 'ARD', zdf: 'ZDF' });
   });
 });
 

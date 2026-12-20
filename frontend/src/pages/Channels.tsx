@@ -9,6 +9,8 @@ type ChannelOverwritesType = {
   subscriptions_shorts_channel_size: number | null;
   /** Only on channels of a source with variants; null takes the source's standard variant. */
   subscriptions_variants?: string[] | null;
+  /** Only on channels of a source with an audio description switch; null for off. */
+  download_audio_description?: boolean | null;
 };
 
 export type ChannelType = {

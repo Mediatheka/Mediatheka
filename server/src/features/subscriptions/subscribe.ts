@@ -26,7 +26,7 @@ import {
 	refuseUnsubscribable,
 	SubscriptionRefusedError,
 } from "./channel-state.ts";
-import { applyDefault, applyPreset, type Config, type Enqueue, subscriptionsOf } from "./presets.ts";
+import { applyDefault, applyPreset, type Config, configured, type Enqueue, subscriptionsOf } from "./presets.ts";
 import { fulfilRequests } from "./requests.ts";
 
 // django:download/src/subscriptions.py SubscriptionHandler, the body of the subscribe_to task.
@@ -125,7 +125,7 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 	async function subscribeChannel(channelId: string): Promise<void> {
 		const [found] = await deps.database.rows(sql`SELECT subscribed, overrides FROM channel WHERE id = ${channelId}`);
 		const known = found ? knownRow.parse(found) : null;
-		const fresh = !(known && (known.subscribed || truthy(known.overrides)));
+		const fresh = !(known && (known.subscribed || configured(known.overrides)));
 		await changeChannelSubscribe(deps, channelId, true);
 		if (accountId && !known?.subscribed) await ensureFollow(deps.database, accountId, channelId);
 		// Approved user requests: their followers and the approval's preset apply once the channel exists.

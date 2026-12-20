@@ -56,7 +56,7 @@ function page({
       useSearchParams: () => [new URLSearchParams(), () => {}],
       useNavigate: () => () => {},
       useLocation: () => ({ pathname: '/activity/' }),
-      Link: ({ children }) => children,
+      Link: ({ to, children }) => jsxRuntime.jsx('a', { href: to, children }),
     },
   });
   return get;
@@ -217,6 +217,22 @@ test('while a stop request is pending every Stop waits; the stopped row reads St
     [stop('Downloading').props.disabled, stop('Rescan').props.disabled],
     [false, false],
   );
+});
+
+test('Open Activity stays available while idle, running and reporting errors', () => {
+  for (const state of [{}, { tasks: [run({ id: 'r1', status: 'STARTED' })] }, { errors }]) {
+    const get = page();
+    const { ActivityIndicator } = get('new/components/ActivityIndicator.tsx');
+    get('new/lib/tasks.ts').useTaskStore.setState(state);
+    const view = mount(() => jsxRuntime.jsx(ActivityIndicator, { current: false }));
+    find(view.render(), node => node.type === 'PopoverTrigger')[0].props.onClick();
+    const content = find(view.render(), node => node.type === 'PopoverContent')[0];
+    const links = find(content, node => node.type === 'a' && text(node).trim() === 'Open Activity');
+    assert.deepEqual(
+      links.map(link => link.props.href),
+      ['/activity/'],
+    );
+  }
 });
 
 test('the popover names open errors it could not load, in its button and inside', () => {

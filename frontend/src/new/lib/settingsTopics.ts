@@ -1,31 +1,43 @@
 import NewRoutes from '../routes';
 
 export const settingsTopics = [
-  { slug: 'system', label: 'System', manage: false },
-  { slug: 'downloads', label: 'Downloads', manage: true },
-  { slug: 'filter', label: 'Filter', manage: true },
-  { slug: 'ignored', label: 'Ignored Videos', manage: true },
-  { slug: 'info', label: 'System Information', manage: false },
+  { slug: 'general', label: 'General', manage: false },
+  { slug: 'video', label: 'Video', manage: true },
+  { slug: 'audio', label: 'Audio', manage: true },
+  { slug: 'sources', label: 'Sources', manage: true },
+  { slug: 'filters', label: 'Filters', manage: true },
+  { slug: 'system', label: 'System', manage: true },
 ] as const;
 
 export type SettingsTopic = (typeof settingsTopics)[number]['slug'];
 
-/** The first topic, which every account may open. */
 export function defaultSettingsPath(): string {
-  return NewRoutes.SettingsTopic('system');
+  return NewRoutes.SettingsTopic('general');
 }
 
-// Former sections and topics, still reachable through old links.
+export const ignoredSettingsPath = NewRoutes.SettingsTopic('filters') + 'ignored/';
+
+export const audioAnchors = {
+  podcastDetection: 'podcast-detection',
+  audiobooks: 'audiobooks',
+  url: 'abs-url',
+  key: 'abs-key',
+  library: 'abs-library',
+};
+
 const legacySections: Record<string, SettingsTopic> = {
-  user: 'system',
-  application: 'downloads',
-  scheduling: 'downloads',
-  subscriptions: 'downloads',
+  user: 'general',
+  application: 'video',
+  scheduling: 'sources',
+  subscriptions: 'video',
   actions: 'system',
   library: 'system',
+  downloads: 'video',
+  filter: 'filters',
 };
 
 export function legacySettingsPath(section: string): string | undefined {
+  if (section === 'ignored') return ignoredSettingsPath;
   return Object.hasOwn(legacySections, section)
     ? NewRoutes.SettingsTopic(legacySections[section])
     : undefined;

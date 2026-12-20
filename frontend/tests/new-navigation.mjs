@@ -32,6 +32,7 @@ test('known routes preserve query and hash', () => {
     '/channel/UC123/podcasts/?page=2',
     '/playlist/PL123',
     '/settings/user/',
+    '/settings/filters/ignored/',
     '/search/?query=cats#results',
     '/audiobooks/',
     '/series/',
@@ -53,7 +54,7 @@ test('known routes preserve query and hash', () => {
     const path = `/settings/?tab=advanced#${section}`;
     assert.equal(safeReturnTo(path), path);
   }
-  assert.equal(routes.SettingsTopic('system'), '/settings/system/');
+  assert.equal(routes.SettingsTopic('general'), '/settings/general/');
   for (const section of [
     'subscriptions',
     'downloads',

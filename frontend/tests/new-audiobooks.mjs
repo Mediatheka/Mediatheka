@@ -423,7 +423,7 @@ test('the library grid shows cover, title, people, series and status', async () 
         createElement(MemoryRouter, {}, createElement(page.default)),
       );
       assert.match(off, /Audiobooks are turned off\./);
-      assert.equal(/href="\/settings\/system\/"/.test(off), link);
+      assert.equal(/href="\/settings\/audio\/"/.test(off), link);
     }
     // Unknown, the page neither loads books nor offers changes; a failed check offers a retry.
     Object.assign(useUserAccountStore.getInitialState(), {
@@ -989,6 +989,9 @@ test('a connection test answered after the address changed is dropped', async ()
     'react/jsx-runtime': jsxRuntime,
     '../lib/settingsRow': { useRowSave },
     './useConfirm': { useConfirm: () => ({ confirm: async () => true, dialog: null }) },
+    '../lib/settingsTopics': load('../src/new/lib/settingsTopics.ts', {
+      '../routes': load('../src/new/routes.ts'),
+    }),
     '../lib/audiobookSettings': {
       saveAudiobookshelf: async update => ({
         url: update.url ?? null,

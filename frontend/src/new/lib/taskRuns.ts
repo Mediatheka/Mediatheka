@@ -276,19 +276,23 @@ export function scheduledMessage(run: ScheduledRun): string {
 
 // Where each schedule is set: the settings topic whose row edits it.
 const SCHEDULE_TOPICS: Record<string, string> = {
-  channel_checks: 'downloads',
-  update_subscribed: 'downloads',
-  download_pending: 'downloads',
+  channel_checks: 'sources',
+  update_subscribed: 'sources',
+  download_pending: 'sources',
   check_reindex: 'system',
   check_video_availability: 'system',
   thumbnail_check: 'system',
   run_backup: 'system',
-  check_audiobooks: 'system',
+  check_audiobooks: 'audio',
 };
+
+export function scheduleTopic(name: string): string | undefined {
+  return Object.hasOwn(SCHEDULE_TOPICS, name) ? SCHEDULE_TOPICS[name] : undefined;
+}
 
 /** The settings row that edits a task's schedule, or undefined when no row does. */
 export function scheduleSettingsPath(name: string): string | undefined {
-  const topic = Object.hasOwn(SCHEDULE_TOPICS, name) ? SCHEDULE_TOPICS[name] : undefined;
+  const topic = scheduleTopic(name);
   return topic && `${NewRoutes.SettingsTopic(topic)}#${scheduleAnchor(name)}`;
 }
 

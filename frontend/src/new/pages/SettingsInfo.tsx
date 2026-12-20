@@ -1,6 +1,6 @@
 import { RefreshCw, ArrowRight } from 'lucide-react';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useLocation } from 'react-router-dom';
 import humanFileSize from '../../functions/humanFileSize';
 import useCanManageApp from '../../functions/useCanManageApp';
 import { useAuthStore } from '../../stores/AuthDataStore';
@@ -75,7 +75,7 @@ function Section({
   return (
     <Card className="min-w-0 gap-4 p-4">
       <div className="flex flex-wrap items-center justify-between gap-2">
-        <h2 className="font-semibold">{title}</h2>
+        <h3 className="font-semibold">{title}</h3>
         {action}
       </div>
       {children}
@@ -89,6 +89,13 @@ function sizeText(row: StatRecord) {
 
 export default function SettingsInfo() {
   const canManageApp = useCanManageApp();
+  const { hash } = useLocation();
+  useEffect(() => {
+    // Old addresses of this page arrive with the hash; the browser's own scroll anchoring usually
+    // keeps the heading in view while the sections above load.
+    if (hash === '#system-information')
+      document.getElementById('system-information')?.scrollIntoView({ behavior: 'instant' });
+  }, [hash]);
   const auth = useAuthStore(state => state.auth);
   const [revision, setRevision] = useState(0);
   const [sort, setSort] = useState<ChannelSort>('media_size');
@@ -126,6 +133,9 @@ export default function SettingsInfo() {
 
   return (
     <div className="mx-auto w-full max-w-6xl space-y-4">
+      <h2 id="system-information" className="scroll-mt-16 font-semibold">
+        System Information
+      </h2>
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p className="text-sm text-muted-foreground">
           Video, channel and playlist numbers cover the channels you follow.

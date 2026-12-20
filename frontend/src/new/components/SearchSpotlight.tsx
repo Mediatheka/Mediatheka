@@ -161,8 +161,8 @@ export function SearchSpotlight() {
         className="text-muted-foreground"
       >
         <SearchIcon aria-hidden="true" />
-        <span className="hidden sm:inline">Search</span>
-        <kbd className="hidden rounded border bg-muted px-1 font-sans text-[10px] sm:inline">
+        <span className="hidden sm:max-md:inline min-[55rem]:inline">Search</span>
+        <kbd className="hidden rounded border bg-muted px-1 font-sans text-[10px] sm:max-md:inline min-[55rem]:inline">
           {searchShortcut}
         </kbd>
       </Button>

@@ -11,11 +11,8 @@ import { useApplicationSettings } from '../lib/useApplicationSettings';
 import { useSchedules } from '../lib/useSchedules';
 import { scheduleAnchor } from '../lib/settingsSchedule';
 import { CookieSetting } from '../components/CookieSetting';
-import { FormatSettings } from '../components/FormatSettings';
 import { ScheduleRow, TaskScheduleRow } from '../components/ScheduleRow';
-import { SubscriptionSettings } from '../components/SubscriptionSettings';
 import {
-  SelectSetting,
   SettingsColumns,
   SettingsGroup,
   SettingsLoad,
@@ -26,54 +23,6 @@ import {
 type Downloads = AppSettingsConfigType['downloads'];
 const save = (key: keyof Downloads) => (value: string | number | boolean | null) =>
   saveApplicationSetting('downloads', key, value);
-
-function Media({ downloads }: { downloads: Downloads }) {
-  return (
-    <SettingsGroup title="Media">
-      <FormatSettings format={downloads.format} formatSort={downloads.format_sort} />
-      <SwitchSetting
-        id="sponsorblock"
-        label="SponsorBlock"
-        help="Channels can override this."
-        checked={downloads.integrate_sponsorblock}
-        onSave={save('integrate_sponsorblock')}
-      />
-    </SettingsGroup>
-  );
-}
-
-function Subtitles({ downloads }: { downloads: Downloads }) {
-  return (
-    <SettingsGroup title="Subtitles">
-      <TextSetting
-        id="subtitle"
-        label="Languages"
-        help="Comma-separated language codes, for example en, de, zh-Hans. Blank downloads none."
-        value={downloads.subtitle ?? ''}
-        parse={optionalText}
-        placeholder="None"
-        onSave={save('subtitle')}
-      />
-      <SelectSetting
-        id="subtitle-source"
-        label="Source"
-        value={downloads.subtitle_source || 'user'}
-        options={[
-          ['user', 'Uploaded'],
-          ['auto', 'Auto-Generated Fallback'],
-        ]}
-        onSave={save('subtitle_source')}
-      />
-      <SwitchSetting
-        id="subtitle-index"
-        label="Index Subtitles"
-        help="Makes subtitle text searchable."
-        checked={downloads.subtitle_index}
-        onSave={save('subtitle_index')}
-      />
-    </SettingsGroup>
-  );
-}
 
 function Limits({ downloads }: { downloads: Downloads }) {
   return (
@@ -114,7 +63,7 @@ function Limits({ downloads }: { downloads: Downloads }) {
   );
 }
 
-export default function SettingsDownloads() {
+export default function SettingsSources() {
   const admin = useIsAdmin();
   const { settings, error, retry } = useApplicationSettings();
   const schedules = useSchedules();
@@ -123,13 +72,7 @@ export default function SettingsDownloads() {
     <SettingsColumns
       left={
         <>
-          {downloads ? (
-            <SubscriptionSettings subscriptions={settings.subscriptions} />
-          ) : (
-            <SettingsGroup title="Subscriptions">
-              <SettingsLoad name="settings" error={error} retry={retry} />
-            </SettingsGroup>
-          )}
+          {!downloads && <SettingsLoad name="settings" error={error} retry={retry} />}
           <SettingsGroup title="Checks and Downloads">
             {schedules.error || !schedules.data ? (
               <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
@@ -176,13 +119,7 @@ export default function SettingsDownloads() {
       }
       right={
         <>
-          {downloads && (
-            <>
-              <Media downloads={downloads} />
-              <Subtitles downloads={downloads} />
-              <Limits downloads={downloads} />
-            </>
-          )}
+          {downloads && <Limits downloads={downloads} />}
           {admin && downloads && (
             <SettingsGroup title="YouTube Access">
               <CookieSetting />

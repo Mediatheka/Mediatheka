@@ -115,11 +115,11 @@ variable with `_FILE` appended; a non-empty plain value takes precedence, an emp
 `unraid/mediatheka.xml` describes every variable the server reads. Single sign-on through an OIDC provider is optional; [OIDC sign-in](docs/oidc.md)
 describes it.
 
-Administrators configure download formats, Subscriptions, Channel Checks and the YouTube Cookie under
-Settings → Downloads. Database Backups and the API Token are under Settings → System.
+Administrators configure download formats and subscription defaults under Settings → Video.
+Channel Checks and the YouTube Cookie are under Settings → Sources. Database Backups and the API Token are under Settings → System.
 [Subscriptions and channels](docs/subscriptions.md) explains presets, rolling windows, follows and podcast detection.
 
-Under Settings → System → Interface, **Appearance** lets each browser follow the system setting or choose Light or
+Under Settings → General → Interface, **Appearance** lets each browser follow the system setting or choose Light or
 Dark. Administrators can set **Theme** to **Custom**, then paste a tweakcn theme page URL into **Theme URL** and
 press Enter or leave the field to save. The server imports the theme once, and every account uses its light or dark
 palette according to that browser's Appearance. Existing sessions receive changes when they reload. The sign-in
@@ -150,7 +150,7 @@ server sends no usage data or telemetry.
 The server connects to:
 
 - YouTube, through yt-dlp, to read metadata, check channels and playlists for new uploads, and download videos.
-  Once an administrator saves a YouTube cookie under Settings → Downloads → YouTube Access (or sends one through the
+  Once an administrator saves a YouTube cookie under Settings → Sources → YouTube Access (or sends one through the
   API), yt-dlp sends it with every request to YouTube, so YouTube sees them as requests of that YouTube account,
   until the cookie is revoked.
 - The SponsorBlock API (`sponsor.ajay.app`) when SponsorBlock is on: it sends the video ID and a user agent with

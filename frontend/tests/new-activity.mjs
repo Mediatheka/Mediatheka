@@ -458,10 +458,10 @@ test('Scheduled lists the next run of every scheduled task with a link to its sc
         match[2].match(/Edit Schedule<span class="sr-only">: ([^<]+)</)[1],
       ]),
       [
-        ['/settings/downloads/#schedule-channel_checks', 'Channel checks'],
-        ['/settings/downloads/#schedule-download_pending', 'Downloading'],
+        ['/settings/sources/#schedule-channel_checks', 'Channel checks'],
+        ['/settings/sources/#schedule-download_pending', 'Downloading'],
         ['/settings/system/#schedule-thumbnail_check', 'Check thumbnails'],
-        ['/settings/system/#schedule-check_audiobooks', 'Check audiobook playlists'],
+        ['/settings/audio/#schedule-check_audiobooks', 'Check audiobook playlists'],
       ],
     );
     assert.deepEqual(new Set(links.map(match => match[3])), new Set(['lucide-calendar-cog']));
@@ -495,7 +495,7 @@ test('the channel pass lists its due channels; an empty run or pass offers no li
     // Show channels sits before Edit schedule, like Show videos.
     assert.match(
       html,
-      /Channel checks[\s\S]*aria-expanded="false" aria-controls="run-channels-scheduled:channel_checks" aria-label="Show Channels of Channel checks"[^>]*>[\s\S]*?Show Channels<\/button><a[^>]*href="\/settings\/downloads\/#schedule-channel_checks"/,
+      /Channel checks[\s\S]*aria-expanded="false" aria-controls="run-channels-scheduled:channel_checks" aria-label="Show Channels of Channel checks"[^>]*>[\s\S]*?Show Channels<\/button><a[^>]*href="\/settings\/sources\/#schedule-channel_checks"/,
     );
     assert.doesNotMatch(html, /Loading channels…/);
     const open = inRouter(
@@ -585,14 +585,18 @@ test('the settings row of a schedule carries the anchor Edit Schedule links to',
     assert.ok(names.length >= 7);
     for (const name of [...names, 'channel_checks']) assert.ok(scheduleSettingsPath(name), name);
     for (const [file, name] of [
-      ['pages/SettingsDownloads.tsx', 'update_subscribed'],
-      ['pages/SettingsDownloads.tsx', 'download_pending'],
+      ['pages/SettingsSources.tsx', 'update_subscribed'],
+      ['pages/SettingsSources.tsx', 'download_pending'],
       ['components/LibrarySettings.tsx', 'check_reindex'],
       ['components/LibrarySettings.tsx', 'check_video_availability'],
       ['pages/SettingsSystem.tsx', 'run_backup'],
-      ['pages/SettingsSystem.tsx', 'check_audiobooks'],
+      ['pages/SettingsAudio.tsx', 'check_audiobooks'],
     ]) {
-      const topic = file.includes('Downloads') ? 'downloads' : 'system';
+      const topic = file.includes('Sources')
+        ? 'sources'
+        : file.includes('Audio')
+          ? 'audio'
+          : 'system';
       assert.equal(scheduleSettingsPath(name), `/settings/${topic}/#schedule-${name}`, name);
       assert.match(
         readFileSync(new URL(`../src/new/${file}`, import.meta.url), 'utf8'),
@@ -601,7 +605,7 @@ test('the settings row of a schedule carries the anchor Edit Schedule links to',
       );
     }
     assert.match(
-      readFileSync(new URL('../src/new/pages/SettingsDownloads.tsx', import.meta.url), 'utf8'),
+      readFileSync(new URL('../src/new/pages/SettingsSources.tsx', import.meta.url), 'utf8'),
       /id=\{scheduleAnchor\('channel_checks'\)\}/,
     );
   });
@@ -874,7 +878,7 @@ test('Downloads and Settings → Tasks redirect to Activity with their query', a
       main,
       /\.\.\.\['downloads', 'settings\/tasks'\]\.map\(path => \(\{\s*path,\s*loader: \(\{ request \}: LoaderFunctionArgs\) => redirect\(activityRedirect\(request\.url\)\),/,
     );
-    assert.match(main, /label: 'Activity', href: NewRoutes\.Activity, icon: ActivityIcon/);
+    assert.doesNotMatch(main, /label: 'Activity'/);
     assert.doesNotMatch(main, /'Downloads'|dev\/activity|dev\/tasks/);
   });
 });

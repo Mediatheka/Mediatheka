@@ -1,11 +1,7 @@
-import { AccountSettings } from '../components/AccountSettings';
 import { ArchiveRestore, DatabaseBackup, List } from 'lucide-react';
 import { useEffect, useState } from 'react';
-import { AudiobookSettings } from '../components/AudiobookSettings';
 import type { BackupListType } from '../../api/loader/loadBackupList';
 import { lastBackupText, validateBackups } from '../lib/settingsBackup';
-import { saveApplicationSetting } from '../lib/settingsApplication';
-import { useApplicationSettings } from '../lib/useApplicationSettings';
 import {
   Dialog,
   DialogContent,
@@ -14,12 +10,10 @@ import {
   DialogTitle,
   DialogTrigger,
 } from '../ui/dialog';
-import useCanManageApp from '../../functions/useCanManageApp';
 import useIsAdmin from '../../functions/useIsAdmin';
 import { ApiTokenSetting } from '../components/ApiTokenSetting';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { OriginSettings } from '../components/OriginSettings';
-import { InterfaceSettings, PlaybackSettings } from '../components/InterfaceSettings';
 import { RestoreGuide, SettingsBackups } from '../components/SettingsBackups';
 import { TaskScheduleRow } from '../components/ScheduleRow';
 import {
@@ -27,13 +21,13 @@ import {
   SettingsGroup,
   SettingsLoad,
   SettingsRow,
-  SwitchSetting,
 } from '../components/SettingsRows';
 import { requestJson } from '../lib/settings';
 import { useRowSave } from '../lib/settingsRow';
 import { useSchedules } from '../lib/useSchedules';
 import { Button } from '../ui/button';
 
+import SettingsInfo from './SettingsInfo';
 function CreateBackup({ onQueued }: { onQueued: () => void }) {
   const row = useRowSave('Create Backup');
   return (
@@ -169,78 +163,23 @@ function Application() {
   );
 }
 
-function Podcasts() {
-  const { settings, error, retry } = useApplicationSettings();
-  return (
-    <SettingsGroup title="Podcasts">
-      {/* Until the stored value is known, the switch would show a guess. */}
-      {settings ? (
-        <SwitchSetting
-          id="podcast-detection"
-          label="Podcast Detection"
-          help="Use YouTube's podcast label to show podcasts in their own channel tab."
-          checked={settings.subscriptions.podcast_detection ?? false}
-          onSave={value => saveApplicationSetting('subscriptions', 'podcast_detection', value)}
-        />
-      ) : (
-        <SettingsLoad name="settings" error={error} retry={retry} />
-      )}
-    </SettingsGroup>
-  );
-}
-
-function Audiobooks({ schedules }: { schedules: ReturnType<typeof useSchedules> }) {
-  return (
-    <SettingsGroup title="Audiobooks">
-      <AudiobookSettings />
-      {schedules.error || !schedules.data ? (
-        <SettingsLoad name="schedules" error={schedules.error} retry={schedules.reload} />
-      ) : (
-        <TaskScheduleRow
-          label="Check Audiobook Playlists"
-          help="Checks the playlists that audiobooks follow."
-          name="check_audiobooks"
-          tasks={schedules.data.tasks}
-          zone={schedules.data.zone}
-          reload={schedules.reload}
-        />
-      )}
-    </SettingsGroup>
-  );
-}
-
-function ManagedSystem() {
-  const admin = Boolean(useIsAdmin());
+export default function SettingsSystem() {
+  const admin = useIsAdmin();
   const schedules = useSchedules();
   return (
-    <SettingsColumns
-      left={
-        <>
-          <Podcasts />
-          {admin && <Audiobooks schedules={schedules} />}
-          <LibrarySettings schedules={schedules} />
-        </>
-      }
-      right={
-        <>
-          <InterfaceSettings />
-          <PlaybackSettings />
-          <AccountSettings />
-          {admin && <Application />}
-          {admin && <Backups schedules={schedules} />}
-        </>
-      }
-    />
-  );
-}
-
-export default function SettingsSystem() {
-  if (useCanManageApp()) return <ManagedSystem />;
-  return (
-    <div className="max-w-2xl space-y-5">
-      <InterfaceSettings />
-      <PlaybackSettings />
-      <AccountSettings />
-    </div>
+    <>
+      <SettingsColumns
+        left={<LibrarySettings schedules={schedules} />}
+        right={
+          admin && (
+            <>
+              <Backups schedules={schedules} />
+              <Application />
+            </>
+          )
+        }
+      />
+      <SettingsInfo />
+    </>
   );
 }

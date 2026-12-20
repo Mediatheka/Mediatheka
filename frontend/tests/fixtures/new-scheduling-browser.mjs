@@ -30,7 +30,7 @@ try {
   await page.route('**/*', route =>
     new URL(route.request().url()).origin === base.origin ? route.continue() : route.abort(),
   );
-  const settings = '/settings/downloads/';
+  const settings = '/settings/sources/';
   const channel = `/channel/${encodeURIComponent(SCHEDULE_TEST_CHANNEL)}/configuration/`;
   const checks = 'Channel Checks';
   const playlists = 'Playlist Checks';

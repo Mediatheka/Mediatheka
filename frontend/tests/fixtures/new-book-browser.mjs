@@ -58,6 +58,15 @@ try {
     const trigger = page.getByRole('button', { name: action, exact: true });
     await trigger.click();
     await focused(target);
+    if (action === 'Menu') {
+      const mobile = dialog.getByRole('navigation', { name: 'Mobile' });
+      assert.deepEqual(await mobile.getByRole('link').allTextContents(), [
+        'Video',
+        'Audio',
+        'Playlists',
+        'Settings',
+      ]);
+    }
     if (action === 'Add Media') assert.equal(await mediaType.inputValue(), 'audiobook');
     assert.equal(page.url(), origin + '/audiobooks/library/');
     await painted();
@@ -147,23 +156,48 @@ try {
   const trigger = header.getByRole('button', { name: 'Search', exact: true });
   const add = header.getByRole('button', { name: 'Add Media', exact: true });
   const openPage = search.getByRole('button', { name: 'Open Search Page' });
-  for (const width of [320, 390, 1440]) {
+  for (const width of [320, 390, 767, 768, 880, 1280, 1440]) {
     await page.setViewportSize({ width, height: 844 });
     await trigger.waitFor();
     await page.evaluate(() => document.fonts.ready);
-    const buttons = await header.locator('button:visible').all();
-    const [activityBox, searchBox, addBox] = await Promise.all(
-      buttons.slice(-3).map(button => button.boundingBox()),
-    );
-    assert.equal(await buttons.at(-2).getAttribute('aria-label'), 'Search');
-    assert.deepEqual(await add.boundingBox(), addBox);
-    assert.ok(activityBox.x < searchBox.x && searchBox.x < addBox.x);
-    assert.equal(activityBox.y, searchBox.y);
-    assert.equal(searchBox.y, addBox.y);
-    assert.ok(addBox.x + addBox.width <= width);
+    const main = header.getByRole('navigation', { name: 'Main', exact: true });
+    const menu = header.getByRole('button', { name: 'Menu' });
+    const settings = header.getByRole('link', { name: 'Settings' });
+    const expanded = width >= 768;
+    assert.equal(await menu.isVisible(), !expanded);
+    assert.equal(await main.isVisible(), expanded);
+    assert.equal(await settings.isVisible(), expanded);
+    if (expanded) {
+      assert.deepEqual(await main.getByRole('link').allTextContents(), [
+        'Video',
+        'Audio',
+        'Playlists',
+      ]);
+    }
+    const searchBox = await trigger.boundingBox();
+    const controls = [
+      ...(expanded ? await main.getByRole('link').all() : [menu]),
+      trigger,
+      header.getByRole('button', { name: /^Browser Extension:/ }),
+      header.getByRole('button', { name: /^Activity:/ }),
+      ...(expanded ? [settings] : []),
+      add,
+    ];
+    let right = 0;
+    for (const control of controls) {
+      const box = await control.boundingBox();
+      assert.ok(box && box.width > 0 && box.x >= right, 'visible and ordered at ' + width);
+      assert.equal(box.y, searchBox.y);
+      right = box.x + box.width;
+    }
+    assert.ok(right <= width);
+    assert.ok(await add.locator('svg').isVisible());
+    assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     const field = await page.locator('main input[type="search"]').first().boundingBox();
     assert.equal(field.height, searchBox.height);
-    if (width >= 640) {
+    const labelled = width >= 640 && (!expanded || width >= 880);
+    assert.equal(await trigger.locator('kbd').isVisible(), labelled);
+    if (labelled) {
       const hint = await trigger.locator('kbd').boundingBox();
       assert.ok(hint.y >= searchBox.y && hint.y + hint.height <= searchBox.y + searchBox.height);
     }

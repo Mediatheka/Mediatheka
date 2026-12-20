@@ -6,7 +6,6 @@ import '@fontsource/roboto/700.css';
 import {
   Video as VideoIcon,
   ListVideo,
-  Activity as ActivityIcon,
   Settings as SettingsIcon,
   BookHeadphones,
 } from 'lucide-react';
@@ -15,7 +14,6 @@ import {
   createBrowserRouter,
   RouterProvider,
   Outlet,
-  Navigate,
   Link,
   redirect,
   useLocation,
@@ -141,16 +139,15 @@ function App() {
   const watching = path.startsWith('/video/');
   const section = videoTabs.find(tab => path.startsWith(tab.href));
   const video = watching || Boolean(section);
+  const settings = path.startsWith(NewRoutes.Settings) || path === NewRoutes.Dashboard;
   const links = [
     { label: 'Video', href: NewRoutes.Videos, icon: VideoIcon, active: video },
     ...(audiobooks
       ? [{ label: 'Audio', href: NewRoutes.Audio, icon: BookHeadphones, active: audio }]
       : []),
     { label: 'Playlists', href: NewRoutes.Playlists, icon: ListVideo },
-    ...(canManageApp ? [{ label: 'Activity', href: NewRoutes.Activity, icon: ActivityIcon }] : []),
-    { label: 'Settings', href: NewRoutes.Settings, icon: SettingsIcon },
   ];
-  const navigation = links.map(link => {
+  const navigationLink = (link: (typeof links)[number]) => {
     const { label, href, icon: Icon } = link;
     const isActive = 'active' in link ? link.active : path.startsWith(href);
     return (
@@ -165,14 +162,14 @@ function App() {
         {label}
       </Link>
     );
-  });
+  };
   return (
     <>
       <a className="sr-only focus:not-sr-only focus:block focus:p-2" href="#main">
         Skip to Content
       </a>
       <header className="border-b">
-        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-2 py-2 sm:px-4">
+        <div className="mx-auto flex max-w-screen-2xl flex-wrap items-center gap-2 px-2 py-2 lg:px-4">
           <Link
             to={NewRoutes.Home}
             className="sm:mr-2 inline-flex items-center gap-2 font-semibold tracking-tight"
@@ -180,10 +177,10 @@ function App() {
             <img src="/favicon/logo.svg" alt="" width="28" height="28" />
             <span className="sr-only sm:not-sr-only">Mediatheka</span>
           </Link>
-          <nav aria-label="Main" className="hidden items-center gap-1 xl:flex">
-            {navigation}
+          <nav aria-label="Main" className="hidden items-center gap-1 md:flex">
+            {links.map(navigationLink)}
           </nav>
-          <div className="xl:hidden">
+          <div className="md:hidden">
             <Sheet open={menuOpen} onOpenChange={setMenuOpen}>
               <SheetTrigger asChild>
                 <Button variant="outline">Menu</Button>
@@ -197,16 +194,37 @@ function App() {
                   aria-label="Mobile"
                   className="flex flex-col items-stretch gap-1 overflow-y-auto p-4"
                 >
-                  {navigation}
+                  {links.map(navigationLink)}
+                  {navigationLink({
+                    label: 'Settings',
+                    href: NewRoutes.Settings,
+                    icon: SettingsIcon,
+                    active: settings,
+                  })}
                 </nav>
               </SheetContent>
             </Sheet>
           </div>
+          <SearchSpotlight />
           <div className="ml-auto flex flex-wrap items-center gap-1">
             {/* Unmounting removes the extension's meta element as soon as sign-out starts. */}
             {!loggingOut && <ExtensionIndicator />}
-            {canManageApp && <ActivityIndicator />}
-            <SearchSpotlight />
+            {canManageApp && <ActivityIndicator current={path === NewRoutes.Activity} />}
+            <Button
+              asChild
+              size="icon"
+              variant={settings ? 'secondary' : 'ghost'}
+              className="hidden md:inline-flex"
+            >
+              <Link
+                to={NewRoutes.Settings}
+                aria-label="Settings"
+                title="Settings"
+                aria-current={settings ? 'true' : undefined}
+              >
+                <SettingsIcon aria-hidden="true" />
+              </Link>
+            </Button>
             {(canManageApp || admin) && (
               <AddMedia
                 key={path}
@@ -296,14 +314,16 @@ const router = createBrowserRouter([
             path,
             loader: ({ request }: LoaderFunctionArgs) => redirect(activityRedirect(request.url)),
           })),
-          // The former Dashboard lives on as Settings → System information.
-          { path: 'dashboard', element: <Navigate to={NewRoutes.SettingsTopic('info')} replace /> },
+          // Dashboard links open System Information on the account’s visible tab.
+          { path: 'dashboard', element: <Settings dashboard /> },
           { path: 'settings', element: <Settings /> },
           { path: 'settings/:topic', element: <Settings /> },
+          { path: 'settings/filters/ignored', element: <Settings /> },
           ...['user', 'application', 'scheduling', 'actions', 'subscriptions', 'library'].map(
             section => ({
               path: `settings/${section}`,
-              loader: () => redirect(legacySettingsPath(section)!),
+              loader: ({ request }: LoaderFunctionArgs) =>
+                redirect(legacySettingsPath(section)! + new URL(request.url).search),
             }),
           ),
           { path: '*', element: <NotFound /> },

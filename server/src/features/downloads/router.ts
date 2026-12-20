@@ -197,7 +197,7 @@ export function downloadsRouter({
 			})
 			.all("/api/download/aggs/", auth, requireAdmin, methodNotAllowed("GET, HEAD, OPTIONS"))
 			.get("/api/download/ignored/", auth, requireAdmin, async (c) => {
-				// Not in Django: the counts behind Settings → Downloads and a channel's Filter & Ignore tab.
+				// Not in Django: the counts behind Settings → Filters and a channel's Filter & Ignore tab.
 				const query = parseIgnoredQuery(QueryDict.fromUrl(c.req.url));
 				if (!query.ok) return c.json(query.errors, 400);
 				const channel = query.value.channel_unknown ? "" : query.value.channel;

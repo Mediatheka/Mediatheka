@@ -49,7 +49,7 @@ export function NotificationItem({
 }
 
 /** The activity popover in the header: the short form of the Activity page. */
-export function ActivityIndicator() {
+export function ActivityIndicator({ current }: { current: boolean }) {
   const { tasks, errors, errorsError, error: loadError, advanced, youtubeWarning } = useTaskStore();
   const { error, stopping, stop } = useTaskStop();
   const [open, setOpen] = useState(false);
@@ -112,7 +112,12 @@ export function ActivityIndicator() {
       }}
     >
       <PopoverTrigger asChild>
-        <Button variant="ghost" aria-label={label} title={label}>
+        <Button
+          variant="ghost"
+          aria-current={current ? 'page' : undefined}
+          aria-label={label}
+          title={label}
+        >
           {failed ? (
             <CircleAlert className="text-destructive" />
           ) : tasks.length ? (

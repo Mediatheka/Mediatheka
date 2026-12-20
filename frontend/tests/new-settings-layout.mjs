@@ -10,10 +10,9 @@ import { renderToStaticMarkup } from 'react-dom/server';
 import { MemoryRouter, Route, Routes } from 'react-router-dom';
 import { createServer } from 'vite';
 
-// Tasks moved to the Activity page.
-const topics = ['system', 'downloads', 'filter', 'ignored', 'info'];
+const topics = ['general', 'video', 'audio', 'sources', 'filters', 'system'];
 // Topics only accounts that manage the application may open.
-const managed = ['downloads', 'filter', 'ignored'];
+const managed = topics.slice(1);
 
 test('each topic renders one page; navigation and operator topics follow the role', async () => {
   const previous = globalThis.window;
@@ -21,6 +20,34 @@ test('each topic renders one page; navigation and operator topics follow the rol
   const server = await createServer({
     root: fileURLToPath(new URL('../', import.meta.url)),
     configFile: false,
+    // SSR runs no effects. Seed the asynchronous reads while keeping the real pages and controls.
+    plugins: [
+      {
+        name: 'loaded-settings',
+        enforce: 'pre',
+        transform(code, id) {
+          if (id.endsWith('/useApplicationSettings.ts'))
+            return code.replace('loaded ? stored', 'globalThis.settingsLoaded ? stored');
+          if (id.endsWith('/CookieSetting.tsx'))
+            return code.replace(
+              'useState<CookieStateType>()',
+              'useState<CookieStateType>({cookie_enabled:false})',
+            );
+          if (id.endsWith('/useSchedules.ts'))
+            return code.replace(
+              'useState<Schedules>()',
+              "useState<Schedules>({tasks:[],channelChecks:'off',zone:'UTC'})",
+            );
+          if (id.endsWith('/AudiobookSettings.tsx'))
+            return code
+              .replace('useState<boolean>()', 'useState<boolean>(globalThis.settingsLoaded)')
+              .replace(
+                'useState<AudiobookshelfSettings>()',
+                'useState<AudiobookshelfSettings>(globalThis.settingsLoaded ? {url:null,api_key_set:false,library_id:null,library_name:null}:undefined)',
+              );
+        },
+      },
+    ],
     server: { middlewareMode: true, hmr: false, ws: false },
   });
   try {
@@ -39,15 +66,63 @@ test('each topic renders one page; navigation and operator topics follow the rol
             {},
             createElement(Route, { path: '/settings', element: child }),
             createElement(Route, { path: '/settings/:topic', element: child }),
+            createElement(Route, { path: '/settings/filters/ignored', element: child }),
           ),
         ),
       );
+    // Navigate performs the transition in an effect. Inspect its destination during SSR.
+    function RedirectTarget() {
+      const { props } = Settings({});
+      assert.equal(props.replace, true);
+      return props.to.pathname + props.to.search + (props.to.hash ?? '');
+    }
     for (const account of [
       { can_manage_app: false, can_administer: false },
       { can_manage_app: true, can_administer: false },
       { can_manage_app: true, can_administer: true },
     ]) {
       Object.assign(useUserAccountStore.getInitialState(), { userAccount: account });
+      for (const [old, target] of [
+        ['', 'general/'],
+        ...(!account.can_manage_app
+          ? [
+              ['system/', 'general/'],
+              ['system/#system-information', 'general/#system-information'],
+            ]
+          : []),
+        ...[
+          'interface',
+          'playback',
+          'theme',
+          'installation-theme-mode',
+          'installation-theme-url',
+          'paging',
+          'page-size',
+          'autoplay',
+          'theater-mode',
+          'playback-speed',
+        ].map(id => ['system/#' + id, 'general/#' + id]),
+        ['downloads/', 'video/'],
+        ['filter/', 'filters/'],
+        ['ignored/', 'filters/ignored/'],
+        [
+          'info/',
+          account.can_manage_app ? 'system/#system-information' : 'general/#system-information',
+        ],
+        ['downloads/#schedule-channel_checks', 'sources/#schedule-channel_checks'],
+        ['system/#schedule-check_audiobooks', 'audio/#schedule-check_audiobooks'],
+        ...['channel_checks', 'update_subscribed', 'download_pending'].map(name => [
+          'system/#schedule-' + name,
+          'sources/#schedule-' + name,
+        ]),
+      ]) {
+        const query = '?a=1&a=2';
+        const withQuery = path => '/settings/' + path.replace(/#|$/, mark => query + mark);
+        assert.equal(
+          render(withQuery(old), createElement(RedirectTarget)),
+          withQuery(target).replace('&', '&amp;'),
+        );
+      }
       for (const topic of topics) {
         const html = render(`/settings/${topic}/`, createElement(Settings));
         if (managed.includes(topic) && !account.can_manage_app) {
@@ -60,10 +135,23 @@ test('each topic renders one page; navigation and operator topics follow the rol
         const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
         assert.equal(new Set(ids).size, ids.length);
         if (topic === 'system') {
-          if (account.can_manage_app) {
-            assert.match(html, />Manual Import</);
-            assert.match(html, />Rescan Filesystem</);
-          }
+          for (const id of [
+            'schedule-run_backup',
+            'schedule-thumbnail_check',
+            'schedule-check_reindex',
+            'schedule-check_video_availability',
+            'system-information',
+          ])
+            assert.equal(render('/settings/system/#' + id, createElement(Settings)), html);
+          assert.match(html, />Manual Import</);
+          assert.match(html, />Rescan Filesystem</);
+          assert.match(
+            html,
+            /Library[\s\S]*<h2[^>]*>System Information<\/h2>[\s\S]*<h3[^>]*>Application<\/h3>/,
+          );
+        }
+        if (topic === 'general') {
+          assert.equal(html.includes('System Information'), !account.can_manage_app);
           assert.match(
             html,
             /<h2[^>]*>Account<\/h2>[\s\S]*<button[^>]*type="button"[^>]*>[\s\S]*Sign Out<\/button>/,
@@ -90,16 +178,25 @@ test('each topic renders one page; navigation and operator topics follow the rol
         if (!account.can_administer)
           assert.doesNotMatch(html, /Database Backups|API Token|YouTube Access/);
       }
-      const nav = render('/settings/downloads/', createElement(SettingsNav));
-      if (!account.can_manage_app) {
-        // Everyone has System and System Information, so the row shows only those two.
-        assert.equal((nav.match(/<a /g) || []).length, 2);
-        assert.match(nav, /href="\/settings\/info\/"/);
-        assert.doesNotMatch(nav, /href="\/settings\/downloads\/"/);
-      } else {
-        assert.equal((nav.match(/<a /g) || []).length, topics.length);
-        assert.equal((nav.match(/aria-current="page"/g) || []).length, 1);
-        assert.match(nav, /aria-current="page"[^>]*href="\/settings\/downloads\/"/);
+      const nav = render('/settings/filters/ignored/', createElement(SettingsNav));
+      if (!account.can_manage_app) assert.equal(nav, '');
+      else {
+        assert.deepEqual(
+          [...nav.matchAll(/<a [^>]*>([^<]+)<\/a>/g)].map(m => m[1]),
+          ['General', 'Video', 'Audio', 'Sources', 'Filters', 'System'],
+        );
+        assert.match(nav, /aria-current="true"[^>]*href="\/settings\/filters\/"/);
+        const filters = render('/settings/filters/', createElement(Settings));
+        assert.match(filters, /href="\/settings\/filters\/ignored\/"[^>]*>Ignored Videos/);
+        const ignored = render('/settings/filters/ignored/', createElement(Settings));
+        for (const [page, label] of [
+          [filters, 'Title Filter'],
+          [ignored, 'Ignored Videos'],
+        ]) {
+          assert.ok(page.includes('<title>Mediatheka | Settings: ' + label + '</title>'));
+          assert.ok(page.includes('>Settings: ' + label + '</h1>'));
+        }
+        assert.match(ignored, /aria-current="page"[^>]*href="\/settings\/filters\/ignored\/"/);
       }
     }
     const { SubscriptionSettings } = await server.ssrLoadModule(
@@ -109,7 +206,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
     const application = useAppSettingsStore.getInitialState().appSettingsConfig.application;
     const url = 'https://tweakcn.com/themes/example-theme';
     application.custom_theme = { url, name: 'Example theme', light: {}, dark: {} };
-    const customized = render('/settings/system/', createElement(Settings));
+    const customized = render('/settings/general/', createElement(Settings));
     assert.match(customized, /<option value="custom" selected="">Custom<\/option>/);
     assert.match(customized, /<label[^>]*for="installation-theme-url"[^>]*>Theme URL<\/label>/);
     assert.match(customized, new RegExp(`id="installation-theme-url"[^>]*value="${url}"`));
@@ -117,12 +214,12 @@ test('each topic renders one page; navigation and operator topics follow the rol
       userAccount: { can_manage_app: false, can_administer: false },
     });
     assert.doesNotMatch(
-      render('/settings/system/', createElement(Settings)),
+      render('/settings/general/', createElement(Settings)),
       /installation-theme-/,
     );
     delete application.custom_theme;
     const defaults = useAppSettingsStore.getInitialState().appSettingsConfig.subscriptions;
-    // Podcast detection moved from Downloads to the Podcasts group, first on the System page.
+    // Audio owns Podcast Detection in the Podcasts group.
     assert.doesNotMatch(
       renderToStaticMarkup(createElement(SubscriptionSettings, { subscriptions: defaults })),
       /podcast-detection/,
@@ -132,26 +229,145 @@ test('each topic renders one page; navigation and operator topics follow the rol
       { can_manage_app: true, can_administer: true },
     ]) {
       Object.assign(useUserAccountStore.getInitialState(), { userAccount: account });
-      const html = render('/settings/system/', createElement(Settings));
+      const html = render('/settings/audio/', createElement(Settings));
       // Before the settings are loaded the row shows that, not a switch that would read as off.
       assert.match(html, /<h2[^>]*>Podcasts<\/h2>[\s\S]*Loading settings…/);
       assert.doesNotMatch(html, /id="podcast-detection"/);
       const headings = [...html.matchAll(/<h2[^>]*>([^<]+)<\/h2>/g)].map(match => match[1]);
-      assert.equal(headings[0], 'Podcasts');
       if (account.can_administer) {
-        // Each feature has its own group at the top; Database Backups close the right column.
-        assert.equal(headings[1], 'Audiobooks');
+        assert.deepEqual(headings, ['Audiobooks', 'Podcasts']);
+        assert.match(html, /Loading audiobook settings/);
+        const system = render('/settings/system/', createElement(Settings));
         assert.match(
-          html,
-          /<h2[^>]*>Podcasts<\/h2>[\s\S]*Loading settings…[\s\S]*<h2[^>]*>Audiobooks<\/h2>[\s\S]*Loading audiobook settings/,
+          system,
+          /Stored Backups[\s\S]*Show Backups[\s\S]*Restore[\s\S]*How to Restore/,
         );
-        assert.equal(headings.at(-1), 'Database Backups');
-        assert.match(html, /Stored Backups[\s\S]*Show Backups[\s\S]*Restore[\s\S]*How to Restore/);
-        assert.doesNotMatch(html, /<details/);
+        assert.doesNotMatch(system, /<details/);
       } else {
         assert.doesNotMatch(html, /audiobook|Audiobook/);
       }
     }
+    globalThis.settingsLoaded = true;
+    const { useUserConfigStore } = await server.ssrLoadModule('/src/stores/UserConfigStore.ts');
+    useUserConfigStore.getInitialState().userConfig.paging = true;
+    const controls = {
+      general: [
+        'Appearance',
+        'Theme',
+        'Items per Page',
+        'Paging',
+        'Autoplay',
+        'Default Playback Speed',
+        'Theater Mode by Default',
+        'Current Session',
+        'Sign Out',
+      ],
+      video: [
+        'Video Quality',
+        'Audio Quality',
+        'Codecs',
+        'Languages',
+        'Source',
+        'Index Subtitles',
+        'SponsorBlock',
+        'Videos to Keep',
+        'Videos',
+        'Shorts',
+        'Live Streams',
+        'Default Preset',
+      ],
+      audio: [
+        'Audiobooks',
+        'Audiobookshelf URL',
+        'API Key',
+        'Library',
+        'Connection',
+        'Check Audiobook Playlists',
+        'Podcast Detection',
+      ],
+      sources: [
+        'Channel Checks',
+        'Playlist Checks',
+        'Auto Download',
+        'Download Everything Waiting',
+        'Download Speed',
+        'Pause between Requests',
+        'Restart When Slower Than',
+        'YouTube Cookie',
+        'PO Token Provider',
+      ],
+      filters: ['Global Title Filter'],
+      system: [
+        'Database Backups',
+        'Automatic Backup',
+        'Create Backup',
+        'Stored Backups',
+        'Restore',
+        'API Token',
+        'Web Addresses',
+        'Rescan Filesystem',
+        'Manual Import',
+        'Artwork Repair',
+        'Check Video Availability',
+        'Refresh Channels and Playlists',
+        'System Information',
+      ],
+    };
+    const adminOnly = new Set([
+      'Theme',
+      'Audiobooks',
+      'Audiobookshelf URL',
+      'API Key',
+      'Library',
+      'Connection',
+      'Check Audiobook Playlists',
+      'YouTube Cookie',
+      'PO Token Provider',
+      'Database Backups',
+      'Automatic Backup',
+      'Create Backup',
+      'Stored Backups',
+      'Restore',
+      'API Token',
+      'Web Addresses',
+    ]);
+    const names = Object.values(controls).flat();
+    for (const admin of [false, true]) {
+      Object.assign(useUserAccountStore.getInitialState(), {
+        userAccount: { can_manage_app: true, can_administer: admin },
+      });
+      for (const [topic, labels] of Object.entries(controls)) {
+        const html = render(`/settings/${topic}/`, createElement(Settings));
+        if (topic === 'audio') {
+          const ids = [...html.matchAll(/\bid="([^"]+)"/g)].map(match => match[1]);
+          assert.ok(ids.includes('podcast-detection'));
+          for (const id of ids) {
+            const suffix = '?a=1&a=2#' + id;
+            assert.equal(
+              render('/settings/system/' + suffix, createElement(RedirectTarget)),
+              '/settings/audio/' + suffix.replace('&', '&amp;'),
+            );
+          }
+        }
+        for (const label of names) {
+          // System also has a Library heading. The Audio setting is a labelled control.
+          const present =
+            label === 'Library'
+              ? /<label[^>]*>Library<\/label>/.test(html)
+              : html.includes('>' + label + '<') || html.includes('aria-label="' + label + '"');
+          assert.equal(
+            present,
+            labels.includes(label) && (admin || !adminOnly.has(label)),
+            `${admin ? 'administrator' : 'manager'} / ${topic} / ${label}`,
+          );
+        }
+      }
+    }
+    useAppSettingsStore.getInitialState().appSettingsConfig.downloads.format = 'custom-selector';
+    assert.match(
+      render('/settings/video/', createElement(Settings)),
+      />Format<[\s\S]*>Format Sort</,
+    );
     const legacy = renderToStaticMarkup(
       createElement(SubscriptionSettings, {
         subscriptions: { ...defaults, default_preset: 'custom' },
@@ -175,8 +391,8 @@ test('each topic renders one page; navigation and operator topics follow the rol
     const { defaultSettingsPath, legacySettingsPath } = await server.ssrLoadModule(
       '/src/new/lib/settingsTopics.ts',
     );
-    // System is the first topic and the default page for every account.
-    assert.equal(defaultSettingsPath(), '/settings/system/');
+    // General is the first topic and the default page for every account.
+    assert.equal(defaultSettingsPath(), '/settings/general/');
     assert.equal(legacySettingsPath('toString'), undefined);
     assert.equal(legacySettingsPath(''), undefined);
     assert.deepEqual(
@@ -184,15 +400,16 @@ test('each topic renders one page; navigation and operator topics follow the rol
         legacySettingsPath,
       ),
       [
+        '/settings/general/',
+        '/settings/video/',
+        '/settings/sources/',
         '/settings/system/',
-        '/settings/downloads/',
-        '/settings/downloads/',
-        '/settings/system/',
-        '/settings/downloads/',
+        '/settings/video/',
         '/settings/system/',
       ],
     );
   } finally {
+    delete globalThis.settingsLoaded;
     await server.close();
     if (previous === undefined) delete globalThis.window;
     else globalThis.window = previous;
@@ -216,6 +433,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   let router;
   const jsx = (type, props) => ({ type, props });
   const context = {
+    URL,
     document: { getElementById() {} },
     require: path => {
       if (path === 'react/jsx-runtime') return { jsx, jsxs: jsx };
@@ -269,13 +487,13 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     walk(node.props?.children);
   };
   walk(shell);
-  // The Dashboard moved into Settings as System Information; /dashboard/ only redirects.
+  // Dashboard links redirect to the System Information section.
   assert.ok(!nodes.some(node => node.props?.to === '/dashboard/'));
   assert.ok(
     nodes.some(node => node.props?.to === '/settings/' && node.props.children.includes('Settings')),
   );
   assert.ok(!nodes.some(node => node.props?.to === '/about/'));
-  // The version moved to Settings → System Information; the shell has no footer.
+  // System Information shows the version in place of the footer.
   assert.ok(!nodes.some(node => node.type === 'footer'));
   // The Videos page lives at /videos/; "/" is the start page and sends its old links on to /videos/.
   assert.ok(
@@ -288,6 +506,7 @@ test('actual router redirects legacy sections, removes product About, keeps chan
   assert.equal(typeof index.loader, 'function');
   assert.ok(paths.includes('settings'));
   assert.ok(paths.includes('settings/:topic'));
+  assert.ok(paths.includes('settings/filters/ignored'));
   assert.ok(paths.includes('channel/:channelId/about'));
   assert.ok(paths.includes('channel/:channelId/podcasts'));
   assert.ok(paths.includes('*'));
@@ -301,8 +520,10 @@ test('actual router redirects legacy sections, removes product About, keeps chan
     'library',
   ]) {
     assert.equal(
-      await app.children.find(route => route.path === `settings/${section}`).loader(),
-      `legacy:${section}`,
+      await app.children
+        .find(route => route.path === `settings/${section}`)
+        .loader({ request: { url: 'http://localhost/?a=1' } }),
+      `legacy:${section}?a=1`,
     );
   }
 });

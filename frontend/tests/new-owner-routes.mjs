@@ -81,12 +81,25 @@ test('owner routes and primary navigation', async t => {
   Object.assign(useUserAccountStore.getInitialState(), {
     userAccount: { can_manage_app: true, can_administer: true },
   });
-  await t.test('header ends with Activity, Search and primary Add Media', () => {
-    const header = render('/videos/').match(/<header\b[\s\S]*?<\/header>/)[0];
-    assert.doesNotMatch(header, /Sign Out|Theme|Appearance/i);
+  await t.test('header keeps Search beside the sections and Add Media last', () => {
+    const headerAt = path => render(path).match(/<header\b[\s\S]*?<\/header>/)[0];
+    const header = headerAt('/videos/');
+    assert.doesNotMatch(header, /Sign Out|Theme|Appearance|href="\/activity\//i);
+    const main = header.match(/<nav aria-label="Main".*?<\/nav>/s)[0];
+    assert.match(main, /md:flex.*>Video<.*>Audio<.*>Playlists<\/a><\/nav>/s);
+    assert.doesNotMatch(main, /Settings|Activity/);
     assert.match(
       header,
-      /aria-label="Activity:[^"]*"[\s\S]*aria-label="Search"[\s\S]*data-variant="default"[^>]*>[\s\S]*Add Media/,
+      /<\/nav>.*aria-label="Search".*aria-label="Browser Extension:.*aria-label="Activity:.*aria-label="Settings".*data-variant="default".*Add Media/s,
+    );
+    const cog = path => headerAt(path).match(/<a [^>]*aria-label="Settings"[^>]*>.*?<\/a>/s)[0];
+    assert.match(cog('/videos/'), /title="Settings"[^>]*><svg.*<\/svg><\/a>/s);
+    assert.doesNotMatch(cog('/videos/'), /aria-current/);
+    for (const path of ['/settings/', '/settings/audio/', '/settings/filters/ignored/'])
+      assert.match(cog(path), /aria-current="true"/);
+    assert.match(
+      headerAt('/activity/'),
+      /<button [^>]*aria-current="page"[^>]*aria-label="Activity:/,
     );
   });
   await t.test('both sections link every tab and mark only the current address', () => {

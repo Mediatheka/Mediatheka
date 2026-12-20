@@ -214,7 +214,7 @@ function TurnedOff({ admin }: { admin: boolean }) {
         {admin && (
           <>
             {' '}
-            Turn them on in <Link to={NewRoutes.SettingsTopic('system')}>Settings → System</Link>.
+            Turn them on in <Link to={NewRoutes.SettingsTopic('audio')}>Settings → Audio</Link>.
           </>
         )}
       </p>

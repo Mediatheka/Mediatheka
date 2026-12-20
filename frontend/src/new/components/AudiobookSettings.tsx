@@ -16,6 +16,7 @@ import { useRowSave } from '../lib/settingsRow';
 import { Button } from '../ui/button';
 import { NativeSelect } from '../ui/native-select';
 import { Switch } from '../ui/switch';
+import { audioAnchors } from '../lib/settingsTopics';
 import { SettingsLoad, SettingsRow, TextField } from './SettingsRows';
 import { useConfirm } from './useConfirm';
 
@@ -52,12 +53,12 @@ export function AudiobookSettings() {
     <>
       <SettingsRow
         label="Audiobooks"
-        htmlFor="audiobooks"
+        htmlFor={audioAnchors.audiobooks}
         help="Download YouTube videos and playlists as audiobooks into /media/audiobooks, in a layout Audiobookshelf reads. Turning it off keeps every book."
         states={[row.state]}
       >
         <Switch
-          id="audiobooks"
+          id={audioAnchors.audiobooks}
           checked={enabled}
           disabled={row.state.phase === 'saving'}
           onCheckedChange={value =>
@@ -108,12 +109,12 @@ export function AudiobookshelfRows({
       {dialog}
       <SettingsRow
         label="Audiobookshelf URL"
-        htmlFor="abs-url"
+        htmlFor={audioAnchors.url}
         help="Optional. Tells Audiobookshelf about new and changed books. A new address needs the API key and library again."
         states={[urlRow.state]}
       >
         <TextField
-          id="abs-url"
+          id={audioAnchors.url}
           className="w-72"
           row={urlRow}
           placeholder="https://abs.example.com"
@@ -128,13 +129,13 @@ export function AudiobookshelfRows({
       </SettingsRow>
       <SettingsRow
         label="API Key"
-        htmlFor="abs-key"
+        htmlFor={audioAnchors.key}
         help="An Audiobookshelf administrator's API key. Stored encrypted and never shown again."
         detail={connection.api_key_set ? 'set' : 'not set'}
         states={[keyRow.state]}
       >
         <TextField
-          id="abs-key"
+          id={audioAnchors.key}
           type="password"
           className="w-72"
           row={keyRow}
@@ -173,12 +174,12 @@ export function AudiobookshelfRows({
       </SettingsRow>
       <SettingsRow
         label="Library"
-        htmlFor="abs-library"
+        htmlFor={audioAnchors.library}
         help="The Audiobookshelf library whose folder is this server's /media/audiobooks."
         states={[libraryRow.state]}
       >
         <NativeSelect
-          id="abs-library"
+          id={audioAnchors.library}
           className="w-72"
           value={connection.library_id ?? ''}
           disabled={libraryRow.state.phase === 'saving' || options.length === 0}

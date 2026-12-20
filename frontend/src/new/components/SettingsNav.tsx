@@ -1,17 +1,19 @@
 import { useEffect, useRef } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation, useMatch } from 'react-router-dom';
 import useCanManageApp from '../../functions/useCanManageApp';
-import { settingsTopics } from '../lib/settingsTopics';
+import { ignoredSettingsPath, settingsTopics } from '../lib/settingsTopics';
 import NewRoutes from '../routes';
 
 /** Second navigation row with the topics this account may open; one topic needs no row. */
 export default function SettingsNav() {
   const canManageApp = useCanManageApp();
+  const ignored = useMatch(ignoredSettingsPath);
   const topics = settingsTopics.filter(topic => canManageApp || !topic.manage);
   if (topics.length < 2) return null;
   return (
     <SectionNav
       label="Settings"
+      parent={ignored ? NewRoutes.SettingsTopic('filters') : undefined}
       links={topics.map(({ slug, label }) => ({ label, href: NewRoutes.SettingsTopic(slug) }))}
     />
   );

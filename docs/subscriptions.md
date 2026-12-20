@@ -87,7 +87,7 @@ titles. **Save Filter** applies the rule to future downloads. **Save Filter & Ap
 videos for confirmation. Confirming deletes their media and adds them to the ignore queue. The title list is paged and
 has its own search; the match count and Apply always cover every title of the channel, whatever the search shows.
 
-Settings → Filter holds the global title filter, with the same workbench over the titles of all channels, where the
+Settings → Filters → Title Filter holds the global title filter, with the same workbench over the titles of all channels, where the
 search also finds channel names. It applies to every channel in addition to the channel's own filter, with no
 per-channel exception: a queued video is ignored before download when either filter matches its title. Archived
 videos are only deleted through **Save Filter & Apply**.
@@ -152,14 +152,14 @@ un-ignore them by hand to let a playlist restore them.
 Administrators find a channel's ignored entries on its **Ignored Videos** tab, grouped by reason. Entries ignored by
 hand are listed one by one, each with **Add to Queue** and **Forget**. Global Filter, Channel Filter, Rolling Window
 and Members-Only show their count and what the reason means; their entries, with the same actions, sit in a closed
-list below. Settings → Ignored Videos shows the ignored entries of all channels the same way, every group closed at
+list below. Settings → Filters → Ignored Videos shows the ignored entries of all channels the same way, every group closed at
 first, including those of channels that are not indexed yet and so have no page. Both pages have a search: on a
 channel it reads that channel's titles, across channels also the channel names. The queue on the Activity page shows only what waits to download; ignoring a pending entry there moves it to its
 channel's list. Deleting a channel forgets its queue entries, pending and ignored.
 
 ## Podcast Detection
 
-Podcast Detection (Settings → Downloads → Subscriptions, off by default) uses YouTube's own label: the playlists a
+Podcast Detection (Settings → Audio → Podcasts, off by default) uses YouTube's own label: the playlists a
 creator lists on the channel's Podcasts tab. Each channel check, and one pass after you turn the setting on, reads
 that tab and its playlists, stores the result with the channel, and marks the channel's archived videos in them as
 podcasts; videos archived later get the mark when they are indexed. A channel without the tab marks nothing, and a

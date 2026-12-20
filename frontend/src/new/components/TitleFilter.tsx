@@ -333,7 +333,7 @@ export function TitleFilter({
             ) : (
               <>
                 Applies in addition to the{' '}
-                <Link className="underline" to={NewRoutes.SettingsTopic('filter')}>
+                <Link className="underline" to={NewRoutes.SettingsTopic('filters')}>
                   global title filter
                 </Link>
                 .{' '}

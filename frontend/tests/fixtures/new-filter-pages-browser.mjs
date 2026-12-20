@@ -154,15 +154,16 @@ try {
   await shot('channel-ignored');
 
   // All channels: Filter.
-  await page.goto(`${url}/settings/filter/`);
+  await page.goto(`${url}/settings/filters/`);
   const topics = page.getByRole('navigation', { name: 'Settings' });
   await topics.waitFor();
   assert.deepEqual(await topics.getByRole('link').allTextContents(), [
+    'General',
+    'Video',
+    'Audio',
+    'Sources',
+    'Filters',
     'System',
-    'Downloads',
-    'Filter',
-    'Ignored Videos',
-    'System Information',
   ]);
   await page.getByRole('heading', { name: 'Global Title Filter', exact: true }).waitFor();
   await text('No global title filter set.').waitFor();
@@ -220,8 +221,11 @@ try {
   assert.equal(await page.getByRole('button', { name: 'Save Filter & Apply' }).isDisabled(), true);
 
   // All channels: Ignored Videos.
-  await topics.getByRole('link', { name: 'Ignored Videos' }).click();
-  await page.waitForURL(`${url}/settings/ignored/`);
+  await page
+    .getByRole('navigation', { name: 'Filters' })
+    .getByRole('link', { name: 'Ignored Videos' })
+    .click();
+  await page.waitForURL(`${url}/settings/filters/ignored/`);
   await group('Global Filter').getByText('12', { exact: true }).waitFor();
   assert.deepEqual(await groups.locator('h3').allTextContents(), [
     'By Hand2',
@@ -257,8 +261,8 @@ try {
   const indexed = group('By Hand').getByRole('link', { name: channelName });
   assert.equal(await indexed.first().getAttribute('href'), `/channel/${channelId}`);
 
-  // The totals left Settings → Downloads.
-  await topics.getByRole('link', { name: 'Downloads' }).click();
+  // Sources has no ignored video totals.
+  await topics.getByRole('link', { name: 'Sources' }).click();
   await page.getByRole('heading', { name: 'Checks and Downloads' }).waitFor();
   assert.equal(await page.getByRole('heading', { name: 'Ignored Videos' }).count(), 0);
 
@@ -269,9 +273,9 @@ try {
     body: JSON.stringify({ account: 'ordinary' }),
   });
   assert.equal(state.ok, true);
-  for (const topic of ['filter', 'ignored']) {
+  for (const topic of ['filters', 'filters/ignored']) {
     await page.goto(`${url}/settings/${topic}/`);
-    await page.waitForURL(`${url}/settings/system/`);
+    await page.waitForURL(`${url}/settings/general/`);
   }
   await page.goto(`${url}/channel/${channelId}/ignored/`);
   await tabs.getByRole('link', { name: 'About' }).waitFor();

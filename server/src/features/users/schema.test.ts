@@ -12,9 +12,9 @@ import {
 
 // Answers of Django's UserMeConfigSerializer, recorded at v2026.12.07.1.
 type Outcome = { valid: Json } | { errors: Json } | { crash: string };
-type Answer = { answer: Json } | { crash: string };
+type Answer = { answer: Stored } | { crash: string };
 const fixture = recorded as unknown as {
-	defaults: Json;
+	defaults: Stored;
 	update: { input: Json; expect: Outcome }[];
 	form: { input: string; expect: Outcome }[];
 	represent: { stored: Stored; expect: Answer }[];
@@ -26,9 +26,11 @@ function check(actual: () => unknown, outcome: Outcome) {
 	else expect(actual()).toEqual({ errors: outcome.errors });
 }
 
+const playback = { autoplay: true, theater_mode: false, playback_speed: 1 };
+
 describe("per-user settings defaults", () => {
-	it("equal UserConfig._DEFAULT_USER_SETTINGS", () => {
-		expect(USER_CONFIG_DEFAULTS).toEqual(fixture.defaults);
+	it("extend UserConfig._DEFAULT_USER_SETTINGS with playback preferences", () => {
+		expect(USER_CONFIG_DEFAULTS).toEqual({ ...fixture.defaults, ...playback });
 	});
 });
 
@@ -53,7 +55,7 @@ describe("answers represent stored values like UserMeConfigSerializer(config).da
 		it(`answers ${JSON.stringify(stored)}`, () => {
 			const values = { ...USER_CONFIG_DEFAULTS, ...stored };
 			if ("crash" in answer) expect(() => representUserConfig(values)).toThrow(ServerError);
-			else expect(representUserConfig(values)).toEqual(answer.answer);
+			else expect(representUserConfig(values)).toEqual({ ...answer.answer, ...playback });
 		});
 	}
 

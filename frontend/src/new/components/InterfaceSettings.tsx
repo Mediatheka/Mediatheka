@@ -3,6 +3,12 @@ import useIsAdmin from '../../functions/useIsAdmin';
 import { useAppSettingsStore } from '../../stores/AppSettingsStore';
 import { useUserConfigStore } from '../../stores/UserConfigStore';
 import { SelectSetting, SettingsGroup, SwitchSetting, TextSetting } from './SettingsRows';
+import {
+  PLAYER_SPEED_MIN,
+  PLAYER_SPEED_MAX,
+  PLAYER_SPEED_STEP,
+  playerSpeedLabel,
+} from '../lib/player';
 import { saveApplicationSetting } from '../lib/settingsApplication';
 import { pageSizePayload, saveUserSettings } from '../lib/settingsUser';
 import type { Theme } from '../lib/theme';
@@ -85,6 +91,43 @@ export function InterfaceSettings() {
           onSave={async values => setUserConfig(await saveUserSettings(values))}
         />
       )}
+    </SettingsGroup>
+  );
+}
+
+const speedOptions = Array.from(
+  { length: Math.round((PLAYER_SPEED_MAX - PLAYER_SPEED_MIN) / PLAYER_SPEED_STEP) + 1 },
+  (_, index) => {
+    const speed = Number((PLAYER_SPEED_MIN + index * PLAYER_SPEED_STEP).toFixed(1));
+    return [String(speed), playerSpeedLabel(speed)] as const;
+  },
+);
+
+export function PlaybackSettings() {
+  const { userConfig, setUserConfig } = useUserConfigStore();
+  return (
+    <SettingsGroup title="Playback">
+      <SwitchSetting
+        id="autoplay"
+        label="Autoplay"
+        checked={userConfig.autoplay}
+        onSave={async autoplay => setUserConfig(await saveUserSettings({ autoplay }))}
+      />
+      <SwitchSetting
+        id="theater-mode"
+        label="Theater mode by default"
+        checked={userConfig.theater_mode}
+        onSave={async theater_mode => setUserConfig(await saveUserSettings({ theater_mode }))}
+      />
+      <SelectSetting
+        id="playback-speed"
+        label="Default playback speed"
+        value={String(userConfig.playback_speed)}
+        options={speedOptions}
+        onSave={async value =>
+          setUserConfig(await saveUserSettings({ playback_speed: Number(value) }))
+        }
+      />
     </SettingsGroup>
   );
 }

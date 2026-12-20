@@ -21,14 +21,13 @@ const compile = path =>
 const player = {};
 runInNewContext(compile('../src/new/lib/player.ts'), { exports: player, URL });
 
-test('same-video subtitle query changes seek without remounting media or resetting progress queue', async () => {
+function mountPlayer(options, getTimestamp) {
   const state = [],
     effects = [],
     cleanups = [],
     sponsorRequests = [];
   let cursor = 0,
-    pending = [],
-    query = new URLSearchParams('videoId=local-video&t=00:00:01.250');
+    pending = [];
   const media = {
     duration: 120,
     currentTime: 0,
@@ -39,6 +38,7 @@ test('same-video subtitle query changes seek without remounting media or resetti
     paused: true,
   };
   const jsx = (type, props, key) => {
+    if (type === 'video') media.props = props;
     if (props?.ref) props.ref.current = type === 'video' ? media : { scrollIntoView() {} };
     return { type, props, key };
   };
@@ -108,15 +108,65 @@ test('same-video subtitle query changes seek without remounting media or resetti
       return new Proxy({}, { get: () => () => null });
     },
   });
-  const props = { video: previewData().videos[0] };
+  const props = { video: previewData().videos[0], ...options };
   const shell = exports.default(props);
   const render = () => {
     cursor = 0;
     pending = [];
-    shell.type({ ...props, timestamp: query.get('t') });
+    shell.type({ ...props, timestamp: getTimestamp() });
     pending.forEach(fn => fn());
   };
   render();
+  return {
+    media,
+    state,
+    render,
+    cleanups,
+    sponsorRequests,
+    resolveSponsor,
+    exports,
+    props,
+    shell,
+    jsx,
+  };
+}
+
+for (const autoplay of [false, true]) {
+  test(`opening a video resumes with personal defaults and autoplay ${autoplay}`, async () => {
+    const { media, state, cleanups } = mountPlayer(
+      { autoplay, defaultTheater: true, defaultSpeed: 1.7 },
+      () => (autoplay ? null : '00:00:01.250'),
+    );
+    let attempts = 0;
+    media.play = async () => {
+      attempts++;
+      throw new Error('Blocked');
+    };
+    media.props.onLoadedMetadata({ currentTarget: media });
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(media.currentTime, autoplay ? 3 : 1.25);
+    assert.equal(media.playbackRate, 1.7);
+    assert.match(media.props.className, /85dvh/);
+    assert.equal(attempts, Number(autoplay));
+    assert.equal(state.includes('Playback couldn’t start. Try again.'), false);
+    cleanups.forEach(cleanup => cleanup?.());
+  });
+}
+
+test('same-video subtitle query changes seek without remounting media or resetting progress queue', async () => {
+  let query = new URLSearchParams('videoId=local-video&t=00:00:01.250');
+  const {
+    media,
+    state,
+    render,
+    cleanups,
+    sponsorRequests,
+    resolveSponsor,
+    exports,
+    props,
+    shell,
+    jsx,
+  } = mountPlayer({}, () => query.get('t'));
   const queueRef = state.find(value => value?.current && typeof value.current === 'function');
   const queue = queueRef?.current;
   const search = {};

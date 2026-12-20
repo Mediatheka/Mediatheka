@@ -16,7 +16,7 @@ const videoMetadata = require('../src/new/videoMetadata.ts');
 const routes = require('../src/new/routes.ts');
 
 // Exercise page rendering with loaded API state; effects/network stay outside this seam.
-function renderVideo(video, similar = []) {
+function renderVideo(video, similar = [], userConfig = previewData().user, query = '') {
   const exports = {};
   let state = 0;
   runInNewContext(source, {
@@ -39,9 +39,14 @@ function renderVideo(video, similar = []) {
         return {
           Link: ({ children }) => children,
           useParams: () => ({ videoId: video.youtube_id }),
-          useSearchParams: () => [new URLSearchParams()],
+          useSearchParams: () => [new URLSearchParams(query)],
           useNavigate: () => {},
         };
+      if (path.endsWith('/UserConfigStore'))
+        return { useUserConfigStore: select => select({ userConfig }) };
+      if (path === '../components/VideoPlayer')
+        return ({ autoplay, defaultTheater, defaultSpeed }) =>
+          `autoplay=${autoplay} theater=${defaultTheater} speed=${defaultSpeed}`;
       if (path === '../components/Collection')
         return {
           Collection: ({ children }) => children,
@@ -83,4 +88,11 @@ test('video page leaves the length to the player and lists similar videos', () =
   assert.doesNotMatch(html, /Duration/);
   assert.match(html, /Similar videos/);
   assert.doesNotMatch(renderVideo(current), /Similar videos/);
+});
+
+test('video page passes personal playback settings even for timestamp links', () => {
+  const video = previewData().videos[0];
+  assert.match(renderVideo(video), /autoplay=true theater=false speed=1/);
+  const settings = { autoplay: false, theater_mode: true, playback_speed: 1.7 };
+  assert.match(renderVideo(video, [], settings, 't=3'), /autoplay=false theater=true speed=1.7/);
 });

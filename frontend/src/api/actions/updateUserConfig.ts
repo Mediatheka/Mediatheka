@@ -6,6 +6,9 @@ type ColourVariants = 'dark.css' | 'light.css' | 'matrix.css' | 'midnight.css' |
 
 export type UserConfigType = {
   stylesheet: ColourVariants;
+  autoplay: boolean;
+  theater_mode: boolean;
+  playback_speed: number;
   paging: boolean;
   page_size: number;
   sort_by: SortByType;

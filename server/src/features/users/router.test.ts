@@ -135,6 +135,24 @@ describe("/api/user/me/", () => {
 		expect(await stored(ids.viewer)).toEqual(USER_CONFIG_DEFAULTS);
 	});
 
+	it.each([
+		["autoplay", true, false],
+		["theater_mode", false, true],
+		["playback_speed", 1, 1.7],
+		["playback_speed", 1, 0.3],
+		["playback_speed", 1, 1.1],
+	] as const)("persists %s only for the signed-in account", async (key, initial, changed) => {
+		expect((await post("viewer", JSON.stringify({ [key]: changed }))).status).toBe(200);
+		expect(await (await get("/api/user/me/", "viewer")).json()).toMatchObject({ [key]: changed });
+		expect(await (await get("/api/user/me/", "admin")).json()).toMatchObject({ [key]: initial });
+	});
+
+	it("rejects speeds outside the player slider choices", async () => {
+		for (const playback_speed of [0, 1.25, 4.1, true]) {
+			expect((await post("viewer", JSON.stringify({ playback_speed }))).status).toBe(400);
+		}
+	});
+
 	it("returns migrated settings unchanged and keeps keys it does not answer", async () => {
 		const migrated = {
 			...USER_CONFIG_DEFAULTS,

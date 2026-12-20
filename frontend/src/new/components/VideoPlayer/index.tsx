@@ -54,6 +54,8 @@ import {
 type VideoPlayerProps = {
   video: VideoResponseType;
   autoplay?: boolean;
+  defaultTheater?: boolean;
+  defaultSpeed?: number;
   onWatchStateChanged?: (status: boolean) => void;
   onVideoEnd?: () => void;
   seekToTimestamp?: number;
@@ -70,6 +72,8 @@ export default function VideoPlayer(props: VideoPlayerProps) {
 function Player({
   video,
   autoplay = false,
+  defaultTheater = false,
+  defaultSpeed = 1,
   onWatchStateChanged,
   onVideoEnd,
   seekToTimestamp,
@@ -82,13 +86,11 @@ function Player({
   const initialPosition = useRef(playerTimestamp(timestamp, playerPosition(video.player.position)));
   const previousTimestamp = useRef(timestamp);
   const callbacks = useRef({ onWatchStateChanged, onVideoEnd, watched: video.player.watched });
-  const [speed, setSpeed] = useState(() => {
-    return playerSpeed(localStorage.getItem('playerSpeed') ?? 1);
-  });
+  const [speed, setSpeed] = useState(() => playerSpeed(defaultSpeed));
   const speedRef = useRef(speed);
   // The speed n returns to after switching to normal speed.
   const dialedSpeed = useRef(speed === 1 ? 1 : speed);
-  const [theater, setTheater] = useState(false);
+  const [theater, setTheater] = useState(defaultTheater);
   const [help, setHelp] = useState(false);
   const [failure, setFailure] = useState('');
   const [notice, setNotice] = useState('');
@@ -269,7 +271,6 @@ function Player({
       if (rate !== 1) dialedSpeed.current = rate;
       if (rate === speedRef.current) return;
       speedRef.current = rate;
-      localStorage.setItem('playerSpeed', String(rate));
       setSpeed(rate);
     }, 500);
     return () => window.clearInterval(timer);
@@ -644,7 +645,8 @@ function Player({
               setDuration(element.duration);
               setVolume(element.volume);
               setMuted(element.muted);
-              if (autoplay) void play();
+              // A browser may require a gesture. Leave manual playback available.
+              if (autoplay) void element.play().catch(() => {});
             }}
             onClick={volumeOpen || speedOpen ? () => setAdjustment(null) : togglePlay}
             onDoubleClick={() => void fullscreen()}
@@ -659,7 +661,6 @@ function Player({
                 dialedSpeed.current = event.currentTarget.playbackRate;
               speedRef.current = event.currentTarget.playbackRate;
               setSpeed(event.currentTarget.playbackRate);
-              localStorage.setItem('playerSpeed', String(event.currentTarget.playbackRate));
             }}
             onTimeUpdate={event => {
               const element = event.currentTarget;

@@ -1,3 +1,5 @@
+import { useMatch } from 'react-router-dom';
+import Routes from '../routes';
 import { CalendarClock } from 'lucide-react';
 import { Badge } from '../ui/badge';
 import { episodeLabel, sourceOf, variantBadge } from '../lib/sources';
@@ -29,9 +31,22 @@ export function SourceBadges({ item }: { item: Item }) {
 }
 
 /** Until when the source offers an item that is not archived yet; marked when that is within a week. */
-function ExpiryNotice({ item, now }: { item: { available_until?: number | null }; now?: number }) {
+function ExpiryNotice({
+  item,
+  now,
+  details,
+}: {
+  item: Item & { available_until?: number | null };
+  now?: number;
+  details: boolean;
+}) {
+  const videos = useMatch(Routes.Videos);
   const expiry = expiryOf(item, now);
-  if (!expiry) return null;
+  if (!expiry || (videos && !expiry.soon)) return null;
+  const text =
+    details && !expiry.soon
+      ? `Available on ${sourceOf(item).label} until ${expiry.date}`
+      : expiry.text;
   return (
     // A notice can run long (date, time and hours left): it wraps within the width it gets instead of keeping one
     // line, so that it never clips in a narrow card nor pushes a title aside.
@@ -41,7 +56,7 @@ function ExpiryNotice({ item, now }: { item: { available_until?: number | null }
       className="max-w-full shrink justify-start rounded-md text-left whitespace-normal"
     >
       <CalendarClock aria-hidden="true" />
-      <time dateTime={expiry.dateTime}>{expiry.text}</time>
+      <time dateTime={expiry.dateTime}>{text}</time>
     </Badge>
   );
 }
@@ -62,7 +77,7 @@ export function Availability({
 }) {
   if (!item.source && !everySource) return null;
   if (item.active === false) return <span data-availability="gone">{sourceOf(item).gone}</span>;
-  return <ExpiryNotice item={item} now={now} />;
+  return <ExpiryNotice item={item} now={now} details={everySource} />;
 }
 
 /**

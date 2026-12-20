@@ -870,3 +870,26 @@ test('an expiry notice wraps onto its own line instead of squeezing or clipping 
     }
   });
 });
+
+test('Videos hides later dates while details name the source', async () => {
+  await withServer(async load => {
+    const { Availability } = await load('/src/new/components/SourceBadges.tsx');
+    const render = (item, path, everySource = false) =>
+      renderToStaticMarkup(
+        createElement(
+          MemoryRouter,
+          { initialEntries: [path] },
+          createElement(Availability, { item, everySource }),
+        ),
+      );
+    const later = ardEpisode(Date.now(), 30);
+    assert.equal(render(later, '/videos/'), '');
+    assert.match(render(ardEpisode(Date.now(), 1), '/videos'), /data-expiry="soon"/);
+    assert.match(render(ardFilm({ active: false }), '/videos/'), /No longer/);
+    assert.match(render(later, '/channel/id/'), /Available until/);
+    assert.match(
+      render(later, '/video/id', true),
+      /Available on ARD Mediathek until \d{4}-\d{2}-\d{2}/,
+    );
+  });
+});

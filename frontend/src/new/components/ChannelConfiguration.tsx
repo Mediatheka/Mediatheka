@@ -219,7 +219,7 @@ export function ChannelConfiguration({
                   <span>{keepUnit}</span>
                 </div>
               </fieldset>
-              <div className="flex flex-wrap items-center gap-3 px-4 pb-3">
+              <div className="flex flex-wrap items-center gap-3 px-4 py-3">
                 <Button
                   variant="default"
                   disabled={pending || !changed}

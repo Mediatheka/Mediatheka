@@ -18,7 +18,7 @@ import useIsAdmin from '../../functions/useIsAdmin';
 import { ApiTokenSetting } from '../components/ApiTokenSetting';
 import { LibrarySettings } from '../components/LibrarySettings';
 import { OriginSettings } from '../components/OriginSettings';
-import { InterfaceSettings } from '../components/InterfaceSettings';
+import { InterfaceSettings, PlaybackSettings } from '../components/InterfaceSettings';
 import { RestoreGuide, SettingsBackups } from '../components/SettingsBackups';
 import { TaskScheduleRow } from '../components/ScheduleRow';
 import {
@@ -223,6 +223,7 @@ function ManagedSystem() {
       right={
         <>
           <InterfaceSettings />
+          <PlaybackSettings />
           {admin && <Application />}
           {admin && <Backups schedules={schedules} />}
         </>
@@ -234,8 +235,9 @@ function ManagedSystem() {
 export default function SettingsSystem() {
   if (useCanManageApp()) return <ManagedSystem />;
   return (
-    <div className="max-w-2xl">
+    <div className="max-w-2xl space-y-5">
       <InterfaceSettings />
+      <PlaybackSettings />
     </div>
   );
 }

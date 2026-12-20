@@ -8,6 +8,7 @@ import loadVideoNav, { type VideoNavResponseType } from '../../api/loader/loadVi
 import loadSimilarVideosById from '../../api/loader/loadSimilarVideosById';
 import getApiUrl from '../../configuration/getApiUrl';
 import type { ApiResponseType } from '../../functions/APIClient';
+import { useUserConfigStore } from '../../stores/UserConfigStore';
 import Routes from '../routes';
 import VideoPlayer from '../components/VideoPlayer';
 import VideoDetails from '../components/VideoDetails';
@@ -24,9 +25,8 @@ function dataOrThrow<T>(response: ApiResponseType<T>): T | undefined {
 export default function Video() {
   const { videoId } = useParams<{ videoId: string }>();
   const navigate = useNavigate();
-  // A link with a start time (a subtitle excerpt) means: play from there.
+  const { autoplay, theater_mode, playback_speed } = useUserConfigStore(state => state.userConfig);
   const [query] = useSearchParams();
-  const startAt = query.has('t');
   const [video, setVideo] = useState<VideoResponseType>();
   const [nav, setNav] = useState<VideoNavResponseType[]>([]);
   const [similar, setSimilar] = useState<VideoResponseType[]>([]);
@@ -100,7 +100,9 @@ export default function Video() {
             video={current}
             seekToTimestamp={seek}
             setSeekToTimestamp={setSeek}
-            autoplay={Boolean(autoplayPlaylist) || startAt}
+            autoplay={autoplay || Boolean(autoplayPlaylist)}
+            defaultTheater={theater_mode}
+            defaultSpeed={playback_speed}
             timestamp={query.get('t')}
             onCastPause={refresh}
             onWatchStateChanged={refresh}

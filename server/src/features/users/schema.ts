@@ -21,6 +21,9 @@ const VIEW_STYLES = ["grid", "list", "table"] as const;
 export type UserConfig = {
 	stylesheet: (typeof STYLESHEETS)[number];
 	paging: boolean;
+	autoplay: boolean;
+	theater_mode: boolean;
+	playback_speed: number;
 	page_size: number;
 	sort_by: (typeof SORT_BY)[number];
 	sort_order: (typeof SORT_ORDER)[number];
@@ -43,6 +46,9 @@ export type UserConfig = {
 export const USER_CONFIG_DEFAULTS: UserConfig = {
 	stylesheet: "dark.css",
 	paging: false,
+	autoplay: true,
+	theater_mode: false,
+	playback_speed: 1,
 	page_size: 100,
 	sort_by: "published",
 	sort_order: "desc",
@@ -65,6 +71,23 @@ export const USER_CONFIG_DEFAULTS: UserConfig = {
 const FIELDS: { [K in keyof UserConfig]: Field<UserConfig[K]> } = {
 	stylesheet: choiceField(STYLESHEETS, { allowNull: false }),
 	paging: booleanField(),
+	autoplay: booleanField(),
+	theater_mode: booleanField(),
+	playback_speed: {
+		allowNull: false,
+		parse(value) {
+			if (
+				typeof value !== "number" ||
+				value < 0.1 ||
+				value > 4 ||
+				Math.abs(value * 10 - Math.round(value * 10)) > 1e-9
+			) {
+				throw new FieldError("Choose a playback speed from 0.1 to 4 in steps of 0.1.");
+			}
+			return value;
+		},
+		represent: (value) => value,
+	},
 	page_size: integerField({ allowNull: false, min: 1, max: 1000 }),
 	sort_by: choiceField(SORT_BY, { allowNull: false }),
 	sort_order: choiceField(SORT_ORDER, { allowNull: false }),

@@ -16,6 +16,16 @@
 			"decision": "removal of the Django admin interface"
 		},
 		{
+			"match": "* /api/user/me/",
+			"ignore": [
+				"/json/autoplay",
+				"/json/theater_mode",
+				"/json/playback_speed"
+			],
+			"reason": "personal settings now include the account's video playback defaults",
+			"decision": "per-account autoplay, theater mode and playback speed"
+		},
+		{
 			"match": "GET /api/user/account/",
 			"ignore": [
 				"/json/user_permissions"

@@ -4,16 +4,18 @@ import type { Database, Executor } from "../../shared/db/client.ts";
 import type { JobContext } from "../../shared/jobs/index.ts";
 import { deleteMessage, getText, setText } from "../../shared/runtime/messages.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { STORED_ID } from "../../shared/sources/ids.ts";
+import { catalogOf, sourceOfId, youtube } from "../../shared/sources/index.ts";
 import type { YtDlp, YtDlpFailure } from "../../shared/ytdlp/index.ts";
 import { type ChannelArt, lookupChannel, saveChannel, storedChannel } from "../channels/index-channel.ts";
-import { lastChannelVideos } from "../channels/remote.ts";
+import { ChannelListingError, lastChannelVideos } from "../channels/remote.ts";
 import { type PlaylistArt, refreshPlaylist } from "../playlists/index.ts";
 import { getSettings } from "../settings/index.ts";
 import { randSleep } from "../subscriptions/scan.ts";
 import { isConfirmedGone } from "./gone.ts";
 
 // django:appsettings/src/reindex.py ReindexPopulate, ReindexManual, Reindex, ChannelFullScan and ReindexProgress:
-// channels and playlists queue in runtime_queue_entry and are refreshed one by one from YouTube. Videos are never
+// channels and playlists queue in runtime_queue_entry and are refreshed one by one from their source. Videos are never
 // refreshed; their availability is check_video_availability's (availability.ts).
 
 export const REINDEX_KINDS = ["channel", "playlist"] as const;
@@ -99,7 +101,14 @@ async function fullScan(deps: RefreshDeps, channelId: string): Promise<void> {
 		.array(localVideo)
 		.parse(await deps.database.rows(sql`SELECT id, video_type FROM video WHERE channel_id = ${channelId}`));
 	const sizes = (await getSettings(deps.database)).subscriptions;
-	const remote = await lastChannelVideos(deps.ytdlp, channelId, { limit: null, sizes });
+	let remote: Awaited<ReturnType<typeof lastChannelVideos>>;
+	try {
+		remote = await lastChannelVideos(deps.ytdlp, channelId, { limit: null, sizes, strict: !!catalogOf(channelId) });
+	} catch (error) {
+		if (!(error instanceof ChannelListingError)) throw error;
+		console.warn(`[reindex] channel_id=${channelId} listing failed: reason=${error.reason}`);
+		return;
+	}
 	const toUpdate: { id: string; type: string }[] = [];
 	for (const video of local) {
 		const match = remote.find((entry) => entry.id === video.id);
@@ -127,7 +136,7 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 	/** _failed_lookup: only YouTube's word deactivates; otherwise last_refresh moves so the queue keeps going. */
 	async function failedLookup(kind: ReindexKind, itemId: string, failure: YtDlpFailure | null): Promise<void> {
 		const table = TABLES[kind];
-		if (isConfirmedGone(itemId, failure?.message)) {
+		if (sourceOfId(itemId) === youtube && isConfirmedGone(itemId, failure?.message)) {
 			console.log(`${itemId}: deactivate document`);
 			await deps.database.rows(sql`UPDATE ${table} SET active = false WHERE id = ${itemId}`);
 			return;
@@ -137,7 +146,7 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 
 	/**
 	 * _reindex_single_channel: new metadata and art, the stored subscription and overrides kept, then a full scan.
-	 * A subscribed channel's playlists are indexed after it, as Django did for channels with index_playlists on.
+	 * A subscribed YouTube channel's playlists are indexed after it, as Django did for channels with index_playlists on.
 	 */
 	async function refreshChannel(channelId: string): Promise<void> {
 		const saved = await storedChannel(deps.database, channelId);
@@ -147,6 +156,9 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 			channelId,
 		);
 		if (!found.ok) {
+			if (catalogOf(channelId)) {
+				console.warn(`[reindex] channel_id=${channelId} lookup failed: reason=${found.failure.reason}`);
+			}
 			await failedLookup("channel", channelId, found.failure);
 			return;
 		}
@@ -164,10 +176,11 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 		await saveChannel(deps.database, data);
 		// sync_to_videos re-saves each video's channel relation, which changes nothing in PostgreSQL.
 		await fullScan(deps, channelId);
+		processed.channels += 1;
+		if (sourceOfId(channelId) !== youtube) return;
 		// Read now, not before the lookup: an unsubscribe during the scan stops the indexing too.
 		const [current] = await deps.database.rows(sql`SELECT subscribed FROM channel WHERE id = ${channelId}`);
 		if (current?.subscribed === true) await deps.indexPlaylists?.(channelId);
-		processed.channels += 1;
 	}
 
 	/** _reindex_single_playlist: update_playlist of a regular playlist; custom playlists are not on YouTube. */
@@ -197,14 +210,40 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 		processed.playlists += 1;
 	}
 
-	async function refreshKind(kind: ReindexKind): Promise<void> {
+	async function refreshKind(kind: ReindexKind, sessionValid: boolean | undefined): Promise<boolean | undefined> {
 		const queue = runtimeQueue(deps.database, REINDEX_QUEUES[kind]);
 		const activeKey = `${queue.name}:active`;
 		for (;;) {
 			const total = await queue.maxPosition();
-			const next = await queue.getNext();
+			if (sessionValid === false && kind === "playlist") break;
+			const next = await queue.getNext(
+				sessionValid === false
+					? sql`SELECT q.value FROM runtime_queue_entry q LEFT JOIN channel c ON c.id = q.value
+					WHERE q.queue = ${queue.name} AND c.source IS DISTINCT FROM ${youtube.name}`
+					: undefined,
+			);
 			if (!next?.position || !total) break;
 			const { value: itemId, position: idx } = next;
+			const source = sourceOfId(itemId);
+			if (kind === "channel") {
+				const [row] = await deps.database.rows(sql`SELECT source FROM channel WHERE id = ${itemId}`);
+				const validId = STORED_ID.test(itemId);
+				if (!row || !source || source.name !== row.source || !validId) {
+					const reason = !row ? "missing channel" : !validId ? "invalid ID" : "unregistered source";
+					console.warn(`[reindex] channel_id=${validId ? itemId : "invalid"} skipped: ${reason}`);
+					await queue.ack(itemId);
+					continue;
+				}
+			}
+			// Cookie validation itself calls yt-dlp. Leave YouTube work queued if its session fails.
+			if (kind === "playlist" || source === youtube) {
+				sessionValid ??= await deps.cookieValid();
+				if (!sessionValid) {
+					console.log("[reindex] cookie invalid, leaving YouTube items queued");
+					await queue.release(itemId);
+					continue;
+				}
+			}
 			await task?.progress([`Refreshing ${kind}s ${idx}/${total}`], { progress: idx / total });
 			await queue.keepalive(itemId, async () => {
 				await setText(deps.database, activeKey, itemId, ACTIVE_SECONDS);
@@ -215,6 +254,7 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 			await deleteMessage(deps.database, activeKey);
 			await randSleep(deps, await getSettings(deps.database));
 		}
+		return sessionValid;
 	}
 
 	return {
@@ -223,15 +263,11 @@ export function createReindex(deps: RefreshDeps, task?: JobContext) {
 		refreshChannel,
 		refreshPlaylist: refreshOnePlaylist,
 
-		/** reindex_all: works both queues, unless cookie import is on and the session is invalid. */
+		/** A YouTube session check applies only to YouTube work, once per run. */
 		async reindexAll(): Promise<void> {
-			if (!(await deps.cookieValid())) {
-				console.log("[reindex] cookie invalid, exiting...");
-				return;
-			}
+			let sessionValid: boolean | undefined;
 			for (const kind of REINDEX_KINDS) {
-				if (!(await runtimeQueue(deps.database, REINDEX_QUEUES[kind]).length())) continue;
-				await refreshKind(kind);
+				sessionValid = await refreshKind(kind, sessionValid);
 			}
 		},
 

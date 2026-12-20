@@ -1,8 +1,9 @@
 import { eq, sql } from "drizzle-orm";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createMigratedPgliteDatabase, type PgliteDatabase } from "../../shared/db/pglite.ts";
 import { channel, playlist, playlistEntry, video } from "../../shared/db/schema/index.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { ard, CatalogError, zdf } from "../../shared/sources/index.ts";
 import { createStorage } from "../../shared/storage/index.ts";
 import { recordedYtDlp } from "../downloads/testing.ts";
 import { applyStartupDefaults } from "../settings/index.ts";
@@ -47,12 +48,12 @@ function refreshDeps(ytdlp: RefreshDeps["ytdlp"], overrides: Partial<RefreshDeps
 	};
 }
 
-function checkReindex(ytdlp: RefreshDeps["ytdlp"]) {
+function checkReindex(ytdlp: RefreshDeps["ytdlp"], cookieValid = async () => true) {
 	const job = maintenanceJobs({
 		database,
 		storage: createStorage({ mediaDir: "/nonexistent", cacheDir: "/nonexistent" }),
 		ytdlp,
-		cookieValid: async () => true,
+		cookieValid,
 		thumbs: {
 			download: async () => {},
 			channelArt: async (channelId, urls) => {
@@ -102,10 +103,72 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	vi.restoreAllMocks();
 	await database.close();
 });
 
 describe("check_reindex", () => {
+	it.each([ard, zdf])("refreshes a subscribed $name show through its catalog alone", async (source) => {
+		const id = `${source.name}.show-100`;
+		const episode = `${source.name}.episode-100`;
+		const overrides = { subscriptions_variants: ["standard"] };
+		await database.db.update(channel).set({ active: false }).where(eq(channel.id, CH));
+		await addChannel(database, id);
+		await database.db
+			.update(channel)
+			.set({ source: source.name, kind: "series", subscribed: true, overrides })
+			.where(eq(channel.id, id));
+		await addVideo(database, episode, { channelId: id });
+		await database.db.update(video).set({ source: source.name }).where(eq(video.id, episode));
+		const before = await database.db.select().from(video).where(eq(video.id, episode));
+		const show = {
+			channel_id: id,
+			channel_name: "New title",
+			kind: "series" as const,
+			channel_thumb_url: "https://example.com/show.jpg",
+		};
+		const lookup = vi.spyOn(source.catalog, "channel").mockResolvedValue(show);
+		const listing = vi
+			.spyOn(source.catalog, "listing")
+			.mockResolvedValue({ channel: show, videos: [{ id: episode, info: {}, metadata: {}, channel: show }] });
+		const ytdlp = recordedYtDlp({});
+		const cookieValid = vi.fn(async () => true);
+		const job = checkReindex(ytdlp, cookieValid);
+		const { context } = taskContext("check_reindex");
+		expect(await job.run({ scheduled: true }, context)).toBe("refreshed 1 channels");
+		expect(lookup).toHaveBeenCalledWith(id);
+		expect(listing).toHaveBeenCalledWith(id, { limit: null, variants: null });
+		expect(art).toEqual([{ channelId: id, urls: { thumb: show.channel_thumb_url } }]);
+		const read = async () => (await database.db.select().from(channel).where(eq(channel.id, id)))[0];
+		const saved = await read();
+		expect(saved).toMatchObject({
+			name: show.channel_name,
+			active: true,
+			subscribed: true,
+			overrides,
+			kind: "series",
+		});
+		expect(saved?.lastRefresh).toBeGreaterThan(0);
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		listing.mockRejectedValueOnce(new CatalogError("https://example.com/?token=private", "network"));
+		expect(await job.run({ data: { channel: [id] } }, context)).toBe("refreshed 1 channels");
+		expect(warn.mock.calls).toEqual([[`[reindex] channel_id=${id} listing failed: reason=network`]]);
+		warn.mockClear();
+		await database.db.update(channel).set({ lastRefresh: 1 }).where(eq(channel.id, id));
+		lookup.mockRejectedValue(
+			new CatalogError(`ERROR: [youtube:tab] ${id}: This channel does not exist`, "unavailable"),
+		);
+		expect(await job.run({ data: { channel: [id] } }, context)).toBe("");
+		expect(warn.mock.calls).toEqual([[`[reindex] channel_id=${id} lookup failed: reason=unavailable`]]);
+		const failed = await read();
+		expect(failed).toEqual({ ...saved, lastRefresh: expect.any(Number) });
+		expect(failed?.lastRefresh).toBeGreaterThan(1);
+		expect(await database.db.select().from(video).where(eq(video.id, episode))).toEqual(before);
+		expect(indexed).toEqual([]);
+		expect(cookieValid).not.toHaveBeenCalled();
+		expect(ytdlp.calls).toEqual([]);
+	});
+
 	it("refreshes only channels and playlists for manual and legacy jobs", async () => {
 		const ytdlp = recordedYtDlp({
 			[CHANNEL_URL]: { error: `ERROR: [youtube:tab] ${CH}: HTTP Error 429: Too Many Requests` },
@@ -195,6 +258,32 @@ describe("check_reindex", () => {
 		expect(message).toBe("");
 		expect(ytdlp.calls).toEqual([]);
 		expect((await playlistRow()).name).toBe("Mine");
+	});
+
+	it("still refreshes catalog shows behind a YouTube channel with an invalid session", async () => {
+		const warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		await addChannel(database, "unknown.show");
+		await database.db.update(channel).set({ source: "unknown" }).where(eq(channel.id, "unknown.show"));
+		const id = "zdf.show-100";
+		await addChannel(database, id);
+		await database.db.update(channel).set({ source: zdf.name, kind: "series" }).where(eq(channel.id, id));
+		vi.spyOn(zdf.catalog, "channel").mockResolvedValue({ channel_id: id, channel_name: "Show", kind: "series" });
+		vi.spyOn(zdf.catalog, "listing").mockResolvedValue({ channel: null, videos: [] });
+		const ytdlp = recordedYtDlp({});
+		const cookieValid = vi.fn(async () => false);
+		const { context } = taskContext("check_reindex");
+		const job = checkReindex(ytdlp, cookieValid);
+		expect(await job.run({ data: { channel: [CH, "missing", "unknown.show", id], playlist: [PL] } }, context)).toBe(
+			"refreshed 1 channels",
+		);
+		expect(warn.mock.calls).toEqual([
+			["[reindex] channel_id=missing skipped: missing channel"],
+			["[reindex] channel_id=unknown.show skipped: unregistered source"],
+		]);
+		expect(cookieValid).toHaveBeenCalledTimes(1);
+		expect(await runtimeQueue(database, REINDEX_QUEUES.channel).getAll()).toEqual([CH]);
+		expect(await runtimeQueue(database, REINDEX_QUEUES.playlist).getAll()).toEqual([PL]);
+		expect(ytdlp.calls).toEqual([]);
 	});
 
 	it("does not refresh while cookie import is on and the session is invalid", async () => {

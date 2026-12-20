@@ -121,6 +121,16 @@ type Call = Readonly<{
 }>;
 type Outcome = Readonly<{ result: DriverResult; settings: DownloadSettings | null; jarText: string | null }>;
 
+/** Log only IDs from the channel and playlist URLs we build, never arbitrary URLs or driver text. */
+function metadataItem(url: string): string {
+	const channel = /^https:\/\/www\.youtube\.com\/channel\/(UC[\w-]{22})(?:\/(?:videos|shorts|streams|podcasts))?$/.exec(
+		url,
+	);
+	if (channel) return ` channel_id=${channel[1]}`;
+	const playlist = /^https:\/\/www\.youtube\.com\/playlist\?list=([\w-]{1,128})$/.exec(url);
+	return playlist ? ` playlist_id=${playlist[1]}` : "";
+}
+
 export type YtDlp = ReturnType<typeof createYtDlp>;
 
 /** The only caller of yt-dlp. Every request runs yt-dlp in its own Python process. */
@@ -206,7 +216,8 @@ export function createYtDlp(config: YtDlpConfig) {
 			return { ok: false, failure: { kind: "other", reason: "no_tab", message: podcasts ? NO_PODCASTS_TAB : "" } };
 		}
 		const stage = context.download ? "download" : result.error_type === "extractor" ? "extraction" : "metadata fetch";
-		log.warn(`yt-dlp ${stage} failed: reason=${diagnosticReason(message)}`);
+		const item = stage === "metadata fetch" ? metadataItem(url) : "";
+		log.warn(`yt-dlp ${stage} failed: reason=${diagnosticReason(message)}${item}`);
 		await checkSessionFailure(message, context);
 		if (result.error_type === "download") {
 			if (message.includes("Temporary failure in name resolution")) throw new YtDlpAbortError("network");

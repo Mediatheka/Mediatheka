@@ -68,6 +68,17 @@ describe("recorded yt-dlp output", () => {
 		expect(logLines).toContain("yt-dlp metadata fetch failed: reason=unavailable");
 	});
 
+	it("identifies failed channel and playlist metadata requests without logging arbitrary URL data", async () => {
+		const { ytdlp, driver, logLines } = replayedYtDlp();
+		for (const url of [CHANNEL_URL, "https://www.youtube.com/playlist?list=LL", `${CHANNEL_URL}?token=private`]) {
+			driver.answer([fails("unknown failure")]);
+			await ytdlp.listEntries(url);
+		}
+		expect(logLines).toContain("yt-dlp metadata fetch failed: reason=unknown channel_id=UC4QobU6STFB0P71PMvOGN5A");
+		expect(logLines).toContain("yt-dlp metadata fetch failed: reason=unknown playlist_id=LL");
+		expect(logLines.join("\n")).not.toContain("private");
+	});
+
 	it("reports a missing podcasts tab without logging a failure", async () => {
 		const { ytdlp, driver, logLines } = replayedYtDlp();
 		driver.answer(fixture("no-podcasts-tab.jsonl"));

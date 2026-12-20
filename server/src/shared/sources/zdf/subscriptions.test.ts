@@ -9,6 +9,7 @@ import { insertAccount } from "../../../features/auth/accounts.ts";
 import { type ChannelIndexDeps, indexDescribedChannel } from "../../../features/channels/index-channel.ts";
 import { createPendingList, type PendingDeps } from "../../../features/downloads/pending.ts";
 import { checkAvailability, OUTAGE_FAILURES } from "../../../features/maintenance/availability.ts";
+import { createReindex } from "../../../features/maintenance/refresh.ts";
 import { applyStartupDefaults, createSettingsService } from "../../../features/settings/index.ts";
 import { type DueDeps, EXPIRY_LEAD_SECONDS, findDue } from "../../../features/subscriptions/due.ts";
 import { applyRetention, previewRetention } from "../../../features/subscriptions/retention.ts";
@@ -220,10 +221,10 @@ function dueDeps(): DueDeps {
 /** A subscribed ZDF show, due now, as subscribing stores it. */
 async function subscribe(id: string, fields: { overrides?: Record<string, unknown>; policy?: string } = {}) {
 	await database.rows(sql`
-		INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
+		INSERT INTO channel (id, source, kind, name, description, active, subscribed, last_refresh, overrides, metadata,
 			subscription_schedule, check_generation, check_policy, next_subscription_check)
-		VALUES (${id}, 'zdf', ${id}, '', true, true, 0, ${JSON.stringify(fields.overrides ?? {})}::jsonb,
-			'{"channel_tabs": ["videos"], "channel_kind": "show"}'::jsonb, '{}', 0, ${fields.policy ?? "auto"},
+		VALUES (${id}, 'zdf', 'series', ${id}, '', true, true, 0, ${JSON.stringify(fields.overrides ?? {})}::jsonb,
+			'{"channel_tabs": ["videos"]}'::jsonb, '{}', 0, ${fields.policy ?? "auto"},
 			${clock.toISOString()}::timestamptz)
 	`);
 }
@@ -274,6 +275,34 @@ const check = (cursor: ListingCursor | null, pages = CHECK_PAGES): ListingCheck 
 });
 
 describe("scheduled checks of ZDF shows", () => {
+	it("keeps the subscribed show and matches its archived episode during a metadata refresh", async () => {
+		const overrides = { rolling_window_size: 5 };
+		await subscribe(HEUTE, { overrides });
+		const id = z(HEUTE_EPISODES[0] as Listed);
+		await archive(id);
+		const episode = () => database.rows(sql`SELECT * FROM video WHERE id = ${id}`);
+		const before = await episode();
+		expect(before).toHaveLength(1);
+		await database.rows(sql`UPDATE video SET video_type = 'shorts' WHERE id = ${id}`);
+		vi.stubGlobal("fetch", fetch);
+		const reindex = createReindex({
+			database,
+			ytdlp: noYtDlp,
+			cookieValid: async () => true,
+			channelArt: async () => {},
+			playlistArt: async () => {},
+			indexChannel: async () => {},
+		});
+		await reindex.refreshChannel(HEUTE);
+		expect(fetch.calls).toContain(collectionKey("heute-show-104"));
+		expect(fetch.calls).toContain('Season {"canonical":"heute-show-104","seasonIndex":0,"first":100}');
+		expect(
+			await database.rows(sql`SELECT name, kind, subscribed, overrides, metadata -> 'channel_tabs' AS tabs
+			FROM channel WHERE id = ${HEUTE}`),
+		).toEqual([{ name: "heute-show", kind: "series", subscribed: true, overrides, tabs: ["videos"] }]);
+		expect(await episode()).toEqual(before);
+	});
+
 	it("queues a new episode once, reads only its answer and a second check queues nothing", async () => {
 		await subscribe(HEUTE, { overrides: { rolling_window_size: 5 } });
 		fetch = recorded(beforeNewest());

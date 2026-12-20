@@ -195,10 +195,10 @@ function dueDeps(): DueDeps {
 /** A subscribed ARD show, due now, as subscribing stores it. */
 async function subscribe(id: string, fields: { overrides?: Record<string, unknown>; policy?: string } = {}) {
 	await database.rows(sql`
-		INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
+		INSERT INTO channel (id, source, kind, name, description, active, subscribed, last_refresh, overrides, metadata,
 			subscription_schedule, check_generation, check_policy, next_subscription_check)
-		VALUES (${id}, 'ard', ${id}, '', true, true, 0, ${JSON.stringify(fields.overrides ?? {})}::jsonb,
-			'{"channel_tabs": ["videos"], "channel_kind": "show"}'::jsonb, '{}', 0, ${fields.policy ?? "auto"},
+		VALUES (${id}, 'ard', 'series', ${id}, '', true, true, 0, ${JSON.stringify(fields.overrides ?? {})}::jsonb,
+			'{"channel_tabs": ["videos"]}'::jsonb, '{}', 0, ${fields.policy ?? "auto"},
 			${clock.toISOString()}::timestamptz)
 	`);
 }

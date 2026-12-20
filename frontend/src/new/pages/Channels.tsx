@@ -25,6 +25,7 @@ import CollectionFooter from '../components/CollectionFooter';
 import { usePagedList } from '../lib/usePagedList';
 import type { ChannelType } from '../../pages/Channels';
 import { errorMessage } from '../videoMetadata';
+import { linkExamples, linkHelp } from '../lib/sources';
 
 type ChannelRecord = ChannelType;
 const assertResponse = (r: { status: number; error?: { error: string } }) => {
@@ -43,6 +44,7 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
   const collection = useCollection(channelSorts, {
     kind: 'channels',
     viewKey: 'view_style_channel',
+    sources: true,
   });
   const sorting = collection.state;
   const list = usePagedList<ChannelRecord>({
@@ -50,7 +52,7 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
     revision: String(count),
     failure: 'Could not load channels',
     load: async page => {
-      if (sorting.subscribed === 'none') return { items: [] };
+      if (sorting.subscribed === 'none' || sorting.source === 'none') return { items: [] };
       const r = await loadChannelList(
         page,
         sorting.subscribed,
@@ -135,9 +137,9 @@ export default function Channels({ preview }: { preview?: { limit: number } } = 
               trigger="Add channels"
               icon={BellPlus}
               title="Add channels"
-              description="One channel ID, channel URL or video URL per line."
+              description={linkHelp.channels}
               label="Channel IDs, URLs, or video URLs"
-              placeholder="https://www.youtube.com/@channel"
+              placeholder={linkExamples.channel.join('\n')}
               submit="Subscribe"
               pendingSubmit="Subscribing…"
               failure="Could not subscribe"

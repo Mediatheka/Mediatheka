@@ -22,7 +22,7 @@ import { youtube } from "./youtube/index.ts";
 // so every other source stores "<name>.<native id>": IDs of two sources cannot collide, existing YouTube rows,
 // folders and files keep their names, and an ID stays a single text key in routes such as /api/channel/{id}/.
 
-export { FINAL_REFUSALS } from "./source.ts";
+export { FINAL_REFUSALS, REFUSALS } from "./source.ts";
 export type {
 	Catalog,
 	CatalogChannel,
@@ -99,6 +99,17 @@ export function channelUrl(channelId: string, listing?: ChannelListing): string 
 
 export function videoUrl(videoId: string): string {
 	return requireSource(videoId).videoUrl(videoId);
+}
+
+/** The page a person opens for a channel, or null when its source has none for it. */
+export function channelPageUrl(channelId: string): string | null {
+	const source = requireSource(channelId);
+	return source.channelPageUrl ? source.channelPageUrl(channelId) : source.channelUrl(channelId);
+}
+
+/** The names of every source, YouTube first, as the source filter of the lists accepts them. */
+export function sourceNames(): string[] {
+	return [...sources.keys()];
 }
 
 export function channelListings(channelId: string): readonly ChannelListing[] {

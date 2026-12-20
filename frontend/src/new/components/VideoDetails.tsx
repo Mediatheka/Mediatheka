@@ -27,6 +27,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Button } from '../ui/button';
 import { ResponsiveButton } from './ResponsiveButton';
 import VideoActions from './VideoActions';
+import { Availability, SourceBadges } from './SourceBadges';
+import { channelProfile, sourceOf } from '../lib/sources';
 
 export default function VideoDetails({
   video,
@@ -42,6 +44,11 @@ export default function VideoDetails({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const channel = video.channel as ChannelType;
+  const source = sourceOf(video);
+  const page = source.videoUrl(video);
+  const profile = channelProfile(channel);
+  // A channel that cannot be subscribed offers its follow to administrators too.
+  const subscribes = isAdmin && profile.subscribable;
   const run = async (operation: () => Promise<{ status: number; error?: { error: string } }>) => {
     setBusy(true);
     setError('');
@@ -74,7 +81,7 @@ export default function VideoDetails({
         <div className="flex items-center gap-3">
           <Link
             to={Routes.Channel(channel.channel_id)}
-            aria-label={`${channel.channel_name} channel`}
+            aria-label={`${channel.channel_name} ${profile.noun}`}
             className="shrink-0"
           >
             <img
@@ -89,7 +96,7 @@ export default function VideoDetails({
           >
             {channel.channel_name}
           </Link>
-          {!isAdmin && (
+          {!subscribes && (
             <Button
               variant="default"
               disabled={busy}
@@ -105,7 +112,7 @@ export default function VideoDetails({
               {channel.channel_followed ? 'Unfollow' : 'Follow'}
             </Button>
           )}
-          {isAdmin && (
+          {subscribes && (
             <ResponsiveButton
               variant="secondary"
               className="border border-foreground/30 bg-background text-foreground hover:bg-background/70"
@@ -132,7 +139,7 @@ export default function VideoDetails({
               variant="default"
               onClick={() =>
                 run(() =>
-                  isAdmin
+                  subscribes
                     ? updateChannelSubscription(channel.channel_id, !channel.channel_subscribed)
                     : updateChannelFollow(channel.channel_id, !channel.channel_followed),
                 )
@@ -146,6 +153,7 @@ export default function VideoDetails({
         <div className="space-y-2 text-sm">
           <p className="flex flex-wrap items-center gap-x-1 font-medium">
             {meta.join(' · ')}
+            <SourceBadges item={video} />
             {!!video.streams?.length && (
               <Popover>
                 <PopoverTrigger asChild>
@@ -204,20 +212,18 @@ export default function VideoDetails({
                 </div>
               )}
               <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-1 pt-2 text-muted-foreground">
-                <dt>YouTube</dt>
+                <dt>{source.label}</dt>
                 <dd>
-                  {video.active ? (
-                    <a
-                      className="underline"
-                      href={`https://www.youtube.com/watch?v=${video.youtube_id}`}
-                      target="_blank"
-                      rel="noreferrer"
-                    >
-                      Available
-                    </a>
-                  ) : (
-                    'No longer available'
-                  )}
+                  {video.active &&
+                    (page ? (
+                      <a className="underline" href={page} target="_blank" rel="noreferrer">
+                        Available
+                      </a>
+                    ) : (
+                      'Available'
+                    ))}
+                  {video.active && video.available_until != null && ' '}
+                  <Availability item={video} everySource />
                 </dd>
                 {!!video.subtitle_failures?.length && (
                   <>

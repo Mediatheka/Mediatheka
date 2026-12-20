@@ -33,6 +33,7 @@ import { ToggleGroup, ToggleGroupItem } from '../ui/toggle-group';
 import { Tooltip, TooltipContent, TooltipTrigger } from '../ui/tooltip';
 
 import { FilterSwitches, SubscriptionSwitches } from './FilterSwitches';
+import { SOURCE_NAMES, sourceFilterLabels } from '../lib/sources';
 export function VideoTypeControl({
   value,
   onChange,
@@ -94,8 +95,8 @@ function CollectionToolbar({
     write,
     reset,
   } = collection;
-  const { kind, watched, viewKey, types, videoSort } = options;
-  const { by, order, status, terms, videoType, category, subscribed, followed } = state;
+  const { kind, watched, viewKey, types, videoSort, sources } = options;
+  const { by, order, status, terms, videoType, category, subscribed, followed, source } = state;
   const archive = kind === 'archive';
 
   const setUserConfig = useUserConfigStore(s => s.setUserConfig);
@@ -137,6 +138,7 @@ function CollectionToolbar({
     Number(!!videoType || !!category) +
     Number(subscribed !== null) +
     Number(followed) +
+    Number(!!source) +
     Number(archive && searchFilters(terms).clear() !== terms.trim()) +
     Number(by !== sorts[0][0] || order !== direction(sorts[0]));
   const subscribedKey = kind === 'channels' ? 'show_subed_only' : 'show_subed_only_playlists';
@@ -161,6 +163,7 @@ function CollectionToolbar({
                 ? 'No types'
                 : 'All playlists'),
         followed && 'Following',
+        source && (source === 'none' ? 'No sources selected' : sourceFilterLabels[source]),
         subscribed !== null &&
           (subscribed === 'none'
             ? 'No subscriptions selected'
@@ -235,6 +238,19 @@ function CollectionToolbar({
         />
       )}
       {!archive && progress}
+      {sources && (
+        <FilterSwitches
+          label="Source"
+          options={SOURCE_NAMES}
+          labels={sourceFilterLabels}
+          selected={source === 'none' ? [] : source ? [source] : SOURCE_NAMES}
+          onChange={next =>
+            change({
+              source: next.length === SOURCE_NAMES.length ? undefined : (next[0] ?? 'none'),
+            })
+          }
+        />
+      )}
       {(kind === 'channels' || kind === 'playlists') && (
         <SubscriptionSwitches
           value={

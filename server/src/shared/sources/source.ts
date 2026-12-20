@@ -108,6 +108,9 @@ export type DownloadRefusal = Readonly<{
 	message: string;
 }>;
 
+/** Every reason a source refuses a download for. */
+export const REFUSALS: readonly DownloadRefusal["refused"][] = ["expired", "geo_blocked", "age_restricted"];
+
 /** The final download refusals: they do not change by waiting, so no automatic retry asks again. */
 export const FINAL_REFUSALS: readonly DownloadRefusal["refused"][] = ["expired", "geo_blocked"];
 
@@ -177,6 +180,8 @@ export type Source = Readonly<{
 	isVideoId(id: string): boolean;
 	/** The page yt-dlp reads for a channel, or for one of its listings. */
 	channelUrl(channelId: string, listing?: ChannelListing): string;
+	/** The page a person opens for a channel, null for a channel without one; channelUrl without it. */
+	channelPageUrl?(channelId: string): string | null;
 	videoUrl(videoId: string): string;
 	/** The video ID a page link names, or null when the link is not one of this source's video pages. */
 	videoIdOfUrl(url: string): string | null;

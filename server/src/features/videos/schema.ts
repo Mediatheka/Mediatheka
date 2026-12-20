@@ -10,6 +10,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { length, type QueryDict, strip } from "../../shared/lib/python.ts";
+import { sourceNames } from "../../shared/sources/index.ts";
 import type { ChannelWire } from "../channels/index.ts";
 
 // Answers keep Django's shapes (decision 3): video/serializers.py and common/serializers.py, field order included.
@@ -43,6 +44,14 @@ export type VideoWire = {
 	vid_thumb_url: string;
 	vid_type: string;
 	youtube_id: string;
+	// Only videos of a source other than YouTube have these (videos/wire.ts videoSource).
+	source?: string;
+	variant?: string | null;
+	season?: number | null;
+	episode?: number | null;
+	/** Epoch seconds of the moment the source stops offering the video; null when it named none. */
+	available_until?: number | null;
+	video_url?: string;
 };
 
 export type VideoList = { data: VideoWire[]; paginate: Paginate };
@@ -102,6 +111,8 @@ export type ListQuery = {
 	order?: "asc" | "desc";
 	type?: string;
 	height?: number;
+	/** Not in Django: only the videos of this source; every source without it. */
+	source?: string;
 };
 
 // DRF reads an empty query value of an optional field as if the field were missing.
@@ -145,6 +156,11 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 		const parsed = run(field as Field<unknown>, raw, name, errors);
 		// Only validated here; the pagination reads ?page= again on its own.
 		if (parsed !== undefined && name !== "page") value[name] = parsed;
+	}
+	const source = optional(query, "source");
+	if (source !== undefined) {
+		const parsed = run(choiceField(sourceNames(), { allowNull: false }), source, "source", errors);
+		if (parsed !== undefined) value.source = parsed;
 	}
 	return Object.keys(errors).length ? { ok: false, errors } : { ok: true, value: value as ListQuery };
 }

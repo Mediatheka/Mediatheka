@@ -5,7 +5,14 @@ import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
 import { runtimeQueue } from "../../shared/runtime/queue.ts";
-import { type DownloadRefusal, requireSameSource, sourceName } from "../../shared/sources/index.ts";
+import {
+	type DownloadRefusal,
+	REFUSALS,
+	requireSameSource,
+	sourceName,
+	videoUrl,
+	youtube,
+} from "../../shared/sources/index.ts";
 import { releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
@@ -42,6 +49,7 @@ const rowSchema = z.object({
 	video_type: z.string(),
 	timestamp: z.coerce.number(),
 	metadata: z.unknown(),
+	source: z.string(),
 });
 type Row = z.infer<typeof rowSchema>;
 
@@ -74,10 +82,32 @@ export function downloadWire(row: Row): DownloadWire {
 	const data: Record<string, Json> = downloadData(row);
 	delete data._index;
 	delete data._score;
-	return representItem(data);
+	return { ...representItem(data), ...downloadSource(row, data) };
 }
 
-const COLUMNS = sql`id, channel_id, title, status, video_type, timestamp, metadata`;
+/**
+ * What a queue row of any source but YouTube says beyond YouTube's fields: its source (the row's column), and
+ * from the metadata its source stored with it the variant, season, episode, until when it is offered (epoch
+ * seconds) and why it refused the download, plus its page there. YouTube rows have none of these keys, whatever
+ * their metadata holds, so their answers keep the shape they always had.
+ */
+function downloadSource(row: Row, data: Record<string, Json>): DownloadWire {
+	if (row.source === youtube.name) return {};
+	const number = (value: Json | undefined) => (typeof value === "number" ? Math.trunc(value) : null);
+	return {
+		source: row.source,
+		variant: typeof data.variant === "string" ? data.variant : null,
+		season: number(data.season),
+		episode: number(data.episode),
+		available_until: number(data.available_until),
+		video_url: videoUrl(row.id),
+		...(typeof data.failure_reason === "string" && (REFUSALS as readonly string[]).includes(data.failure_reason)
+			? { failure_reason: data.failure_reason }
+			: {}),
+	};
+}
+
+const COLUMNS = sql`id, channel_id, title, status, video_type, timestamp, metadata, source`;
 
 async function selectRows(executor: Executor, query: SQL): Promise<Row[]> {
 	return (await executor.rows(query)).map((row) => rowSchema.parse(row));
@@ -117,6 +147,7 @@ function listFilter(query: ListQuery): SQL {
 	const parts: SQL[] = [sql`TRUE`];
 	if (query.filter) parts.push(sql`status = ${query.filter}`);
 	if (query.channel) parts.push(sql`channel_id = ${query.channel}`);
+	if (query.source) parts.push(sql`source = ${query.source}`);
 	if (query.vid_type) parts.push(sql`video_type = ${query.vid_type}`);
 	if (query.q) parts.push(sql`upper(title) LIKE upper(${startsWith(query.q)})`);
 	if (query.error === true) parts.push(sql`metadata ? 'message'`);

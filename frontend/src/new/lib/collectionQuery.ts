@@ -1,5 +1,6 @@
 import { readSelection, readSubscription, searchFilters, selectionToken } from './searchFilters.ts';
 import type { VideoTypes } from '../../api/loader/loadVideoListByPage';
+import { SOURCE_NAMES, type SourceName } from './sources.ts';
 
 export type CollectionKind = 'videos' | 'channels' | 'playlists' | 'books' | 'archive';
 type Direction = 'asc' | 'desc';
@@ -40,6 +41,8 @@ export type Selection = {
   category?: 'regular' | 'custom' | 'none';
   followed: boolean;
   subscribed: boolean | null | 'none';
+  /** One source of channels or videos; every source without it. */
+  source?: SourceName | 'none';
   by: string;
   order: Direction;
 };
@@ -72,6 +75,8 @@ export function parseCollection<Key extends string>(
   kind: CollectionKind,
   sorts: readonly SortOption<Key>[],
   available?: VideoTypes[],
+  /** Whether the collection's request can name a source; elsewhere source: stays a search word. */
+  sources = false,
 ) {
   const terms: string[] = [];
   let sort = sorts[0],
@@ -95,6 +100,11 @@ export function parseCollection<Key extends string>(
       youtube: 'regular',
     });
     if (result.selected.length < 2) state.category = result.selected[0] ?? 'none';
+    tokens = result.rest;
+  }
+  if (sources && (kind === 'channels' || kind === 'videos')) {
+    const result = readSelection(tokens, 'source', SOURCE_NAMES);
+    if (result.selected.length < SOURCE_NAMES.length) state.source = result.selected[0] ?? 'none';
     tokens = result.rest;
   }
   if (kind === 'playlists' || kind === 'channels') {
@@ -141,6 +151,8 @@ export function formatCollection(state: Selection, sorts: readonly SortOption[])
         ['video', 'short', 'stream'],
       ),
     state.category && 'type:' + state.category,
+    state.source &&
+      selectionToken('source', state.source === 'none' ? [] : [state.source], SOURCE_NAMES),
     state.status && selectionToken('status', progressValues(state.status), progressKeys),
     state.followed && 'followed:yes',
     state.subscribed !== null &&

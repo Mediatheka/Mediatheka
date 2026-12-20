@@ -25,11 +25,11 @@ import {
 import {
 	applyWatched,
 	type Positions,
-	processVideo,
 	serializePlayer,
 	serializeVideo,
 	type VideoRecord,
 	videoData,
+	videoDocument,
 } from "./wire.ts";
 
 // features/playlists will own playlist and playlist_entry; until it exports reads and the entry
@@ -146,7 +146,7 @@ export async function videoDocuments(
 	{ progress = false }: { progress?: boolean } = {},
 ): Promise<Record<string, unknown>[]> {
 	const positions: Positions | undefined = progress ? await positionsOf(executor, userId) : undefined;
-	const documents = records.map((entry) => processVideo(videoData(entry), positions));
+	const documents = records.map((entry) => videoDocument(entry, positions));
 	applyWatched(
 		documents,
 		await watchStamps(
@@ -213,6 +213,7 @@ export async function listVideos(
 			),
 		);
 	if (query.channel) conditions.push(eq(video.channelId, query.channel));
+	if (query.source) conditions.push(eq(video.source, query.source));
 	if (query.playlist) {
 		const listId = query.playlist;
 		if (!(await db.$count(playlist, eq(playlist.id, listId)))) return none;

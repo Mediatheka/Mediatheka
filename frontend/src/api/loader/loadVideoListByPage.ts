@@ -31,6 +31,8 @@ type FilterType = {
   order?: SortOrderType;
   type?: string;
   height?: string;
+  /** One source's videos; every source without it. */
+  source?: string;
 };
 
 const loadVideoListByFilter = async (filter: FilterType) => {
@@ -51,6 +53,7 @@ const loadVideoListByFilter = async (filter: FilterType) => {
   if (filter.order) searchParams.append('order', filter.order);
   if (filter.type) searchParams.append('type', filter.type);
   if (filter.height) searchParams.append('height', filter.height.toString());
+  if (filter.source) searchParams.append('source', filter.source);
 
   const endpoint = `/api/video/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
   return APIClient<VideoListByFilterResponseType>(endpoint);

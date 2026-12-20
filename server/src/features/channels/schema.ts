@@ -1,5 +1,6 @@
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { parseInt10, type QueryDict, strip } from "../../shared/lib/python.ts";
+import { sourceNames } from "../../shared/sources/index.ts";
 
 // Answers keep Django's shapes (decision 3): channel/serializers.py, field order included.
 
@@ -30,6 +31,13 @@ export type ChannelWire = {
 	channel_followed: boolean;
 	channel_tags?: (string | null)[] | null;
 	channel_tabs: unknown[] | null;
+	// Only channels of a source other than YouTube have these, so the answers for YouTube channels stay as they were.
+	/** The channel's source (shared/sources). */
+	source?: string;
+	/** What the channel is at its source, such as an ARD "show" or "broadcaster"; null where the source says nothing. */
+	channel_kind?: string | null;
+	/** The channel's page at its source, null for a channel without one. */
+	channel_url?: string | null;
 };
 
 export type ChannelList = { data: ChannelWire[]; paginate: Paginate };
@@ -95,6 +103,8 @@ export type ListQuery = {
 	order?: "asc" | "desc";
 	filter?: "subscribed" | "unsubscribed";
 	followed: boolean;
+	/** Not in Django: only the channels of this source; every source without it. */
+	source?: string;
 };
 
 /** ChannelListQuerySerializer: filter, followed, page. */
@@ -111,6 +121,12 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 	const filter = optional(query, "filter");
 	if (filter === "subscribed" || filter === "unsubscribed") value.filter = filter;
 	else if (filter !== undefined) errors.filter = [`"${filter}" is not a valid choice.`];
+
+	const source = optional(query, "source");
+	if (source !== undefined) {
+		if (sourceNames().includes(source)) value.source = source;
+		else errors.source = [`"${source}" is not a valid choice.`];
+	}
 
 	const followed = optional(query, "followed");
 	if (followed !== undefined) {

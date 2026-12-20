@@ -19,7 +19,7 @@ export function readSelection<T extends string>(
   const included = new Set<string>(),
     excluded = new Set<string>();
   const rest = tokens.filter(token => {
-    const match = /^([+-]?)(type|status|subscribed):([^:]+)$/i.exec(token.toLowerCase());
+    const match = /^([+-]?)(type|status|subscribed|source):([^:]+)$/i.exec(token.toLowerCase());
     if (!match || match[2] !== key) return true;
     const values = match[3]
       .split(',')

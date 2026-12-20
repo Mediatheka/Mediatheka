@@ -24,6 +24,7 @@ import { duration, publishedAt, videoTypeLabel } from '../lib/videoMetadata';
 import { useConfirm } from './useConfirm';
 import { CollectionImage, CollectionItem } from './Collection';
 import { CollectionCardFocus } from './collectionLayout';
+import { Availability, SourceBadges } from './SourceBadges';
 
 type CardAction = {
   run: () => Promise<{ status: number; error?: { error: string } }>;
@@ -170,6 +171,8 @@ export default function VideoCard({
             )}
             <time dateTime={video.published}>{publishedAt(video.published)}</time>
           </span>
+          <SourceBadges item={video} />
+          <Availability item={video} />
         </>
       }
       actions={

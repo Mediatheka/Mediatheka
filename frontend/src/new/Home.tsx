@@ -51,15 +51,19 @@ export function Home() {
     viewKey: 'view_style_home',
     watched: 'hide_watched',
     videoSort: true,
+    sources: true,
   });
-  const { videoType, status, terms, by, order } = collection.state;
-  const filtersActive = !!(videoType || status || terms);
+  const { videoType, status, terms, by, order, source } = collection.state;
+  const filtersActive = !!(videoType || status || terms || source);
   const library = usePagedList<VideoType>({
     full: true,
     query: collection.key,
     revision: String(refreshCount),
     failure: 'Could not load library videos',
-    load: page => loadVideos({ page, status, type: videoType, q: terms, sort: by, order }),
+    load: page =>
+      source === 'none'
+        ? Promise.resolve({ items: [] })
+        : loadVideos({ page, status, type: videoType, q: terms, sort: by, order, source }),
   });
   // A filtered zero alone cannot tell whether there are any videos in the library.
   const checkLibrary =

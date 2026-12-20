@@ -12,6 +12,8 @@ type DownloadQueueQuery = {
   contains?: string;
   filter?: 'pending' | 'ignore';
   ignoreReason?: IgnoreReasonKey;
+  /** One source's rows; every source without it. */
+  source?: string;
 };
 
 const loadDownloadQueue = async ({
@@ -23,6 +25,7 @@ const loadDownloadQueue = async ({
   contains,
   filter = 'pending',
   ignoreReason,
+  source,
 }: DownloadQueueQuery = {}) => {
   const searchParams = new URLSearchParams();
 
@@ -36,6 +39,7 @@ const loadDownloadQueue = async ({
   searchParams.append('filter', filter);
   if (ignoreReason) searchParams.append('ignore_reason', ignoreReason);
   if (contains) searchParams.append('search', contains);
+  if (source) searchParams.append('source', source);
 
   const endpoint = `/api/download/${searchParams.toString() ? `?${searchParams.toString()}` : ''}`;
 

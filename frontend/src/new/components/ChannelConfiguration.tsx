@@ -1,5 +1,5 @@
 import { ListPlus, Save, Trash2 } from 'lucide-react';
-import { useState, type ReactNode } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { useConfirm } from './useConfirm';
 import { Button } from '../ui/button';
 import { Input } from '../ui/input';
@@ -10,8 +10,10 @@ import { errorMessage } from '../videoMetadata';
 import { DEFAULT_KEEP_LATEST } from '../lib/channelPresets';
 import type { RetentionPreview, RetentionResult } from '../../api/actions/channelRetention';
 import { countOf, plural } from '../lib/plural';
+import { subscribedVariants, variantLabel, type ChannelProfile } from '../lib/sources';
+import { FilterSwitches } from './FilterSwitches';
 
-export type ConfigValue = string | boolean | number | null;
+export type ConfigValue = string | boolean | number | string[] | null;
 export type ConfigValues = {
   rolling_window_size?: number | null;
   download_format?: string | null;
@@ -21,6 +23,7 @@ export type ConfigValues = {
   subscriptions_channel_size?: number | null;
   subscriptions_shorts_channel_size?: number | null;
   subscriptions_live_channel_size?: number | null;
+  subscriptions_variants?: string[] | null;
 };
 
 type KeepMode = 'everything' | 'latest';
@@ -55,6 +58,7 @@ function savedMessage(result: RetentionResult): string {
 
 // Values are the channel's overrides; blank ones fall back to the application settings.
 export function ChannelConfiguration({
+  profile,
   values,
   pending: operationPending,
   error,
@@ -63,7 +67,12 @@ export function ChannelConfiguration({
   saveRetention,
   checks,
   actions,
+  reload,
 }: {
+  /** What the channel is at its source and so which settings apply; a YouTube channel's without it. */
+  profile?: ChannelProfile;
+  /** How the page's reloads of the channel went, so that a saved choice knows when the page caught up. */
+  reload?: ChannelReload;
   values: ConfigValues;
   pending: boolean;
   error: string;
@@ -88,6 +97,11 @@ export function ChannelConfiguration({
   const [draft, setDraft] = useState(String(saved ?? DEFAULT_KEEP_LATEST));
   const [saveMessage, setSaveMessage] = useState('');
   const [validationError, setValidationError] = useState('');
+  const source = profile?.source;
+  const noun = profile?.noun ?? 'channel';
+  const subscribable = profile?.subscribable !== false;
+  const keepUnit = source?.keep?.unit ?? 'regular videos';
+  const variants = source?.variants ?? [];
 
   // Download settings save on their own; the page-level alert carries the server's message.
   const savedOverride = async (field: string, value: ConfigValue) => {
@@ -160,88 +174,116 @@ export function ChannelConfiguration({
           walks children. */}
       <div className="grid items-start gap-5 lg:grid-cols-2">
         <div className="min-w-0 space-y-5">
-          <SettingsGroup
-            title="Keep videos"
-            help="Which regular videos of this channel stay in the archive. Shorts and live streams follow their own settings."
-          >
-            <fieldset className="space-y-2 px-4 py-3" disabled={pending}>
-              <legend className="sr-only">Keep videos</legend>
-              <label className="flex items-center gap-2 text-sm">
-                <input
-                  type="radio"
-                  name="channel-keep"
-                  value="everything"
-                  checked={mode === 'everything'}
-                  onChange={() => setMode('everything')}
-                />
-                Keep everything
-              </label>
-              <div className="flex flex-wrap items-center gap-2 text-sm">
-                <input
-                  id="channel-keep-latest"
-                  type="radio"
-                  name="channel-keep"
-                  value="latest"
-                  checked={mode === 'latest'}
-                  onChange={() => setMode('latest')}
-                />
-                <label htmlFor="channel-keep-latest">Keep the latest</label>
-                <Input
-                  aria-label="Number of regular videos to keep"
-                  className="w-20 text-right tabular-nums"
-                  inputMode="numeric"
-                  value={draft}
-                  onChange={event => {
-                    setMode('latest');
-                    setDraft(event.target.value);
-                  }}
-                />
-                <span>regular videos</span>
+          {/* A channel that cannot be subscribed is never checked, so nothing is kept or downloaded by rule. */}
+          {subscribable && (
+            <SettingsGroup
+              title={source?.keep?.title ?? 'Keep videos'}
+              help={
+                source?.keep?.help ??
+                'Which regular videos of this channel stay in the archive. Shorts and live streams follow their own settings.'
+              }
+            >
+              <fieldset className="space-y-2 px-4 py-3" disabled={pending}>
+                <legend className="sr-only">Keep videos</legend>
+                <label className="flex items-center gap-2 text-sm">
+                  <input
+                    type="radio"
+                    name="channel-keep"
+                    value="everything"
+                    checked={mode === 'everything'}
+                    onChange={() => setMode('everything')}
+                  />
+                  Keep everything
+                </label>
+                <div className="flex flex-wrap items-center gap-2 text-sm">
+                  <input
+                    id="channel-keep-latest"
+                    type="radio"
+                    name="channel-keep"
+                    value="latest"
+                    checked={mode === 'latest'}
+                    onChange={() => setMode('latest')}
+                  />
+                  <label htmlFor="channel-keep-latest">Keep the latest</label>
+                  <Input
+                    aria-label={`Number of ${keepUnit} to keep`}
+                    className="w-20 text-right tabular-nums"
+                    inputMode="numeric"
+                    value={draft}
+                    onChange={event => {
+                      setMode('latest');
+                      setDraft(event.target.value);
+                    }}
+                  />
+                  <span>{keepUnit}</span>
+                </div>
+              </fieldset>
+              <div className="flex flex-wrap items-center gap-3 px-4 pb-3">
+                <Button
+                  variant="default"
+                  disabled={pending || !changed}
+                  onClick={() => void save()}
+                >
+                  <Save aria-hidden="true" />
+                  Save
+                </Button>
+                {working && (
+                  <span role="status" className="text-sm text-muted-foreground">
+                    {working}
+                  </span>
+                )}
               </div>
-            </fieldset>
-            <div className="flex flex-wrap items-center gap-3 px-4 pb-3">
-              <Button variant="default" disabled={pending || !changed} onClick={() => void save()}>
-                <Save aria-hidden="true" />
-                Save
-              </Button>
-              {working && (
-                <span role="status" className="text-sm text-muted-foreground">
-                  {working}
-                </span>
-              )}
-            </div>
-          </SettingsGroup>
+            </SettingsGroup>
+          )}
           {checks}
         </div>
         <div className="min-w-0 space-y-5">
-          <fieldset disabled={pending} className="min-w-0">
-            <SettingsGroup
-              title="Download settings for this channel"
-              help="These replace the global settings for this channel. Use global setting follows the global value, also when that changes."
-            >
-              <ChannelUploadTypes values={values} save={savedOverride} />
-              <SelectSetting
-                id="channel-index-playlists"
-                label="Playlist indexing"
-                value={override(values.index_playlists)}
-                options={OVERRIDE_OPTIONS}
-                onSave={value => savedOverride('index_playlists', parseOverride(value))}
-              />
-              <FormatSettings
-                idPrefix="channel-"
-                inherit
-                format={values.download_format ?? null}
-                save={value => savedOverride('download_format', value)}
-              />
-              <SelectSetting
-                id="channel-sponsorblock"
-                label="SponsorBlock"
-                value={override(values.integrate_sponsorblock)}
-                options={OVERRIDE_OPTIONS}
-                onSave={value => savedOverride('integrate_sponsorblock', parseOverride(value))}
-              />
-            </SettingsGroup>
-          </fieldset>
+          {subscribable && (
+            <fieldset disabled={pending} className="min-w-0">
+              <SettingsGroup
+                title={`Download settings for this ${noun}`}
+                help={`These replace the global settings for this ${noun}. Use global setting follows the global value, also when that changes.`}
+              >
+                <ChannelUploadTypes
+                  values={values}
+                  types={source?.uploadTypes}
+                  save={savedOverride}
+                />
+                {variants.length > 0 && (
+                  <SubscriptionVariants
+                    variants={variants}
+                    chosen={values.subscriptions_variants}
+                    reload={reload}
+                    save={value => savedOverride('subscriptions_variants', value)}
+                  />
+                )}
+                {source?.playlistIndexing !== false && (
+                  <SelectSetting
+                    id="channel-index-playlists"
+                    label="Playlist indexing"
+                    value={override(values.index_playlists)}
+                    options={OVERRIDE_OPTIONS}
+                    onSave={value => savedOverride('index_playlists', parseOverride(value))}
+                  />
+                )}
+                <FormatSettings
+                  idPrefix="channel-"
+                  inherit
+                  format={values.download_format ?? null}
+                  save={value => savedOverride('download_format', value)}
+                />
+                {source?.sponsorBlock !== false && (
+                  <SelectSetting
+                    id="channel-sponsorblock"
+                    label="SponsorBlock"
+                    value={override(values.integrate_sponsorblock)}
+                    options={OVERRIDE_OPTIONS}
+                    onSave={value => savedOverride('integrate_sponsorblock', parseOverride(value))}
+                  />
+                )}
+              </SettingsGroup>
+            </fieldset>
+          )}
           {actions}
         </div>
       </div>
@@ -258,6 +300,88 @@ export function ChannelConfiguration({
       {error && (
         <p role="alert" className="px-1 text-sm">
           {error}
+        </p>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Which variants of a show its subscription takes, the standard episodes preselected. The source's first variant
+ * stands for no override, so choosing only it clears the override; at least one variant stays chosen.
+ */
+/** How the page's reloads of the channel went: how many have settled, and whether the last one failed. */
+export type ChannelReload = { settled: number; failed: boolean };
+
+function SubscriptionVariants({
+  variants,
+  chosen,
+  reload,
+  save,
+}: {
+  variants: readonly string[];
+  chosen?: string[] | null;
+  reload?: ChannelReload;
+  save: (value: string[] | null) => Promise<void>;
+}) {
+  const [message, setMessage] = useState('');
+  // The last choice sent, and once its save went through, how many reloads had settled by then. It stays on
+  // screen, and the switches wait, until the reload after the save settles, so a further switch builds on it
+  // rather than on the overrides from before the save.
+  const [sent, setSent] = useState<{ value: string[]; after: number | null } | null>(null);
+  // How many reloads have settled, for the save that resolves later to read.
+  const settled = useRef(reload?.settled ?? 0);
+  useEffect(() => {
+    settled.current = reload?.settled ?? 0;
+  });
+  const stored = subscribedVariants(variants, chosen);
+  const same =
+    sent !== null &&
+    sent.value.length === stored.length &&
+    sent.value.every(variant => stored.includes(variant));
+  const done = sent?.after != null && reload !== undefined && reload.settled > sent.after;
+  // A reload that worked hands the switches back to the channel; after a failed one they show what was saved,
+  // which the server holds, until a reload works. Without reload reports the channel carrying it ends the wait.
+  const clear = sent !== null && (reload ? done && !reload.failed : same);
+  if (clear) setSent(null);
+  const choice = clear ? null : sent;
+  const waiting = choice !== null && !done && !(reload === undefined && same);
+  const selected = choice ? choice.value : stored;
+  return (
+    <div className="space-y-1 px-4 py-3">
+      <FilterSwitches
+        label="Subscription takes"
+        options={variants}
+        labels={Object.fromEntries(variants.map(variant => [variant, variantLabel(variant)]))}
+        selected={selected}
+        disabled={waiting}
+        onChange={next => {
+          if (!next.length) {
+            setMessage('Choose at least one variant.');
+            return;
+          }
+          setMessage('');
+          setSent({ value: next, after: null });
+          const standard = next.length === 1 && next[0] === variants[0];
+          void save(standard ? null : next).then(
+            () =>
+              setSent(current =>
+                current?.value === next ? { value: next, after: settled.current } : current,
+              ),
+            caught => {
+              setSent(current => (current?.value === next ? null : current));
+              setMessage(errorMessage(caught, 'Could not save.'));
+            },
+          );
+        }}
+      />
+      <p className="text-xs text-muted-foreground">
+        Audio description, original version and sign language are episodes of their own. A check
+        queues the variants switched on here.
+      </p>
+      {message && (
+        <p role="alert" className="text-sm">
+          {message}
         </p>
       )}
     </div>

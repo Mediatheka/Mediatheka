@@ -32,6 +32,8 @@ export const ard = {
 	// A broadcaster has no page of its own; its films link to their episode pages.
 	channelUrl: (channelId) =>
 		isBroadcasterId(toNativeId(channelId)) ? `${WEB}/` : `${WEB}/sendung/${toNativeId(channelId)}`,
+	channelPageUrl: (channelId) =>
+		isBroadcasterId(toNativeId(channelId)) ? null : `${WEB}/sendung/${toNativeId(channelId)}`,
 	videoUrl: (videoId) => `${WEB}/video/${toNativeId(videoId)}`,
 	videoIdOfUrl: videoIdOfArdUrl,
 	catalog: createArdCatalog(createArdClient({ fetch: (url, init) => fetch(url, init) })),

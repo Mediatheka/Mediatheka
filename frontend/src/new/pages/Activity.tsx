@@ -67,6 +67,7 @@ import { useTaskStop } from '../lib/useTaskStop';
 import { TaskItem } from '../components/TaskItem';
 import { dismissTaskError, useTaskStore, type Task } from '../lib/tasks';
 import { countOf } from '../lib/plural';
+import { linkExamples, linkHelp } from '../lib/sources';
 
 const number = new Intl.NumberFormat();
 // Links into the old queue filter, such as a channel's pending downloads, open the first download run.
@@ -775,7 +776,7 @@ export function AddToQueueForm({
     >
       <Textarea
         aria-label="Video, channel, or playlist URLs"
-        placeholder="https://www.youtube.com/watch?v=…"
+        placeholder={linkExamples.video.join('\n')}
         value={text}
         onChange={event => setText(event.target.value)}
       />
@@ -823,9 +824,7 @@ function AddToQueue({
       <DialogContent className="max-h-[calc(100dvh-2rem)] overflow-y-auto">
         <DialogHeader>
           <DialogTitle>Add to queue</DialogTitle>
-          <DialogDescription>
-            Paste links or IDs of videos, channels or playlists, one per line.
-          </DialogDescription>
+          <DialogDescription>{linkHelp.queue}</DialogDescription>
         </DialogHeader>
         {error && (
           <p role="alert" className="text-sm text-destructive">

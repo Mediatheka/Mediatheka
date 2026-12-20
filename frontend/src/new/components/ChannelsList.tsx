@@ -16,6 +16,8 @@ import { Button } from '../ui/button';
 import { useCoarsePointer } from '../lib/buttonSize';
 import { ContentTable } from './ContentTable';
 import { assertResponse, errorMessage, isoDate } from '../videoMetadata';
+import { channelProfile } from '../lib/sources';
+import { SourceBadges } from './SourceBadges';
 
 export function ChannelsList({
   channels,
@@ -120,6 +122,7 @@ function ChannelCard({
   const compact = view === 'table';
   const iconSize = useCoarsePointer() ? 'icon-lg' : 'icon-sm';
   const followed = channel.channel_followed === true;
+  const profile = channelProfile(channel);
   const subscribe = (choice: PresetChoice) =>
     run(
       () => updateChannelSubscription(channel.channel_id, true, choice),
@@ -147,6 +150,7 @@ function ChannelCard({
         {!compact && (pending ? 'Saving…' : followed ? 'Unfollow' : 'Follow')}
       </Button>
       {admin &&
+        profile.subscribable &&
         (channel.channel_subscribed ? (
           <Button
             variant="secondary"
@@ -199,7 +203,12 @@ function ChannelCard({
           {channel.channel_name}
         </Link>
       }
-      metadata={<span>Last refreshed: {refreshed}</span>}
+      metadata={
+        <>
+          <span>Last refreshed: {refreshed}</span>
+          <SourceBadges item={channel} />
+        </>
+      }
       actions={action}
     />
   );

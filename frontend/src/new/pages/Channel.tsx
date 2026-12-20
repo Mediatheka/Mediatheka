@@ -56,10 +56,18 @@ import { usePagedList } from '../lib/usePagedList';
 import { IgnoredVideos } from '../components/IgnoredVideos';
 import { TitleFilter } from '../components/TitleFilter';
 import { SettingsGroup, SettingsRow } from '../components/SettingsRows';
-import { ChannelConfiguration } from '../components/ChannelConfiguration';
+import { ChannelConfiguration, type ChannelReload } from '../components/ChannelConfiguration';
 import { ChannelCheckSchedule } from '../components/ChannelCheckSchedule';
 import { PresetMenu } from '../components/PresetMenu';
 import { countOf } from '../lib/plural';
+import {
+  channelProfile,
+  channelTabs,
+  channelVideoTypes,
+  episodeGroups,
+  sourceOf,
+  type ChannelProfile,
+} from '../lib/sources';
 
 type ChannelResponse = Awaited<ReturnType<typeof loadChannelById>>;
 const assertResponse = (r: { status: number; error?: { error: string } }) => {
@@ -108,10 +116,11 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
     data?: Awaited<ReturnType<typeof loadChannelNav>>['data'];
   }>();
   const loaded = nav?.id === channelId ? nav.data : undefined;
-  const types: VideoTypes[] = [];
-  if (loaded?.videos_on !== false) types.push('videos');
-  if (loaded?.has_streams) types.push('streams');
-  if (loaded?.has_shorts) types.push('shorts');
+  // A channel still loading counts as YouTube's until its source is known.
+  const types: VideoTypes[] = channelVideoTypes(
+    sourceOf(channelResult?.id === channelId ? channelResult.data : undefined),
+    loaded,
+  );
   const type =
     section === 'podcasts'
       ? 'podcasts'
@@ -185,6 +194,8 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   });
   const channel = channelResult?.id === channelId ? channelResult.data : undefined;
   const refresh = () => setCount(n => n + 1);
+  // Every settled reload, also a failed one that keeps the old channel, so settings waiting for one can go on.
+  const [reload, setReload] = useState<ChannelReload>({ settled: 0, failed: false });
 
   useEffect(() => {
     let active = true;
@@ -216,11 +227,13 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
             failure?.error?.error ??
             (failure ? `Request failed (${failure.status})` : 'Channel response missing'),
         }));
+        setReload(previous => ({ settled: previous.settled + 1, failed: true }));
         return;
       }
       setChannelResult({ id: channelId, data: c.data });
       setNav({ id: channelId, data: n.data });
       setAggs({ id: channelId, data: a.data });
+      setReload(previous => ({ settled: previous.settled + 1, failed: false }));
     });
     return () => {
       active = false;
@@ -249,7 +262,10 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   };
   const loadError = channelResult?.id === channelId ? channelResult.error : undefined;
   if (!channel) return loadError ? <p role="alert">{loadError}</p> : <p>Loading channel…</p>;
-  const overwrite = async (field: string, value: string | boolean | number | null) =>
+  const profile = channelProfile(channel);
+  const outbound = profile.source.channelUrl(channel);
+  const seasons = episodeGroups(profile.source, videoList.items, videos.state, videoSorts);
+  const overwrite = async (field: string, value: string | boolean | number | string[] | null) =>
     mutate(() => updateChannelOverwrites(channelId, field, value));
   const tabPath = (name: string) =>
     name === 'streams'
@@ -269,13 +285,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
                   : name === 'ignored'
                     ? NewRoutes.ChannelIgnored(channelId)
                     : NewRoutes.Channel(channelId);
-  const tabs = [
-    ...(types.length ? ['videos'] : []),
-    ...(loaded?.has_podcasts ? ['podcasts'] : []),
-    ...(loaded?.has_playlists ? ['playlists'] : []),
-    ...(admin ? ['filter', 'ignored', 'configuration'] : []),
-    'about',
-  ];
+  const tabs = channelTabs(profile, loaded, admin);
   if (!preview && tab === 'videos' && !videoId && !tabs.includes('videos'))
     return <Navigate to={tabPath(tabs[0])} replace />;
   return (
@@ -325,6 +335,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
               {pending ? 'Saving…' : channel.channel_followed ? 'Unfollow' : 'Follow'}
             </Button>
             {admin &&
+              profile.subscribable &&
               (channel.channel_subscribed ? (
                 <ResponsiveButton
                   variant="secondary"
@@ -349,17 +360,20 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
                   }
                 />
               ))}
-            <ResponsiveButton variant="secondary" className={headerAction} asChild>
-              <a
-                href={`https://www.youtube.com/channel/${channelId}`}
-                target="_blank"
-                rel="noopener noreferrer"
-              >
-                <ExternalLinkIcon aria-hidden="true" />
-                <span>YouTube</span>
-              </a>
-            </ResponsiveButton>
+            {outbound && (
+              <ResponsiveButton variant="secondary" className={headerAction} asChild>
+                <a href={outbound} target="_blank" rel="noopener noreferrer">
+                  <ExternalLinkIcon aria-hidden="true" />
+                  <span>{profile.source.label}</span>
+                </a>
+              </ResponsiveButton>
+            )}
           </div>
+          {profile.followOnly && (
+            <p className="w-full text-sm text-muted-foreground max-sm:px-3 max-sm:pb-3">
+              {profile.followOnly}
+            </p>
+          )}
         </div>
       </header>
       <nav
@@ -422,6 +436,19 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
                 <CollectionFooter list={playlistList} noun={['playlist', 'playlists']} />
               )}
             </>
+          ) : seasons && !preview ? (
+            <>
+              <div className="space-y-3">
+                <CollectionToolbar collection={videos} />
+                {seasons.map(group => (
+                  <section key={String(group.season)} className="space-y-2">
+                    <h2 className="text-lg font-semibold">{group.label}</h2>
+                    <VideoCollection videos={group.videos} refresh={refresh} view={videos.view} />
+                  </section>
+                ))}
+              </div>
+              <CollectionFooter list={videoList} noun={['episode', 'episodes']} />
+            </>
           ) : (
             <>
               <VideoCollection
@@ -437,7 +464,7 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
           )}
         </>
       )}
-      {tab === 'about' && <About key={channelId} channel={channel} />}
+      {tab === 'about' && <About key={channelId} channel={channel} profile={profile} />}
       {tab === 'filter' && admin && (
         <TitleFilter
           key={channelId}
@@ -455,7 +482,9 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
         <>
           <ChannelConfiguration
             key={channelId}
+            profile={profile}
             values={channel.channel_overwrites ?? {}}
+            reload={reload}
             pending={pending}
             error={error}
             overwrite={overwrite}
@@ -475,15 +504,18 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
               return ok ? (saved ?? null) : null;
             }}
             checks={
-              <ChannelCheckSchedule
-                key={`schedule-${channelId}`}
-                channelId={channelId}
-                revision={count}
-              />
+              profile.subscribable && (
+                <ChannelCheckSchedule
+                  key={`schedule-${channelId}`}
+                  channelId={channelId}
+                  revision={count}
+                />
+              )
             }
             actions={
               <ChannelActions
                 channel={channel}
+                profile={profile}
                 pending={pending}
                 mutate={mutate}
                 navigate={navigate}
@@ -496,7 +528,8 @@ export default function Channel({ preview }: { preview?: { limit: number; id: st
   );
 }
 
-function About({ channel }: { channel: Channel }) {
+function About({ channel, profile }: { channel: Channel; profile: ChannelProfile }) {
+  const outbound = profile.source.channelUrl(channel);
   const [desc, setDesc] = useState(false);
   return (
     <div className="space-y-4">
@@ -529,17 +562,21 @@ function About({ channel }: { channel: Channel }) {
         <section className="space-y-2">
           <h3 className="text-sm font-semibold">Details</h3>
           <dl className="grid grid-cols-[auto_1fr] gap-x-6 gap-y-1 text-sm">
-            <dt className="text-muted-foreground">On YouTube</dt>
+            <dt className="text-muted-foreground">On {profile.source.label}</dt>
             <dd>
               {channel.channel_active ? (
-                <a
-                  className="underline underline-offset-4"
-                  href={`https://www.youtube.com/channel/${encodeURIComponent(channel.channel_id)}`}
-                  target="_blank"
-                  rel="noreferrer"
-                >
-                  Active
-                </a>
+                outbound ? (
+                  <a
+                    className="underline underline-offset-4"
+                    href={outbound}
+                    target="_blank"
+                    rel="noreferrer"
+                  >
+                    Active
+                  </a>
+                ) : (
+                  'Active'
+                )
               ) : (
                 'Deactivated'
               )}
@@ -559,11 +596,13 @@ function About({ channel }: { channel: Channel }) {
 
 function ChannelActions({
   channel,
+  profile,
   pending: operationPending,
   mutate,
   navigate,
 }: {
   channel: Channel;
+  profile: ChannelProfile;
   pending: boolean;
   mutate: (
     operation: () => Promise<{ status: number; error?: { error: string } }>,
@@ -577,10 +616,7 @@ function ChannelActions({
   return (
     <SettingsGroup title="Channel">
       {dialog}
-      <SettingsRow
-        label="Refresh channel"
-        help="Fetches the name, description, pictures and tags from YouTube again, corrects which archived videos count as videos, Shorts or live streams, and on a subscribed channel looks for playlists that hold archived videos. Settings and videos stay. This also happens by itself on the schedule “Refresh channels and playlists”."
-      >
+      <SettingsRow label="Refresh channel" help={profile.source.refreshHelp}>
         <Button
           variant="secondary"
           disabled={pending}

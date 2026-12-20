@@ -18,6 +18,8 @@ type Options = {
   types?: VideoTypes[];
   initialType?: VideoTypes;
   videoSort?: boolean;
+  /** Whether the list spans sources and so offers the source filter. */
+  sources?: boolean;
 };
 export function useCollection<Key extends string>(
   sorts: readonly SortOption<Key>[],
@@ -25,7 +27,7 @@ export function useCollection<Key extends string>(
 ) {
   const [params, setParams] = useSearchParams();
   const config = useUserConfigStore(s => s.userConfig);
-  const { kind, watched, viewKey, types, initialType, videoSort } = options;
+  const { kind, watched, viewKey, types, initialType, videoSort, sources } = options;
   const saved = watched ? config[watched] : null;
   const legacy = params.get('type');
   const sort =
@@ -66,8 +68,9 @@ export function useCollection<Key extends string>(
   const [draft, setDraft] = useState<{ key: string; value: string }>();
   if (draft && draft.key !== key) setDraft(undefined);
   const query = draft?.value ?? committed;
-  const state = parseCollection(committed, kind, sorts, types);
-  const controls = query === committed ? state : parseCollection(query, kind, sorts, types);
+  const state = parseCollection(committed, kind, sorts, types, sources);
+  const controls =
+    query === committed ? state : parseCollection(query, kind, sorts, types, sources);
   const commit = useEffectEvent(() => write(query, true));
   useEffect(() => {
     if (query === committed) return;
@@ -111,6 +114,7 @@ export function useCollection<Key extends string>(
       category: undefined,
       followed: false,
       subscribed: null,
+      source: undefined,
       by: sorts[0][0],
       order: direction(sorts[0]),
     });

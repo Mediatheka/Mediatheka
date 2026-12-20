@@ -7,10 +7,11 @@ import { SettingsRow, TextField } from './SettingsRows';
 
 const DEFAULT_PER_CHECK = 50;
 const TYPES = [
-  ['Videos', 'subscriptions_channel_size', 'channel_size'],
-  ['Shorts', 'subscriptions_shorts_channel_size', 'shorts_channel_size'],
-  ['Live streams', 'subscriptions_live_channel_size', 'live_channel_size'],
+  ['Videos', 'subscriptions_channel_size', 'channel_size', 'videos'],
+  ['Shorts', 'subscriptions_shorts_channel_size', 'shorts_channel_size', 'shorts'],
+  ['Live streams', 'subscriptions_live_channel_size', 'live_channel_size', 'streams'],
 ] as const;
+type UploadKind = (typeof TYPES)[number][3];
 
 type Key = (typeof TYPES)[number][1];
 type Mode = 'global' | 'on' | 'off';
@@ -93,25 +94,30 @@ function UploadType({
 
 export function ChannelUploadTypes({
   values,
+  types,
   save,
 }: {
   values: Partial<Record<Key, number | null>>;
+  /** The upload types the channel's source has; all of them without it. */
+  types?: readonly UploadKind[];
   save: (field: Key, value: number | null) => Promise<unknown>;
 }) {
   const { settings } = useApplicationSettings();
   return (
     <>
-      {TYPES.map(([label, name, global]) => (
-        <UploadType
-          key={name}
-          label={label}
-          name={name}
-          value={values[name] ?? null}
-          inherited={settings?.subscriptions[global]}
-          known={Boolean(settings)}
-          save={save}
-        />
-      ))}
+      {TYPES.filter(([, , , kind]) => !types || types.includes(kind)).map(
+        ([label, name, global]) => (
+          <UploadType
+            key={name}
+            label={label}
+            name={name}
+            value={values[name] ?? null}
+            inherited={settings?.subscriptions[global]}
+            known={Boolean(settings)}
+            save={save}
+          />
+        ),
+      )}
     </>
   );
 }

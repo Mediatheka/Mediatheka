@@ -85,6 +85,7 @@ export function channelsRouter({
 						subscribed,
 						sort: parsed.value.sort,
 						order: parsed.value.order,
+						source: parsed.value.source,
 					},
 					window,
 				);

@@ -10,6 +10,7 @@ import humanFileSize, { humanBitrate } from '../../functions/humanFileSize';
 import { publishedAt } from '../lib/videoMetadata';
 import { duration, isoDate } from '../videoMetadata';
 import { TypeBadge } from './TypeBadge';
+import { SourceBadges, SourceLine } from './SourceBadges';
 function timestamp(value: string) {
   const time = Date.parse(value);
   return Number.isFinite(time) ? time : undefined;
@@ -29,6 +30,7 @@ export function videoRow(video: VideoType, actions: ReactNode): Row {
     subtitle: video.channel.channel_name,
     image: video.vid_thumb_url,
     badge: <TypeBadge type={video.vid_type} />,
+    extra: <SourceLine item={video} />,
     columns: [
       [
         'Published',
@@ -118,6 +120,7 @@ export function channelRow(
     title: channel.channel_name,
     subtitle: following ? 'Following' : 'Not following',
     image: channel.channel_thumb_url,
+    ...(channel.source ? { badge: <SourceBadges item={channel} /> } : {}),
     columns: [
       refreshed(channel.channel_last_refresh),
       [

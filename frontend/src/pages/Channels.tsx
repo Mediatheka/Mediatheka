@@ -7,6 +7,8 @@ type ChannelOverwritesType = {
   subscriptions_channel_size: number | null;
   subscriptions_live_channel_size: number | null;
   subscriptions_shorts_channel_size: number | null;
+  /** Only on channels of a source with variants; null takes the source's standard variant. */
+  subscriptions_variants?: string[] | null;
 };
 
 export type ChannelType = {
@@ -22,4 +24,8 @@ export type ChannelType = {
   channel_tags?: string[];
   channel_thumb_url: string;
   channel_tvart_url: string;
+  // Only channels of a source other than YouTube carry these (lib/sources.ts).
+  source?: string;
+  channel_kind?: string | null;
+  channel_url?: string | null;
 };

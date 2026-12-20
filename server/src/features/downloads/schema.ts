@@ -10,6 +10,7 @@ import {
 } from "../../shared/lib/drf-fields.ts";
 import type { Paginate } from "../../shared/lib/pagination.ts";
 import { type QueryDict, strip } from "../../shared/lib/python.ts";
+import { sourceNames } from "../../shared/sources/index.ts";
 
 // Request and answer shapes of django:download/serializers.py, field order and DRF messages included (decision 3).
 
@@ -165,6 +166,8 @@ export type ListQuery = {
 	filter?: "pending" | "ignore";
 	vid_type?: VideoType;
 	channel?: string;
+	/** Only the rows of this source; every source without it. */
+	source?: string;
 	q?: string;
 	search?: string;
 	error: boolean | null;
@@ -201,6 +204,8 @@ export function parseListQuery(query: QueryDict): Parsed<ListQuery> {
 			{ name: "channel_unknown", kind: "boolean" },
 			// Not in Django: text anywhere in the title, or in the channel name when no channel is selected.
 			{ name: "search", kind: "char" },
+			// Not in Django: only the rows of one source.
+			{ name: "source", kind: "choice", choices: sourceNames() },
 		],
 		{ rejectUnknown: true },
 	);

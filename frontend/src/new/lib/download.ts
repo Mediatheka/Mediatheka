@@ -86,6 +86,14 @@ export type DownloadRecord = {
   youtube_id: string;
   _index?: string;
   _score?: number;
+  // Only rows of a source other than YouTube carry these, failure_reason only after a refused download.
+  source?: string;
+  variant?: string | null;
+  season?: number | null;
+  episode?: number | null;
+  available_until?: number | null;
+  video_url?: string;
+  failure_reason?: string;
 };
 export type DownloadResponseType = {
   data: DownloadRecord[];

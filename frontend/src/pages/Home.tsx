@@ -46,6 +46,14 @@ export type VideoType = {
   vid_thumb_url: string;
   vid_type: string;
   youtube_id: string;
+  // Only videos of a source other than YouTube carry these (lib/sources.ts).
+  source?: string;
+  variant?: string | null;
+  season?: number | null;
+  episode?: number | null;
+  /** Epoch seconds of the moment the source stops offering the video. */
+  available_until?: number | null;
+  video_url?: string;
 };
 
 type DownloadsType = {

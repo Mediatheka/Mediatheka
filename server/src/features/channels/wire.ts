@@ -1,7 +1,7 @@
 import type { channel } from "../../shared/db/schema/index.ts";
 import { isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
-import { VARIANTS_OVERRIDE, variantsOf } from "../../shared/sources/index.ts";
+import { channelPageUrl, VARIANTS_OVERRIDE, variantsOf, youtube } from "../../shared/sources/index.ts";
 import type { ChannelOverwrites, ChannelWire } from "./schema.ts";
 
 // A channel row as Django's API shows it: common/src/domain.py channel_data, then
@@ -134,5 +134,16 @@ export function channelWire(row: ChannelRow, followed: boolean): ChannelWire {
 			? { channel_tags: pyList(metadata.channel_tags, pyStr) as (string | null)[] | null }
 			: {}),
 		channel_tabs: "channel_tabs" in metadata ? pyList(metadata.channel_tabs, (tab) => tab) : ["videos"],
+		...channelSource(row, metadata),
+	};
+}
+
+/** The source keys of a channel of any source but YouTube, whose answers keep their shape without them. */
+export function channelSource(row: ChannelRow, metadata: Record<string, unknown>): Partial<ChannelWire> {
+	if (row.source === youtube.name) return {};
+	return {
+		source: row.source,
+		channel_kind: typeof metadata.channel_kind === "string" ? metadata.channel_kind : null,
+		channel_url: channelPageUrl(row.id),
 	};
 }

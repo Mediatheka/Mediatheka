@@ -37,6 +37,10 @@ import type { VideoType } from '../../pages/Home';
 import { NativeSelect } from '../ui/native-select';
 import { VideoCollection } from '../components/VideoCollection';
 import VideoQueryRedirect from '../components/VideoQueryRedirect';
+import { sourceByName } from '../lib/sources';
+
+// Only YouTube has playlists.
+const playlistSource = sourceByName('youtube');
 
 export default function Playlist({ preview }: { preview?: { limit: number; id: string } } = {}) {
   const { confirm, dialog } = useConfirm();
@@ -239,10 +243,10 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
               </Button>
             )}
             <span>
-              YouTube:{' '}
+              {playlistSource.label}:{' '}
               {playlist.playlist_active ? (
                 <a
-                  href={`https://www.youtube.com/playlist?list=${encodeURIComponent(playlist.playlist_id)}`}
+                  href={playlistSource.playlistUrl?.(playlist.playlist_id) ?? undefined}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="underline"
@@ -410,7 +414,7 @@ export default function Playlist({ preview }: { preview?: { limit: number; id: s
                 ) : (
                   <a
                     className="min-w-0 flex-1 hover:underline"
-                    href={`https://www.youtube.com/watch?v=${encodeURIComponent(entry.youtube_id)}`}
+                    href={playlistSource.videoUrl(entry) ?? undefined}
                     target="_blank"
                     rel="noopener noreferrer"
                   >

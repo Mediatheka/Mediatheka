@@ -10,6 +10,7 @@ const reasons: Record<string, string> = {
   checkpoint: '48-hour checkpoint before the predicted window',
   empty_retry: 'Retry after a missed prediction',
   error_retry: 'Retry after a check error',
+  expiry: 'Moved earlier: a queued episode is about to leave the Mediathek',
 };
 
 const failureStages = new Map([

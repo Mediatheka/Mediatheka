@@ -3,7 +3,7 @@ import APIClient from '../../functions/APIClient';
 const updateChannelOverwrites = async (
   channelId: string,
   configKey: string,
-  configValue: string | boolean | number | null,
+  configValue: string | boolean | number | string[] | null,
 ) => {
   const data = {
     channel_overwrites: {

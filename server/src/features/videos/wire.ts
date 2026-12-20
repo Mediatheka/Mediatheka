@@ -2,6 +2,7 @@ import type { channel, video } from "../../shared/db/schema/index.ts";
 import { booleanField, charField, integerField, type Json } from "../../shared/lib/drf-fields.ts";
 import { durationString, isoFromEpoch } from "../../shared/lib/format.ts";
 import { truthy } from "../../shared/lib/python.ts";
+import { channelPageUrl, videoUrl, youtube } from "../../shared/sources/index.ts";
 import type { ChannelWire } from "../channels/index.ts";
 import type { PlayerWire, VideoWire } from "./schema.ts";
 
@@ -103,6 +104,11 @@ export function channelDocument(row: ChannelRow): Doc {
 		channel_last_refresh: isoFromEpoch(row.lastRefresh),
 		channel_overwrites: row.overrides,
 	};
+	// The source and page come from the row; a YouTube channel has neither, nor a kind, whatever its metadata holds.
+	if (row.source !== youtube.name) {
+		data.source = row.source;
+		data.channel_url = channelPageUrl(row.id);
+	} else for (const key of ["source", "channel_url", "channel_kind"]) delete data[key];
 	if (!("channel_tabs" in data)) data.channel_tabs = ["videos"];
 	for (const [key, name] of [
 		["channel_banner_url", "banner"],
@@ -141,6 +147,36 @@ export function videoData({ row, channel: channelRow, published, playlists }: Vi
 	};
 	if (playlists.length) data.playlist = playlists;
 	return data;
+}
+
+/**
+ * What a video of any source but YouTube says beyond YouTube's fields: its source, its variant, season and episode,
+ * until when its source offers it (epoch seconds) and its page there. YouTube videos have none of these keys, so
+ * their answers keep the shape they always had.
+ */
+export function videoSource(row: VideoRow): Doc {
+	if (row.source === youtube.name) return {};
+	return {
+		source: row.source,
+		variant: row.variant,
+		season: row.season,
+		episode: row.episode,
+		available_until: row.availableUntil ? Math.trunc(row.availableUntil.getTime() / 1000) : null,
+		video_url: videoUrl(row.id),
+	};
+}
+
+/**
+ * The keys videoSource adds, and the failure reason only queue rows carry; stored metadata of the same names never
+ * reaches an answer, search's processed documents included.
+ */
+const VIDEO_SOURCE_KEYS = ["source", "variant", "season", "episode", "available_until", "video_url", "failure_reason"];
+
+/** A processed video document with its source details, taken from the row's columns alone. */
+export function videoDocument(entry: VideoRecord, positions?: Positions): Doc {
+	const document = processVideo(videoData(entry), positions);
+	for (const key of VIDEO_SOURCE_KEYS) delete document[key];
+	return sortedKeys({ ...document, ...videoSource(entry.row) });
 }
 
 /** Playback positions of an account by video ID (SearchProcess.get_user_progress). */
@@ -255,15 +291,19 @@ function serializeSubtitle(subtitle: Doc): Doc {
 export function serializeVideo(document: Doc, channelWire: ChannelWire): VideoWire {
 	const out: Doc = {};
 	put(out, document, "active", pyBool);
+	put(out, document, "available_until", pyInt, { required: false });
 	put(out, document, "category", strings);
 	out.channel = channelWire;
 	put(out, document, "date_downloaded", pyInt, { allowNull: true });
 	put(out, document, "description", pyStr, { allowNull: true });
+	put(out, document, "episode", pyInt, { required: false });
 	put(out, document, "media_size", pyInt);
 	put(out, document, "media_url", pyStr);
 	put(out, document, "player", (value) => serializePlayer(record(value, "player")));
 	put(out, document, "playlist", strings, { required: false });
 	put(out, document, "published", pyStr, { allowNull: true });
+	put(out, document, "season", pyInt, { required: false });
+	put(out, document, "source", pyStr, { required: false });
 	put(out, document, "streams", many(serializeStream));
 	put(out, document, "subtitle_failures", strings, { required: false });
 	put(out, document, "subtitles", many(serializeSubtitle), { required: false });
@@ -271,7 +311,9 @@ export function serializeVideo(document: Doc, channelWire: ChannelWire): VideoWi
 	put(out, document, "title", pyStr);
 	put(out, document, "vid_last_refresh", pyStr);
 	put(out, document, "vid_thumb_url", pyStr);
+	put(out, document, "variant", pyStr, { required: false });
 	put(out, document, "vid_type", asIs);
+	put(out, document, "video_url", pyStr, { required: false });
 	put(out, document, "youtube_id", pyStr);
 	return out as VideoWire;
 }

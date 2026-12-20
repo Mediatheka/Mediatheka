@@ -19,6 +19,8 @@ import type { Task } from '../lib/tasks';
 import { Badge } from '../ui/badge';
 import { CoverTypeBadge, TypeBadge } from './TypeBadge';
 import { ProgressPie } from './ProgressPie';
+import { Availability, SourceBadges } from './SourceBadges';
+import { failureText, sourceOf } from '../lib/sources';
 
 export function DownloadItem({
   download,
@@ -42,6 +44,9 @@ export function DownloadItem({
   const name = download.title.trim() || download.youtube_id;
   // A members-only lookup can store a channel without its name.
   const channelName = download.channel_name.trim() || download.channel_id || 'Unknown channel';
+  const source = sourceOf(download);
+  const page = source.videoUrl(download);
+  const failure = failureText(download.failure_reason);
   const channel = download.channel_indexed ? (
     <Link to={NewRoutes.Channel(download.channel_id)}>{channelName}</Link>
   ) : (
@@ -75,18 +80,23 @@ export function DownloadItem({
     <CollectionItem
       compact={!grid}
       media={
-        runState ? undefined : (
+        runState ? undefined : page ? (
           <a
             className="relative block shrink-0"
-            href={`https://www.youtube.com/watch?v=${encodeURIComponent(download.youtube_id)}`}
+            href={page}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Open ${name} on YouTube`}
+            aria-label={`Open ${name} on ${source.label}`}
             aria-description={grid ? videoTypeLabel(download.vid_type) : undefined}
           >
             <CollectionImage src={download.vid_thumb_url ?? ''} compact={!grid} />
             {grid && <CoverTypeBadge type={download.vid_type} />}
           </a>
+        ) : (
+          <span className="relative block shrink-0">
+            <CollectionImage src={download.vid_thumb_url ?? ''} compact={!grid} />
+            {grid && <CoverTypeBadge type={download.vid_type} />}
+          </span>
         )
       }
       metadata={
@@ -96,6 +106,7 @@ export function DownloadItem({
             {/* The video being downloaded says so once, in its progress line below. */}
             {!task && !runState && <span>{downloadStatusLabel(download)}</span>}
             {download.auto_start && <span>Auto download</span>}
+            <SourceBadges item={download} />
           </div>
         </>
       }
@@ -107,15 +118,21 @@ export function DownloadItem({
               {channel}
             </span>
           )}
-          <a
-            className="min-w-0 truncate font-medium hover:underline"
-            title={name}
-            href={`https://www.youtube.com/watch?v=${encodeURIComponent(download.youtube_id)}`}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {name}
-          </a>
+          {page ? (
+            <a
+              className="min-w-0 truncate font-medium hover:underline"
+              title={name}
+              href={page}
+              target="_blank"
+              rel="noopener noreferrer"
+            >
+              {name}
+            </a>
+          ) : (
+            <span className="min-w-0 truncate font-medium" title={name}>
+              {name}
+            </span>
+          )}
         </span>
       }
       titleBadge={
@@ -225,6 +242,7 @@ export function DownloadItem({
           {download.duration} · {download.youtube_id}
         </p>
       )}
+      <Availability item={download} />
       {task && (
         <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
           {task.progress != null && (
@@ -233,6 +251,7 @@ export function DownloadItem({
           <span>{downloadStep(task.messages)}</span>
         </div>
       )}
+      {failure && <p className="text-sm font-medium text-foreground">{failure}</p>}
       {download.message && <p className="text-sm text-foreground">{download.message}</p>}
       {error && (
         <p role="alert" className="text-xs text-foreground">

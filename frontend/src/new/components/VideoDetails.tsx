@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import type { VideoResponseType } from '../../api/loader/loadVideoById';
 import type { ChannelType } from '../../pages/Channels';
 import useCanManageApp from '../../functions/useCanManageApp';
-import updateChannelSubscription from '../../api/actions/updateChannelSubscription';
+import { toggleVideoSubscription } from '../../api/actions/updateChannelSubscription';
 import updateChannelFollow from '../../api/actions/updateChannelFollow';
 import humanFileSize, { humanBitrate } from '../../functions/humanFileSize';
 import capitalizeFirstLetter from '../../functions/capitalizeFirstLetter';
@@ -121,11 +121,7 @@ export default function VideoDetails({
                 variant="secondary"
                 className="border border-foreground/30 bg-background text-foreground hover:bg-background/70"
                 disabled={busy}
-                onClick={() =>
-                  run(() =>
-                    updateChannelSubscription(channel.channel_id, !channel.channel_subscribed),
-                  )
-                }
+                onClick={() => run(() => toggleVideoSubscription(video))}
               >
                 {channel.channel_subscribed ? (
                   <BellOff aria-hidden="true" />
@@ -145,7 +141,7 @@ export default function VideoDetails({
               onClick={() =>
                 run(() =>
                   subscribes
-                    ? updateChannelSubscription(channel.channel_id, !channel.channel_subscribed)
+                    ? toggleVideoSubscription(video)
                     : updateChannelFollow(channel.channel_id, !channel.channel_followed),
                 )
               }

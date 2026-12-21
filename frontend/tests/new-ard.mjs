@@ -964,3 +964,37 @@ test('library sections route by kind and keep series and film holders off channe
     );
   });
 });
+
+test('Subscribe from an OV episode selects only OV unless the show has a saved choice', async () => {
+  await withServer(async load => {
+    const { toggleVideoSubscription } = await load('/src/api/actions/updateChannelSubscription.ts');
+    const video = ardEpisode();
+    video.variant = 'original_version';
+    const sent = [];
+    const fetch = globalThis.fetch;
+    globalThis.fetch = async (url, init) => {
+      sent.push(JSON.parse(init.body));
+      return Response.json({});
+    };
+    try {
+      await toggleVideoSubscription(video);
+      video.channel.channel_overwrites.subscriptions_variants = ['standard', 'audio_description'];
+      await toggleVideoSubscription(video);
+      video.channel.channel_overwrites.subscriptions_variants = null;
+      video.channel.channel_subscribed = true;
+      await toggleVideoSubscription(video);
+      await toggleVideoSubscription({ ...video, channel: ardShow(), variant: 'standard' });
+    } finally {
+      globalThis.fetch = fetch;
+    }
+    assert.deepEqual(sent, [
+      {
+        channel_subscribed: true,
+        channel_overwrites: { subscriptions_variants: ['original_version'] },
+      },
+      { channel_subscribed: true },
+      { channel_subscribed: false },
+      { channel_subscribed: true },
+    ]);
+  });
+});

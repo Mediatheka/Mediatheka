@@ -1193,6 +1193,7 @@ describe("fixes to ARD subscriptions", () => {
 	});
 
 	it.each(["explicit", "default"])("queues the requested variants with %s Archive all", async (mode) => {
+		const variants = [mode === "default" ? "original_version" : "audio_description"];
 		await subscribe(SMILLA);
 		if (mode === "default") {
 			await database.rows(sql`UPDATE channel SET subscribed = false`);
@@ -1224,15 +1225,17 @@ describe("fixes to ARD subscriptions", () => {
 			headers: { "Content-Type": "application/json" },
 			body: JSON.stringify({
 				...(mode === "default" ? { channel_subscribed: true } : { preset: "archive_all" }),
-				channel_overwrites: { subscriptions_variants: ["audio_description"] },
+				channel_overwrites: { subscriptions_variants: variants },
 			}),
 		});
 		expect(saved.status).toBe(200);
+		const [show] = await database.rows(sql`SELECT overrides FROM channel WHERE id = ${SMILLA}`);
+		expect(show?.overrides).toMatchObject({ subscriptions_variants: variants });
 		expect(enqueued).toEqual([
 			[
 				"extract_download",
 				expect.objectContaining({
-					youtube_ids: [expect.objectContaining({ url: SMILLA, variants: ["audio_description"] })],
+					youtube_ids: [expect.objectContaining({ url: SMILLA, variants })],
 				}),
 			],
 		]);

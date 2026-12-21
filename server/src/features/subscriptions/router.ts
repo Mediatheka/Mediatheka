@@ -261,17 +261,15 @@ export function subscriptionsRouter({
 							: (() => {
 									throw new ServerError("data is not iterable");
 								})();
-				// A channel its source does not let be subscribed refuses the whole request before anything changes.
+				const words: string[] = [];
 				for (const channelItem of items) {
 					if (!isObject(channelItem)) continue;
 					const channelId = item(channelItem, "channel_id");
 					if (channelId === undefined || !truthy(item(channelItem, "channel_subscribed"))) continue;
-					// The IDs go on to subscribe_to as words of one input; each may be a stored ID or a link.
-					for (const word of split(String(channelId))) {
-						const refusal = await subscriptionRefusalOf(word, knownKind(database));
-						if (refusal) return c.json({ error: refusal } satisfies ErrorBody, 400);
-					}
+					words.push(...split(String(channelId)));
 				}
+				const refusal = await subscriptionRefusalOf(words, knownKind(database));
+				if (refusal) return c.json({ error: refusal } satisfies ErrorBody, 400);
 				const pending: string[] = [];
 				for (const channelItem of items) {
 					const channelId = item(channelItem, "channel_id");

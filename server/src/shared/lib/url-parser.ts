@@ -3,8 +3,14 @@
 
 export type YoutubeType = "video" | "channel" | "playlist";
 export type VideoType = "videos" | "streams" | "shorts" | "unknown";
-/** season narrows a channel to one of its seasons, for sources whose links name one. */
-export type ParsedUrl = { type: YoutubeType; url: string; vid_type: VideoType; season?: number };
+/** Season and variants narrow a channel listing when a link names them. */
+export type ParsedUrl = {
+	type: YoutubeType;
+	url: string;
+	vid_type: VideoType;
+	season?: number;
+	variants?: readonly string[] | null;
+};
 
 /** Django's ValueError, IndexError and AttributeError of parsing: callers answer "not found". */
 export class UrlParseError extends Error {

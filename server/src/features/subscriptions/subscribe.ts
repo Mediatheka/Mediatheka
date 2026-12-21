@@ -183,10 +183,8 @@ export function subscriptionHandler(deps: SubscribeToDeps, data: SubscribeToData
 		async subscribe(): Promise<string | null> {
 			await task?.progress(["Processing form content."]);
 			// Refused before any word is looked up or subscribed, so a mixed request changes nothing.
-			for (const word of split(data.url_str)) {
-				const refusal = await subscriptionRefusalOf(word, knownKind(deps.database));
-				if (refusal) throw new SubscriptionRefusedError(refusal);
-			}
+			const refusal = await subscriptionRefusalOf(split(data.url_str), knownKind(deps.database));
+			if (refusal) throw new SubscriptionRefusedError(refusal);
 			// A stored ID no row knows yet is a show or an episode as its catalog says.
 			const items = await parseLinks(data.url_str, deps.resolveChannel, resolveKindThrough(knownKind(deps.database)));
 			// An episode of a source with a catalog subscribes the channel its page names, which may be one that

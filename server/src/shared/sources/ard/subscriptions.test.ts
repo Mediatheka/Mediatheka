@@ -6,13 +6,18 @@ import { sql } from "drizzle-orm";
 import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { createApp } from "../../../app.ts";
 import { insertAccount } from "../../../features/auth/accounts.ts";
-import { type ChannelIndexDeps, indexDescribedChannel } from "../../../features/channels/index-channel.ts";
+import {
+	type ChannelIndexDeps,
+	indexChannel,
+	indexDescribedChannel,
+} from "../../../features/channels/index-channel.ts";
 import { expiringFirst } from "../../../features/downloads/downloader.ts";
 import { createPendingList, type PendingDeps } from "../../../features/downloads/pending.ts";
 import { PENDING_QUEUE } from "../../../features/downloads/service.ts";
 import { checkAvailability, OUTAGE_FAILURES } from "../../../features/maintenance/availability.ts";
 import { createReindex } from "../../../features/maintenance/refresh.ts";
 import { applyStartupDefaults, createSettingsService } from "../../../features/settings/index.ts";
+import { SubscriptionRefusedError } from "../../../features/subscriptions/channel-state.ts";
 import { type DueDeps, EXPIRY_LEAD_SECONDS, findDue } from "../../../features/subscriptions/due.ts";
 import { refreshChannelPodcasts } from "../../../features/subscriptions/podcasts.ts";
 import { applyRetention, previewRetention } from "../../../features/subscriptions/retention.ts";
@@ -22,6 +27,7 @@ import type { Database } from "../../db/client.ts";
 import { createMigratedPgliteDatabase } from "../../db/pglite.ts";
 import type { Authenticate } from "../../middleware/auth.ts";
 import { runtimeQueue } from "../../runtime/queue.ts";
+import { createStorage } from "../../storage/index.ts";
 import { createArdCatalog } from "./catalog.ts";
 import { API, createArdClient, type Fetch } from "./client.ts";
 
@@ -986,33 +992,40 @@ describe("fixes to ARD subscriptions", () => {
 				subscription_schedule, check_generation, check_policy)
 			VALUES (${YT_CHANNEL}, 'youtube', 'yt', '', true, true, 0, '{}', '{}', '{}', 0, 'inherit')
 		`);
+		return (word: string) =>
+			postChannels([
+				{ channel_id: YT_CHANNEL, channel_subscribed: false },
+				{ channel_id: word, channel_subscribed: true },
+			]);
+	}
+
+	function postChannels(data: { channel_id: string; channel_subscribed: boolean }[]) {
+		return postBulk("/api/channel/", data);
+	}
+
+	function postBulk(path: string, data: unknown[]) {
+		const enqueue = (async (name: string, data: unknown) => {
+			enqueued.push([name, data]);
+			return "task";
+		}) as never;
 		const app = createApp({
 			build: { version: "local", revision: "unknown" },
 			start: "s1",
 			authenticate: async () => ({ userId: 1, isAdmin: true }),
 			channels: { database, mediaDir },
+			playlists: { database, storage: createStorage({ mediaDir, cacheDir: mediaDir }), queue: { enqueue } },
 			subscriptions: {
 				database,
-				enqueue: (async (name: string, data: unknown) => {
-					enqueued.push([name, data]);
-					return "task";
-				}) as never,
+				enqueue,
 				timeZone: "UTC",
 				indexChannel: async () => {},
 			},
 		});
-		const request = (word: string) =>
-			app.request("/api/channel/", {
-				method: "POST",
-				headers: { "Content-Type": "application/json" },
-				body: JSON.stringify({
-					data: [
-						{ channel_id: YT_CHANNEL, channel_subscribed: false },
-						{ channel_id: word, channel_subscribed: true },
-					],
-				}),
-			});
-		return request;
+		return app.request(path, {
+			method: "POST",
+			headers: { "Content-Type": "application/json" },
+			body: JSON.stringify({ data }),
+		});
 	}
 
 	it.each(["503", "SINGLE"])("refuses a mixed request for an unresolved show (%s)", async (failure) => {
@@ -1056,30 +1069,126 @@ describe("fixes to ARD subscriptions", () => {
 		]);
 	});
 
-	it("subscribes a show by a stored ID no row knows yet, as its catalog says", async () => {
-		vi.stubGlobal("fetch", recorded({ [itemUrl(RESCHKE_ID)]: () => new Response("", { status: 404 }) }));
+	async function subscribeLink(url: string) {
+		vi.stubGlobal("fetch", fetch);
 		await subscriptionHandler(
 			{
 				database,
-				enqueue: (async () => "task") as never,
+				enqueue: (async (name: string, data: unknown) => {
+					enqueued.push([name, data]);
+					return "task";
+				}) as never,
 				timeZone: "UTC",
 				ytdlp: noYtDlp,
 				resolveChannel: async () => {
 					throw new Error("no lookups");
 				},
 				indexChannel: async (id: string) => {
-					await database.rows(sql`
-						INSERT INTO channel (id, source, name, description, active, subscribed, last_refresh, overrides, metadata,
-							subscription_schedule, check_generation, check_policy)
-						VALUES (${id}, 'ard', ${id}, '', true, false, 0, '{}', '{}', '{}', 0, 'inherit')
-						ON CONFLICT (id) DO NOTHING
-					`);
+					await indexChannel({ database, ytdlp: noYtDlp, sizes: async () => SIZES, channelArt: async () => {} }, id);
 				},
 				queueVideos: async () => 0,
 				playlistArt: async () => {},
 			},
-			{ url_str: RESCHKE, expected_type: "channel" },
+			{ url_str: url, expected_type: "channel" },
 		).subscribe();
+	}
+
+	const season = "https://www.ardmediathek.de/serie/smilla/staffel-1";
+	const original = `${season}-originalversion/${SMILLA_ID}/1/OV`;
+
+	const plain = `${season}/${SMILLA_ID}/1`;
+	const show = `https://www.ardmediathek.de/sendung/${SMILLA_ID}`;
+	const refusal = new SubscriptionRefusedError(
+		`This link names one variant of one season. Subscribe to the show or use a plain season link, then choose the variants in the show's settings. ${original}`,
+	);
+
+	const plainSubscription = [{ id: SMILLA, subscribed: true, overrides: { rolling_window_size: 30 } }];
+
+	async function subscriptions() {
+		return database.rows(sql`SELECT id, subscribed, overrides FROM channel`);
+	}
+
+	const malformed = "https://[bad";
+	const requests = [
+		[malformed, original],
+		[original, malformed],
+		[original],
+		[plain, original],
+		[original, plain],
+		[YT_CHANNEL, original],
+		[original, YT_CHANNEL],
+	];
+	function postSubscriptions(links: string[]) {
+		return postChannels(links.map((channel_id) => ({ channel_id, channel_subscribed: true })));
+	}
+
+	describe.each(["available", "unreachable"])("with the ARD catalog %s", (status) => {
+		it.each(requests.map((links) => ({ links })))("refuses the whole POST for $links", async ({ links }) => {
+			if (status === "unreachable") {
+				fetch = recorded({ [groupingUrl(SMILLA_ID)]: () => new Response("", { status: 503 }) });
+			}
+			vi.stubGlobal("fetch", fetch);
+			const response = await postSubscriptions(links);
+			expect(response.status).toBe(400);
+			expect(await response.json()).toEqual({ error: refusal.message });
+			expect(fetch.calls).toEqual([]);
+			expect(enqueued).toEqual([]);
+			expect(await subscriptions()).toEqual([]);
+		});
+	});
+
+	it.each(requests.map((links) => links.join(" ")))("refuses the whole playlist POST for %s", async (playlist_id) => {
+		vi.stubGlobal("fetch", fetch);
+		const response = await postBulk("/api/playlist/", [{ playlist_id, playlist_subscribed: true }]);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toEqual({ error: refusal.message });
+		expect(fetch.calls).toEqual([]);
+		expect(enqueued).toEqual([]);
+	});
+
+	it("keeps the first channel preflight refusal before a malformed word without a variant", async () => {
+		const response = await postSubscriptions(["yt_films_holder", malformed]);
+		expect(response.status).toBe(400);
+		expect(await response.json()).toMatchObject({ error: expect.stringContaining("internal archive ID") });
+		expect(enqueued).toEqual([]);
+	});
+
+	it("leaves a malformed playlist input without a variant to the worker", async () => {
+		const response = await postBulk("/api/playlist/", [{ playlist_id: malformed, playlist_subscribed: true }]);
+		expect(response.status).toBe(200);
+		expect(enqueued).toEqual([["subscribe_to", expect.objectContaining({ url_str: malformed })]]);
+	});
+
+	it("queues a subscription POST without a variant link", async () => {
+		vi.stubGlobal("fetch", fetch);
+		const response = await postSubscriptions([YT_CHANNEL, plain]);
+		expect(response.status).toBe(200);
+		expect(enqueued).toEqual([["subscribe_to", expect.objectContaining({ url_str: `${YT_CHANNEL} ${plain}` })]]);
+	});
+
+	it.each(requests.map((links) => links.join(" ")))("refuses the whole worker input %s", async (links) => {
+		await expect(subscribeLink(links)).rejects.toThrow(refusal);
+		expect(fetch.calls).toEqual([]);
+		expect(await subscriptions()).toEqual([]);
+		expect(enqueued).toEqual([]);
+	});
+
+	it("leaves an existing subscription and its selection untouched on refusal", async () => {
+		await subscribe(SMILLA, { overrides: { subscriptions_variants: ["audio_description"] } });
+		const before = await subscriptions();
+		await expect(subscribeLink(original)).rejects.toThrow(refusal);
+		expect(await subscriptions()).toEqual(before);
+		expect(enqueued).toEqual([]);
+	});
+
+	it.each([plain, show])("subscribes without a variant override for %s", async (link) => {
+		await subscribeLink(link);
+		expect(await subscriptions()).toEqual(plainSubscription);
+	});
+
+	it("subscribes a show by a stored ID no row knows yet, as its catalog says", async () => {
+		fetch = recorded({ [itemUrl(RESCHKE_ID)]: () => new Response("", { status: 404 }) });
+		await subscribeLink(RESCHKE);
 		expect(await database.rows(sql`SELECT id, subscribed FROM channel`)).toEqual([{ id: RESCHKE, subscribed: true }]);
 	});
 

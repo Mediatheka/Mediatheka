@@ -486,15 +486,22 @@ export function createArdCatalog(client: ArdClient, now: () => number = Date.now
 					}
 				}
 			}
-			if (season !== null && videos.size === 0) {
-				throw new CatalogError(`ARD Mediathek lists no season ${season} of show ${nativeId}`, "unavailable");
-			}
 			const newest = [...videos.values()]
 				.filter(wanted)
 				.sort(
 					(a, b) =>
 						Number(b.info.timestamp ?? Number.NEGATIVE_INFINITY) - Number(a.info.timestamp ?? Number.NEGATIVE_INFINITY),
 				);
+			if (season !== null && newest.length === 0 && variants?.length === 1) {
+				const variant = variants[0]?.replaceAll("_", " ");
+				throw new CatalogError(
+					`ARD Mediathek lists no ${variant} of season ${season} of ${show.title} [${nativeId}]`,
+					"unavailable",
+				);
+			}
+			if (season !== null && videos.size === 0) {
+				throw new CatalogError(`ARD Mediathek lists no season ${season} of show ${nativeId}`, "unavailable");
+			}
 			return { channel, videos: limit ? newest.slice(0, limit) : newest };
 		},
 

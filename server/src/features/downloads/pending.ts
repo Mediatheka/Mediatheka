@@ -121,7 +121,6 @@ type Entry = Record<string, unknown>;
  */
 export type QueueEntry = ParsedUrl & {
 	limit?: number | null;
-	variants?: readonly string[] | null;
 	check?: Omit<ListingCheck, "pause"> | null;
 };
 const ids = z.array(z.object({ id: z.string() }));

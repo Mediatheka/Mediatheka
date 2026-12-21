@@ -5,9 +5,10 @@ import type { TaskQueue } from "../../shared/jobs/index.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { isHtmlInput as isHtmlContentType } from "../../shared/lib/drf-serializer.ts";
 import { PageWindowError, pageWindow } from "../../shared/lib/pagination.ts";
-import { QueryDict } from "../../shared/lib/python.ts";
+import { QueryDict, split } from "../../shared/lib/python.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
+import { variantSeasonRefusal } from "../../shared/sources/index.ts";
 import type { Storage } from "../../shared/storage/index.ts";
 import { readUserConfig } from "../users/index.ts";
 import { startedVideos } from "../videos/index.ts";
@@ -116,7 +117,10 @@ export function playlistsRouter({
 			const parsed = parseBulkAdd(body.data, { html: isHtmlInput(c) });
 			if (!parsed.ok) return c.json(parsed.errors, 400);
 			if (!parsed.value.length) return c.json({ error: "nothing to subscribe" } satisfies ErrorBody, 400);
-			const taskId = await subscribeTo(parsed.value.join(" "), c.get("userId"));
+			const input = parsed.value.join(" ");
+			const refusal = variantSeasonRefusal(split(input));
+			if (refusal) return c.json({ error: refusal } satisfies ErrorBody, 400);
+			const taskId = await subscribeTo(input, c.get("userId"));
 			return c.json({
 				message: "playlist subscribe task started",
 				task_id: taskId,

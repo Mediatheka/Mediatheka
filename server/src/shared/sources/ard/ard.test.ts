@@ -13,6 +13,7 @@ import {
 } from "../../../features/channels/index-channel.ts";
 import { lastChannelVideos } from "../../../features/channels/remote.ts";
 import { knownKind } from "../../../features/channels/stored-kind.ts";
+import { downloadJobs } from "../../../features/downloads/jobs.ts";
 import { createPendingList, type PendingDeps } from "../../../features/downloads/pending.ts";
 import { claimRunVideos, runVideoCounts } from "../../../features/downloads/runs.ts";
 import { saveDownload } from "../../../features/downloads/service.ts";
@@ -29,6 +30,8 @@ import { type ResolveKind, UrlParseError } from "../../lib/url-parser.ts";
 import type { Authenticate } from "../../middleware/auth.ts";
 import { createStorage, type Storage } from "../../storage/index.ts";
 import { watchVideoId } from "../../ytdlp/errors.ts";
+import { DOWNLOAD_SETTINGS_DEFAULTS } from "../../ytdlp/index.ts";
+import { replayedYtDlp } from "../../ytdlp/testing/harness.ts";
 import {
 	ard,
 	CatalogError,
@@ -67,6 +70,9 @@ const YT_OTHER = `UC${"b".repeat(22)}`;
 const WEB = "https://www.ardmediathek.de";
 const RESCHKE = `${WEB}/sendung/reschke-fernsehen/${RESCHKE_ID}`;
 const SMILLA = `${WEB}/serie/smillas-gespuer-fuer-schnee-oder-thriller-serie/staffel-1/${SMILLA_ID}/1`;
+const SMILLA_SEASON = `${WEB}/serie/smillas-gespuer-fuer-schnee/staffel-1`;
+const SMILLA_OV = `${SMILLA_SEASON}-originalversion/${SMILLA_ID}/1/OV`;
+const SMILLA_AD = `${SMILLA_SEASON}-mit-audiodeskription/${SMILLA_ID}/1/AD`;
 const RABIAT = `${WEB}/video/rabiat-by-y-kollektiv/geld-macht-glueck/ard/${RABIAT_EPISODE}`;
 const HELLS = `${WEB}/video/geheime-verbindungen-hells-angels-afd-und-neonazis/hells-angels-afd-und-neonazis/wdr/${HELLS_ID}`;
 const PEPTIDE = `${WEB}/video/${PEPTIDE_ID}`;
@@ -147,6 +153,28 @@ async function files(root: string): Promise<string[]> {
 }
 
 describe("ARD Mediathek links", () => {
+	it("reads the season and variant from ARD season links", async () => {
+		const show = { type: "channel", url: ard_(SMILLA_ID), vid_type: "videos", season: 1 };
+		const subtitled = `${SMILLA_SEASON}-mit-untertiteln/${SMILLA_ID}/1/OmU`;
+		expect(await parseLinks(`${SMILLA_OV} ${SMILLA_AD} ${subtitled}`, noLookup)).toEqual([
+			{ ...show, variants: ["original_version"] },
+			{ ...show, variants: ["audio_description"] },
+			{ ...show, variants: ["original_with_subtitles"] },
+		]);
+	});
+
+	it("refuses conflicting or unknown season variants and mismatched season numbers", async () => {
+		for (const link of [
+			SMILLA_OV.replace("/OV", "/AD"),
+			SMILLA_AD.replace("/AD", "/OV"),
+			SMILLA_OV.replace("/1/OV", "/2/OV"),
+			SMILLA_OV.replace("/OV", ""),
+		]) {
+			await expect(parseLinks(link, noLookup)).rejects.toThrow(UrlParseError);
+		}
+		await expect(parseLinks(SMILLA_OV.replace("/OV", "/XYZ"), noLookup)).rejects.toThrow("unknown ARD variant: XYZ");
+	});
+
 	it("recognises show, season and episode links and names the base64 ID", async () => {
 		expect(await parseLinks(`${RESCHKE} ${SMILLA} ${RABIAT} ${HELLS}`, noLookup)).toEqual([
 			{ type: "channel", url: ard_(RESCHKE_ID), vid_type: "videos" },
@@ -552,6 +580,76 @@ describe("indexing ARD links", () => {
 		// A listing alone cannot say whose episode it is or which variant, so flat reads the pages as well.
 		expect(fetch.calls.filter((url) => url.includes("/pages/ard/item/"))).toHaveLength(22);
 		for (const row of await queued()) expect(await exists(thumbPath(row.id)), row.id).toBe(false);
+	});
+
+	async function extract(link: string) {
+		const { ytdlp, driver } = replayedYtDlp();
+		const job = downloadJobs({
+			database,
+			storage,
+			ytdlp,
+			appDir: root,
+			cacheDir: join(root, "cache"),
+			timeZone: "UTC",
+			python: driver.python,
+			tools: {},
+			settings: async () => ({
+				downloads: { ...DOWNLOAD_SETTINGS_DEFAULTS, sleep_interval: null },
+				subscriptions: SIZES,
+			}),
+			enqueue: never("automatic download"),
+		}).find(({ name }) => name === "extract_download");
+		if (!job) throw new Error("Missing extract_download");
+		vi.stubGlobal("fetch", (url: string, init: RequestInit & { signal: AbortSignal }) =>
+			url.startsWith(API) ? fetch(url, init) : new Response(IMAGE),
+		);
+		try {
+			return await job.run(
+				{ youtube_ids: link },
+				{
+					name: job.name,
+					taskId: "ard-season",
+					retryCount: 0,
+					progress: async () => {},
+					checkpoint: async () => false,
+				},
+			);
+		} finally {
+			vi.unstubAllGlobals();
+			await rm(driver.dir, { recursive: true, force: true });
+		}
+	}
+
+	it("queues only the linked season and variant through extract_download", async () => {
+		// Add a season 2 original to the recorded all-seasons listing and give it a matching episode page.
+		const all = listingUrls(SMILLA_ID).find((url) => url.includes("seasoned=false")) as string;
+		const body = answers[all]?.body as { teasers: { id: string; longTitle: string }[]; pagination: object };
+		const original = body.teasers.find((item) => item.longTitle.endsWith("(OV)"));
+		if (!original) throw new Error("Missing recorded original");
+		const id = b64("crid://example.com/season-2/originalversion");
+		const title = original.longTitle.replace("S01", "S02");
+		const teasers = [...body.teasers, { ...original, id, longTitle: title }];
+		fetch = recorded({
+			[all]: () =>
+				Response.json({ ...body, teasers, pagination: { ...body.pagination, totalElements: teasers.length } }),
+			[itemUrl(id)]: edited(itemUrl(original.id), (page) => ({ ...page, widgets: [{ ...player(page), id, title }] })),
+		});
+		expect(await extract(SMILLA_OV)).toBe("added 6 videos to the queue");
+		expect(
+			(await queued()).map(({ metadata }) => [metadata.variant, metadata.season, metadata.episode]).sort(),
+		).toEqual([1, 2, 3, 4, 5, 6].map((episode) => ["original_version", 1, episode]));
+		expect(await extract(SMILLA_OV)).toBeNull();
+		expect(await extract(`${WEB}/serie/smilla/staffel-2-originalversion/${SMILLA_ID}/2/OV`)).toBe(
+			"added 1 video to the queue",
+		);
+		expect((await queued()).map((row) => row.id)).toContain(ard_(id));
+	});
+
+	it("reports a missing season variant through extract_download", async () => {
+		await expect(extract(`${SMILLA_SEASON}-mit-untertiteln/${SMILLA_ID}/1/OmU`)).rejects.toThrow(
+			`ARD Mediathek lists no original with subtitles of season 1 of Smillas Gespür für Schnee [${SMILLA_ID}]`,
+		);
+		expect(await queued()).toEqual([]);
 	});
 
 	it("queues the six Smilla episodes of season 1 with their variants for the season link, trailer left out", async () => {

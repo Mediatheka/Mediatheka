@@ -1,6 +1,7 @@
 import { split } from "../lib/python.ts";
 import { type ParsedUrl, type ResolveChannel, type ResolveKind, UrlParseError, urlparse } from "../lib/url-parser.ts";
 import { ard } from "./ard/index.ts";
+import { isVariantSeasonLink } from "./ard/links.ts";
 import { MAX_ID_LENGTH, STORED_ID, toNativeId, toStoredId } from "./ids.ts";
 import type {
 	Catalog,
@@ -210,6 +211,26 @@ const noLookup: ResolveChannel = async () => {
 	throw new UrlParseError("no channel lookups here");
 };
 
+/** Check the entire input locally before an earlier word can trigger a catalog request. */
+export function variantSeasonRefusal(words: string[]): string | null {
+	for (const word of words) {
+		if (isVariantSeasonLink(word)) {
+			return `This link names one variant of one season. Subscribe to the show or use a plain season link, then choose the variants in the show's settings. ${word}`;
+		}
+	}
+	return null;
+}
+
+export async function subscriptionRefusalOf(words: string[], resolveKind?: ResolveKind): Promise<string | null> {
+	const variant = variantSeasonRefusal(words);
+	if (variant) return variant;
+	for (const word of words) {
+		const refusal = await wordRefusal(word, resolveKind);
+		if (refusal) return refusal;
+	}
+	return null;
+}
+
 /**
  * Why one word of a subscribe input cannot be subscribed, before anything is changed: a stored ID or a link of a
  * source that refuses it. A word of a source with a catalog names a channel or a video, as the known rows
@@ -217,7 +238,7 @@ const noLookup: ResolveChannel = async () => {
  * owner is settled here, so one that cannot be (a page that cannot be read, a word that does not parse) refuses
  * the request instead of letting the rest of it go ahead. Null when the source has no objection.
  */
-export async function subscriptionRefusalOf(word: string, resolveKind?: ResolveKind): Promise<string | null> {
+async function wordRefusal(word: string, resolveKind?: ResolveKind): Promise<string | null> {
 	if (internalId(word) && !(playlistId(word) && (await resolveKind?.(word)) === "channel")) return internalIdMessage;
 	const link = urlparse(word);
 	const source = link.netloc ? [...sources.values()].find((candidate) => candidate.recognises(link)) : sourceOfId(word);

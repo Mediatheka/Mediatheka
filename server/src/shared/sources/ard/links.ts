@@ -1,13 +1,14 @@
-import { type ParsedUrl, type ResolveKind, type Split, UrlParseError } from "../../lib/url-parser.ts";
+import { type ParsedUrl, type ResolveKind, type Split, UrlParseError, urlparse } from "../../lib/url-parser.ts";
 import { MAX_ID_LENGTH } from "../ids.ts";
 import { CatalogError } from "../source.ts";
-import { ARD, isBroadcasterId, looksLikeBroadcasterId } from "./catalog.ts";
+import { ARD, isBroadcasterId, looksLikeBroadcasterId, type Variant } from "./catalog.ts";
 import { NATIVE_ID } from "./client.ts";
 
 // The ardmediathek.de links the archive takes, all of them here; any other path of the site is refused. An
 // optional first segment names a broadcaster's section of the site (/ard/, /daserste/), as older links have it.
 //   /sendung/<slug>/<id> and /sendung/<id>          a show
 //   /serie/<slug>/staffel-<n>/<id>/<n>              one season of a show
+//   /serie/<slug>/staffel-<n>-<suffix>/<id>/<n>/<code>   one variant of a season
 //   /video/<show>/<episode>/<broadcaster>/<id>     an episode
 //   /video/<id>                                     an episode
 // A show or episode ID is the base64 segment; a broadcaster's ID never stands in one of these places.
@@ -17,9 +18,9 @@ const HOSTS = new Set(["www.ardmediathek.de", "ardmediathek.de"]);
 const SCHEMES = new Set(["http", "https"]);
 const SLUG = /^[^/]+$/;
 const SECTION = /^[a-z0-9-]+$/;
-const SEASON = /^staffel-(\d+)$/;
+const SEASON = /^staffel-(\d+)(?:-([a-z0-9-]+))?$/;
 
-type Shape = { kind: "show" | "episode"; season?: number; nativeId: string };
+type Shape = { kind: "show" | "episode"; season?: number; variant?: Variant; nativeId: string };
 
 export function isArdHost(link: Split): boolean {
 	return HOSTS.has(link.netloc.toLowerCase());
@@ -44,11 +45,20 @@ function shapeOf(path: string): Shape | null {
 	if (kind === "sendung" && (rest.length === 1 || (rest.length === 2 && SLUG.test(rest[0] as string)))) {
 		return { kind: "show", nativeId: rest.at(-1) as string };
 	}
-	if (kind === "serie" && rest.length === 4) {
-		const [slug, staffel, nativeId, number] = rest as [string, string, string, string];
-		const season = SEASON.exec(staffel)?.[1];
+	if (kind === "serie" && (rest.length === 4 || rest.length === 5)) {
+		const [slug, staffel, nativeId, number, code] = rest as [string, string, string, string, string?];
+		const [, season, suffix] = SEASON.exec(staffel) ?? [];
 		if (!SLUG.test(slug) || season === undefined || number !== season) return null;
-		return { kind: "show", season: Number(season), nativeId };
+		const show: Shape = { kind: "show", season: Number(season), nativeId };
+		if (!code) return suffix ? null : show;
+		if (code === "OV") show.variant = "original_version";
+		else if (code === "AD") show.variant = "audio_description";
+		// OmU is assumed for original with subtitles until an ARD season link confirms it.
+		else if (code === "OmU") show.variant = "original_with_subtitles";
+		else throw new UrlParseError(`unknown ARD variant: ${code}`);
+		if (suffix === "originalversion" && code !== "OV") return null;
+		if (suffix === "mit-audiodeskription" && code !== "AD") return null;
+		return show;
 	}
 	if (kind === "video" && (rest.length === 1 || (rest.length === 4 && SECTION.test(rest[2] as string)))) {
 		return { kind: "episode", nativeId: rest.at(-1) as string };
@@ -97,7 +107,25 @@ export async function parseArdLink(word: string, link: Split, resolveKind?: Reso
 	}
 	const shape = identify(link.scheme, link.path, word);
 	const type = shape.kind === "show" ? "channel" : "video";
-	return { type, url: shape.url, vid_type: "videos", ...(shape.season === undefined ? {} : { season: shape.season }) };
+	return {
+		type,
+		url: shape.url,
+		vid_type: "videos",
+		...(shape.season === undefined ? {} : { season: shape.season }),
+		...(shape.variant ? { variants: [shape.variant] } : {}),
+	};
+}
+
+export function isVariantSeasonLink(word: string): boolean {
+	try {
+		const link = urlparse(word);
+		if (!isArdHost(link)) return false;
+		return identify(link.scheme, link.path, word).variant !== undefined;
+	} catch (error) {
+		// Leave malformed links to the usual subscription error handling.
+		if (error instanceof UrlParseError) return false;
+		throw error;
+	}
 }
 
 /** The episode a page link names, as a stored ID, or null. */

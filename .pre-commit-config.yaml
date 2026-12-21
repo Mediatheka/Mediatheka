@@ -10,8 +10,10 @@ repos:
     rev: v2.4.3
     hooks:
       - id: codespell
-        # Recorded YouTube titles and descriptions are German and English text, not our spelling.
-        exclude: ^(frontend/package-lock\.json|server/bun\.lock|server/src/features/audiobooks/fixtures/sources\.json|frontend/src/new/lib/languageCodes\.ts)$
+        # afterAll is a test hook name, not a misspelling.
+        args: [--ignore-words-list=afterall]
+        # Recorded titles and descriptions from YouTube, ARD and ZDF are German and English text, not our spelling.
+        exclude: ^(frontend/package-lock\.json|server/bun\.lock|server/src/features/audiobooks/fixtures/sources\.json|frontend/src/new/lib/languageCodes\.ts|server/src/shared/sources/(ard|zdf)/.*|frontend/tests/new-(ard|zdf)\.mjs)$
   - repo: https://github.com/pre-commit/mirrors-eslint
     rev: v10.12.0
     hooks:

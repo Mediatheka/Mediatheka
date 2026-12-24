@@ -24,4 +24,9 @@ Mediatheka is developed in public. This file is public too: it names no private 
 - Staging is the maintainer's test instance, which follows the development image. Installing a build there is done by the maintainer or his own session.
 - Edge: every push to public `main` that passes the Server workflow gets its edge prerelease from the Edge workflow. Never create edge tags or releases by hand.
 - Pushes to public `main` go one at a time: wait for Server to finish before the next push. A commit that is no longer the head when its publish job starts fails by design.
-- Stable releases: Request release approval, then Release, both started by hand by the maintainer.
+- Stable releases, all by the maintainer:
+  1. Start the Release workflow on `main` with the edge tag. It opens a request with the exact build and its changes.
+  2. React to that request with 👍.
+  3. Start the Release workflow again with the issue number. It publishes the tested image unchanged. If it stops halfway, start it the same way again.
+- GitHub may refuse the release tag when workflow files changed after the edge build. The maintainer then creates the tag named in the error as a lightweight tag on the edge commit and starts step 3 again.
+- After changing `scripts/release.py` or the Release workflow, run `python3 scripts/test-release.py`.

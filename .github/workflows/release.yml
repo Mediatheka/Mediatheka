@@ -2,75 +2,55 @@ name: Release
 on:
   workflow_dispatch:
     inputs:
-      issue_number:
-        description: Release request issue number
-        required: true
+      edge:
+        description: Edge tag, to request approval for that build
         type: string
-      comment_id:
-        description: Bot approval comment ID
-        required: true
-        type: string
-      reaction_id:
-        description: Maintainer approval reaction ID
-        required: true
-        type: string
-      approval_digest:
-        description: SHA-256 of the approved request and reaction
-        required: true
-        type: string
-      run_id:
-        description: Approved build run ID
-        required: true
-        type: string
-      attempt:
-        description: Approved build attempt
-        required: true
-        type: string
-      revision:
-        description: Approved source revision
-        required: true
-        type: string
-      digest:
-        description: Approved container digest including sha256 prefix
-        required: true
-        type: string
-      version:
-        description: Reserved release tag using the Europe/Berlin approval date
-        required: true
-        type: string
-      prior_stable:
-        description: Expected prior stable tag and digest (tag@sha256:digest or none)
-        required: true
+      issue:
+        description: Issue number of the approved request, to publish it
         type: string
 
 permissions: {}
+
 jobs:
-  release:
-    if: github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && github.actor_id == '6586185' && github.triggering_actor == github.actor
+  request:
+    if: inputs.issue == '' && github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && github.actor_id == '6586185' && github.triggering_actor == github.actor
+    concurrency: mediatheka-release-request
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Verify the edge build and request approval
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDGE: ${{ inputs.edge }}
+          ISSUE: ''
+        run: python3 scripts/release.py
+
+  promote:
+    if: inputs.issue != '' && github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && github.actor_id == '6586185' && github.triggering_actor == github.actor
     concurrency: mediatheka-publish
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
-      contents: write
-      packages: write
       actions: read
-      issues: read
-    env:
-      GH_TOKEN: ${{ github.token }}
-      RELEASE_ISSUE_NUMBER: ${{ inputs.issue_number }}
-      RELEASE_COMMENT_ID: ${{ inputs.comment_id }}
-      RELEASE_REACTION_ID: ${{ inputs.reaction_id }}
-      RELEASE_APPROVAL_DIGEST: ${{ inputs.approval_digest }}
-      RELEASE_RUN_ID: ${{ inputs.run_id }}
-      RELEASE_ATTEMPT: ${{ inputs.attempt }}
-      RELEASE_REVISION: ${{ inputs.revision }}
-      RELEASE_DIGEST: ${{ inputs.digest }}
-      RELEASE_VERSION: ${{ inputs.version }}
-      RELEASE_PRIOR_STABLE: ${{ inputs.prior_stable }}
+      contents: write
+      issues: write
+      packages: write
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
-          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Promote the approved image without rebuilding
-        run: python3 scripts/promote-release.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+          EDGE: ${{ inputs.edge }}
+          ISSUE: ${{ inputs.issue }}
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+          python3 scripts/release.py

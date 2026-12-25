@@ -150,7 +150,10 @@ jobs:
     permissions:
       contents: read
       packages: write
-    concurrency: mediatheka-publish
+    # A waiting release must not replace this job.
+    concurrency:
+      group: mediatheka-publish
+      queue: max
     steps:
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
         with:

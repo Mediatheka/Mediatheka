@@ -1,4 +1,4 @@
-"""Request approval for an edge build, or promote its tested image to stable without rebuilding."""
+"""Request approval for edge builds and promote the approved, tested image to stable without rebuilding."""
 
 from datetime import datetime
 import json
@@ -6,6 +6,7 @@ import os
 import re
 import subprocess
 import sys
+from time import sleep
 import unicodedata
 import urllib.error
 import urllib.request
@@ -23,6 +24,10 @@ STABLE = r'v\d{4}\.\d{2}\.\d{2}(?:\.[1-9]\d*)?'
 MANIFESTS = ', '.join(f'application/vnd.{kind}+json' for kind in (
 	'oci.image.manifest.v1', 'oci.image.index.v1',
 	'docker.distribution.manifest.v2', 'docker.distribution.manifest.list.v2'))
+# GitHub shows a new release or issue in its lists only after some seconds.
+DELAYS = (1, 2, 4, 8, 15, 30)
+# Ends a loop of closing and requesting the same build, whatever its cause.
+MAX_REPLACED = 5
 # REST does not say whether an issue was edited.
 THREAD = '''query($number: Int!, $endCursor: String) { repository(owner: "Mediatheka", name: "Mediatheka") { issue(number: $number) {
 	title body state lastEditedAt author { ... on Bot { databaseId } }
@@ -34,6 +39,27 @@ THREAD = '''query($number: Int!, $endCursor: String) { repository(owner: "Mediat
 def require(condition, message):
 	if not condition:
 		raise ValueError(message)
+
+
+class NotVisible(ValueError):
+	"""GitHub does not show everything yet that it has already accepted."""
+
+
+class Outdated(ValueError):
+	"""The build is fine, but its request does not describe it any more."""
+
+
+def confirm(visible):
+	"""Repeat a read, never a write, until GitHub shows the result. Any other error ends it at once."""
+	for delay in (*DELAYS, None):
+		try:
+			if visible():
+				return True
+		except NotVisible:
+			pass
+		if delay:
+			sleep(delay)
+	return False
 
 
 def gh(*args, payload=None):
@@ -143,21 +169,30 @@ def candidate(edge):
 	version = next((tag for tag in tags if re.fullmatch(STABLE, tag) and tags[tag] == sha), None)
 	previous = max((tag for tag in stable_releases() if tag != version), key=order)
 	notes = release_notes(previous, edge, sha, digest)
-	body = ('Only the maintainer’s 👍 on this request approves exactly this build. Then start the Release workflow '
-		f'with the number of this issue. Close it to cancel.\n\n- Commit `{sha}`\n- Image `{digest}`\n\n{notes}')
+	body = ('Only the maintainer’s 👍 on this request approves exactly this build. The next scheduled run then publishes it, '
+		f'usually within 15 minutes. Close this request to cancel the build.\n\n- Commit `{sha}`\n- Image `{digest}`\n\n{notes}')
 	return dict(sha=sha, digest=digest, tags=tags, version=version, notes=notes, title=f'Release {edge}', body=body)
 
 
-def approval_day(number, build):
+def read_request(number):
+	"""The request as it is now, and when the maintainer approved it."""
 	thread = [page['data']['repository']['issue'] for page in gh('graphql', '--paginate', '--slurp',
 		'-f', f'query={THREAD}', '-F', f'number={number}')]
-	issue = thread[0]
-	require(issue['state'] == 'OPEN', f'Request #{number} is closed')
-	require((issue['author'] or {}).get('databaseId') == BOT and issue['lastEditedAt'] is None and not issue['timelineItems']['nodes']
-		and (issue['title'], issue['body']) == (build['title'], build['body']),
-		f'Request #{number} was edited, renamed or reopened, or no longer matches the build and the current stable release. Close it and request again')
-	approvals = [r['createdAt'] for page in thread for r in page['reactions']['nodes']
+	return thread[0], [r['createdAt'] for page in thread for r in page['reactions']['nodes']
 		if (r['user'] or {}).get('databaseId') == MAINTAINER]
+
+
+def untouched(issue, build):
+	return ((issue['author'] or {}).get('databaseId') == BOT and issue['lastEditedAt'] is None and not issue['timelineItems']['nodes']
+		and (issue['title'], issue['body']) == (build['title'], build['body']))
+
+
+def approval_day(number, build):
+	issue, approvals = read_request(number)
+	require(issue['state'] == 'OPEN', f'Request #{number} is closed')
+	if not untouched(issue, build):
+		raise Outdated(f'Request #{number} was edited, renamed or reopened, or no longer matches the build and '
+			'the current stable release. The newest edge gets its own request')
 	require(approvals, f'Request #{number} has no 👍 from the maintainer')
 	return datetime.fromisoformat(approvals[0]).astimezone(ZoneInfo('Europe/Berlin')).strftime('v%Y.%m.%d')
 
@@ -171,14 +206,26 @@ def next_version(day, build):
 	return version
 
 
+def find_release(version):
+	try:
+		return api(f'releases/tags/{version}')
+	except subprocess.CalledProcessError as error:
+		if '"status":"404"' not in (error.stdout or ''):
+			raise
+	# Only the list shows drafts. It lags behind, so it never proves that there is no release.
+	return next((r for r in rows('releases') if r['tag_name'] == version), None)
+
+
 def published(version, build):
 	"""Whether this exact release exists; anything else under its name stops the promotion."""
-	release = next((r for r in rows('releases') if r['tag_name'] == version), None)
+	release = find_release(version)
 	# Read last: GitHub creates a release on whatever commit an existing tag names.
 	tag = next((ref['object']['sha'] for ref in rows(f'git/matching-refs/tags/{version}')
 		if ref['ref'] == f'refs/tags/{version}'), None)
 	require(tag in (None, build['sha']), f'Git tag {version} points to another commit')
-	require(release is None or tag and release['author']['id'] == BOT and release['body'] == build['notes']
+	if release and not tag:
+		raise NotVisible(f'GitHub does not show the Git tag of release {version}')
+	require(release is None or release['author']['id'] == BOT and release['body'] == build['notes']
 		and release['name'] == f'Mediatheka {version}' and not release['draft'] and not release['prerelease'],
 		f'Release {version} is not the approved one')
 	return release is not None
@@ -189,8 +236,134 @@ def request(edge):
 	require(build['version'] not in stable_releases() or image('latest') != build['digest'], f'{edge} is already stable')
 	for issue in rows('issues?state=open'):
 		require(issue['title'] != build['title'] or issue['user']['id'] != BOT, f"A request is already open: {issue['html_url']}")
+	return ask(build)
+
+
+def ask(build):
 	issue = api('issues', payload=dict(title=build['title'], body=build['body']))
-	return f"Approve with 👍 on {issue['html_url']}, then start this workflow with issue number {issue['number']}."
+	# The next run must find this request instead of opening another one.
+	require(confirm(lambda: any(known['number'] == issue['number'] for known in requests())),
+		f"GitHub does not list the new request {issue['html_url']}")
+	return f"Approve with 👍 on {issue['html_url']}. The next scheduled run then publishes it."
+
+
+def requests():
+	"""Every release request of this workflow, open or closed, latest first. Issues by anyone else do not count."""
+	return sorted((issue for issue in rows('issues?state=all&creator=github-actions%5Bbot%5D')
+		if issue['user']['id'] == BOT and re.fullmatch(f'Release {EDGE}', issue['title'])),
+		key=lambda issue: issue['number'], reverse=True)
+
+
+def edge_run(name):
+	return int(name.rsplit('.', 1)[1])
+
+
+def close(number, reason):
+	api(f'issues/{number}', '--method', 'PATCH', payload=dict(state='closed', state_reason='not_planned'))
+	api(f'issues/{number}/comments', payload=dict(body=f'Closed automatically: {reason}.'))
+
+
+def withdraw(number, reason):
+	"""Close a request nobody approved; False when it was approved or closed in the meantime."""
+	issue, approvals = read_request(number)
+	if issue['state'] != 'OPEN' or approvals:
+		return False
+	close(number, reason)
+	return True
+
+
+def cancelled(issues):
+	"""Whether anyone but this workflow closed one of these requests."""
+	for issue in issues:
+		# The issue list may leave out who closed it.
+		current = api(f"issues/{issue['number']}")
+		if current['state'] == 'closed':
+			closer = current.get('closed_by')
+			require(closer, f"GitHub does not say who closed request #{issue['number']}. To request {issue['title'].removeprefix('Release ')} "
+				'again, start this workflow with that edge tag')
+			if closer['id'] != BOT:
+				return True
+	return False
+
+
+def report(number, error):
+	"""Say on the request why it is not published; False when the same cause is already there."""
+	text = f'Not published: {error}'
+	if any(comment['user']['id'] == BOT and comment['body'].startswith(text) for comment in rows(f'issues/{number}/comments')):
+		print(f'::warning::Request #{number}: {text}')
+		return False
+	api(f'issues/{number}/comments', payload=dict(body=f"{text}\n\n[Workflow run]({URL}/actions/runs/{os.environ['GITHUB_RUN_ID']})"))
+	return True
+
+
+def tick():
+	"""Hand an approved request to the publishing job and keep one correct request open for the newest edge."""
+	edges = [r['tag_name'] for r in rows('releases') if r['prerelease'] and not r['draft']
+		and r['author']['id'] == BOT and re.fullmatch(EDGE, r['tag_name'])]
+	require(edges, 'There is no edge release')
+	newest = f'Release {max(edges, key=edge_run)}'
+	known = requests()
+	# Settled: the newest edge needs no new request in this run.
+	settled, approved, waiting, failures = False, None, [], []
+	for issue in sorted((i for i in known if i['state'] == 'open'), key=lambda i: edge_run(i['title']), reverse=True):
+		number, title = issue['number'], issue['title']
+		current, approvals = read_request(number)
+		if current['state'] != 'OPEN':
+			# The list lags behind; the next run knows who closed it.
+			settled |= title == newest
+		elif not approvals:
+			waiting.append(issue)
+		else:
+			try:
+				build = candidate(title.removeprefix('Release '))
+				if build['version'] and published(build['version'], build) and image('latest') == build['digest']:
+					# Another request already published exactly this build, or only closing this one was left.
+					close(number, 'this build is already stable')
+				else:
+					approval_day(number, build)
+					approved = approved or number
+				settled |= title == newest
+			except (ValueError, OSError, subprocess.SubprocessError) as error:
+				# Only an outdated text makes room for a new request, not a cancelled or broken build or a failed connection.
+				settled |= title == newest and not isinstance(error, Outdated)
+				if read_request(number)[0]['state'] == 'OPEN' and report(number, error):
+					failures.append(f'Request #{number}: {error}')
+	if approved:
+		with open(os.environ['GITHUB_OUTPUT'], 'a', encoding='utf-8') as output:
+			print(f'issue={approved}', file=output)
+	for issue in waiting:
+		number, title = issue['number'], issue['title']
+		require(edge_run(title) <= edge_run(newest), f'GitHub does not list the edge release of request #{number}')
+		if title != newest:
+			reason = f"{newest.removeprefix('Release ')} is newer"
+		elif settled:
+			reason = 'another request for this build is open'
+		else:
+			build = candidate(newest.removeprefix('Release '))
+			if image('latest') == build['digest']:
+				reason = 'this build is already stable'
+			elif untouched(read_request(number)[0], build):
+				settled = True
+				continue
+			else:
+				reason = 'it was changed, or the stable release it describes is no longer the current one. A new request follows'
+		if not withdraw(number, reason):
+			settled |= title == newest
+	result = f'Request #{approved} is approved.' if approved else 'Nothing to publish.'
+	if not settled:
+		past = [issue for issue in known if issue['title'] == newest]
+		# The latest request decides, and any other that was still open when this run started.
+		deciding = past[:1] + [issue for issue in past[1:] if issue['state'] == 'open']
+		build = None if cancelled(deciding) else candidate(newest.removeprefix('Release '))
+		if build and image('latest') != build['digest']:
+			require(len(past) < MAX_REPLACED, f'{newest} was requested too often. Start this workflow with the edge tag')
+			# Read again: the maintainer may have closed one in the meantime.
+			build = None if cancelled(deciding) else build
+			result += f' {ask(build)}' if build else ''
+		if not build:
+			result += f' {newest} was cancelled.'
+	require(not failures, '; '.join(failures))
+	return result
 
 
 def promote(number):
@@ -201,6 +374,9 @@ def promote(number):
 		f"Tag {build['version']} already marks this commit, but the approval is from {day[1:]}. Continue with a newer edge")
 	version, digest = build['version'] or next_version(day, build), build['digest']
 	require(image(version) in (None, digest), f'Image tag {version} already belongs to another build')
+	if build['version']:
+		# A conflicting release or draft on the existing tag stops this before the first write.
+		published(version, build)
 	# Everything a user can follow exists before latest moves.
 	steps = (
 		(f'image tag {version}', lambda: image(version) == digest, lambda: tag_image(version, digest)),
@@ -221,22 +397,24 @@ def promote(number):
 			current = approval_day(number, build)
 			if current == day:
 				write()
-				require(done(), f'{name} could not be confirmed')
+				require(confirm(done), f'{name} could not be confirmed')
 		except (ValueError, OSError, subprocess.SubprocessError) as error:
 			raise ValueError(f'{version} is incomplete. Not confirmed: {missing}. '
-				f'Start this workflow again with issue number {number} to finish it. Cause: {error}') from error
+				f'The next scheduled run tries again. Cause: {error}') from error
 		require(current == day, f'{version} is incomplete. Not confirmed: {missing}. The 👍 was given again on another day. '
-			f'If Git tag {version} exists, continue with a newer edge. Otherwise start this workflow again with issue number {number}')
+			f'If Git tag {version} exists, continue with a newer edge. Otherwise the next scheduled run publishes it with the new date')
 	return f'Published [{version}]({URL}/releases/tag/{version}) with image `{IMAGE}@{digest}`.'
 
 
 def main():
 	edge, number = os.environ['EDGE'].strip(), os.environ['ISSUE'].strip()
+	manual = os.environ['GITHUB_EVENT_NAME'] == 'workflow_dispatch'
 	try:
-		require(bool(edge) != bool(number), 'Enter either an edge tag or an issue number')
-		result, status = (request(edge) if edge else promote(number)), 0
+		require(not manual or bool(edge) != bool(number), 'Enter either an edge tag or an issue number')
+		result, status = (request(edge) if edge else promote(number) if number else tick()), 0
 	except (ValueError, OSError, subprocess.SubprocessError) as error:
-		result, status = f'Stopped: {error}', 1
+		# A cause already written on the request does not fail every further scheduled run.
+		result, status = f'Stopped: {error}', int(manual or not number or report(number, error))
 	print(f'::error::{result}' if status else result)
 	with open(os.environ['GITHUB_STEP_SUMMARY'], 'a', encoding='utf-8') as summary:
 		print(result, file=summary)

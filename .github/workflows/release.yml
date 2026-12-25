@@ -1,5 +1,11 @@
 name: Release
 on:
+  schedule:
+    # Off the full hour, when GitHub delays schedules most.
+    - cron: '7,22,37,52 * * * *'
+  workflow_run:
+    workflows: [Edge]
+    types: [completed]
   workflow_dispatch:
     inputs:
       edge:
@@ -11,21 +17,38 @@ on:
 
 permissions: {}
 
+# One run at a time, publishing included. No waiting run replaces another.
+concurrency:
+  group: mediatheka-release
+  queue: max
+
 jobs:
   request:
-    if: inputs.issue == '' && github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && github.actor_id == '6586185' && github.triggering_actor == github.actor
-    concurrency: mediatheka-release-request
+    if: >-
+      github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && (
+      github.event_name == 'schedule'
+      || (github.event_name == 'workflow_dispatch' && inputs.issue == ''
+      && github.actor_id == '6586185' && github.triggering_actor == github.actor)
+      || (github.event_name == 'workflow_run' && github.event.workflow_run.conclusion == 'success'
+      && github.event.workflow_run.event == 'workflow_run' && github.event.workflow_run.head_branch == 'main'
+      && github.event.workflow_run.workflow_id == 459720587
+      && github.event.workflow_run.path == '.github/workflows/edge.yml'
+      && github.event.workflow_run.repository.id == 1496772456
+      && github.event.workflow_run.head_repository.id == 1496772456))
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
       actions: read
       contents: read
       issues: write
+    outputs:
+      issue: ${{ steps.release.outputs.issue }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
           persist-credentials: false
-      - name: Verify the edge build and request approval
+      - name: Find the approved request and request approval for the newest edge
+        id: release
         env:
           GH_TOKEN: ${{ github.token }}
           EDGE: ${{ inputs.edge }}
@@ -33,8 +56,15 @@ jobs:
         run: python3 scripts/release.py
 
   promote:
-    if: inputs.issue != '' && github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && github.actor_id == '6586185' && github.triggering_actor == github.actor
-    concurrency: mediatheka-publish
+    needs: request
+    if: >-
+      !cancelled() && github.repository == 'Mediatheka/Mediatheka' && github.ref == 'refs/heads/main' && (
+      (github.event_name != 'workflow_dispatch' && needs.request.outputs.issue != '')
+      || (github.event_name == 'workflow_dispatch' && inputs.issue != ''
+      && github.actor_id == '6586185' && github.triggering_actor == github.actor))
+    concurrency:
+      group: mediatheka-publish
+      queue: max
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     permissions:
@@ -50,7 +80,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           EDGE: ${{ inputs.edge }}
-          ISSUE: ${{ inputs.issue }}
+          ISSUE: ${{ inputs.issue || needs.request.outputs.issue }}
         run: |
           echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
           python3 scripts/release.py

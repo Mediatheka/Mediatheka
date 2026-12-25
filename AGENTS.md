@@ -24,9 +24,11 @@ Mediatheka is developed in public. This file is public too: it names no private 
 - Staging is the maintainer's test instance, which follows the development image. Installing a build there is done by the maintainer or his own session.
 - Edge: every push to public `main` that passes the Server workflow gets its edge prerelease from the Edge workflow. Never create edge tags or releases by hand.
 - Pushes to public `main` go one at a time: wait for Server to finish before the next push. A commit that is no longer the head when its publish job starts fails by design.
-- Stable releases, all by the maintainer:
-  1. Start the Release workflow on `main` with the edge tag. It opens a request with the exact build and its changes.
-  2. React to that request with 👍.
-  3. Start the Release workflow again with the issue number. It publishes the tested image unchanged. If it stops halfway, start it the same way again.
-- GitHub may refuse the release tag when workflow files changed after the edge build. The maintainer then creates the tag named in the error as a lightweight tag on the edge commit and starts step 3 again.
+- Stable releases need one manual step, the maintainer's 👍 on the release request. Agents never react to, open or close a request.
+  - The Release workflow opens a request for the newest edge after the Edge workflow and publishes an approved one on its next scheduled run, every 15 minutes. It continues an interrupted promotion the same way.
+  - Closing a request cancels that edge. The workflow itself closes a request without 👍 when a newer edge exists or its text is outdated.
+  - A request with 👍 is never closed unpublished. If it cannot be published, the cause is written on it once and that run fails; later runs with the same cause only warn. Close the request when it is obsolete.
+  - Fallback for the maintainer: start the workflow on `main` with an edge tag to request it, or with an issue number to publish it. The next scheduled run closes a request for an older edge unless it has the 👍.
+  - GitHub can delay or drop scheduled runs and disables them after 60 days without repository activity. Enable the workflow again on the Actions page.
+- GitHub may refuse the release tag when workflow files changed after the edge build. The maintainer then creates the tag named in the error as a lightweight tag on the edge commit; the next scheduled run continues.
 - After changing `scripts/release.py` or the Release workflow, run `python3 scripts/test-release.py`.

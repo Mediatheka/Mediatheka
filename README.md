@@ -199,11 +199,13 @@ After these checks pass on `main`, the publisher uploads the tested image to
 `ghcr.io/mediatheka/mediatheka` with a unique build tag and the moving `edge` tag.
 Use `edge` only for testing.
 
-The maintainer publishes a stable release with the [Release workflow](.github/workflows/release.yml):
+The [Release workflow](.github/workflows/release.yml) opens an issue for each new edge, naming the exact build
+and its changes. The maintainer's 👍 on that issue is all a stable release needs: a scheduled run, every
+15 minutes, publishes the same tested image without rebuilding. Closing the issue cancels that build. A newer
+edge replaces a request that has no 👍.
 
-1. Start it with an edge tag. It opens a request naming the exact build and its changes.
-2. Approve that request with 👍.
-3. Start it again with the issue number. It publishes the same tested image without rebuilding.
+GitHub can delay or drop scheduled runs. In a public repository without activity for 60 days it disables the
+schedule; the maintainer then enables the workflow again on the Actions page.
 
 The version (`vYYYY.MM.DD`, or `vYYYY.MM.DD.N` for further releases that day) is the approval date in
 Europe/Berlin. It names the Git tag, the GitHub release and the image tag; `latest` moves last. Publishing an

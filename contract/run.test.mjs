@@ -110,7 +110,7 @@ test('recorded answers pass and the report counts the replayed routes', async ()
 	broken.clear();
 	const { code, output } = await replay([]);
 	assert.equal(code, 0, output);
-	assert.match(output, /replayed 2 cases on 2 of 170 contract routes against .*: 0 failed; 55 routes dropped by 1 allowlist entries/);
+	assert.match(output, /replayed 2 cases on 2 of 174 contract routes against .*: 0 failed; 55 routes dropped by 1 allowlist entries/);
 });
 
 test('a broken route fails the replay', async () => {
@@ -137,7 +137,7 @@ test('a dropped route is not replayed', async () => {
 	const allowlist = { entries: [adminDropped, { match: 'GET /api/health/', dropped: true, reason: 'test', decision: 'test' }] };
 	const { code, output } = await replay([], { allowlist });
 	assert.equal(code, 0, output);
-	assert.match(output, /replayed 1 cases on 1 of 170 contract routes/);
+	assert.match(output, /replayed 1 cases on 1 of 174 contract routes/);
 });
 
 test('an invalid allowlist stops before any request', async () => {

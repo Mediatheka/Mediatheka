@@ -1,5 +1,5 @@
 {
-	"$comment": "Every HTTP route the Django backend answers, with method, auth and consumers. Generated from the URL resolver; statuses come from the recorded cases in contract/cases. See contract/README.md.",
+	"$comment": "Every HTTP route the Django backend answers, with method, auth and consumers. Generated from the URL resolver; statuses come from the recorded cases in contract/cases. Routes added since say so in their note. See contract/README.md.",
 	"consumers": {
 		"web": "frontend/ in this repository",
 		"firefox": "Mediatheka/mediatheka-extension",
@@ -202,7 +202,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -380,7 +381,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -409,7 +411,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"firefox": [
@@ -538,7 +541,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -556,7 +560,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -661,7 +666,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -680,7 +686,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -874,7 +881,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -949,7 +957,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -965,7 +974,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -1023,7 +1033,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -1108,7 +1119,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {},
 					"statuses": [
@@ -1617,7 +1629,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -1652,7 +1665,8 @@
 					"auth": "admin",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -2061,7 +2075,8 @@
 					"auth": "account",
 					"credentials": [
 						"session",
-						"token"
+						"token",
+						"extension"
 					],
 					"consumers": {
 						"web": [
@@ -2078,6 +2093,78 @@
 					]
 				}
 			}
+		},
+		{
+			"path": "/api/user/extension-key/",
+			"methods": {
+				"GET": {
+					"auth": "account",
+					"credentials": [
+						"session"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/extensionKeys.ts:21"
+						]
+					},
+					"statuses": [
+						200,
+						403
+					]
+				},
+				"POST": {
+					"auth": "account",
+					"credentials": [
+						"session"
+					],
+					"consumers": {},
+					"statuses": [
+						201,
+						400,
+						403
+					]
+				}
+			},
+			"note": "Not a Django route. The browser extension creates its key here through a signed-in server tab."
+		},
+		{
+			"path": "/api/user/extension-key/{key_id}/",
+			"methods": {
+				"DELETE": {
+					"auth": "account",
+					"credentials": [
+						"session"
+					],
+					"consumers": {
+						"web": [
+							"frontend/src/new/lib/extensionKeys.ts:28"
+						]
+					},
+					"statuses": [
+						204,
+						403,
+						404
+					]
+				}
+			},
+			"note": "Not a Django route."
+		},
+		{
+			"path": "/api/user/extension-key/current/",
+			"methods": {
+				"DELETE": {
+					"auth": "account",
+					"credentials": [
+						"extension"
+					],
+					"consumers": {},
+					"statuses": [
+						403,
+						404
+					]
+				}
+			},
+			"note": "Not a Django route. Deletes the key the request is made with. The 204 is not recorded: a replay never knows a valid key. server/src/features/auth/extension-keys.test.ts covers it."
 		},
 		{
 			"path": "/api/user/me/",

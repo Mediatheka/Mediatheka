@@ -23,6 +23,7 @@ import { type UsersService, usersRouter } from "./features/users/index.ts";
 import { type VideosDeps, videosRouter } from "./features/videos/index.ts";
 import { appendSlash } from "./shared/middleware/append-slash.ts";
 import { type Authenticate, noAccounts } from "./shared/middleware/auth.ts";
+import { extensionKeyGate, noExtensionKeys } from "./shared/middleware/extension-key.ts";
 import { securityHeaders } from "./shared/middleware/security-headers.ts";
 import { startTimestamp } from "./shared/middleware/start-timestamp.ts";
 
@@ -103,6 +104,7 @@ export function createApp({
 	const app = base
 		.use(securityHeaders())
 		.use(startTimestamp(start))
+		.use(extensionKeyGate(auth?.extensionKeys ?? noExtensionKeys))
 		.use(appendSlash(() => base.routes))
 		.route(
 			"/",

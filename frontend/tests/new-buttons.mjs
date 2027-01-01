@@ -314,6 +314,7 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
     ['components/SettingsBackups.tsx', "'Working…' : 'Delete'"],
     ['components/ApiTokenSetting.tsx', 'Revoke'],
     ['components/CookieSetting.tsx', 'Revoke'],
+    ['components/ConnectedBrowsers.tsx', 'Revoke'],
   ])
     assert.equal(button(file, text).attrs.variant, '"destructive"', file + ': ' + text);
   assert.doesNotMatch(read('pages/Channel.tsx'), /updateWatchedState|Mark All as/);

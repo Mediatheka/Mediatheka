@@ -1,4 +1,5 @@
 import { AccountSettings } from '../components/AccountSettings';
+import { ConnectedBrowsers } from '../components/ConnectedBrowsers';
 import { InterfaceSettings, PlaybackSettings } from '../components/InterfaceSettings';
 
 export default function SettingsGeneral() {
@@ -7,6 +8,7 @@ export default function SettingsGeneral() {
       <InterfaceSettings />
       <PlaybackSettings />
       <AccountSettings />
+      <ConnectedBrowsers />
     </div>
   );
 }

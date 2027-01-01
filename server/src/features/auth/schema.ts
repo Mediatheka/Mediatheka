@@ -59,12 +59,34 @@ function rememberMe(data: Record<string, unknown>, errors: LoginErrors): boolean
 	return text === "on";
 }
 
-export function parseLogin(data: unknown): { body: LoginBody } | { errors: LoginErrors } {
+function dictionary(data: unknown): { record: Record<string, unknown> } | { errors: LoginErrors } {
 	if (data === null || data === undefined) return { errors: { non_field_errors: ["No data provided"] } };
 	if (typeof data !== "object" || Array.isArray(data)) {
 		return { errors: { non_field_errors: [`Invalid data. Expected a dictionary, but got ${pythonType(data)}.`] } };
 	}
-	const record = data as Record<string, unknown>;
+	return { record: data as Record<string, unknown> };
+}
+
+const MAX_KEY_NAME = 80;
+
+/** The body of POST /api/user/extension-key/: the name the account sees in its list of connected browsers. */
+export function parseExtensionKeyName(data: unknown): { name: string } | { errors: LoginErrors } {
+	const parsed = dictionary(data);
+	if ("errors" in parsed) return parsed;
+	const errors: LoginErrors = {};
+	const name = charField(parsed.record, "name", errors);
+	if (typeof parsed.record.name === "number") errors.name = ["Not a valid string."];
+	else if (name.includes("\0")) errors.name = ["Null characters are not allowed."];
+	else if ([...name].length > MAX_KEY_NAME) {
+		errors.name = [`Ensure this field has no more than ${MAX_KEY_NAME} characters.`];
+	}
+	return Object.keys(errors).length > 0 ? { errors } : { name };
+}
+
+export function parseLogin(data: unknown): { body: LoginBody } | { errors: LoginErrors } {
+	const parsed = dictionary(data);
+	if ("errors" in parsed) return parsed;
+	const { record } = parsed;
 	const errors: LoginErrors = {};
 	const username = charField(record, "username", errors);
 	const password = charField(record, "password", errors);

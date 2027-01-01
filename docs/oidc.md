@@ -61,7 +61,7 @@ When the provider is down or no account in the administrator group can sign in:
 1. Sign in on the sign-in page with `APP_USERNAME` and `APP_PASSWORD`.
 2. Forgotten password: in the server directory of the container run
    `bun src/index.ts change-password <APP_USERNAME> <new password>`. It sets the password and ends that account's
-   sessions. It refuses an unknown name and lists the existing ones.
+   sessions and extension keys. It refuses an unknown name and lists the existing ones.
 3. No `APP_USERNAME` account yet (for example a server converted from a Django database with OIDC): set
    `APP_USERNAME` and restart; the startup step creates it as an initial administrator even when other administrators
    exist. Only the exact `APP_USERNAME` account is the fallback, and only while it is an administrator with a
@@ -152,10 +152,27 @@ authorize anything.
 `APP_OIDC_ADMIN_GROUP` only grants the administrator role: an account removed from that group still signs in and
 loses the role at its next sign-in. Who may use Mediatheka at all is decided by your provider's access policy for
 the client (for example the dedicated group from the setup above); removing an account there prevents new sign-ins.
-Neither ends existing sessions or revokes separately issued API tokens. A sign-in through the provider lasts two days; a
+Neither ends existing sessions or revokes separately issued API tokens or extension keys. A sign-in through the provider lasts two days; a
 password sign-in lasts two days, or a year with "Remember Me". No refresh or periodic revalidation at the provider
-runs. An administrator must end existing sessions and revoke API tokens explicitly when access must end at once. There
+runs. An administrator must end existing sessions and revoke API tokens and extension keys explicitly when access must end at once. There
 is no automatic relinking by e-mail address or name and no identity management in the web UI.
+
+### Extension keys
+
+A browser extension can hold its own key to an account (`Authorization: Extension <key>`), created from a signed-in
+session and listed under Settings, General, Connected Browsers. It opens only the routes the extension needs, never
+tokens, keys, sign-out or media. A key follows the session that created it:
+
+- From a password session, the `APP_USERNAME` fallback included, it ends when that password changes. Turning OIDC on
+  or off ends it as little as it ends the session.
+- From a session of the provider it depends on no password. The administrator role is the one of the account's last
+  sign-in, so a removed group counts from the next sign-in, as for sessions and API tokens.
+- Unlike a session it outlives signing out and the session's own end: it works until it is revoked, is unused for 90
+  days, or the account is deleted. An account removed at the provider therefore keeps a key that stays in use. To end
+  it at once, run `change-password` for the account, or as the application role
+  `DELETE FROM extension_key WHERE user_id = <id>;`.
+
+An account holds at most 50 keys; one more removes the least recently used.
 
 ## Implementation and checks
 

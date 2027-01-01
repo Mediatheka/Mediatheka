@@ -14,18 +14,28 @@ import {
 	trustedOrigins,
 	trustedProxies,
 } from "../../shared/middleware/csrf.ts";
+import { type ExtensionKeys, extensionPrincipal, hasExtensionScheme } from "../../shared/middleware/extension-key.ts";
 import { fallbackAdminProblem, resolveOidcAccount } from "./accounts.ts";
 import {
 	type Auth,
 	type AuthSettings,
 	createAuth,
-	credentialDigest,
 	runSignIn,
 	SESSION_COOKIE,
 	type SignInAttempt,
 	sessionLifetime,
 } from "./auth.ts";
 import { spendDjangoKdf } from "./django-password.ts";
+import {
+	type CreatedExtensionKey,
+	createExtensionKey,
+	credentialCheck,
+	type ExtensionKeyInfo,
+	extensionKeyAccount,
+	listExtensionKeys,
+	recordExtensionKeyUse,
+	revokeExtensionKey,
+} from "./extension-keys.ts";
 import { firefoxWrites } from "./firefox.ts";
 import { createOidc, type Oidc, type OidcTransport } from "./oidc.ts";
 import { createOidcTransactions, type OidcTransactions } from "./oidc-transactions.ts";
@@ -53,7 +63,17 @@ export type AuthService = {
 	isFallbackAdmin(username: string): Promise<boolean>;
 	/** Whether the account signs in through the provider (Django's FederatedIdentity exists). */
 	isFederated(userId: number): Promise<boolean>;
-	/** Session first, then API token, like DRF's authentication classes on ApiBaseView. */
+	/** The keys of browser extensions for the gate in front of every route (shared/middleware/extension-key.ts). */
+	extensionKeys: ExtensionKeys;
+	/** A new key for the request's session, or null when that session has ended. */
+	createExtensionKey(c: Context, name: string): Promise<CreatedExtensionKey | null>;
+	listExtensionKeys(userId: number): Promise<ExtensionKeyInfo[]>;
+	/** Deletes one of the account's keys; false when it has no such key. */
+	revokeExtensionKey(userId: number, id: number): Promise<boolean>;
+	/**
+	 * An extension key alone when the request names one; otherwise session first, then API token, like DRF's
+	 * authentication classes on ApiBaseView.
+	 */
 	authenticate: Authenticate;
 	/** The account's API token, created on first read (GET /api/appsettings/token/). */
 	readToken(userId: number): Promise<string>;
@@ -144,19 +164,13 @@ export function createAuthService(
 
 	// A password session counts only while the credential it was created with is current: Django's
 	// session hash check. Other sessions (OIDC, authentication) carry no digest.
-	async function credentialCurrent(userId: number, digest: string | null | undefined): Promise<boolean> {
-		if (!digest) return true;
-		const [credential] = await database.db
-			.select({ password: authAccount.password })
-			.from(authAccount)
-			.where(and(eq(authAccount.userId, userId), eq(authAccount.providerId, "credential")));
-		return typeof credential?.password === "string" && credentialDigest(credential.password) === digest;
-	}
-
 	async function currentSession(c: Context) {
+		if (hasExtensionScheme(c)) return null;
 		if (getCookie(c, SESSION_COOKIE) === undefined) return null;
 		const found = await (await auth()).api.getSession({ headers: c.req.raw.headers });
-		if (!found || !(await credentialCurrent(Number(found.user.id), found.session.credentialDigest))) return null;
+		if (!found) return null;
+		const isCurrent = await credentialCheck(database.db, Number(found.user.id));
+		if (!isCurrent(found.session.credentialDigest)) return null;
 		return found;
 	}
 
@@ -222,9 +236,28 @@ export function createAuthService(
 			return firefox.issue(c, found.session, await isAdmin(Number(found.user.id), found.user.isStaff === true));
 		},
 		sessionPrincipal,
-		authenticate: async (c) =>
-			(await sessionPrincipal(c)) ??
-			(c.req.header("X-YTA-Proof") === undefined ? tokenPrincipal(c) : { failure: "missing" }),
+		authenticate: async (c) => {
+			if (hasExtensionScheme(c)) return extensionPrincipal(c) ?? { failure: "extension-key" };
+			const session = await sessionPrincipal(c);
+			if (session) return session;
+			return c.req.header("X-YTA-Proof") === undefined ? tokenPrincipal(c) : { failure: "missing" };
+		},
+		extensionKeys: {
+			async resolve(key) {
+				const account = await extensionKeyAccount(database.db, key);
+				if (!account) return null;
+				const { keyId, userId, isStaff } = account;
+				return { keyId, userId, isAdmin: await isAdmin(userId, isStaff) };
+			},
+			recordUse: (keyId) => recordExtensionKeyUse(database.db, keyId),
+		},
+		async createExtensionKey(c, name) {
+			const found = await currentSession(c);
+			if (!found) return null;
+			return createExtensionKey(database, { id: Number(found.session.id), userId: Number(found.user.id) }, name);
+		},
+		listExtensionKeys: (userId) => listExtensionKeys(database.db, userId),
+		revokeExtensionKey: (userId, id) => revokeExtensionKey(database.db, userId, id),
 		readToken: (userId) => readOrCreateToken(database.db, userId),
 		revokeToken: (userId) => revokeToken(database.db, userId),
 		async signIn(c, body) {

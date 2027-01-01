@@ -11,6 +11,238 @@
 		}
 	},
 	{
+		"id": "extension-keys-anonymous",
+		"method": "GET",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "extension-keys-token",
+		"method": "GET",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "extension-key-create-token",
+		"method": "POST",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "admin-token",
+		"body": {
+			"name": "Contract browser"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "extension-key-create-unnamed",
+		"method": "POST",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "viewer-session",
+		"body": {},
+		"expect": {
+			"status": 400,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"name": [
+					"This field is required."
+				]
+			}
+		}
+	},
+	{
+		"id": "extension-key-create",
+		"method": "POST",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "viewer-session",
+		"body": {
+			"name": " Contract browser "
+		},
+		"expect": {
+			"status": 201,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"id": 1,
+				"key": "generated-during-test",
+				"name": "Contract browser",
+				"created": "2026-12-31T12:00:00.000Z"
+			}
+		},
+		"ignore": [
+			"/json/created",
+			"/json/key"
+		]
+	},
+	{
+		"id": "extension-keys-viewer",
+		"method": "GET",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "viewer-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": [
+					{
+						"id": 1,
+						"name": "Contract browser",
+						"created": "2026-12-31T12:00:00.000Z",
+						"last_used": null
+					}
+				]
+			}
+		},
+		"ignore": [
+			"/json/data/0/created"
+		]
+	},
+	{
+		"id": "extension-keys-admin",
+		"method": "GET",
+		"route": "/api/user/extension-key/",
+		"path": "/api/user/extension-key/",
+		"as": "admin-session",
+		"expect": {
+			"status": 200,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"data": []
+			}
+		}
+	},
+	{
+		"id": "extension-key-revoke-foreign",
+		"method": "DELETE",
+		"route": "/api/user/extension-key/{key_id}/",
+		"path": "/api/user/extension-key/1/",
+		"as": "admin-session",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Not found."
+			}
+		}
+	},
+	{
+		"id": "extension-key-revoke-token",
+		"method": "DELETE",
+		"route": "/api/user/extension-key/{key_id}/",
+		"path": "/api/user/extension-key/999999/",
+		"as": "viewer-token",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "extension-key-revoke",
+		"method": "DELETE",
+		"route": "/api/user/extension-key/{key_id}/",
+		"path": "/api/user/extension-key/1/",
+		"as": "viewer-session",
+		"expect": {
+			"status": 204,
+			"headers": {}
+		}
+	},
+	{
+		"id": "extension-key-current-anonymous",
+		"method": "DELETE",
+		"route": "/api/user/extension-key/current/",
+		"path": "/api/user/extension-key/current/",
+		"as": "anonymous",
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Authentication credentials were not provided."
+			}
+		}
+	},
+	{
+		"id": "extension-key-current-unknown",
+		"method": "DELETE",
+		"route": "/api/user/extension-key/current/",
+		"path": "/api/user/extension-key/current/",
+		"as": "anonymous",
+		"headers": {
+			"Authorization": "Extension mtx_0000000000000000000000000000000000000000000000000000000000000000"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Invalid extension key."
+			}
+		}
+	},
+	{
+		"id": "extension-key-current-session",
+		"method": "DELETE",
+		"route": "/api/user/extension-key/current/",
+		"path": "/api/user/extension-key/current/",
+		"as": "viewer-session",
+		"expect": {
+			"status": 404,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Not found."
+			}
+		}
+	},
+	{
 		"id": "logout-anonymous",
 		"method": "POST",
 		"route": "/api/user/logout/",

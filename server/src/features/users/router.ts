@@ -28,6 +28,8 @@ export function usersRouter(deps: { service: UsersService; authenticate: Authent
 				last_login: lastLogin === null ? null : drfDateTime(lastLogin, timeZone),
 				can_manage_app: account.can_manage_app,
 				can_administer: account.can_administer,
+				// The version of the extension key protocol, for an extension to detect it (features/auth/extension-keys.ts).
+				extension_keys: 1,
 			});
 		})
 		.get("/api/user/me/", auth, async (c) => c.json(await service.readConfig(c.get("userId"))))

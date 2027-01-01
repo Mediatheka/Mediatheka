@@ -3,10 +3,11 @@ import { deleteCookie, getCookie, setCookie } from "hono/cookie";
 import { readBody } from "../../shared/lib/request-body.ts";
 import { type AuthEnv, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { rotateCsrfCookie } from "../../shared/middleware/csrf.ts";
+import { extensionPrincipal } from "../../shared/middleware/extension-key.ts";
 import { SESSION_COOKIE } from "./auth.ts";
 import { CALLBACK_PATH, SILENT_ERRORS, safeNext } from "./oidc.ts";
 import { TRANSACTION_SECONDS } from "./oidc-transactions.ts";
-import { parseLogin } from "./schema.ts";
+import { parseExtensionKeyName, parseLogin } from "./schema.ts";
 import type { AuthService } from "./service.ts";
 
 // Django's never_cache.
@@ -41,10 +42,13 @@ function unavailable(c: Context): Response {
 /**
  * /api/user/login/, /logout/ and /auth-options/ with Django's answers (user/views.py, user/oidc.py),
  * the OIDC sign-in of /api/user/oidc/login/ and its registered callback,
- * and the API token of /api/appsettings/token/ (appsettings/views.py TokenView, admins only).
+ * the API token of /api/appsettings/token/ (appsettings/views.py TokenView, admins only),
+ * and the keys of browser extensions under /api/user/extension-key/.
  */
 export function authRouter(service: AuthService) {
 	const { oidc } = service;
+	// A session with its CSRF check, never a token or a key: a leaked credential must not mint another.
+	const sessionOnly = requireAuth(async (c) => (await service.sessionPrincipal(c)) ?? { failure: "missing" });
 	return new Hono<AuthEnv>()
 		.get("/api/user/auth-options/", (c) =>
 			c.json({
@@ -89,6 +93,41 @@ export function authRouter(service: AuthService) {
 			if (getCookie(c, SESSION_COOKIE) !== undefined) forwardCookies(c, await service.signOut(c));
 			const url = federated ? await oidc.logoutUrl() : null;
 			return url ? c.json({ logout_url: url }) : c.body(null, 204);
+		})
+		.get("/api/user/extension-key/", sessionOnly, async (c) => {
+			const keys = await service.listExtensionKeys(c.get("userId"));
+			c.header("Cache-Control", NEVER_CACHE);
+			return c.json({
+				data: keys.map(({ id, name, created, lastUsed }) => ({
+					id,
+					name,
+					created: created.toISOString(),
+					last_used: lastUsed?.toISOString() ?? null,
+				})),
+			});
+		})
+		.post("/api/user/extension-key/", sessionOnly, async (c) => {
+			c.header("Cache-Control", NEVER_CACHE);
+			const body = await readBody(c.req.raw);
+			if ("status" in body) return c.json({ detail: body.detail }, body.status);
+			const parsed = parseExtensionKeyName(body.data);
+			if ("errors" in parsed) return c.json(parsed.errors, 400);
+			const created = await service.createExtensionKey(c, parsed.name);
+			if (!created) return c.json({ detail: "Authentication credentials were not provided." }, 403);
+			const { id, key, name } = created;
+			return c.json({ id, key, name, created: created.created.toISOString() }, 201);
+		})
+		.delete("/api/user/extension-key/current/", requireAuth(service.authenticate), async (c) => {
+			// Only a request made with a key has a current one.
+			const principal = extensionPrincipal(c);
+			if (!principal) return c.json({ detail: "Not found." }, 404);
+			await service.revokeExtensionKey(principal.userId, principal.keyId);
+			return c.body(null, 204);
+		})
+		.delete("/api/user/extension-key/:id/", sessionOnly, async (c) => {
+			const id = /^[0-9]{1,15}$/.test(c.req.param("id")) ? Number(c.req.param("id")) : null;
+			const revoked = id !== null && (await service.revokeExtensionKey(c.get("userId"), id));
+			return revoked ? c.body(null, 204) : c.json({ detail: "Not found." }, 404);
 		})
 		.get("/api/user/oidc/login/", async (c) => {
 			if (!oidc.enabled) return unavailable(c);

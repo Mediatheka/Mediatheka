@@ -4,7 +4,7 @@ The recorded HTTP contract of the server: the answers the Django backend gave be
 
 ## Files
 
-- `routes.json` lists every route Django resolved: path, the Django pattern and view it came from, methods, auth mode, accepted credentials, recorded status codes and consumers.
+- `routes.json` lists every route Django resolved: path, the Django pattern and view it came from, methods, auth mode, accepted credentials, recorded status codes and consumers. Routes added since have no `django` entry and say so in their `note`.
 - `cases/*.json` holds the requests and their recorded responses: status, compared headers, the JSON body, or the SHA-256 and length of other bodies. Files run in name order and cases in file order; later cases rely on the state earlier ones leave.
 - `allowlist.json` lists the accepted differences, each with its reason and the recorded decision behind it (see Allowlist).
 - `seed/django.sql` is the seeded database: a plain `pg_dump` of the Django schema at v2026.12.07.1 after `migrate`, Django's startup (administrator `ci` from `APP_USERNAME`/`APP_PASSWORD`, default settings and schedules) and the contract seed. The server converts it with its own startup step, as it converted production. `seed/install-media.sh` writes the matching media and artwork files. The seed leaves nothing due for the worker, which dispatches due channel checks and schedules every minute: anything due would change the answers depending on when a replay crosses a minute boundary.
@@ -17,7 +17,7 @@ The recorded HTTP contract of the server: the answers the Django backend gave be
 - `account`: any signed-in account.
 - `admin`: staff accounts or members of the `admin` group.
 
-`credentials` names what the route accepts: `session` (cookie, CSRF on unsafe methods), `token` (`Authorization: Token <key>`), `basic`. Media routes become public when `DISABLE_STATIC_AUTH` is set.
+`credentials` names what the route accepts: `session` (cookie, CSRF on unsafe methods), `token` (`Authorization: Token <key>`), `basic`, `extension` (`Authorization: Extension <key>`, a browser extension's own key; `server/src/shared/middleware/extension-key.ts` holds the complete list of routes it opens and refuses it everywhere else). Media routes become public when `DISABLE_STATIC_AUTH` is set.
 
 ## Consumers
 

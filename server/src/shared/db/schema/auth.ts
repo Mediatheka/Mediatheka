@@ -113,6 +113,26 @@ export const authVerification = pgTable(
 	(t) => [safeInteger("auth_verification", t.id), index("auth_verification_identifier_idx").on(t.identifier)],
 );
 
+// A browser extension's own key, "Authorization: Extension <key>": it works without a session, only on the routes
+// shared/middleware/extension-key.ts lists, and is revoked on its own.
+export const extensionKey = pgTable(
+	"extension_key",
+	{
+		id: bigint("id", { mode: "number" }).primaryKey().generatedByDefaultAsIdentity(),
+		userId: bigint("user_id", { mode: "number" })
+			.notNull()
+			.references(() => appUser.id, { onDelete: "cascade" }),
+		name: varchar("name", { length: 80 }).notNull(),
+		// SHA-256 of the key; the key itself is never stored.
+		digest: text("digest").notNull().unique("extension_key_digest_key"),
+		// auth_session.credential_digest of the session that created the key.
+		credentialDigest: text("credential_digest"),
+		created: timestamp("created", { withTimezone: true }).notNull(),
+		lastUsed: timestamp("last_used", { withTimezone: true }),
+	},
+	(t) => [safeInteger("extension_key", t.id), index("extension_key_user_id_idx").on(t.userId)],
+);
+
 // DRF's authtoken_token: one token per user, "Authorization: Token <key>".
 export const apiToken = pgTable(
 	"api_token",

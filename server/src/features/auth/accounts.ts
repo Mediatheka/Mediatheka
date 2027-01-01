@@ -2,7 +2,14 @@ import { randomBytes, randomUUID } from "node:crypto";
 import { hashPassword } from "better-auth/crypto";
 import { and, asc, eq, isNotNull, ne, sql } from "drizzle-orm";
 import type { AppDatabase, Database } from "../../shared/db/client.ts";
-import { appUser, authAccount, authSession, userGroup, userGroupMember } from "../../shared/db/schema/index.ts";
+import {
+	appUser,
+	authAccount,
+	authSession,
+	extensionKey,
+	userGroup,
+	userGroupMember,
+} from "../../shared/db/schema/index.ts";
 import { plural } from "../../shared/lib/plural.ts";
 
 export type InitialAdminSettings = { APP_USERNAME: string | null; APP_PASSWORD: string; APP_OIDC_ISSUER: string };
@@ -192,7 +199,8 @@ export async function resolveOidcAccount(
 
 /**
  * The offline password reset, like Django's change_password command: sets a usable password
- * (also for accounts that had none) and ends the account's sessions, as Django's session hash check did.
+ * (also for accounts that had none) and ends the account's sessions, as Django's session hash check did, and its
+ * extension keys.
  */
 export async function changePassword(database: Database, name: string, password: string): Promise<void> {
 	// Better Auth's own KDF, the one its configuration hashes new passwords with.
@@ -222,6 +230,7 @@ export async function changePassword(database: Database, name: string, password:
 				.values({ userId: user.id, providerId: "credential", accountId: String(user.id), password: hash });
 		}
 		await db.delete(authSession).where(eq(authSession.userId, user.id));
+		await db.delete(extensionKey).where(eq(extensionKey.userId, user.id));
 	});
 }
 

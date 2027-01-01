@@ -56,6 +56,7 @@ const TARGET_TABLES = [
 	"channel_request",
 	"channel_request_requester",
 	"download",
+	"extension_key",
 	"playlist",
 	"playlist_entry",
 	"runtime_queue_entry",
@@ -87,6 +88,7 @@ const FOREIGN_KEYS = [
 	"channel_request.requested_by_id -> app_user c",
 	"channel_request_requester.request_id -> channel_request c",
 	"channel_request_requester.user_id -> app_user c",
+	"extension_key.user_id -> app_user c",
 	"playlist_entry.playlist_id -> playlist c",
 	"subtitle_fragment.video_id -> video c",
 	"task_run_video.task_id -> task_run c",
@@ -355,7 +357,7 @@ describe.each(backends)("startup migrations on $name", (backend) => {
 		await database.rows(sql`DROP TABLE __drizzle_migrations`);
 		for (let start = 0; start < 2; start++) {
 			await expect(migrateAtStartup(database)).rejects.toThrow(
-				/schema public holds tables \(api_token, app_settings, app_user, audiobook, audiobook_library and 27 more\)/,
+				/schema public holds tables \(api_token, app_settings, app_user, audiobook, audiobook_library and 28 more\)/,
 			);
 		}
 		expect(await publicTables(database)).not.toContain("__drizzle_migrations");

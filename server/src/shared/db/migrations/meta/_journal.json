@@ -169,6 +169,13 @@
       "when": 1797783666797,
       "tag": "0023_playlist_order",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "7",
+      "when": 1798718353055,
+      "tag": "0024_extension_keys",
+      "breakpoints": true
     }
   ]
 }

@@ -151,6 +151,7 @@ test('each topic renders one page; navigation and operator topics follow the rol
             html,
             /<h2[^>]*>Account<\/h2>[\s\S]*<button[^>]*type="button"[^>]*>[\s\S]*Sign Out<\/button>/,
           );
+          assert.match(html, /<h2[^>]*>Connected Browsers<\/h2>/);
           const theme = html.match(/<select[^>]*id="theme"[^>]*>(.*?)<\/select>/)[1];
           assert.deepEqual(
             [...theme.matchAll(/value="([^"]+)"/g)].map(match => match[1]),

@@ -78,6 +78,7 @@ describe("GET /api/user/account/", () => {
 			last_login: "2026-12-06T21:02:26.481680Z",
 			can_manage_app: false,
 			can_administer: false,
+			extension_keys: 1,
 		});
 		expect(Object.keys(body)).toEqual([
 			"id",
@@ -89,6 +90,7 @@ describe("GET /api/user/account/", () => {
 			"last_login",
 			"can_manage_app",
 			"can_administer",
+			"extension_keys",
 		]);
 	});
 

@@ -1,12 +1,13 @@
 import type { Context } from "hono";
 import { createMiddleware } from "hono/factory";
+import { INVALID_EXTENSION_KEY } from "./extension-key.ts";
 
 /** A signed-in account; isAdmin is Django's check_admin (is_staff or member of the group "admin"). */
 export type Principal = { userId: number; isAdmin: boolean };
 
 export type AuthResult =
 	| Principal
-	| { failure: "missing" | "invalid-token" }
+	| { failure: "missing" | "invalid-token" | "extension-key" }
 	// A malformed "Authorization: Token" header, with DRF's message.
 	| { failure: "token-header"; reason: string }
 	// A session request that fails the CSRF check (shared/middleware/csrf.ts), as DRF's SessionAuthentication rejects it.
@@ -19,6 +20,7 @@ export type Authenticate = (c: Context) => Promise<AuthResult>;
 const MESSAGES = {
 	missing: "Authentication credentials were not provided.",
 	"invalid-token": "Invalid token.",
+	"extension-key": INVALID_EXTENSION_KEY,
 	forbidden: "You do not have permission to perform this action.",
 } as const;
 

@@ -242,7 +242,8 @@
 				"user_permissions": [],
 				"last_login": "2026-12-06T21:02:26.481680Z",
 				"can_manage_app": false,
-				"can_administer": false
+				"can_administer": false,
+				"extension_keys": 1
 			}
 		},
 		"ignore": [
@@ -269,7 +270,8 @@
 				"user_permissions": [],
 				"last_login": "2026-12-06T21:02:26.629842Z",
 				"can_manage_app": false,
-				"can_administer": false
+				"can_administer": false,
+				"extension_keys": 1
 			}
 		},
 		"ignore": [
@@ -296,7 +298,8 @@
 				"user_permissions": [],
 				"last_login": "2026-12-06T21:02:26.068412Z",
 				"can_manage_app": true,
-				"can_administer": true
+				"can_administer": true,
+				"extension_keys": 1
 			}
 		},
 		"ignore": [
@@ -500,6 +503,44 @@
 			"headers": {
 				"content-type": "text/html",
 				"location": "/api/video/contractV01/"
+			}
+		}
+	},
+	{
+		"id": "extension-key-unknown",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "anonymous",
+		"headers": {
+			"Authorization": "Extension mtx_0000000000000000000000000000000000000000000000000000000000000000"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Invalid extension key."
+			}
+		}
+	},
+	{
+		"id": "extension-key-unknown-with-session",
+		"method": "GET",
+		"route": "/api/user/account/",
+		"path": "/api/user/account/",
+		"as": "viewer-session",
+		"headers": {
+			"Authorization": "Extension mtx_0000000000000000000000000000000000000000000000000000000000000000"
+		},
+		"expect": {
+			"status": 403,
+			"headers": {
+				"content-type": "application/json"
+			},
+			"json": {
+				"detail": "Invalid extension key."
 			}
 		}
 	}

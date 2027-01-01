@@ -58,6 +58,8 @@ const routes = [
   ['login', /^\/api\/user\/login\/$/, ['POST']],
   ['logout', /^\/api\/user\/logout\/$/, ['POST']],
   ['account', /^\/api\/user\/account\/$/, ['GET']],
+  ['extension-key', /^\/api\/user\/extension-key\/$/, ['GET']],
+  ['extension-key-item', /^\/api\/user\/extension-key\/(\d+)\/$/, ['DELETE']],
   ['user', /^\/api\/user\/me\/$/, ['GET', 'POST']],
   ['config', /^\/api\/appsettings\/config\/$/, ['GET', 'POST']],
   ['video-list', /^\/api\/video\/$/, ['GET']],
@@ -361,6 +363,15 @@ export function createPreviewServer({
       delayPath: '',
       taskMode: process.env.PREVIEW_TASKS === 'all' ? 'running' : 'idle',
       channelCount: 1,
+      extensionKeys: [
+        {
+          id: 2,
+          name: 'Safari on iPhone',
+          created: '2026-01-10T08:05:00.000Z',
+          last_used: '2026-01-12T10:00:00.000Z',
+        },
+        { id: 1, name: 'Firefox on Mac', created: '2026-01-02T18:30:00.000Z', last_used: null },
+      ],
     };
     actions = [];
     apiReads = [];
@@ -856,6 +867,8 @@ export function createPreviewServer({
               'task',
               'ping',
               'account',
+              'extension-key',
+              'extension-key-item',
               'me',
               'config',
               'aggs',
@@ -1102,7 +1115,18 @@ export function createPreviewServer({
               groups: [],
               user_permissions: [],
               last_login: '2026-01-12T10:00:00Z',
+              extension_keys: 1,
             });
+          case 'extension-key':
+            return send(200, { data: empty ? [] : state.extensionKeys });
+          case 'extension-key-item': {
+            const id = Number(match[1]);
+            if (!state.extensionKeys.some(key => key.id === id))
+              return send(404, { detail: 'Not found.' });
+            state.extensionKeys = state.extensionKeys.filter(key => key.id !== id);
+            response.writeHead(204);
+            return response.end();
+          }
           case 'user':
             if (write) {
               for (const field of [

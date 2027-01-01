@@ -283,7 +283,7 @@ test('a window that deletes files asks in red and saves with its confirmation', 
   const [request] = ui.confirms;
   assert.equal(
     request.description,
-    'This will delete 3 video files that are outside the rolling window. Videos in subscribed playlists are kept.',
+    'This will delete 3 video files that are outside the rolling window. Videos in subscribed and custom playlists are kept.',
   );
   assert.equal(request.actionLabel, 'Delete 3 Videos and Save');
   assert.equal(request.variant, 'destructive');
@@ -300,9 +300,30 @@ test('a window that deletes files asks in red and saves with its confirmation', 
   await one.save();
   assert.equal(
     one.confirms[0].description,
-    'This will delete 1 video file that is outside the rolling window. Videos in subscribed playlists are kept.',
+    'This will delete 1 video file that is outside the rolling window. Videos in subscribed and custom playlists are kept.',
   );
   assert.equal(one.confirms[0].actionLabel, 'Delete 1 Video and Save');
+});
+
+test('the file confirmation names queued videos and the notice uses the actual number removed', async () => {
+  const ui = mount(8);
+  ui.input('5');
+  ui.preview({ delete_count: 2, missing_count: 1, queued_count: 4, confirmation: 'mixed' });
+  ui.response({ status: 200, data: { deleted: 2, removed: 3, dequeued: 1 } });
+  await ui.save();
+  assert.match(ui.confirms[0].description, /remove 4 videos from the queue/);
+  assert.equal(ui.status(), 'Saved. Deleted 2 video files. Removed 1 video from the queue.');
+});
+
+test('removing only queued videos saves without a confirmation', async () => {
+  const ui = mount();
+  ui.choose('latest');
+  ui.preview({ delete_count: 0, missing_count: 0, queued_count: 1, confirmation: 'empty' });
+  ui.response({ status: 200, data: { deleted: 0, removed: 0, dequeued: 3 } });
+  await ui.save();
+  assert.deepEqual(ui.confirms, []);
+  assert.deepEqual(ui.saves, [[30, 'empty']]);
+  assert.equal(ui.status(), 'Saved. Removed 3 videos from the queue.');
 });
 
 test('missing entries are named beside deleted files, and alone save without a modal', async () => {
@@ -314,7 +335,7 @@ test('missing entries are named beside deleted files, and alone save without a m
   await both.save();
   assert.equal(
     both.confirms[0].description,
-    'This will delete 2 video files that are outside the rolling window and remove 1 entry whose file is already missing. Videos in subscribed playlists are kept.',
+    'This will delete 2 video files that are outside the rolling window and remove 1 entry whose file is already missing. Videos in subscribed and custom playlists are kept.',
   );
   assert.equal(both.confirms[0].actionLabel, 'Delete 2 Videos and Save');
   assert.deepEqual(both.saves, [[5, 'mixed']]);

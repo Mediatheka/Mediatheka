@@ -191,6 +191,25 @@ afterEach(async () => {
 
 const outcome = () => lines.filter((line) => line.includes("rolling"));
 
+it.each(["ard.example", "yt_series_PLabc"])("keeps the pending-download guard for %s", async (owner) => {
+	await addChannel(owner);
+	await addDownload("pending", { channelId: owner });
+	for (const mode of ["preview", "save"] as const) {
+		expect(await planWindow(database, owner, [{ id: "new" }], { size: 1, overrides: {} }, mode)).toMatchObject({
+			blocked: true,
+		});
+	}
+});
+
+it("keeps custom playlist pins on the queue while cleanup still waits for unpinned downloads", async () => {
+	await addChannel("c");
+	await addPlaylist("custom", { subscribed: false, type: "custom", entries: ["keep"] });
+	for (const id of ["keep", "remove"]) await addDownload(id);
+	const rule = { size: 1, overrides: {} };
+	expect(await planWindow(database, "c", [{ id: "new" }], rule, "preview")).toMatchObject({ queued: ["remove"] });
+	expect(await planWindow(database, "c", [{ id: "new" }], rule)).toMatchObject({ blocked: true });
+});
+
 it("ranks series by publication and breaks ties by higher episode number", async () => {
 	const owner = "yt_series_PLabc";
 	await addChannel(owner);

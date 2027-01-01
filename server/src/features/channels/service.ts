@@ -10,6 +10,7 @@ import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { isChannelId } from "../../shared/sources/index.ts";
 import { readable } from "../../shared/storage/library.ts";
 import { mediaFile, StorageKeyError, VIDEO_FOLDERS, videoFolder } from "../../shared/storage/storage.ts";
+import { lockedDownloadIds } from "../downloads/runs.ts";
 import { PENDING_QUEUE } from "../downloads/service.ts";
 import { getSettings } from "../settings/index.ts";
 import { type ChannelTab, type SubscriptionSizes, tabQuery } from "./remote.ts";
@@ -301,7 +302,8 @@ export async function deleteChannel(database: Database, mediaDir: string, channe
 		await db.delete(channel).where(eq(channel.id, channelId));
 		// Queue rows have no foreign key (a pending video's channel may not be indexed yet), so they go by hand;
 		// left behind, ignored ones would count for a channel nobody can open.
-		const queued = await db.delete(download).where(eq(download.channelId, channelId)).returning({ id: download.id });
+		const ids = lockedDownloadIds(sql`channel_id = ${channelId}`);
+		const queued = await db.delete(download).where(sql`${download.id} IN (${ids})`).returning({ id: download.id });
 		const queue = runtimeQueue(tx, PENDING_QUEUE);
 		for (const row of queued) await queue.discard(row.id, tx);
 	});

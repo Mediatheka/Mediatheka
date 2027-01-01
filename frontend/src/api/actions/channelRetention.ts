@@ -10,6 +10,8 @@ export type RetentionPreview = {
   confirmation: string | null;
   /** Missing regular videos Keep everything queues; null for a window. */
   queue_count: number | null;
+  /** Pending regular videos the window would take off the queue. */
+  queued_count: number;
 };
 
 export type RetentionResult = {
@@ -18,6 +20,7 @@ export type RetentionResult = {
   deleted: number;
   /** Videos removed from the archive. */
   removed: number;
+  dequeued: number;
   /** Files that could not be deleted after the save; the filesystem rescan lists them. */
   failed: number;
 };

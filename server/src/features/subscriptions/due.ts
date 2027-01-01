@@ -6,6 +6,7 @@ import type { JobContext } from "../../shared/jobs/index.ts";
 import { compareStr, truthy } from "../../shared/lib/python.ts";
 import { setMessage } from "../../shared/runtime/messages.ts";
 import type { ListingCursor } from "../../shared/sources/index.ts";
+import { lockedDownloadIds } from "../downloads/runs.ts";
 import { nextCheck } from "./channel-state.ts";
 import { type CheckRecord, isoSeconds, type Prediction, type Publications, schedule } from "./check-plan.ts";
 import { EFFECTIVE_POLICY } from "./check-policy.ts";
@@ -353,14 +354,16 @@ async function hurry(deps: DueDeps, expiries: readonly Expiry[], planned: number
 		.filter((expiry) => !expiry.autoStart && (planned === null || expiry.until - EXPIRY_LEAD_SECONDS <= planned))
 		.map((expiry) => expiry.id);
 	if (!urgent.length) return 0;
-	const moved = await deps.database.rows(sql`
-		UPDATE download SET metadata = metadata || '{"auto_start": true}'::jsonb
-		WHERE id IN (SELECT jsonb_array_elements_text(${JSON.stringify(urgent)}::jsonb))
+	const ids = lockedDownloadIds(sql`
+		id IN (SELECT jsonb_array_elements_text(${JSON.stringify(urgent)}::jsonb))
 			AND status = 'pending' AND NOT (metadata ? 'message') AND NOT (metadata ? 'failure_reason')
 			AND metadata -> 'auto_start' IS DISTINCT FROM 'true'::jsonb
 			AND jsonb_typeof(metadata -> 'available_until') = 'number'
 			AND (metadata ->> 'available_until')::numeric > ${now}
-		RETURNING id
+	`);
+	const moved = await deps.database.rows(sql`
+		UPDATE download SET metadata = metadata || '{"auto_start": true}'::jsonb
+		WHERE id IN (${ids}) RETURNING id
 	`);
 	return moved.length;
 }

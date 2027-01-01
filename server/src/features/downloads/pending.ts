@@ -22,6 +22,7 @@ import { copyOwner, filmsId, nativeVideo, playlistId } from "../../shared/source
 import { diagnosticReason, type YtDlp, YtDlpAbortError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
+import { currentWindow, validEntries, youtubeChannel } from "../subscriptions/window-policy.ts";
 import { ignoreMembersVideo } from "./members.ts";
 import { IGNORE_MEMBERS_ONLY, IGNORE_ROLLING_WINDOW, KNOWN_VIDEO_TYPES } from "./schema.ts";
 import {
@@ -224,6 +225,9 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	let toSkip = new Set<string>();
 	let allChannels = new Set<string>();
 	let missing: ToAdd[] = [];
+	// A playlist or direct URL can add the same ID independently of a channel read.
+	const positions = new WeakMap<ToAdd, { channelId: string; position: number }>();
+	const warned = new Set<string>();
 	let sleepInterval: number | null = null;
 	let sizes: SubscriptionSizes = { channel_size: 50, live_channel_size: 50, shorts_channel_size: 50 };
 	let channelKnown = new Set<string>();
@@ -607,9 +611,14 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		const extracted = new Map<string, z.infer<typeof episodeDetails>>();
 		const candidates: ToAdd[] = limit ? [] : missing;
 		const total = videos.length;
+		const windowed = targetStatus === "pending" && youtubeChannel(entry.url) && validEntries(videos);
+		let position = 0;
+		let pastWindow = false;
 		try {
 			for (const [index, video] of videos.entries()) {
 				const id = String(video.id);
+				const regular = windowed && video.vid_type === "videos";
+				if (regular) position += 1;
 				const cached = numbering?.details.get(id);
 				if (cached) {
 					channelDiscovered.delete(id);
@@ -633,9 +642,20 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 					});
 					continue;
 				}
+				if (regular) {
+					// An all-tabs URL still has Shorts and streams to read after the Videos tab.
+					if (pastWindow) continue;
+					const size = await currentWindow(deps.database, entry.url, sizes, warned);
+					if (size !== null && position > size) {
+						if (entry.vid_type === "videos") break;
+						pastWindow = true;
+						continue;
+					}
+				}
 				const toAdd = await parseChannelVideo(video, entry.vid_type, channel);
 				if (await stopped()) break;
 				if (!toAdd) continue;
+				if (regular && toAdd.vid_type === "videos") positions.set(toAdd, { channelId: entry.url, position });
 				if (numbering) {
 					const details = episodeDetails.parse(toAdd);
 					if (fresh) numbering.details.set(id, details);
@@ -733,6 +753,11 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			const row = { ...entry, status, auto_start: autoStart };
 			const videoId = entry.youtube_id;
 			const saved = await deps.database.transaction(async (tx) => {
+				const listed = positions.get(entry);
+				if (listed) {
+					const size = await currentWindow(tx, listed.channelId, sizes, warned, true);
+					if (size !== null && listed.position > size) return false;
+				}
 				if (membersRechecks.get(videoId) === IGNORE_MEMBERS_ONLY) {
 					if (!(await restoreMembersOnlyDownload(tx, row))) return false;
 				} else if ((await saveDownload(tx, row, { restoreWindowIgnore: restoreWindowIgnores })) !== status) {
@@ -756,6 +781,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	return {
 		/** parse_url_list: returns how many rows were added. */
 		async parseUrlList(entries: readonly QueueEntry[], status = "pending") {
+			warned.clear();
 			targetStatus = status;
 			if (options.library) {
 				if (entries.length !== 1 || !entries[0]) throw new Error("Expected one YouTube link");

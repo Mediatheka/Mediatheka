@@ -20,8 +20,12 @@ import {
 } from "../../shared/jobs/index.ts";
 import { readJobs } from "../../shared/jobs/testing.ts";
 import type { Authenticate } from "../../shared/middleware/auth.ts";
+import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { insertAccount } from "../auth/accounts.ts";
+import { createPendingList, type QueueEntry } from "../downloads/pending.ts";
+import { claimRunVideos } from "../downloads/runs.ts";
+import { PENDING_QUEUE } from "../downloads/service.ts";
 import { savePlaylist } from "../playlists/service.ts";
 import { applyStartupDefaults } from "../settings/index.ts";
 import { TASK_JOBS } from "../tasks/index.ts";
@@ -100,7 +104,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			}
 			const limit = /^:(\d+):1$/.exec(options.playlistItems ?? "")?.[1];
 			const ids = limit ? listing.slice(0, Number(limit)) : listing;
-			const entries = ids.map((id) => ({ _type: "url", id, url: `https://www.youtube.com/watch?v=${id}` }));
+			const entries = ids.map((id) => ({ _type: "url", id, title: id, url: `https://www.youtube.com/watch?v=${id}` }));
 			return { ok: true, value: { _type: "playlist" as const, id: url, entries } };
 		},
 	};
@@ -282,6 +286,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			delete_count: 2,
 			missing_count: 0,
 			confirmation: expect.stringMatching(/^[0-9a-f]{64}$/),
+			queued_count: 0,
 			queue_count: null,
 		});
 		expect(requests).toEqual([{ url: TAB, items: ":2:1" }]);
@@ -294,7 +299,13 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		folder = kind;
 		await library();
 		const { confirmation } = await preview(2);
-		expect(await save({ keep_latest: 2, confirmation })).toEqual({ keep_latest: 2, deleted: 2, removed: 2, failed: 0 });
+		expect(await save({ keep_latest: 2, confirmation })).toEqual({
+			keep_latest: 2,
+			deleted: 2,
+			removed: 2,
+			failed: 0,
+			dequeued: 0,
+		});
 		expect(await windowSize()).toBe(2);
 		expect(await videoIds()).toEqual(["s1", "v2", "v4", "v5"]);
 		expect([file("v1"), file("v3"), file("v2"), file("s1"), file("v5")]).toEqual([false, false, true, true, true]);
@@ -347,6 +358,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			keep_latest: 2,
 			deleted: 1,
 			removed: 2,
+			dequeued: 0,
 			failed: 0,
 		});
 		expect(await videoIds()).toEqual(["s1", "v2", "v4", "v5"]);
@@ -368,6 +380,9 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 
 	it("keeps every file when the database fails on the second video", async () => {
 		await library();
+		await addDownload("waiting", "pending");
+		const pending = runtimeQueue(database, PENDING_QUEUE);
+		await pending.add("waiting");
 		const counted = (await previewRetention(deps(), CH, 2)) as { confirmation: string };
 		// v3 goes first (newest first), then v1 fails.
 		await database.rows(sql`
@@ -381,6 +396,8 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			/Failed query: delete from "video"/,
 		);
 		expect(await windowSize()).toBeNull();
+		expect(await pending.getAll()).toEqual(["waiting"]);
+		expect(await database.rows(sql`SELECT id FROM download`)).toEqual([{ id: "waiting" }]);
 		expect(await videoIds()).toEqual(["s1", "v1", "v2", "v3", "v4", "v5"]);
 		expect([file("v1"), file("v3")]).toEqual([true, true]);
 		expect(await ignored()).toEqual([]);
@@ -396,6 +413,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			keep_latest: 2,
 			deleted: 1,
 			removed: 2,
+			dequeued: 0,
 			failed: 1,
 		});
 		expect(await windowSize()).toBe(2);
@@ -420,6 +438,7 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			keep_latest: 2,
 			deleted: 1,
 			removed: 2,
+			dequeued: 0,
 			failed: 0,
 		});
 		expect(await videoIds()).toEqual(["s1", "v2", "v4", "v5"]);
@@ -447,38 +466,164 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		await database.db.update(video).set({ mediaUrl: "blocker/v1.mp4" }).where(eq(video.id, "v1"));
 		const counted = await preview(2);
 		expect([counted.delete_count, counted.missing_count]).toEqual([1, 1]);
-		expect(await save({ keep_latest: 2, confirmation: counted.confirmation })).toMatchObject({ removed: 2, failed: 0 });
+		expect(await save({ keep_latest: 2, confirmation: counted.confirmation })).toMatchObject({
+			removed: 2,
+			failed: 0,
+			dequeued: 0,
+		});
 		expect(existsSync(join(mediaDir, "blocker"))).toBe(true);
 	});
 
-	it("saves a window without deleting when the channel is not subscribed", async () => {
-		await library({ subscribed: false });
-		const counted = await preview(1);
-		expect(counted).toMatchObject({ keep_latest: 1, delete_count: 0, missing_count: 0 });
-		expect(requests).toEqual([]);
-		await save({ keep_latest: 1, confirmation: "0".repeat(64) }, 409);
-		expect(await save({ keep_latest: 1, confirmation: counted.confirmation })).toEqual({
-			keep_latest: 1,
-			deleted: 0,
-			removed: 0,
-			failed: 0,
+	it.each([{ subscribed: false }, { overrides: { subscriptions_channel_size: 0 } }])(
+		"leaves downloads alone when disabled by %j",
+		async (fields) => {
+			await library(fields);
+			await addDownload("older", "pending");
+			const counted = await preview(1);
+			expect(counted).toMatchObject({ keep_latest: 1, delete_count: 0, missing_count: 0, queued_count: 0 });
+			expect(requests).toEqual([]);
+			await save({ keep_latest: 1, confirmation: "0".repeat(64) }, 409);
+			expect(await save({ keep_latest: 1, confirmation: counted.confirmation })).toEqual({
+				keep_latest: 1,
+				deleted: 0,
+				removed: 0,
+				dequeued: 0,
+				failed: 0,
+			});
+			expect(await windowSize()).toBe(1);
+			expect((await videoIds()).length).toBe(6);
+			expect(await database.rows(sql`SELECT id FROM download`)).toEqual([{ id: "older" }]);
+		},
+	);
+
+	it("recounts the queue independently of the archive and keeps pinned and leased downloads", async () => {
+		await library();
+		const pending = runtimeQueue(database, PENDING_QUEUE);
+		const ids = ["running", "new", "pinned", "manual", "failed", "short", "live"];
+		listing = ["new", "v5", "manual", "failed", "late"];
+		for (const id of ids) await addDownload(id, "pending", id === "failed" ? { message: "offline" } : {});
+		await database.rows(sql`UPDATE download SET video_type = 'shorts' WHERE id = 'short'`);
+		await database.rows(sql`UPDATE download SET video_type = 'streams' WHERE id = 'live'`);
+		await addDownload("ignored", "ignore", { ignore_reason: "title_filter" });
+		await database.db
+			.insert(playlistEntry)
+			.values({ playlistId: "PLsubscribed", videoId: "pinned", position: 1, title: "t" });
+		await pending.addList(ids);
+		await database.rows(
+			sql`INSERT INTO task_run (task_id, name, status, interruptions) VALUES ('run', 'download_pending', 'STARTED', 0)`,
+		);
+		await claimRunVideos(database, "run", { autoOnly: false }, { now: 0, resumed: false });
+		expect((await pending.getNext())?.value).toBe("running");
+		const counted = await preview(2);
+		expect(counted).toMatchObject({ delete_count: 3, queued_count: 2 });
+		await addDownload("late", "pending");
+		await pending.add("late");
+		expect(await save({ keep_latest: 2, confirmation: counted.confirmation })).toMatchObject({
+			deleted: 3,
+			dequeued: 3,
 		});
-		expect(await windowSize()).toBe(1);
-		expect((await videoIds()).length).toBe(6);
+		expect(await pending.renew("running")).toBe(true);
+		const kept = ["running", "new", "pinned", "short", "live"];
+		expect(await pending.getAll()).toEqual(kept);
+		expect(await database.rows(sql`SELECT id FROM download WHERE status = 'pending' ORDER BY id`)).toEqual(
+			kept.sort().map((id) => ({ id })),
+		);
+		expect(
+			await database.rows(sql`SELECT video_id FROM task_run_video WHERE task_id = 'run' ORDER BY video_id`),
+		).toEqual(kept.map((video_id) => ({ video_id })));
+		expect(await ignored()).toEqual([
+			"ignored:title_filter",
+			"v1:rolling_window",
+			"v3:rolling_window",
+			"v4:rolling_window",
+		]);
+		expect((await preview("")).queue_count).toBe(3);
+		await save({ keep_latest: null });
+		const [job] = await readJobs(database, "extract_download");
+		if (!job) throw new Error("Missing Keep Everything job");
+		const urls = (job.data as { data: { youtube_ids: QueueEntry[] } }).data.youtube_ids;
+		const reader = createPendingList(
+			{
+				database,
+				ytdlp: {
+					...ytdlp,
+					extractInfo: async () => {
+						throw new Error("Unexpected extraction");
+					},
+				},
+				channel: async () => ({ channel_id: CH, channel_name: "Example" }),
+				settings: async () => ({
+					sleepInterval: null,
+					sizes: { channel_size: 50, live_channel_size: 50, shorts_channel_size: 50 },
+				}),
+				playlist: async () => null,
+				isShorts: async () => false,
+				videoThumb: async () => {},
+				timeZone: "UTC",
+			},
+			{ flat: true },
+		);
+		expect(await reader.parseUrlList(urls)).toBe(3);
+		expect((await pending.getAll()).slice(-3)).toEqual(["manual", "failed", "late"]);
 	});
 
-	it("refuses while a regular download of the channel is queued, and when the lookup fails", async () => {
+	it("saves a window without removals when the Videos tab is empty", async () => {
+		await library();
+		await addDownload("q1", "pending");
+		const pending = runtimeQueue(database, PENDING_QUEUE);
+		await pending.add("q1");
+		listing = [];
+		const counted = await preview(2);
+		expect(counted).toMatchObject({ delete_count: 0, missing_count: 0, queued_count: 0 });
+		expect(await save({ keep_latest: 2, confirmation: counted.confirmation })).toMatchObject({
+			deleted: 0,
+			removed: 0,
+			dequeued: 0,
+		});
+		expect(await windowSize()).toBe(2);
+		expect(await videoIds()).toEqual(["s1", "v1", "v2", "v3", "v4", "v5"]);
+		expect(await ignored()).toEqual([]);
+		expect(await database.rows(sql`SELECT id FROM download`)).toEqual([{ id: "q1" }]);
+		expect(await pending.getAll()).toEqual(["q1"]);
+	});
+
+	it.each(["fails", "invalid"])("leaves the archive and queue alone when the listing is %s", async (kind) => {
 		await library();
 		const { confirmation } = await preview(2);
 		await addDownload("q1", "pending");
-		expect((await preview(2, 409)).error).toMatch(/still queued/);
-		await save({ keep_latest: 2, confirmation }, 409);
-		await database.rows(sql`DELETE FROM download`);
-		listing = "fails";
+		listing = kind === "fails" ? "fails" : ["v5", ""];
+		await preview(2, 502);
 		const failed = await save({ keep_latest: 2, confirmation }, 502);
 		expect(failed.error).toMatch(/Could not list the channel's videos on YouTube .*Nothing was saved\./);
 		expect(await windowSize()).toBeNull();
 		expect((await videoIds()).length).toBe(6);
+		expect(await database.rows(sql`SELECT id FROM download`)).toEqual([{ id: "q1" }]);
+	});
+
+	it("still refuses a series with pending episodes", async () => {
+		const owner = "yt_series_PLabc";
+		await addChannel();
+		await database.rows(sql`UPDATE channel SET id = ${owner}, kind = 'series' WHERE id = ${CH}`);
+		await addDownload("episode", "pending");
+		await database.rows(sql`UPDATE download SET channel_id = ${owner}`);
+		const series = {
+			...deps(),
+			ytdlp: {
+				listEntries: async () => ({
+					ok: true as const,
+					value: {
+						_type: "playlist" as const,
+						id: "PLabc",
+						entries: [{ id: "abcdefghijk", url: "https://example.com" }],
+					},
+				}),
+			},
+		};
+		await expect(previewRetention(series, owner, 1)).rejects.toMatchObject({ status: 409 });
+		await expect(applyRetention(series, owner, 1, null)).rejects.toMatchObject({
+			status: 409,
+			message: expect.stringMatching(/still queued/),
+		});
 	});
 
 	it("counts the missing videos Keep everything queues, then clears the window and queues them", async () => {
@@ -491,10 +636,17 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 			delete_count: 0,
 			missing_count: 0,
 			confirmation: null,
+			queued_count: 0,
 			queue_count: 2,
 		});
 		expect(requests).toEqual([{ url: TAB, items: undefined }]);
-		expect(await save({ keep_latest: null })).toEqual({ keep_latest: null, deleted: 0, removed: 0, failed: 0 });
+		expect(await save({ keep_latest: null })).toEqual({
+			keep_latest: null,
+			deleted: 0,
+			removed: 0,
+			failed: 0,
+			dequeued: 0,
+		});
 		expect(await windowSize()).toBeNull();
 		const jobs = (await readJobs(database, "extract_download")).map(
 			(job) => (job.data as { data: Record<string, unknown> }).data,
@@ -540,6 +692,58 @@ describe.each(backends)("Keep videos on $name", (backend) => {
 		expect(requests).toEqual([]);
 		expect(await windowSize()).toBeNull();
 	});
+
+	it.skipIf(backend.name !== "PostgreSQL").each(["worker", "run"])(
+		"respects a concurrent %s claim during a window save",
+		async (claim) => {
+			await addChannel();
+			listing = ["new"];
+			await addDownload("old", "pending");
+			await addDownload("new", "pending");
+			const pending = runtimeQueue(database, PENDING_QUEUE);
+			await pending.addList(["old", "new"]);
+			await database.rows(sql`
+				INSERT INTO task_run (task_id, name, status, interruptions) VALUES ('run', 'download_pending', 'STARTED', 0)
+			`);
+			const counted = await previewRetention(deps(), CH, 1);
+			expect(counted?.queued_count).toBe(1);
+			let saving!: ReturnType<typeof applyRetention>;
+			let claiming: Promise<void> | undefined;
+			await database.transaction(async (tx) => {
+				// Stop the save after it locked the download and saw an unclaimed queue entry.
+				await tx.rows(sql`
+					SELECT 1 FROM runtime_queue_entry WHERE queue = ${PENDING_QUEUE} AND value = 'old' FOR UPDATE
+				`);
+				saving = applyRetention(deps(), CH, 1, counted?.confirmation ?? null);
+				const waiting = async (blocker: number | null) => {
+					const [row] = await tx.rows(sql`
+						SELECT pid FROM pg_locks WHERE NOT granted
+							AND coalesce(${blocker}::int, pg_backend_pid()) = ANY(pg_blocking_pids(pid))
+					`);
+					expect(row).toBeDefined();
+					return Number(row?.pid);
+				};
+				const saver = await vi.waitFor(() => waiting(null));
+				if (claim === "worker") {
+					expect((await runtimeQueue(tx, PENDING_QUEUE).getNext())?.value).toBe("old");
+				} else {
+					claiming = claimRunVideos(database, "run", { autoOnly: false }, { now: 0, resumed: false });
+					await vi.waitFor(() => waiting(saver));
+				}
+			});
+			const result = await saving;
+			await claiming;
+			if (claim === "worker") {
+				expect(result?.dequeued).toBe(0);
+				expect(await pending.getAll()).toEqual(["old", "new"]);
+				expect((await pending.getNext())?.value).toBe("new");
+			} else {
+				expect(result?.dequeued).toBe(1);
+				expect(await pending.getAll()).toEqual(["new"]);
+				expect(await database.rows(sql`SELECT video_id FROM task_run_video`)).toEqual([{ video_id: "new" }]);
+			}
+		},
+	);
 
 	// Two connections: the save holds the channel's row lock while the cleanup, which read the old window before,
 	// waits for it; under the lock the cleanup sees Keep everything and deletes nothing.

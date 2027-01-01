@@ -48,18 +48,22 @@ A channel's **Settings** tab (administrators) has two parts. **Keep Videos** cho
 N regular videos; **Save** is enabled once the choice differs from the saved one. Before saving, the server counts
 what the choice does (`GET /api/channel/{id}/retention/?keep_latest=N`, empty for Keep Everything):
 
-- A window counts the downloaded regular videos outside it with the rolling window's own rule below:
-  `delete_count` is the media files that exist, `missing_count` the videos whose file is already gone, and
-  `confirmation` a digest of the window, the IDs of those videos and whether each one's file exists. Only deleting
-  files opens a confirmation, which names both numbers; entries whose files are already gone save directly. Saving (`POST /api/channel/{id}/retention/` with `keep_latest` and that `confirmation`) deletes exactly
-  those videos at once and answers the files it removed (`deleted`), the videos it removed (`removed`) and the files
-  it could not delete (`failed`), which the page names instead of Saved. The save recounts under the channel's row
-  lock and refuses with 409 unless the videos and their files are exactly the confirmed ones, saving and deleting
-  nothing. It also refuses while regular downloads of the channel are queued, and with 502 when YouTube
-  cannot list the channel's videos. Only a path that does not exist counts as a missing file: when a media file
-  cannot be checked for another reason (permissions, an I/O error), the preview and the save refuse with 500 and
-  change nothing. The save unlinks only the files its recount found, so a file that appears afterwards for a video
-  counted as missing stays.
+- A window counts the regular videos outside it. The preview reports existing media files (`delete_count`),
+  archive entries whose files are gone (`missing_count`) and pending downloads that would leave the queue
+  (`queued_count`). Only deleting files opens a confirmation. It shows the queue count too. The `confirmation`
+  digest covers the window size, the IDs of the archive entries to delete and whether their files exist.
+  Queue changes do not affect it.
+- Saving a window (`POST /api/channel/{id}/retention/` with `keep_latest` and `confirmation`) recounts under the
+  channel row lock. If the archive entries or their file presence changed, the server returns 409 and changes
+  nothing. Otherwise it saves the window and removes the confirmed archive entries and the currently eligible
+  downloads in one transaction. The response reports files deleted (`deleted`), archive entries removed
+  (`removed`), downloads taken off the queue (`dequeued`) and files it could not delete (`failed`). The page
+  reports the actual queue removals and any file failures.
+- A successful YouTube Videos listing with no regular videos lets you preview and save a window without
+  removing anything from the archive or queue.
+- A failed listing, a channel without a Videos tab or a listing with malformed entries returns 502. A file check that fails because
+  of permissions or an I/O error returns 500. Both leave the archive and queue untouched. Only a missing path
+  counts as a missing file. The save leaves a file that appeared after the recount found it missing.
 - Keep Everything counts the listed regular videos that are neither archived, queued nor ignored, confirms that it
   queues them, then clears the window and queues the channel.
 
@@ -103,11 +107,26 @@ Set the channel override `channel_overwrites.rolling_window_size` to a whole num
 the newest N regular videos; N is also the regular-video page size of the channel's checks. The check trusts the
 newest-first order of YouTube's Videos tab; it reads no full-channel metadata and makes no request per video.
 
-Set it to `null` to turn the rolling window off; this does not bring back videos it already deleted. A regular-video
+Set it to `null` to turn the rolling window off. This does not bring back videos it already deleted. A regular-video
 page size of `0` turns it off as well. The window belongs to the subscription: an unsubscribed channel keeps its
 stored window, but nothing is deleted until it is subscribed again. Existing check and download schedules stay in
 control; turning the window on creates no schedule. Ignored videos and the channel's title filter stay respected.
 Shorts and live streams are never touched.
+
+On a subscribed YouTube channel, saving a window also applies to work in progress. A full channel read checks the
+current window before each extraction and again when queueing each result. The first N positions include videos
+already archived, queued or ignored. A video URL or playlist in the same batch keeps its own results.
+
+Saving removes pending regular videos outside the window, including manual additions and failed downloads.
+Subscribed and custom playlists protect their videos. A download already running keeps its lease and finishes.
+The usual cleanup can prune it afterwards. Removing a pending download also removes its run membership and
+leaves no ignore entry, so **Keep Everything** can queue it again. Existing ignores stay in place.
+
+Before starting each regular download the worker checks the window again. It makes one bounded Videos lookup
+per channel and window size during the run. A failed, empty or invalid lookup lets downloads proceed.
+Cleanup makes a fresh lookup at the end of the run so it sees changes to the window during downloads.
+Catalog sources and library series keep their own ranking rules and
+still return 409 while regular downloads that block their cleanup are queued.
 
 **Warning:** A rolling window deletes older regular videos of the channel, including watched, unwatched and manually
 downloaded videos already in your library. Keep separate backups of videos you want to preserve.

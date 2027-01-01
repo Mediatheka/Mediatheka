@@ -8,7 +8,7 @@ import { matchChannelTitles } from "../../shared/lib/title-match.ts";
 import type { TagPython } from "../../shared/media-tools/archive-tags.ts";
 import type { ImageTools } from "../../shared/media-tools/image.ts";
 import { type Probe, probeMedia } from "../../shared/media-tools/probe.ts";
-import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { QueueClaimExpired, runtimeQueue } from "../../shared/runtime/queue.ts";
 import {
 	type Catalog,
 	type CatalogDownload,
@@ -23,6 +23,10 @@ import { createStorage, mediaFile } from "../../shared/storage/storage.ts";
 import type { DownloadSettings, YtDlp } from "../../shared/ytdlp/index.ts";
 import { YtDlpCancelledError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
+import { lastChannelVideos } from "../channels/remote.ts";
+import { lockPins } from "../playlists/service.ts";
+import { SETTINGS_DEFAULTS } from "../settings/schema.ts";
+import { currentWindow, pinned, validEntries, youtubeChannel } from "../subscriptions/window-policy.ts";
 import { indexVideo, SOURCE_DETAILS } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
 import { globalTitleFilter } from "./global-filter.ts";
@@ -31,6 +35,7 @@ import { IGNORE_GLOBAL_TITLE_FILTER, IGNORE_TITLE_FILTER } from "./schema.ts";
 import {
 	COLUMNS,
 	type DownloadData,
+	dequeuePending,
 	downloadData,
 	PENDING_QUEUE,
 	recordDownloadFailure,
@@ -74,7 +79,7 @@ export const VIDEO_QUEUE = "download:video";
 
 export type DownloaderDeps = Readonly<{
 	database: Database;
-	ytdlp: Pick<YtDlp, "download" | "version" | "fetchText">;
+	ytdlp: Pick<YtDlp, "download" | "version" | "fetchText" | "listEntries">;
 	mediaDir: string;
 	cacheDir: string;
 	settings: () => Promise<DownloadSettings>;
@@ -223,6 +228,68 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 				return false;
 			}
 			return { ...downloadData(row), daily_retry: dailyRetry };
+		}
+		return false;
+	}
+
+	async function latest(channelId: string, size: number): Promise<ReadonlySet<string> | null> {
+		try {
+			const entries = await lastChannelVideos(deps.ytdlp, channelId, {
+				limit: size,
+				queryFilter: "videos",
+				sizes: SETTINGS_DEFAULTS.subscriptions,
+				strict: true,
+			});
+			if (validEntries(entries)) return new Set(entries.slice(0, size).map((entry) => entry.id));
+		} catch {
+			// A failed listing cannot establish that a video is outside the window.
+		}
+		console.warn(`${channelId}: rolling window skipped, failed or invalid lookup`);
+		return null;
+	}
+
+	async function outsideWindow(
+		item: DownloadData,
+		cache: Map<string, ReadonlySet<string> | null>,
+		warned: Set<string>,
+	): Promise<boolean> {
+		const { channel_id: channelId, youtube_id: id } = item;
+		if (item.vid_type !== "videos" || !youtubeChannel(channelId)) return false;
+		const sizes = SETTINGS_DEFAULTS.subscriptions;
+		let size = await currentWindow(deps.database, channelId, sizes, warned);
+		while (size !== null) {
+			const limit = size;
+			const key = `${channelId}:${limit}`;
+			if (!cache.has(key)) {
+				try {
+					await pending.keepalive(id, async () => cache.set(key, await latest(channelId, limit)));
+				} catch (error) {
+					if (!(error instanceof QueueClaimExpired)) throw error;
+					attempted.add(id);
+					return true;
+				}
+			}
+			const ids = cache.get(key);
+			const outside = ids && !ids.has(id);
+			const result = await deps.database.transaction(async (tx) => {
+				if (outside) await lockPins(tx.db);
+				const current = await currentWindow(tx, channelId, sizes, warned, true);
+				// A user may have removed or ignored even an in-window video during the lookup.
+				const [row] = await tx.rows(sql`
+					SELECT id FROM download WHERE id = ${id} AND channel_id = ${channelId}
+						AND status = 'pending' AND video_type = 'videos' FOR UPDATE
+				`);
+				if (!row || !(await pending.renew(id, tx))) {
+					attempted.add(id);
+					return true;
+				}
+				if (current !== limit) return current;
+				if (!outside || (await pinned(tx, new Set([id]))).has(id)) return false;
+				await dequeuePending(tx, channelId, [id], pending);
+				return true;
+			});
+			if (typeof result === "boolean") return result;
+			size = result;
 		}
 		return false;
 	}
@@ -536,6 +603,8 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			{ reconcileRetention = true, retryOf = null }: { reconcileRetention?: boolean; retryOf?: string | null } = {},
 		): Promise<[number, number]> {
 			settings = await deps.settings();
+			const windows = new Map<string, ReadonlySet<string> | null>();
+			const warned = new Set<string>();
 			if (task) {
 				await claimRunVideos(
 					deps.database,
@@ -553,6 +622,10 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 				const isStopped = await stopped();
 				let outcome: "downloaded" | "ignored" | "blocked" | "refused" | "failed" | "stopped";
 				try {
+					if (!isStopped && (await outsideWindow(item, windows, warned))) {
+						await pending.release(item.youtube_id);
+						continue;
+					}
 					outcome = await pending.keepalive(item.youtube_id, async () => {
 						if (isStopped) return "stopped";
 						const filter = await filterDownload(item);

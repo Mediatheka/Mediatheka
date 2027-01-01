@@ -9,6 +9,8 @@ import type { Database, Executor } from "../db/client.ts";
 
 export const CLAIM_SECONDS = 300;
 
+export class QueueClaimExpired extends Error {}
+
 const claimed = z.object({ value: z.string(), position: z.coerce.number() });
 
 /** Runs work in a transaction of the database, or directly in the caller's transaction. */
@@ -104,10 +106,10 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 		},
 
 		/** Extends a claim this instance holds; false once it expired or was taken. */
-		async renew(value: string): Promise<boolean> {
+		async renew(value: string, tx: Executor = executor): Promise<boolean> {
 			const owner = claims.get(value);
 			if (owner === undefined) return false;
-			const rows = await executor.rows(sql`
+			const rows = await tx.rows(sql`
 				UPDATE runtime_queue_entry SET claimed_until = now() + make_interval(secs => ${CLAIM_SECONDS})
 				WHERE queue = ${name} AND value = ${value} AND claimed_by = ${owner} AND claimed_until > now()
 				RETURNING id
@@ -129,15 +131,15 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 		},
 
 		/** Removes a finished entry, only while this instance's claim is still valid. */
-		async ack(value: string): Promise<boolean> {
+		async ack(value: string, tx: Executor = executor): Promise<boolean> {
 			const owner = claims.get(value);
 			if (owner === undefined) return false;
-			claims.delete(value);
-			const rows = await executor.rows(sql`
+			const rows = await tx.rows(sql`
 				DELETE FROM runtime_queue_entry
 				WHERE queue = ${name} AND value = ${value} AND claimed_by = ${owner} AND claimed_until > now()
 				RETURNING id
 			`);
+			claims.delete(value);
 			return rows.length > 0;
 		},
 
@@ -167,14 +169,15 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 		 */
 		async keepalive<T>(value: string, work: () => Promise<T>): Promise<T> {
 			let lost = false;
+			let renewalError: unknown;
 			const timer = setInterval(
 				() => {
 					api.renew(value).then(
 						(ok) => {
 							if (!ok) lost = true;
 						},
-						() => {
-							lost = true;
+						(error: unknown) => {
+							renewalError = error;
 						},
 					);
 				},
@@ -182,7 +185,8 @@ export function runtimeQueue(executor: Executor | Database, name: string) {
 			);
 			try {
 				const result = await work();
-				if (lost || !(await api.renew(value))) throw new Error("Queue claim expired during processing");
+				if (renewalError !== undefined) throw renewalError;
+				if (lost || !(await api.renew(value))) throw new QueueClaimExpired("Queue claim expired during processing");
 				return result;
 			} finally {
 				clearInterval(timer);

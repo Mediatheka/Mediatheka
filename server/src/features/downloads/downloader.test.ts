@@ -3,7 +3,7 @@ import { copyFileSync, existsSync, mkdirSync, mkdtempSync, readFileSync } from "
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
-import { beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
 import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { download } from "../../shared/db/schema/index.ts";
@@ -18,11 +18,15 @@ import { DOWNLOAD_SETTINGS_DEFAULTS, type DownloadSettings } from "../../shared/
 import { insertAccount } from "../auth/accounts.ts";
 import { type ChannelIndexDeps, indexChannel } from "../channels/index-channel.ts";
 import { rescanFilesystem } from "../maintenance/rescan.ts";
+import { savePlaylist } from "../playlists/service.ts";
+import { setWindow } from "../subscriptions/presets.ts";
+import { applyRetention, previewRetention } from "../subscriptions/retention.ts";
+import { reconcileWindows } from "../subscriptions/rolling-window.ts";
 import { changeWatched, deleteVideo, findVideoRecords, videoWires } from "../videos/service.ts";
 import { CHANNEL_QUEUE, createDownloader, type DownloaderDeps, RETRY_GAP_SECONDS, VIDEO_QUEUE } from "./downloader.ts";
 import { createPendingList } from "./pending.ts";
 import { claimRunVideos } from "./runs.ts";
-import { PENDING_QUEUE } from "./service.ts";
+import { deleteDownload, PENDING_QUEUE, updateStatus } from "./service.ts";
 import { answers, recordedYtDlp } from "./testing.ts";
 import { videoThumbs } from "./thumbnails.ts";
 import { type LibraryAdd, numberEpisodes } from "./youtube-library.ts";
@@ -225,6 +229,229 @@ async function pendingRow(id = VIDEO) {
 	const [row] = await database.rows(sql`SELECT status, metadata FROM download WHERE id = ${id}`);
 	return row as { status: string; metadata: Record<string, unknown> } | undefined;
 }
+
+describe("Keep Latest before a download", () => {
+	const old = "abcdefghijk";
+	const tab = `https://www.youtube.com/channel/${CH}/videos`;
+
+	beforeEach(async () => {
+		await database.rows(sql`DELETE FROM playlist WHERE id = 'PLpin'`);
+		await queueVideo(`${old} ${VIDEO}`);
+		await database.rows(sql`INSERT INTO channel(id,name,active,subscribed,last_refresh,overrides,metadata,subscription_schedule,check_generation,check_policy)
+			VALUES (${CH},'jawed',true,true,0,'{"rolling_window_size":1}','{}','{}',0,'inherit')`);
+	});
+
+	it.runIf(available).each([VIDEO, old])(
+		"finishes across a save and keeps the latest video at cleanup (%s)",
+		async (latest) => {
+			await setWindow(database, CH, null);
+			const h = harness();
+			const listings: string[] = [];
+			const retention = {
+				...h.deps,
+				enqueue: async () => {
+					throw new Error("Unexpected job");
+				},
+			};
+			const deps: DownloaderDeps = {
+				...h.deps,
+				ytdlp: {
+					...h.ytdlp,
+					listEntries: async (url) => {
+						// The first download was already running when the window was saved. It can move back into it.
+						const id = listings.length ? latest : VIDEO;
+						listings.push(id);
+						return recordedYtDlp({ [tab]: { entries: [{ id }] } }).listEntries(url);
+					},
+					download: async (id, options) => {
+						if (id === old) {
+							const counted = await previewRetention(retention, CH, 1);
+							expect(counted).toMatchObject({ delete_count: 0, queued_count: 0 });
+							expect(await applyRetention(retention, CH, 1, counted?.confirmation ?? null)).toMatchObject({
+								dequeued: 0,
+							});
+						}
+						return h.ytdlp.download(id, options);
+					},
+				},
+				reconcileWindows: async (job) => {
+					expect(await database.rows(sql`SELECT id FROM video ORDER BY id`)).toEqual([{ id: old }, { id: VIDEO }]);
+					await reconcileWindows(deps, {}, job);
+				},
+			};
+			expect(await createDownloader(deps, task()).runQueue()).toEqual([2, 0]);
+			expect(listings).toEqual([VIDEO, latest]);
+			expect(await database.rows(sql`SELECT id FROM video`)).toEqual([{ id: latest }]);
+			expect(await pendingRow(latest)).toBeUndefined();
+			expect(await pendingRow(latest === VIDEO ? old : VIDEO)).toMatchObject({
+				status: "ignore",
+				metadata: { ignore_reason: "rolling_window" },
+			});
+		},
+	);
+
+	it("drops an older manual item and uses one bounded listing for both downloads", async () => {
+		const downloads: string[] = [];
+		const h = harness({
+			download: (id) => {
+				downloads.push(id);
+				return available
+					? { ok: true, value: answers()[`https://www.youtube.com/watch?v=${id}`] ?? {} }
+					: { ok: false, failure: failure("ERROR: stop here") };
+			},
+		});
+		const requests: (string | undefined)[] = [];
+		const deps: DownloaderDeps = {
+			...h.deps,
+			ytdlp: {
+				...h.ytdlp,
+				listEntries: async (url, options) => {
+					requests.push(options?.playlistItems);
+					return h.ytdlp.listEntries(url);
+				},
+			},
+		};
+		expect(await createDownloader(deps, task()).runQueue()).toEqual(available ? [1, 0] : [0, 1]);
+		expect(requests).toEqual([":1:1"]);
+		expect(h.ytdlp.calls.filter((url) => url === tab)).toHaveLength(1);
+		expect(downloads).toEqual([VIDEO]);
+		expect(await pendingRow(old)).toBeUndefined();
+		expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).not.toContain(old);
+		expect(await database.rows(sql`SELECT video_id FROM task_run_video`)).toEqual([{ video_id: VIDEO }]);
+	});
+
+	it.each(["failure", "empty", "invalid"])("caches a listing %s and lets both downloads proceed", async (kind) => {
+		const downloads: string[] = [];
+		const h = harness({
+			download: (id) => {
+				downloads.push(id);
+				return { ok: false, failure: failure("ERROR: stop here") };
+			},
+		});
+		const listing = recordedYtDlp({
+			[tab]: kind === "failure" ? { error: "ERROR: offline" } : { entries: kind === "empty" ? [] : [{ id: "" }] },
+		});
+		await createDownloader({ ...h.deps, ytdlp: { ...h.ytdlp, listEntries: listing.listEntries } }, task()).runQueue();
+		expect(listing.calls).toEqual([tab]);
+		expect(downloads).toEqual([old, VIDEO]);
+		expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual([old, VIDEO]);
+	});
+
+	it.each(["removed", "ignored", "expired", "reclaimed", "changed"])(
+		"continues after the item is %s during lookup",
+		async (change) => {
+			const downloads: string[] = [];
+			const h = harness({
+				download: (id) => {
+					downloads.push(id);
+					return { ok: false, failure: failure("ERROR: stop here") };
+				},
+			});
+			const other = runtimeQueue(database, PENDING_QUEUE);
+			const deps: DownloaderDeps = {
+				...h.deps,
+				ytdlp: {
+					...h.ytdlp,
+					listEntries: async (url) => {
+						if (change === "removed") await deleteDownload(database, old);
+						else if (change === "ignored") await updateStatus(database, old, "ignore");
+						else if (change === "changed")
+							await database.rows(sql`UPDATE download SET video_type = 'shorts' WHERE id = ${old}`);
+						else {
+							await database.rows(sql`UPDATE runtime_queue_entry SET claimed_until = now() WHERE value = ${old}`);
+							if (change === "reclaimed") expect((await other.getNext())?.value).toBe(old);
+						}
+						return h.ytdlp.listEntries(url);
+					},
+				},
+			};
+			expect(await createDownloader(deps, task()).runQueue()).toEqual([0, 1]);
+			expect(downloads).toEqual([VIDEO]);
+			expect(h.ytdlp.calls).toEqual([tab]);
+			if (change === "removed") expect(await pendingRow(old)).toBeUndefined();
+			else if (change === "ignored") expect((await pendingRow(old))?.status).toBe("ignore");
+			else if (change === "reclaimed") expect(await other.renew(old)).toBe(true);
+			else expect((await other.getNext())?.value).toBe(old);
+		},
+	);
+
+	it("propagates a database failure while removing a download and releases the claim", async () => {
+		await database.rows(sql`
+			CREATE FUNCTION refuse_dequeue() RETURNS trigger LANGUAGE plpgsql AS $$
+			BEGIN RAISE EXCEPTION 'refused'; END $$
+		`);
+		await database.rows(sql`
+			CREATE TRIGGER refuse_dequeue BEFORE DELETE ON download FOR EACH ROW EXECUTE FUNCTION refuse_dequeue()
+		`);
+		try {
+			await expect(createDownloader(harness().deps, task()).runQueue()).rejects.toThrow(/DELETE FROM download/);
+			expect((await runtimeQueue(database, PENDING_QUEUE).getNext())?.value).toBe(old);
+		} finally {
+			await database.rows(sql`DROP FUNCTION refuse_dequeue() CASCADE`);
+		}
+	});
+
+	it.each(["unsubscribed", "disabled", "invalid"])("downloads without listing when the window is %s", async (kind) => {
+		if (kind === "unsubscribed") await database.rows(sql`UPDATE channel SET subscribed = false`);
+		if (kind === "disabled")
+			await database.rows(sql`UPDATE channel SET overrides = overrides || '{"subscriptions_channel_size":0}'`);
+		if (kind === "invalid") await database.rows(sql`UPDATE channel SET overrides = '{"rolling_window_size":-1}'`);
+		const downloads: string[] = [];
+		const h = harness({
+			download: (id) => {
+				downloads.push(id);
+				return { ok: false, failure: failure("ERROR: stop here") };
+			},
+		});
+		using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		await createDownloader(h.deps, task()).runQueue();
+		expect(warn.mock.calls.filter(([line]) => String(line).includes("rolling_window_size"))).toHaveLength(
+			kind === "invalid" ? 1 : 0,
+		);
+		expect(h.ytdlp.calls).toEqual([]);
+		expect(downloads).toEqual([old, VIDEO]);
+	});
+
+	it.each(["pin", "custom pin", "resize"])("respects a %s during the network lookup", async (change) => {
+		const downloads: string[] = [];
+		const h = harness({
+			download: (id) => {
+				downloads.push(id);
+				return { ok: false, failure: failure("ERROR: stop here") };
+			},
+		});
+		const deps: DownloaderDeps = {
+			...h.deps,
+			ytdlp: {
+				...h.ytdlp,
+				listEntries: async (url) => {
+					if (change === "resize") await setWindow(database, CH, 2);
+					else
+						await database.transaction(async ({ db }) =>
+							savePlaylist(db, {
+								id: "PLpin",
+								name: "Example",
+								description: "",
+								channelId: CH,
+								channelName: "Example",
+								active: true,
+								subscribed: change === "pin",
+								sortOrder: "top",
+								type: change === "pin" ? "regular" : "custom",
+								lastRefresh: 0,
+								entries: [{ youtube_id: old, title: "t", uploader: null, idx: 0, downloaded: false }],
+								extra: {},
+							}),
+						);
+					return h.ytdlp.listEntries(url);
+				},
+			},
+		};
+		await createDownloader(deps, task()).runQueue();
+		expect(downloads).toEqual([old, VIDEO]);
+		expect(h.ytdlp.calls.filter((url) => url === tab)).toHaveLength(change === "resize" ? 2 : 1);
+	});
+});
 
 describe.runIf(available)("download pending", () => {
 	it("archives one native video independently as a channel video, film and episode", async () => {

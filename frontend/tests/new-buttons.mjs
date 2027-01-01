@@ -335,7 +335,7 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
   assert.equal(button('components/ChannelConfiguration.tsx', 'Save').attrs.variant, '"default"');
   assert.match(
     read('components/ChannelConfiguration.tsx'),
-    /\.\.\.deletionRequest\(preview\.delete_count, preview\.missing_count\),\s+variant: 'destructive',\s+icon: Trash2,/,
+    /\.\.\.deletionRequest\(preview\),\s+variant: 'destructive',\s+icon: Trash2,/,
   );
   assert.match(
     read('components/ChannelConfiguration.tsx'),

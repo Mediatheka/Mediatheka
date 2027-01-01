@@ -9,6 +9,9 @@ import { catalogOf, type ListingCursor, subscribedVariants } from "../../shared/
 import type { Config } from "./presets.ts";
 import { subscriptionsOf } from "./presets.ts";
 import { type QueueUrl, type QueueVideos, queuePlaylists, settingsOf } from "./subscribe.ts";
+import { windowSize } from "./window-policy.ts";
+
+export { windowSize };
 
 // django:download/src/subscriptions.py ChannelSubscription.find_missing, PlaylistSubscription and
 // SubscriptionScanner: the body of the update_subscribed task for manual and scheduled playlist scans.
@@ -66,17 +69,6 @@ export function buildQueries(
 		queries.push([tab, truthy(configured) ? configured : null]);
 	}
 	return queries;
-}
-
-/** rolling_window.window_size: a stored window is an integer from 1 to 2147483647 or nothing. */
-export function windowSize(overwrites: Record<string, unknown>): number | null {
-	const value = overwrites.rolling_window_size ?? null;
-	if (value === null) return null;
-	if (typeof value !== "number" || !Number.isInteger(value) || value < 1 || value > 2147483647) {
-		// RangeError stands for ValueError: reconcile_windows refuses that channel's cleanup and goes on.
-		throw new RangeError("rolling_window_size must be 1–2147483647 (integer) or null");
-	}
-	return value;
 }
 
 export const channelRow = z.object({

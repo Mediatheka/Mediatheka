@@ -40,21 +40,34 @@ const videos = (value: number) => countOf(value, 'Video', 'Videos');
 const entries = (value: number) => countOf(value, 'entry', 'entries');
 
 /** The confirmation of a window that deletes files, naming entries whose files are already gone too. */
-function deletionRequest(files: number, missing: number) {
-  const kept = 'Videos in subscribed playlists are kept.';
+function deletionRequest({
+  delete_count: files,
+  missing_count: missing,
+  queued_count: queued,
+}: RetentionPreview) {
+  const kept = 'Videos in subscribed and custom playlists are kept.';
   const outside = `This will delete ${videoFiles(files)} that ${plural(files, 'is', 'are')} outside the rolling window`;
   const gone = `${entries(missing)} whose ${plural(missing, 'file is', 'files are')} already missing`;
+  const queue =
+    queued > 0
+      ? ` This will also remove ${countOf(queued, 'video', 'videos')} from the queue.`
+      : '';
   return {
-    description: missing ? `${outside} and remove ${gone}. ${kept}` : `${outside}. ${kept}`,
+    description: `${outside}${missing ? ` and remove ${gone}` : ''}.${queue} ${kept}`,
     actionLabel: `Delete ${videos(files)} and Save`,
   };
 }
 
 /** What a save reports: files that stayed behind are named, not hidden behind Saved. */
 function savedMessage(result: RetentionResult): string {
+  const queue =
+    result.dequeued > 0
+      ? ` Removed ${countOf(result.dequeued, 'video', 'videos')} from the queue.`
+      : '';
   if (result.failed > 0)
-    return `${countOf(result.failed, 'file', 'files')} could not be deleted; the filesystem rescan lists them.`;
-  return result.deleted > 0 ? `Saved. Deleted ${videoFiles(result.deleted)}.` : 'Saved';
+    return `${countOf(result.failed, 'file', 'files')} could not be deleted; the filesystem rescan lists them.${queue}`;
+  const deleted = result.deleted > 0 ? ` Deleted ${videoFiles(result.deleted)}.` : '';
+  return deleted || queue ? `Saved.${deleted}${queue}` : 'Saved';
 }
 
 // Values are the channel's overrides; blank ones fall back to the application settings.
@@ -148,7 +161,7 @@ export function ChannelConfiguration({
         if (
           !(await confirm({
             title: 'Delete Videos Outside the Window?',
-            ...deletionRequest(preview.delete_count, preview.missing_count),
+            ...deletionRequest(preview),
             variant: 'destructive',
             icon: Trash2,
           }))

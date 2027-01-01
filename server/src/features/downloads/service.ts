@@ -5,7 +5,7 @@ import { channelKinds, videoKinds } from "../../shared/kinds.ts";
 import type { Json } from "../../shared/lib/drf-fields.ts";
 import { pyStr } from "../../shared/lib/drf-fields.ts";
 import type { PageWindow } from "../../shared/lib/pagination.ts";
-import { runtimeQueue } from "../../shared/runtime/queue.ts";
+import { type RuntimeQueue, runtimeQueue } from "../../shared/runtime/queue.ts";
 import {
 	type DownloadRefusal,
 	REFUSALS,
@@ -15,7 +15,7 @@ import {
 	youtube,
 } from "../../shared/sources/index.ts";
 import { copyOwner } from "../../shared/sources/youtube/library.ts";
-import { releaseFinished, runScope } from "./runs.ts";
+import { lockedDownloadIds, releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
 	type DownloadWire,
@@ -370,6 +370,30 @@ export async function recordDownloadFailure(
 	`);
 }
 
+/** The save locks unleased entries first. A worker can only dequeue its own claim. */
+export async function dequeuePending(
+	tx: Executor,
+	channelId: string,
+	ids: readonly string[],
+	worker?: RuntimeQueue,
+): Promise<number> {
+	if (!ids.length) return 0;
+	const removed = await tx.rows(sql`
+		DELETE FROM download WHERE channel_id = ${channelId} AND status = 'pending' AND video_type = 'videos'
+			AND id IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)) RETURNING id
+	`);
+	const deleted = sql`SELECT jsonb_array_elements_text(${JSON.stringify(removed.map((row) => row.id))}::jsonb)`;
+	await tx.rows(sql`DELETE FROM task_run_video WHERE video_id IN (${deleted})`);
+	if (worker) {
+		for (const row of removed) {
+			if (!(await worker.ack(String(row.id), tx))) throw new Error("Download queue lease expired");
+		}
+	} else {
+		await tx.rows(sql`DELETE FROM runtime_queue_entry WHERE queue = ${PENDING_QUEUE} AND value IN (${deleted})`);
+	}
+	return removed.length;
+}
+
 /** PendingInteract.delete_item: forget a row and its queue entry; nothing when it is gone. */
 export async function deleteDownload(database: Database, videoId: string): Promise<void> {
 	await database.transaction(async (tx) => {
@@ -384,7 +408,8 @@ export async function deleteBulk(
 	filter: { status: string; channel?: string; vid_type?: VideoType },
 ): Promise<void> {
 	await database.transaction(async (tx) => {
-		const deleted = await tx.rows(sql`DELETE FROM download WHERE ${bulkFilter(filter)} RETURNING id`);
+		const ids = lockedDownloadIds(bulkFilter(filter));
+		const deleted = await tx.rows(sql`DELETE FROM download WHERE id IN (${ids}) RETURNING id`);
 		const queue = runtimeQueue(tx, PENDING_QUEUE);
 		for (const row of deleted) await queue.discard(String(row.id), tx);
 	});

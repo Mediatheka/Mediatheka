@@ -7,6 +7,7 @@ import { mediaFile } from "../../shared/storage/storage.ts";
 import type { YtDlp } from "../../shared/ytdlp/index.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
 import { VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
+import { dequeuePending } from "../downloads/service.ts";
 import { lockPins } from "../playlists/service.ts";
 import { ARCHIVE_ALL, applyPreset, type Config, type Enqueue, setWindow, subscriptionsOf } from "./presets.ts";
 import {
@@ -22,6 +23,7 @@ import {
 } from "./rolling-window.ts";
 import { sameVariants, windowSize } from "./scan.ts";
 import { settingsOf } from "./subscribe.ts";
+import { youtubeChannel } from "./window-policy.ts";
 
 // The "Keep videos" choice of a channel's settings: a preview that counts what saving a choice does, and the
 // save itself. A window deletes the counted videos at once through the rolling-window rule (planWindow) and its
@@ -46,6 +48,8 @@ export type RetentionPreview = {
 	confirmation: string | null;
 	/** Listed regular videos Keep everything queues because they are neither archived, queued nor ignored. */
 	queue_count: number | null;
+	/** Pending regular videos the window would take off the queue. */
+	queued_count: number;
 };
 
 export type RetentionResult = {
@@ -54,6 +58,7 @@ export type RetentionResult = {
 	deleted: number;
 	/** Videos removed from the archive, with or without a file. */
 	removed: number;
+	dequeued: number;
 	/** Files (media and subtitles) whose unlink failed after the commit; the filesystem rescan lists them. */
 	failed: number;
 };
@@ -112,11 +117,9 @@ async function listVideos(
 			variants: subscribedVariants(channelId, overrides),
 		});
 	} catch (error) {
-		if (!(error instanceof ChannelListingError)) throw error;
-		throw new RetentionError(
-			502,
-			`Could not list the channel's videos on YouTube (${error.reason}). Nothing was saved.`,
-		);
+		if (!(error instanceof ChannelListingError) && !youtubeChannel(channelId)) throw error;
+		const reason = error instanceof ChannelListingError ? error.reason : "unavailable";
+		throw new RetentionError(502, `Could not list the channel's videos on YouTube (${reason}). Nothing was saved.`);
 	}
 }
 
@@ -168,17 +171,22 @@ async function candidatesOf(executor: Executor, mediaDir: string, videoIds: read
 	);
 }
 
-/** The deletions of a window over a lookup; an empty or invalid lookup deletes nothing, as in the cleanup. */
+/** Only archived videos enter the confirmation. The queue is recounted at save time. */
 async function deletions(
 	executor: Executor,
 	channelId: string,
 	entries: readonly unknown[],
 	rule: WindowRule,
-): Promise<string[]> {
-	if (!validEntries(entries)) return [];
-	const plan = await planWindow(executor, channelId, entries, rule);
+	mode: "preview" | "save",
+): Promise<{ stale: string[]; queued: string[] }> {
+	if (!validEntries(entries)) {
+		if (entries.length && youtubeChannel(channelId))
+			throw new RetentionError(502, "Could not list the channel's videos on YouTube (incomplete). Nothing was saved.");
+		return { stale: [], queued: [] };
+	}
+	const plan = await planWindow(executor, channelId, entries, rule, mode);
 	if (plan.blocked) throw new RetentionError(409, PENDING_MESSAGE);
-	return plan.stale;
+	return plan;
 }
 
 /** Listed IDs that the queue would add: not archived and without a queue row (pending or ignored). */
@@ -211,9 +219,10 @@ export async function previewRetention(
 			missing_count: 0,
 			confirmation: null,
 			queue_count: await missingCount(deps.database, ids),
+			queued_count: 0,
 		};
 	}
-	const stale = prunes(config, state, keepLatest)
+	const { stale, queued } = prunes(config, state, keepLatest)
 		? await deletions(
 				deps.database,
 				channelId,
@@ -222,8 +231,9 @@ export async function previewRetention(
 					size: keepLatest,
 					overrides: state.overrides,
 				},
+				"preview",
 			)
-		: [];
+		: { stale: [], queued: [] };
 	const candidates = await candidatesOf(deps.database, deps.mediaDir, stale);
 	const present = candidates.filter((item) => item.present).length;
 	return {
@@ -232,6 +242,7 @@ export async function previewRetention(
 		missing_count: stale.length - present,
 		confirmation: confirmationOf(keepLatest, candidates),
 		queue_count: null,
+		queued_count: queued.length,
 	};
 }
 
@@ -253,7 +264,7 @@ export async function applyRetention(
 		await deps.database.transaction(async (tx) => {
 			await applyPreset({ executor: tx, enqueue: deps.enqueue, config }, channelId, ARCHIVE_ALL, null);
 		});
-		return { keep_latest: null, deleted: 0, removed: 0, failed: 0 };
+		return { keep_latest: null, deleted: 0, removed: 0, failed: 0, dequeued: 0 };
 	}
 	const before = await channelState(deps.database, channelId);
 	if (!before) return null;
@@ -273,16 +284,25 @@ export async function applyRetention(
 		)
 			throw new RetentionError(409, CHANGED_MESSAGE);
 		let stale: string[] = [];
+		let queued: string[] = [];
 		if (prunes(config, state, keepLatest)) {
 			if (entries === null) throw new RetentionError(409, CHANGED_MESSAGE);
-			stale = await deletions(tx, channelId, entries, { size: keepLatest, overrides: state.overrides });
+			({ stale, queued } = await deletions(
+				tx,
+				channelId,
+				entries,
+				{ size: keepLatest, overrides: state.overrides },
+				"save",
+			));
 		}
 		const candidates = await candidatesOf(tx, deps.mediaDir, stale);
-		if (confirmationOf(keepLatest, candidates) !== confirmation) throw new RetentionError(409, CHANGED_MESSAGE);
+		if (candidates.length !== stale.length || confirmationOf(keepLatest, candidates) !== confirmation)
+			throw new RetentionError(409, CHANGED_MESSAGE);
 		const found = candidates.filter((item) => item.present);
 		const media = found.map((item) => item.path);
 		const confirmed = new Set(found.map((item) => item.id));
 		await setWindow(tx, channelId, keepLatest);
+		const dequeued = await dequeuePending(tx, channelId, queued);
 		try {
 			const staged: string[] = [];
 			for (const videoId of stale) {
@@ -291,7 +311,7 @@ export async function applyRetention(
 				// recount was never confirmed, so it stays for the filesystem rescan.
 				if (confirmed.has(videoId)) staged.push(...paths);
 			}
-			return { stale, media, staged };
+			return { stale, media, staged, dequeued };
 		} catch (error) {
 			// Another deletion removed one of them meanwhile; the rollback keeps the window unsaved.
 			if (error instanceof VideoNotIndexedError) throw new RetentionError(409, CHANGED_MESSAGE);
@@ -304,6 +324,7 @@ export async function applyRetention(
 		keep_latest: keepLatest,
 		deleted: outcome.media.filter((path) => removed.has(path)).length,
 		removed: outcome.stale.length,
+		dequeued: outcome.dequeued,
 		failed,
 	};
 }

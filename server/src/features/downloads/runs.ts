@@ -71,6 +71,11 @@ export function ownedBy(taskId: string): SQL {
 	return sql`id IN (SELECT video_id FROM task_run_video WHERE task_id = ${taskId} AND finished_at IS NULL)`;
 }
 
+/** Bulk changes must take download locks in the same order as run claims and window saves. */
+export function lockedDownloadIds(where: SQL): SQL {
+	return sql`SELECT id FROM download WHERE ${where} ORDER BY timestamp, id FOR UPDATE`;
+}
+
 /**
  * A starting run takes on its videos, once: a run resumed after a lost worker or a retry keeps what it took. A retry
  * (RetryJob) tries again what failed in this run; a run retried by hand (retryOf) starts its videos over.
@@ -94,16 +99,18 @@ export async function claimRunVideos(
 		`);
 		return;
 	}
+	// Take the same row order as retention so a concurrent save cannot leave a new membership behind.
 	const claimed = await executor.rows(sql`
 		INSERT INTO task_run_video (task_id, video_id)
 		SELECT ${taskId}, id FROM download WHERE ${takes(mode, now)} AND ${UNOWNED}
+		ORDER BY timestamp, id FOR KEY SHARE
 		ON CONFLICT DO NOTHING RETURNING video_id
 	`);
 	if (mode.retryOf && claimed.length > 0) {
 		await executor.rows(sql`
 			UPDATE download SET metadata = metadata - 'message' - 'retry_task_id' - 'first_failed_at' - 'last_failed_at'
 				- 'failure_reason'
-			WHERE ${ownedBy(taskId)}
+			WHERE id IN (${lockedDownloadIds(ownedBy(taskId))})
 		`);
 	}
 }

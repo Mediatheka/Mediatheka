@@ -11,9 +11,13 @@ import { lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts
 import { deleteAndIgnore, VideoNotIndexedError } from "../downloads/delete-and-ignore.ts";
 import { joined } from "../downloads/downloader.ts";
 import { IGNORE_ROLLING_WINDOW } from "../downloads/schema.ts";
+import { PENDING_QUEUE } from "../downloads/service.ts";
 import { lockPins } from "../playlists/service.ts";
 import { type Config, subscriptionsOf } from "./presets.ts";
-import { sameVariants, windowSize } from "./scan.ts";
+import { sameVariants } from "./scan.ts";
+import { enabled, idList, pinned, validEntries, windowSize, youtubeChannel } from "./window-policy.ts";
+
+export { enabled, idList, pinned, validEntries };
 
 // django:download/src/rolling_window.py: bounded regular-video retention of a subscribed channel (docs/subscriptions.md,
 // Rolling window). It trusts the newest-first order of the videos tab, waits for pending regular downloads, keeps
@@ -35,18 +39,6 @@ export type FetchedEntries = Readonly<{
 
 function isRecord(value: unknown): value is Record<string, unknown> {
 	return typeof value === "object" && value !== null && !Array.isArray(value);
-}
-
-/** Python's x != 0, which False also fails. */
-function nonZero(value: unknown): boolean {
-	return value !== 0 && value !== false;
-}
-
-/** RollingWindow.enabled: a window is set and the regular-video page size is not 0. */
-export function enabled(config: Config, overrides: Record<string, unknown>): boolean {
-	if (windowSize(overrides) === null) return false;
-	const depth = overrides.subscriptions_channel_size ?? subscriptionsOf(config).channel_size;
-	return nonZero(depth);
 }
 
 /** RollingWindow.settings: the stored window only applies while the channel is subscribed. */
@@ -74,22 +66,6 @@ export async function pendingDownloads(
 		else downloadable.add(String(row.id));
 	}
 	return { downloadable, errored };
-}
-
-/** RollingWindow.pinned: subscribed and custom playlists keep their videos; playlists that are only indexed pin nothing. */
-export async function pinned(executor: Executor, videoIds: ReadonlySet<string>): Promise<Set<string>> {
-	if (!videoIds.size) return new Set();
-	const rows = await executor.rows(sql`
-		SELECT DISTINCT entry.video_id FROM playlist_entry entry JOIN playlist ON playlist.id = entry.playlist_id
-		WHERE (playlist.subscribed OR playlist.playlist_type = 'custom')
-			AND entry.video_id IN (SELECT jsonb_array_elements_text(${idList(videoIds)}::jsonb))
-	`);
-	return new Set(rows.map((row) => String(row.video_id)));
-}
-
-/** A list of IDs as one bound JSON parameter: a channel's videos can outnumber PostgreSQL's 65,535 parameters. */
-export function idList(ids: Iterable<string>): string {
-	return JSON.stringify([...ids]);
 }
 
 /**
@@ -154,13 +130,6 @@ function log(channelId: string, message: string): void {
 
 async function stopped(task?: JobContext): Promise<boolean> {
 	return task !== undefined && (await task.checkpoint());
-}
-
-/** RollingWindow._valid_entries: a non-empty lookup whose every entry has an ID. */
-export function validEntries(entries: readonly unknown[]): boolean {
-	return (
-		entries.length > 0 && entries.every((entry) => isRecord(entry) && typeof entry.id === "string" && entry.id !== "")
-	);
 }
 
 /** RollingWindow._fetch: one bounded flat lookup of the videos tab; null when it fails. */
@@ -231,11 +200,35 @@ async function pruneLocked(
 
 /** What a window over a valid videos-tab lookup deletes, or blocked while a regular download it counts is queued. */
 export type WindowPlan =
-	| { blocked: false; archived: string[]; kept: string[]; stale: string[]; errored: number }
+	| { blocked: false; archived: string[]; kept: string[]; stale: string[]; queued: string[]; errored: number }
 	| { blocked: true; errored: number };
 
 /** The window a plan is for: its size and the channel's overrides, which name the variants it keeps. */
 export type WindowRule = Readonly<{ size: number; overrides: Record<string, unknown> }>;
+
+/** A save can remove even failed downloads, but must leave a worker's live lease alone. */
+async function queueForSave(executor: Executor, channelId: string, targets: ReadonlySet<string>, lock: boolean) {
+	const rows = await executor.rows(sql`
+		SELECT d.id, q.claimed_until > now() AS leased
+		FROM download d LEFT JOIN runtime_queue_entry q ON q.queue = ${PENDING_QUEUE} AND q.value = d.id
+		WHERE d.channel_id = ${channelId} AND d.status = 'pending' AND d.video_type = 'videos'
+			AND d.id NOT IN (SELECT jsonb_array_elements_text(${idList(targets)}::jsonb))
+		ORDER BY d.timestamp, d.id ${lock ? sql`FOR UPDATE OF d` : sql``}
+	`);
+	const pending = new Set<string>();
+	const leased = new Set<string>();
+	for (const row of rows) (row.leased ? leased : pending).add(String(row.id));
+	if (lock && pending.size) {
+		// Fence new claims and check any that won the race. Leave running workers free to renew.
+		const entries = await executor.rows(sql`
+			SELECT value, claimed_until > now() AS leased FROM runtime_queue_entry
+			WHERE queue = ${PENDING_QUEUE} AND value IN (SELECT jsonb_array_elements_text(${idList(pending)}::jsonb))
+			FOR UPDATE
+		`);
+		for (const entry of entries) if (entry.leased) leased.add(String(entry.value));
+	}
+	return { pending, leased };
+}
 
 /**
  * The one rule of which archived regular videos a window deletes: those outside the newest entries of the videos
@@ -248,14 +241,20 @@ export async function planWindow(
 	channelId: string,
 	entries: readonly unknown[],
 	rule: WindowRule,
+	mode: "cleanup" | "preview" | "save" = "cleanup",
 ): Promise<WindowPlan> {
-	const { downloadable: pending, errored } = await pendingDownloads(executor, channelId);
+	const trimQueue = mode !== "cleanup" && youtubeChannel(channelId);
 	const ranked = playlistId(channelId)
 		? await seriesWindow(executor, channelId, rule.size)
 		: catalogOf(channelId)
 			? await catalogWindow(executor, channelId, entries, rule)
 			: null;
-	const targets = ranked?.window ?? new Set(entries.map((entry) => String((entry as Record<string, unknown>).id)));
+	const listed = trimQueue ? entries.slice(0, rule.size) : entries;
+	const targets = ranked?.window ?? new Set(listed.map((entry) => String((entry as Record<string, unknown>).id)));
+	const queue = trimQueue ? await queueForSave(executor, channelId, targets, mode === "save") : null;
+	const { downloadable: pending, errored } = queue
+		? { downloadable: queue.pending, errored: 0 }
+		: await pendingDownloads(executor, channelId);
 	// The video model's ordering (newest published first, then ID) decides the deletion order.
 	const archived =
 		ranked?.archived ??
@@ -266,13 +265,15 @@ export async function planWindow(
 		).map((row) => String(row.id));
 	const pins = await pinned(executor, new Set([...archived, ...pending]));
 	// A queued playlist video outside the window fills no window slot.
-	if ([...pending].some((id) => !pins.has(id) || targets.has(id))) return { blocked: true, errored };
-	const outside = archived.filter((id) => !targets.has(id));
+	if (!queue && [...pending].some((id) => !pins.has(id) || targets.has(id))) return { blocked: true, errored };
+	const outsideWindow = (id: string) => !targets.has(id) && !queue?.leased.has(id);
+	const outside = archived.filter(outsideWindow);
 	return {
 		blocked: false,
 		archived,
 		kept: outside.filter((id) => pins.has(id)),
 		stale: outside.filter((id) => !pins.has(id)),
+		queued: queue ? [...pending].filter((id) => outsideWindow(id) && !pins.has(id)) : [],
 		errored,
 	};
 }

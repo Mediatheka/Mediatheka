@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { sql } from "drizzle-orm";
-import { beforeAll, describe, expect, it } from "vitest";
+import { beforeAll, describe, expect, it, vi } from "vitest";
 import type { Database } from "../../shared/db/client.ts";
 import { createMigratedPgliteDatabase } from "../../shared/db/pglite.ts";
 import { UrlParseError } from "../../shared/lib/url-parser.ts";
@@ -9,6 +9,7 @@ import { runtimeQueue } from "../../shared/runtime/queue.ts";
 import { parseLinks as parseYoutubeUrls } from "../../shared/sources/index.ts";
 import { buildChannel } from "../channels/index-channel.ts";
 import { knownKind } from "../channels/stored-kind.ts";
+import { setWindow } from "../subscriptions/presets.ts";
 import { addedLines, bulkAddLines, createPendingList, extractPublished, type PendingDeps } from "./pending.ts";
 import { PENDING_QUEUE } from "./service.ts";
 import { answers, FIXTURES, recordedYtDlp } from "./testing.ts";
@@ -137,6 +138,89 @@ describe("pending list", () => {
 		expect(extractPublished({ upload_date: "20171020" }, "Europe/Berlin")).toBe(Date.UTC(2017, 9, 19, 22) / 1000);
 		expect(extractPublished({ id: "x", upload_date: "2017-10-20" }, "UTC")).toBeNull();
 		expect(extractPublished({}, "UTC")).toBeNull();
+	});
+});
+
+describe("a window saved during a full channel read", () => {
+	const owner = "UC4QobU6STFB0P71PMvOGN5A";
+	const newest = "jNQXAC9IVRw";
+	const older = "abcdefghijk";
+	const entry = { type: "channel", url: owner, vid_type: "videos", limit: null } as const;
+
+	async function start(ytdlp = recordedYtDlp()) {
+		await database.rows(sql`DELETE FROM download`);
+		await database.rows(sql`DELETE FROM runtime_queue_entry`);
+		await database.rows(sql`INSERT INTO channel(id,name,active,subscribed,last_refresh,overrides,metadata,subscription_schedule,check_generation,check_policy)
+			VALUES (${owner},'Example',true,true,0,'{}','{}','{}',0,'inherit') ON CONFLICT (id) DO UPDATE SET overrides='{}'`);
+		return { ...deps(ytdlp), ytdlp };
+	}
+
+	it("continues through streams and Shorts after passing N on an all-tabs read", async () => {
+		const channel = `https://www.youtube.com/channel/${owner}`;
+		const d = await start(
+			recordedYtDlp({
+				...answers(),
+				[`${channel}/streams`]: { entries: [{ id: "streamvid01", title: "Stream" }] },
+				[`${channel}/shorts`]: { entries: [{ id: "shortsvid01", title: "Short" }] },
+			}),
+		);
+		await setWindow(database, owner, 1);
+		expect(await createPendingList(d, { flat: true }).parseUrlList([{ ...entry, vid_type: "unknown" }])).toBe(3);
+		expect(await database.rows(sql`SELECT id, video_type FROM download ORDER BY id`)).toEqual([
+			{ id: newest, video_type: "videos" },
+			{ id: "shortsvid01", video_type: "shorts" },
+			{ id: "streamvid01", video_type: "streams" },
+		]);
+	});
+
+	it("warns once and reads the full channel when the stored window is invalid", async () => {
+		const d = await start();
+		await database.rows(sql`UPDATE channel SET overrides = '{"rolling_window_size":"1"}' WHERE id = ${owner}`);
+		using warn = vi.spyOn(console, "warn").mockImplementation(() => {});
+		expect(await createPendingList(d).parseUrlList([entry])).toBe(2);
+		expect((await snapshot()).queue).toEqual([newest, older]);
+		expect(warn).toHaveBeenCalledExactlyOnceWith(expect.stringContaining("rolling_window_size"));
+	});
+
+	it("stops extracting past N and discards older results already read", async () => {
+		const d = await start();
+		d.videoThumb = async (id) => {
+			if (id === older) await setWindow(database, owner, 1);
+		};
+		expect(await createPendingList(d).parseUrlList([entry])).toBe(1);
+		expect(d.ytdlp.calls.filter((url) => url.includes("watch?v="))).toEqual(
+			[newest, older].map((id) => `https://www.youtube.com/watch?v=${id}`),
+		);
+		expect((await snapshot()).queue).toEqual([newest]);
+	});
+
+	it("counts skipped positions and rechecks at write time without trimming video and playlist URLs", async () => {
+		const d = await start();
+		await createPendingList(d).parseUrlList([{ type: "video", url: newest, vid_type: "videos" }]);
+		d.isShorts = async () => false;
+		const task = {
+			name: "extract_download" as const,
+			taskId: "read",
+			retryCount: 0,
+			checkpoint: async () => false,
+			progress: async (lines: readonly string[]) => {
+				if (lines[0] === bulkAddLines(1)[0]) await setWindow(database, owner, 1);
+			},
+		};
+		d.playlist = async () => ({
+			name: "Example",
+			channel: "Example",
+			channel_id: owner,
+			entries: [{ id: "shortsvid01" }],
+		});
+		expect(
+			await createPendingList(d, {}, task).parseUrlList([
+				entry,
+				{ type: "video", url: older, vid_type: "videos" },
+				{ type: "playlist", url: "PLexample", vid_type: "videos" },
+			]),
+		).toBe(2);
+		expect((await snapshot()).queue).toEqual([newest, older, "shortsvid01"]);
 	});
 });
 

@@ -300,13 +300,17 @@ export function locationOf(bookId: number, book: Pick<LayoutBook, "folder" | "pu
 	return book.published ? book.folder : `${WORK_FOLDER}/${UNFINISHED}/${bookId}`;
 }
 
-/** Complete: every part downloaded or skipped as unavailable, at least one downloaded, and an author set. */
-export function publishable(state: { book: Pick<LayoutBook, "author">; parts: readonly Pick<LayoutPart, "status">[] }) {
+/** Every part downloaded or skipped as unavailable, at least one downloaded. */
+export function allPartsHere(parts: readonly Pick<LayoutPart, "status">[]) {
 	return (
-		state.book.author !== null &&
-		state.parts.some((part) => part.status === "ready") &&
-		state.parts.every((part) => part.status === "ready" || part.status === "skipped_unavailable")
+		parts.some((part) => part.status === "ready") &&
+		parts.every((part) => part.status === "ready" || part.status === "skipped_unavailable")
 	);
+}
+
+/** Complete: all parts are here and an author is set. */
+export function publishable(state: { book: Pick<LayoutBook, "author">; parts: readonly Pick<LayoutPart, "status">[] }) {
+	return state.book.author !== null && allPartsHere(state.parts);
 }
 
 export type LayoutPart = {

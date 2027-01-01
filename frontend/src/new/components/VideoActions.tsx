@@ -7,6 +7,7 @@ import deleteVideo from '../../api/actions/deleteVideo';
 import updateDownloadQueueStatusById from '../../api/actions/updateDownloadQueueStatusById';
 import getApiUrl from '../../configuration/getApiUrl';
 import { playerMediaUrl } from '../lib/player';
+import { videoFileName } from '../lib/videoMetadata';
 import useCanManageApp from '../../functions/useCanManageApp';
 import Routes from '../routes';
 import { Button } from '../ui/button';
@@ -84,7 +85,10 @@ export default function VideoActions({
         Watched
       </Button>
       <ResponsiveButton variant="default" className="max-sm:ml-auto" asChild>
-        <a download href={playerMediaUrl(video.media_url, getApiUrl())}>
+        <a
+          download={videoFileName(video.title)}
+          href={playerMediaUrl(video.media_url, getApiUrl())}
+        >
           <Download aria-hidden="true" />
           <span>Download File</span>
         </a>

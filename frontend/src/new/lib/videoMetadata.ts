@@ -23,3 +23,18 @@ export function publishedAt(value: string | number | null | undefined): string {
   const local = new Date(instant.getTime() - instant.getTimezoneOffset() * 60_000);
   return local.toISOString().slice(0, 16).replace('T', ' ');
 }
+
+/** The name a downloaded video is saved under: its title, without what file systems refuse. */
+export function videoFileName(title: string): string {
+  const name = [...title.normalize('NFC')]
+    .map(char => (char < ' ' || char === '\u007f' ? ' ' : /[/\\|]/.test(char) ? '-' : char))
+    .filter(char => !/[:*?"<>]/.test(char))
+    .join('')
+    .replace(/\s+/g, ' ')
+    .replace(/^[.\s]+/, '');
+  const short = [...name]
+    .slice(0, 120)
+    .join('')
+    .replace(/[.\s]+$/, '');
+  return `${short || 'Video'}.mp4`;
+}

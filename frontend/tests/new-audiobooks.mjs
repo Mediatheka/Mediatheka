@@ -1411,6 +1411,16 @@ test('the book panel plays, resumes or plays again, and marks the book finished 
   assert.deepEqual(buttons(shown).map(label), ['Listen Again', 'Mark Unfinished']);
   shown = panel({ ...detail, progress: null });
   assert.deepEqual(buttons(shown).map(label), ['Play', 'Mark Finished']);
+  // The whole book to keep, for every account; parts missing on YouTube do not hold it back.
+  const link = node => elements(node).find(item => item.type === 'a');
+  const here = fallParts.map((item, index) => ({
+    ...item,
+    status: index === 0 ? 'ready' : 'skipped_unavailable',
+  }));
+  shown = panel({ ...detail, parts: here });
+  assert.equal(link(shown).props.href, '/api/audiobooks/2/file/');
+  assert.equal(link(shown).props.download, true);
+  assert.equal(label(link(shown)), 'Download File');
   // Nothing downloaded yet: nothing to play.
   shown = panel({
     ...detail,
@@ -1419,6 +1429,11 @@ test('the book panel plays, resumes or plays again, and marks the book finished 
   });
   assert.equal(buttons(shown)[0].props.disabled, true);
   assert.match(text(shown), /once a part is downloaded/);
+  // Nor to keep: the button stays, off.
+  assert.equal(link(shown), undefined);
+  assert.ok(
+    elements(shown).some(item => item.props?.disabled === true && label(item) === 'Download File'),
+  );
 });
 
 test('continue listening shows library cards with a play button on the cover', () => {

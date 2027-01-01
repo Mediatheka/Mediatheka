@@ -245,6 +245,12 @@ export const appendParts = async (id: number, parts: ProposedPart[]) =>
       isBook,
     ),
   );
+/** The book to keep: one audio file, or a ZIP of its parts. */
+export const fileUrl = (id: number) => bookPath(id, 'file/');
+/** Every part is on the server or unavailable on YouTube, as the server asks before it hands the book out. */
+export const canDownloadFile = (book: BookDetail) =>
+  book.parts.some(part => part.status === 'ready') &&
+  book.parts.every(part => part.status === 'ready' || part.status === 'skipped_unavailable');
 export const downloadAgain = (id: number) =>
   requestJson(bookPath(id, 'download/'), { method: 'POST' });
 export const deleteBook = (id: number) => requestJson(bookPath(id), { method: 'DELETE' });

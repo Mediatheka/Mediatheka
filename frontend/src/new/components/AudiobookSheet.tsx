@@ -19,12 +19,14 @@ import {
 import { useEffect, useRef, useState, type KeyboardEvent, type PointerEvent } from 'react';
 import {
   appendParts,
+  canDownloadFile,
   clock,
   deleteBook,
   detailsOf,
   downloadAgain,
   draftOf,
   duration,
+  fileUrl,
   listening,
   listenedPercent,
   loadBook,
@@ -469,6 +471,17 @@ export function Listening({
             })
           }
         />
+        {canDownloadFile(book) ? (
+          <Button asChild>
+            <a download href={fileUrl(book.id)}>
+              <Download aria-hidden="true" /> Download File
+            </a>
+          </Button>
+        ) : (
+          <Button disabled>
+            <Download aria-hidden="true" /> Download File
+          </Button>
+        )}
         {state === 'finished' ? (
           <Button
             variant="secondary"

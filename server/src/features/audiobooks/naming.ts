@@ -101,6 +101,12 @@ export function partFileId(name: string): string | null {
 	return PART_FILE.exec(name)?.[1] ?? null;
 }
 
+/** A part file name without its video ID, for a listener's own copy. */
+export const withoutPartId = (name: string) => name.replace(/ \[[A-Za-z0-9_-]{11}\]\.m4a$/, ".m4a");
+
+/** The title as a file or folder name. */
+export const titleName = (title: string) => sanitizeSegment(title, UNTITLED, FILE_TITLE_BYTES);
+
 /**
  * The file of one part: "<NN> - <title> [<video ID>].m4a", or "<Book title> [<video ID>].m4a" for a book of one
  * video. A list or playlist of one part is numbered too, so appending to it renames nothing.

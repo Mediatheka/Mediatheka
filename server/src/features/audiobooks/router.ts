@@ -1,11 +1,12 @@
 import { constants } from "node:fs";
-import { type FileHandle, open, stat } from "node:fs/promises";
+import { type FileHandle, lstat, open, stat } from "node:fs/promises";
 import { and, eq, inArray, sql } from "drizzle-orm";
 import { type Context, Hono } from "hono";
 import { z } from "zod";
 import type { Database, Executor } from "../../shared/db/client.ts";
 import { audiobook, audiobookPart, audiobookRemovedVideo } from "../../shared/db/schema/index.ts";
 import { readBody } from "../../shared/lib/request-body.ts";
+import { type ZipEntry, zipLayout, zipStream } from "../../shared/lib/zip-stream.ts";
 import { type AuthEnv, type Authenticate, requireAdmin, requireAuth } from "../../shared/middleware/auth.ts";
 import { fileRangeStream, parseRange } from "../media/index.ts";
 import { AudiobookshelfError, audiobookshelfClient } from "./audiobookshelf.ts";
@@ -13,6 +14,7 @@ import { continuedSource, type Enqueue, partRows, resetParts } from "./download.
 import {
 	type AudioTools,
 	type Availability,
+	allPartsHere,
 	audiobooksAvailability,
 	changeBook,
 	FolderTakenError,
@@ -26,7 +28,7 @@ import {
 	UnsafePathError,
 } from "./files.ts";
 import { type LookupDeps, LookupError, lookup, preview } from "./lookup.ts";
-import { bookFolder } from "./naming.ts";
+import { bookFolder, titleName, withoutPartId } from "./naming.ts";
 import {
 	appendRequest,
 	createRequest,
@@ -581,7 +583,54 @@ export function audiobooksRouter(deps: AudiobooksDeps & { authenticate: Authenti
 				if (!name) return c.json({ error: "file not found" }, 404);
 				return serveFile(c, root, [locationOf(id, book), name], "audio/mp4", true);
 			})
+			// The whole book to keep: its recording, or a ZIP of the cover and the numbered parts.
+			.get(`/api/audiobooks/${ID}/file/`, auth, async (c) => {
+				const id = idOf(c);
+				const book = await loadBook(database, id);
+				if (!book) return c.json(NOT_FOUND, 404);
+				const parts = await loadParts(database, id);
+				if (!allPartsHere(parts)) return c.json({ error: "The book is not completely downloaded yet." }, 409);
+				const folder = locationOf(id, book);
+				const files = await partFiles(root, folder).catch(() => new Map<string, string>());
+				const names = parts.filter((part) => part.status === "ready").map((part) => files.get(part.youtubeId));
+				if (!names.every((name) => name !== undefined)) return c.json({ error: "file not found" }, 404);
+				const title = titleName(book.title);
+				const [only] = names;
+				if (names.length === 1 && only) {
+					return serveFile(c, root, [folder, only], "audio/mp4", true, {
+						"Content-Disposition": attachment(`${title}.m4a`),
+					});
+				}
+				const entries: ZipEntry[] = [];
+				for (const name of ["cover.jpg", ...names]) {
+					const path = await safePath(root, folder, name).catch(() => null);
+					const info = path ? await lstat(path).catch(() => null) : null;
+					if (path && info?.isFile()) {
+						entries.push({
+							name: `${title}/${withoutPartId(name)}`,
+							path,
+							size: info.size,
+							ino: info.ino,
+							modified: info.mtime,
+						});
+					} else if (name !== "cover.jpg") return c.json({ error: "file not found" }, 404);
+				}
+				const headers = {
+					"Content-Type": "application/zip",
+					"Content-Length": String(zipLayout(entries).length),
+					"Content-Disposition": attachment(`${title}.zip`),
+					"Cache-Control": "private, no-store",
+				};
+				return c.req.method === "HEAD" ? c.body(null, 200, headers) : c.body(zipStream(entries), 200, headers);
+			})
 	);
+}
+
+/** Content-Disposition for a name with any characters: plain ASCII for old clients, UTF-8 for the rest. */
+function attachment(name: string): string {
+	const plain = name.replace(/[^\x20-\x7e]|["\\%]/g, "_");
+	const encoded = encodeURIComponent(name).replace(/['()*]/g, (char) => `%${char.charCodeAt(0).toString(16)}`);
+	return `attachment; filename="${plain}"; filename*=UTF-8''${encoded}`;
 }
 
 /**
@@ -590,7 +639,14 @@ export function audiobooksRouter(deps: AudiobooksDeps & { authenticate: Authenti
  * can never mix with the headers. The ETag names the file itself (inode, size, modification), and clients revalidate
  * before reusing a copy.
  */
-async function serveFile(c: Context<AuthEnv>, root: string, parts: string[], contentType: string, ranges: boolean) {
+async function serveFile(
+	c: Context<AuthEnv>,
+	root: string,
+	parts: string[],
+	contentType: string,
+	ranges: boolean,
+	extra: Record<string, string> = {},
+) {
 	let handle: FileHandle;
 	try {
 		handle = await open(await safePath(root, ...parts), constants.O_RDONLY | constants.O_NOFOLLOW);
@@ -607,6 +663,7 @@ async function serveFile(c: Context<AuthEnv>, root: string, parts: string[], con
 			"Content-Type": contentType,
 			"Cache-Control": "private, no-cache",
 			ETag: etag,
+			...extra,
 		};
 		if (ranges) headers["Accept-Ranges"] = "bytes";
 		const match = c.req.header("If-None-Match");

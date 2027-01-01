@@ -76,7 +76,13 @@ test('Home renders its loading state and Library table without backend writes', 
     );
 
     await t.test('publication times use local minutes and preserve date-only uploads', async () => {
-      const { publishedAt } = await server.ssrLoadModule('/src/new/lib/videoMetadata.ts');
+      const { publishedAt, videoFileName } = await server.ssrLoadModule(
+        '/src/new/lib/videoMetadata.ts',
+      );
+      assert.equal(videoFileName('Me at the zoo'), 'Me at the zoo.mp4');
+      assert.equal(videoFileName(' ..AC/DC: "Live"? '), 'AC-DC Live.mp4');
+      assert.equal(videoFileName('???'), 'Video.mp4');
+      assert.equal(videoFileName('ä'.repeat(300)), `${'ä'.repeat(120)}.mp4`);
       const instant = new Date(2026, 0, 12, 9, 5, 37);
       assert.equal(publishedAt(instant.toISOString()), '2026-01-12 09:05');
       assert.equal(publishedAt(instant.getTime() / 1000), '2026-01-12 09:05');

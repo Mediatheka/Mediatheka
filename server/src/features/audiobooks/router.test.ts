@@ -930,6 +930,66 @@ describe("listening", () => {
 	});
 });
 
+describe("downloading a copy", () => {
+	it("hands out a one-part book as its recording, named after the title", async () => {
+		const h = await createAudiobooksHarness({ videos });
+		const book = await createVideoBook(h, { title: "Über: uns" });
+		const path = `/api/audiobooks/${book.id}/file/`;
+		expect((await h.request(path, { as: "alice" })).status).toBe(409);
+		await h.runQueued();
+		const response = await h.request(path, { as: "alice" });
+		expect(response.status).toBe(200);
+		expect(response.headers.get("Content-Type")).toBe("audio/mp4");
+		expect(response.headers.get("Content-Disposition")).toBe(
+			"attachment; filename=\"_ber uns.m4a\"; filename*=UTF-8''%C3%9Cber%20uns.m4a",
+		);
+		expect(await response.text()).toBe(`audio of ${V1}`);
+		expect((await h.request(path, { as: "nobody" })).status).toBe(403);
+		expect((await h.request("/api/audiobooks/99/file/")).status).toBe(404);
+	});
+
+	it("hands out a book of several parts as a ZIP in reading order, without its unavailable ones", async () => {
+		const h = await createAudiobooksHarness({ videos, playlists: { [PL]: listing([V4, V3, V2]) } });
+		const created = await h.request("/api/audiobooks/", {
+			method: "POST",
+			json: {
+				source_kind: "playlist",
+				playlist_id: PL,
+				youtube_title: "Night Vale Season 1",
+				parts: [
+					{ youtube_id: V4, title: "The Finale" },
+					{ youtube_id: V3, title: null, available: false },
+					{ youtube_id: V2, title: "The Pilot" },
+				],
+				details: { ...details, title: "Night Vale" },
+			},
+		});
+		const book = (await created.json()) as BookDetail;
+		await h.runQueued();
+		const path = `/api/audiobooks/${book.id}/file/`;
+		const response = await h.request(path, { as: "alice" });
+		expect(response.status).toBe(200);
+		expect(response.headers.get("Content-Type")).toBe("application/zip");
+		expect(response.headers.get("Content-Disposition")).toContain('filename="Night Vale.zip"');
+		const bytes = Buffer.from(await response.arrayBuffer());
+		expect(Number(response.headers.get("Content-Length"))).toBe(bytes.length);
+		const head = await h.request(path, { as: "alice", method: "HEAD" });
+		expect(head.headers.get("Content-Length")).toBe(String(bytes.length));
+		// Stored, not compressed: names and recordings are in it as they are.
+		const text = bytes.toString("latin1");
+		const places = [
+			"Night Vale/cover.jpg",
+			"Night Vale/001 - The Finale.m4a",
+			`audio of ${V4}`,
+			"Night Vale/003 - The Pilot.m4a",
+			`audio of ${V2}`,
+		].map((part) => text.indexOf(part));
+		expect(places).not.toContain(-1);
+		expect(places).toEqual([...places].sort((a, b) => a - b));
+		expect(text).not.toContain(V3);
+	});
+});
+
 describe("without the audiobooks folder", () => {
 	it("starts, reports the feature degraded and refuses changes with a clear error", async () => {
 		const h = await createAudiobooksHarness({ videos });

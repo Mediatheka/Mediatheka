@@ -306,6 +306,12 @@ test('secondary and admin actions share the muted secondary variant', () => {
   assert.doesNotMatch(read('components/DownloadItem.tsx'), /Force-ignore/);
 });
 
+test('Unsubscribe and Delete Channel are disabled while a channel save is pending', () => {
+  for (const text of ["'Saving…' : 'Unsubscribe'", 'Delete Channel'])
+    assert.equal(button('pages/Channel.tsx', text).attrs.disabled, '{pending}');
+  assert.match(read('pages/Channel.tsx'), /<ChannelActions\b[^>]*pending=\{pending\}/);
+});
+
 test('destructive actions are red and confirmed; reversible ones are not', () => {
   for (const [file, text] of [
     ['pages/Playlist.tsx', 'Mark as Unwatched'],
@@ -335,7 +341,7 @@ test('destructive actions are red and confirmed; reversible ones are not', () =>
   assert.equal(button('components/ChannelConfiguration.tsx', 'Save').attrs.variant, '"default"');
   assert.match(
     read('components/ChannelConfiguration.tsx'),
-    /\.\.\.deletionRequest\(preview\),\s+variant: 'destructive',\s+icon: Trash2,/,
+    /\.\.\.deletionRequest\(preview, shorts\),\s+variant: 'destructive',\s+icon: Trash2,/,
   );
   assert.match(
     read('components/ChannelConfiguration.tsx'),

@@ -9,7 +9,7 @@ import { catalogOf, type ListingCursor, subscribedVariants } from "../../shared/
 import type { Config } from "./presets.ts";
 import { subscriptionsOf } from "./presets.ts";
 import { type QueueUrl, type QueueVideos, queuePlaylists, settingsOf } from "./subscribe.ts";
-import { windowSize } from "./window-policy.ts";
+import { windowSize, youtubeChannel } from "./window-policy.ts";
 
 export { windowSize };
 
@@ -162,8 +162,7 @@ async function restoreTabs(deps: ScanDeps, config: Config, channelId: string): P
 }
 
 /**
- * _process_channel_urls: one query per enabled video type of each channel; a channel window replaces the regular
- * video page size and moves that query last.
+ * _process_channel_urls: one query per enabled video type of each channel; a window replaces the page size of its tab.
  */
 export async function channelUrls(
 	deps: ScanDeps,
@@ -178,9 +177,19 @@ export async function channelUrls(
 		for (const tab of tabs) if (!TAB_TYPES.has(tab)) throw new Error(`unknown channel tab: ${tab}`);
 		const overwrites = isRecord(channel.overrides) ? channel.overrides : {};
 		let queries = buildQueries(config, overwrites, tabs as VideoType[]);
-		const size = windowSize(overwrites);
-		if (size && queries.some(([tab]) => tab === "videos")) {
-			queries = [...queries.filter(([tab]) => tab !== "videos"), ["videos", size]];
+		for (const type of ["shorts", "videos"] as const) {
+			if (type === "shorts" && !youtubeChannel(channel.id)) continue;
+			try {
+				const size = windowSize(overwrites, type);
+				if (size && queries.some(([tab]) => tab === type)) {
+					queries = [...queries.filter(([tab]) => tab !== type), [type, size]];
+				}
+			} catch (error) {
+				// Preserve the regular-only scan's refusal, but let an independent window run.
+				if (!(error instanceof RangeError) || (type === "videos" && overwrites.rolling_window_shorts_size == null))
+					throw error;
+				console.warn(`${channel.id}: rolling window skipped, ${error.message}`);
+			}
 		}
 		const variants = subscribedVariants(channel.id, overwrites);
 		const pass = catalogPass(channel.id, channel.state, overwrites);

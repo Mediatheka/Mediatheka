@@ -97,6 +97,7 @@ export async function changeChannelSubscribe(
 export const OVERWRITE_KEYS = [
 	"auto_ignore_filter",
 	"rolling_window_size",
+	"rolling_window_shorts_size",
 	"download_format",
 	"index_playlists",
 	"integrate_sponsorblock",

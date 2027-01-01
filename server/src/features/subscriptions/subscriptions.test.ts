@@ -239,6 +239,54 @@ describe("presets (test_presets.py)", () => {
 		]);
 		expect(await database.rows(sql`SELECT id FROM channel WHERE subscribed`)).toEqual([{ id }]);
 	});
+
+	it("validates the Shorts override and preserves it through both video presets", async () => {
+		await addChannel(CH);
+		const path = `/api/channel/${CH}/`;
+		const update = (size: unknown) =>
+			request("boss", "POST", path, { channel_overwrites: { rolling_window_shorts_size: size } });
+		for (const value of [0, -1, 1.5, true, "3", 2147483648]) expect((await update(value)).status).toBe(400);
+		for (const value of [2147483647, null, 1]) {
+			await json(await update(value));
+			expect((await json(await request("boss", "GET", path))).channel_overwrites).toMatchObject({
+				rolling_window_shorts_size: value,
+			});
+		}
+		await subscribe(CH, { preset: "keep_latest", keep_latest: 2 });
+		expect(await overridesOf(CH)).toEqual({ rolling_window_size: 2, rolling_window_shorts_size: 1 });
+		await json(await request("boss", "POST", path, { preset: "archive_all" }));
+		expect(await overridesOf(CH)).toEqual({ rolling_window_shorts_size: 1 });
+	});
+
+	it.each(["yt_series_PL1234567890123456", "ard.example"])("round-trips overrides without Shorts on %s", async (id) => {
+		await addChannel(id, { overrides: { rolling_window_size: 4 } });
+		const path = `/api/channel/${id}/`;
+		const { channel_overwrites } = await json(await request("boss", "GET", path));
+		expect(channel_overwrites).toMatchObject({ rolling_window_shorts_size: null });
+		await json(await request("boss", "POST", path, { channel_overwrites }));
+		await json(await request("boss", "POST", path, { channel_overwrites: { rolling_window_shorts_size: 2 } }), 400);
+		expect(await overridesOf(id)).toEqual({ rolling_window_size: 4 });
+	});
+
+	it.each(["archive_all", "keep_latest"])("applies the %s default alongside a stored Shorts window", async (preset) => {
+		await updateSettings({ default_preset: preset, default_keep_latest: 12 });
+		const overrides = { rolling_window_shorts_size: 4 };
+		for (const id of [CH, CH2]) await addChannel(id, { overrides });
+		await json(await request("boss", "POST", `/api/channel/${CH}/`, { channel_subscribed: true }));
+		await json(await request("boss", "POST", SUBSCRIBE));
+		const [job] = await queued("subscribe_to");
+		expect(job?.url_str).toBe(CH2);
+		await handler(job as SubscribeToData).subscribe();
+		for (const id of [CH, CH2]) {
+			expect(await overridesOf(id)).toEqual(
+				preset === "archive_all" ? overrides : { ...overrides, rolling_window_size: 12 },
+			);
+		}
+		const jobs = await queued("extract_download");
+		expect(jobs).toHaveLength(preset === "archive_all" ? 2 : 0);
+		for (const job of jobs) expect(job.youtube_ids).toMatchObject([{ vid_type: "videos", limit: null }]);
+	});
+
 	it("keep_latest sets the window", async () => {
 		await subscribe(CH, { preset: "keep_latest", keep_latest: 7 });
 		expect(await window()).toBe(7);
@@ -558,6 +606,15 @@ describe("bulk actions (test_bulk_actions.py)", () => {
 		expect(await queued("subscribe_to")).toEqual([
 			{ url_str: `${id("a")} ${id("d")}`, expected_type: "channel", account_id: admin },
 		]);
+	});
+
+	it("counts either stored window once and preserves both on bulk subscription", async () => {
+		for (const letter of ["a", "d"]) await setWindow(database, id(letter), 4, "shorts");
+		for (const method of ["GET", "POST"])
+			expect(await json(await request("boss", method, SUBSCRIBE))).toMatchObject({ count: 2, with_window: 2 });
+		await handler({ url_str: `${id("a")} ${id("d")}`, expected_type: "channel", account_id: admin }).subscribe();
+		expect(await overridesOf(id("a"))).toEqual({ rolling_window_shorts_size: 4 });
+		expect(await overridesOf(id("d"))).toEqual({ rolling_window_shorts_size: 4, rolling_window_size: 5 });
 	});
 
 	it("subscribe all takes no preset", async () => {

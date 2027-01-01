@@ -1,3 +1,6 @@
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { sql } from "drizzle-orm";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { createApp } from "../../app.ts";
@@ -15,6 +18,7 @@ import { createPendingList, type PendingDeps } from "../downloads/pending.ts";
 import { applyStartupDefaults, createSettingsService } from "../settings/index.ts";
 import { savePolicy } from "./check-policy.ts";
 import { type DueDeps, findDue, OBSERVATION_PREFIX } from "./due.ts";
+import { reconcileWindow } from "./rolling-window.ts";
 import { scanSubscriptions } from "./scan.ts";
 
 // Ported from django:download/tests/test_src/test_scheduled_subscriptions.py: the due-channel pass with the real
@@ -28,6 +32,7 @@ const SIZES = { channel_size: 50, live_channel_size: 50, shorts_channel_size: 50
 type Answer = { ok: true; value: unknown } | { ok: false; failure: ReturnType<typeof failure> };
 
 let database: PgliteDatabase;
+let mediaDir: string;
 let clock: Date;
 let listed: string[];
 let extracted: string[];
@@ -180,6 +185,7 @@ async function api(method: string, path: string, body?: unknown) {
 }
 
 beforeEach(async () => {
+	mediaDir = await mkdtemp(join(tmpdir(), "due-"));
 	database = await createMigratedPgliteDatabase();
 	await applyStartupDefaults(database);
 	await createSettingsService(database).update({ subscriptions: { auto_start: true } } as never);
@@ -193,6 +199,7 @@ beforeEach(async () => {
 });
 
 afterEach(async () => {
+	await rm(mediaDir, { recursive: true, force: true });
 	await database.close();
 });
 
@@ -463,6 +470,152 @@ describe("due channel checks", () => {
 		});
 	});
 
+	it("checks only the active tab and lets a channel override re-enable Shorts", async () => {
+		await createSettingsService(database).update({ subscriptions: { shorts_channel_size: 0 } } as never);
+		const windows = { rolling_window_size: 2, rolling_window_shorts_size: 4 };
+		await addChannel("mixed", { tabs: ["videos", "shorts"], overrides: windows });
+		await addChannel("override", {
+			tabs: ["videos", "shorts"],
+			overrides: { ...windows, subscriptions_shorts_channel_size: 3, subscriptions_channel_size: 0 },
+		});
+		const calls: unknown[] = [];
+		await findDue({
+			...deps(),
+			reconcileWindow: async (id, _entries, limit, _config, _task, _variants, type) => {
+				calls.push([id, type, limit]);
+			},
+		});
+		expect(listed).toEqual([
+			"https://www.youtube.com/channel/mixed/videos",
+			"https://www.youtube.com/channel/override/shorts",
+		]);
+		expect(calls).toEqual([
+			["mixed", "videos", 2],
+			["override", "shorts", 4],
+		]);
+	});
+
+	it("skips both cleanups when channel details fail after a successful tab", async () => {
+		await addChannel("mixed", {
+			tabs: ["videos", "shorts"],
+			overrides: { rolling_window_size: 2, rolling_window_shorts_size: 3 },
+		});
+		listing = (url) => {
+			if (listed.length === 2) channelFailure = new Error("unavailable");
+			return defaultListing(url);
+		};
+		const calls: unknown[] = [];
+		await findDue({
+			...deps(),
+			reconcileWindow: async (id) => {
+				calls.push(id);
+			},
+		});
+		expect(listed).toHaveLength(2);
+		expect((await plan("mixed")).state.last_check).toMatchObject({ outcome: "failed", stage: "channel_details" });
+		expect(calls).toEqual([]);
+	});
+
+	it.each(["listing", "video_details"])("skips all cleanup for an unassigned %s failure", async (stage) => {
+		await addChannel("mixed", {
+			tabs: ["videos", "shorts"],
+			overrides: { rolling_window_size: 2, rolling_window_shorts_size: 3 },
+		});
+		const calls: unknown[] = [];
+		await findDue({
+			...deps(),
+			observeChannel: async (urls, options) => {
+				const { entries, added, discovered } = await deps().observeChannel(urls, options);
+				expect(entries.size).toBe(2);
+				return {
+					entries,
+					added,
+					discovered,
+					failure: { stage, reason: "unavailable" },
+					...(stage === "listing" ? {} : { failedTabs: new Set<string>() }),
+				};
+			},
+			reconcileWindow: async (id) => {
+				calls.push(id);
+			},
+		});
+		expect(calls).toEqual([]);
+	});
+
+	it("keeps a failed extraction out of cleanup without losing the complete listing", async () => {
+		await addChannel("mixed", {
+			tabs: ["videos", "shorts"],
+			overrides: { rolling_window_size: 2, rolling_window_shorts_size: 3 },
+		});
+		listing = (url) => ({ ok: true, value: { entries: [{ id: url.endsWith("/shorts") ? "broken" : "new" }] } });
+		extract = (url) => (url.endsWith("broken") ? { ok: false, failure: failure("unavailable") } : defaultExtract(url));
+		const calls: unknown[] = [];
+		await findDue({
+			...deps(),
+			reconcileWindow: async (_id, _entries, limit, _config, _task, _variants, type) => {
+				calls.push([type, limit]);
+			},
+		});
+		expect(calls).toEqual([["videos", 2]]);
+		expect((await plan("mixed")).state.last_check).toMatchObject({ outcome: "failed", stage: "video_details" });
+	});
+
+	it.each(["videos", "shorts"] as const)("reuses the successful tab when the %s listing fails", async (broken) => {
+		await addChannel("mixed", {
+			tabs: ["videos", "shorts"],
+			overrides: { rolling_window_size: 2, rolling_window_shorts_size: 3 },
+		});
+		await database.rows(sql`INSERT INTO video(id,title,channel_id,last_refresh,video_type,active,duration,media_url,media_size,tags,metadata,podcast)
+			SELECT id,id,'mixed',0,kind,true,1,id,1,'[]','{}',false
+			FROM (VALUES ('old-video','videos'),('old-short','shorts'),('current-video','videos'),('current-short','shorts')) AS uploads(id,kind)`);
+		listing = (url) =>
+			url.endsWith(`/${broken}`)
+				? { ok: false, failure: failure("unavailable") }
+				: { ok: true, value: { entries: [{ id: broken === "videos" ? "current-short" : "current-video" }] } };
+		const calls: unknown[] = [];
+		await findDue({
+			...deps(),
+			reconcileWindow: async (channelId, entries, fetchedLimit, config, task, variants, type) => {
+				calls.push([type, fetchedLimit]);
+				await reconcileWindow(
+					{ database, ytdlp, mediaDir },
+					channelId,
+					config,
+					task,
+					{ entries, fetchedLimit, variants },
+					type,
+				);
+			},
+		});
+		expect(listed).toHaveLength(2);
+		expect(calls).toEqual(broken === "videos" ? [["shorts", 3]] : [["videos", 2]]);
+		expect(await database.rows(sql`SELECT id FROM video WHERE id LIKE 'old-%'`)).toEqual([
+			{ id: broken === "videos" ? "old-video" : "old-short" },
+		]);
+		expect((await plan("mixed")).state.last_check).toMatchObject({ outcome: "failed", stage: "listing" });
+	});
+
+	it.each(["videos", "shorts"] as const)(
+		"an invalid %s size leaves the other tab's limit in place",
+		async (invalid) => {
+			await addChannel("mixed", {
+				tabs: ["videos", "shorts"],
+				overrides: {
+					rolling_window_size: invalid === "videos" ? 0 : 2,
+					rolling_window_shorts_size: invalid === "shorts" ? 0 : 3,
+				},
+			});
+			const calls: unknown[] = [];
+			await findDue({
+				...deps(),
+				observeChannel: async (urls, options, task) => {
+					calls.push(...urls.map((url) => [url.vid_type, url.limit]));
+					return deps().observeChannel(urls, options, task);
+				},
+			});
+			expect(calls).toContainEqual(invalid === "videos" ? ["shorts", 3] : ["videos", 2]);
+		},
+	);
 	it("refreshes podcasts and the rolling window only after a successful listing", async () => {
 		await addChannel("new");
 		await addChannel("broken");

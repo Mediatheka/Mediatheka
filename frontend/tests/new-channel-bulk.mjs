@@ -43,6 +43,7 @@ test('bulk channel actions state their consequences and use their own routes', a
     });
     assert.match(risky.description, /every regular video of every channel/);
     assert.match(risky.description, /Of these, 1 channel still has Keep Latest set/);
+    assert.match(risky.description, /older regular videos or Shorts/);
     assert.equal(risky.variant, 'destructive');
     assert.match(plain.description, /already in the library stay/);
     assert.doesNotMatch(risky.description, /already in the library stay/);

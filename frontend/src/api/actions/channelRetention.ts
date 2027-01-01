@@ -1,5 +1,7 @@
 import APIClient from '../../functions/APIClient';
 
+export type RetentionType = 'videos' | 'shorts';
+
 export type RetentionPreview = {
   keep_latest: number | null;
   /** Media files a window deletes at once. */
@@ -10,7 +12,7 @@ export type RetentionPreview = {
   confirmation: string | null;
   /** Missing regular videos Keep everything queues; null for a window. */
   queue_count: number | null;
-  /** Pending regular videos the window would take off the queue. */
+  /** Pending downloads the window would take off the queue. */
   queued_count: number;
 };
 
@@ -26,9 +28,13 @@ export type RetentionResult = {
 };
 
 // What saving a Keep videos choice would do; null keeps everything.
-export const previewChannelRetention = async (channelId: string, keepLatest: number | null) =>
+export const previewChannelRetention = async (
+  channelId: string,
+  keepLatest: number | null,
+  type: RetentionType = 'videos',
+) =>
   APIClient<RetentionPreview>(
-    `/api/channel/${channelId}/retention/?keep_latest=${keepLatest ?? ''}`,
+    `/api/channel/${channelId}/retention/?keep_latest=${keepLatest ?? ''}&type=${type}`,
   );
 
 // Saves the choice; a window deletes the videos its preview counted, or the server refuses when
@@ -37,8 +43,12 @@ export const saveChannelRetention = async (
   channelId: string,
   keepLatest: number | null,
   confirmation: string | null,
+  type: RetentionType = 'videos',
 ) =>
   APIClient<RetentionResult>(`/api/channel/${channelId}/retention/`, {
     method: 'POST',
-    body: keepLatest === null ? { keep_latest: null } : { keep_latest: keepLatest, confirmation },
+    body:
+      keepLatest === null
+        ? { type, keep_latest: null }
+        : { type, keep_latest: keepLatest, confirmation },
   });

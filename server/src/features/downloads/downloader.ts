@@ -26,6 +26,7 @@ import type { ChannelData } from "../channels/index-channel.ts";
 import { lastChannelVideos } from "../channels/remote.ts";
 import { lockPins } from "../playlists/service.ts";
 import { SETTINGS_DEFAULTS } from "../settings/schema.ts";
+import type { WindowType } from "../subscriptions/presets.ts";
 import { currentWindow, pinned, validEntries, youtubeChannel } from "../subscriptions/window-policy.ts";
 import { indexVideo, SOURCE_DETAILS } from "../videos/index.ts";
 import { ArchiveCoverError, ArchivePublishError, prepareArchive, publishArchive } from "./archive.ts";
@@ -232,11 +233,11 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		return false;
 	}
 
-	async function latest(channelId: string, size: number): Promise<ReadonlySet<string> | null> {
+	async function latest(channelId: string, size: number, type: WindowType): Promise<ReadonlySet<string> | null> {
 		try {
 			const entries = await lastChannelVideos(deps.ytdlp, channelId, {
 				limit: size,
-				queryFilter: "videos",
+				queryFilter: type,
 				sizes: SETTINGS_DEFAULTS.subscriptions,
 				strict: true,
 			});
@@ -244,7 +245,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		} catch {
 			// A failed listing cannot establish that a video is outside the window.
 		}
-		console.warn(`${channelId}: rolling window skipped, failed or invalid lookup`);
+		console.warn(`${channelId}: rolling window skipped, failed or invalid ${type} lookup`);
 		return null;
 	}
 
@@ -254,15 +255,16 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 		warned: Set<string>,
 	): Promise<boolean> {
 		const { channel_id: channelId, youtube_id: id } = item;
-		if (item.vid_type !== "videos" || !youtubeChannel(channelId)) return false;
+		const type = item.vid_type;
+		if ((type !== "videos" && type !== "shorts") || !youtubeChannel(channelId)) return false;
 		const sizes = SETTINGS_DEFAULTS.subscriptions;
-		let size = await currentWindow(deps.database, channelId, sizes, warned);
+		let size = await currentWindow(deps.database, channelId, sizes, warned, type);
 		while (size !== null) {
 			const limit = size;
-			const key = `${channelId}:${limit}`;
+			const key = `${channelId}:${type}:${limit}`;
 			if (!cache.has(key)) {
 				try {
-					await pending.keepalive(id, async () => cache.set(key, await latest(channelId, limit)));
+					await pending.keepalive(id, async () => cache.set(key, await latest(channelId, limit, type)));
 				} catch (error) {
 					if (!(error instanceof QueueClaimExpired)) throw error;
 					attempted.add(id);
@@ -273,11 +275,11 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 			const outside = ids && !ids.has(id);
 			const result = await deps.database.transaction(async (tx) => {
 				if (outside) await lockPins(tx.db);
-				const current = await currentWindow(tx, channelId, sizes, warned, true);
+				const current = await currentWindow(tx, channelId, sizes, warned, type, true);
 				// A user may have removed or ignored even an in-window video during the lookup.
 				const [row] = await tx.rows(sql`
 					SELECT id FROM download WHERE id = ${id} AND channel_id = ${channelId}
-						AND status = 'pending' AND video_type = 'videos' FOR UPDATE
+						AND status = 'pending' AND video_type = ${type} FOR UPDATE
 				`);
 				if (!row || !(await pending.renew(id, tx))) {
 					attempted.add(id);
@@ -285,7 +287,7 @@ export function createDownloader(deps: DownloaderDeps, task?: JobContext) {
 				}
 				if (current !== limit) return current;
 				if (!outside || (await pinned(tx, new Set([id]))).has(id)) return false;
-				await dequeuePending(tx, channelId, [id], pending);
+				await dequeuePending(tx, channelId, [id], type, pending);
 				return true;
 			});
 			if (typeof result === "boolean") return result;

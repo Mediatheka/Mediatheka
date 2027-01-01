@@ -8,7 +8,12 @@ import { FormatSettings } from './FormatSettings';
 import { SelectSetting, SettingsGroup, SwitchSetting } from './SettingsRows';
 import { errorMessage } from '../videoMetadata';
 import { DEFAULT_KEEP_LATEST } from '../lib/channelPresets';
-import type { RetentionPreview, RetentionResult } from '../../api/actions/channelRetention';
+import { useApplicationSettings } from '../lib/useApplicationSettings';
+import type {
+  RetentionPreview,
+  RetentionResult,
+  RetentionType,
+} from '../../api/actions/channelRetention';
 import { countOf, plural } from '../lib/plural';
 import { subscribedVariants, variantLabel, type ChannelProfile } from '../lib/sources';
 import { FilterSwitches } from './FilterSwitches';
@@ -16,6 +21,7 @@ import { FilterSwitches } from './FilterSwitches';
 export type ConfigValue = string | boolean | number | string[] | null;
 export type ConfigValues = {
   rolling_window_size?: number | null;
+  rolling_window_shorts_size?: number | null;
   download_format?: string | null;
   integrate_sponsorblock?: boolean | null;
   index_playlists?: boolean | null;
@@ -35,46 +41,242 @@ const OVERRIDE_OPTIONS = [
   ['false', 'Off'],
 ] as const;
 
-const videoFiles = (value: number) => countOf(value, 'video file', 'video files');
+const mediaFiles = (value: number, shorts: boolean) =>
+  shorts ? countOf(value, 'Short', 'Shorts') : countOf(value, 'video file', 'video files');
+const uploads = (value: number, shorts: boolean) =>
+  shorts ? countOf(value, 'Short', 'Shorts') : countOf(value, 'video', 'videos');
 const videos = (value: number) => countOf(value, 'Video', 'Videos');
 const entries = (value: number) => countOf(value, 'entry', 'entries');
 
 /** The confirmation of a window that deletes files, naming entries whose files are already gone too. */
-function deletionRequest({
-  delete_count: files,
-  missing_count: missing,
-  queued_count: queued,
-}: RetentionPreview) {
-  const kept = 'Videos in subscribed and custom playlists are kept.';
-  const outside = `This will delete ${videoFiles(files)} that ${plural(files, 'is', 'are')} outside the rolling window`;
+function deletionRequest(
+  { delete_count: files, missing_count: missing, queued_count: queued }: RetentionPreview,
+  shorts: boolean,
+) {
+  const kept = `${shorts ? 'Shorts' : 'Videos'} in subscribed and custom playlists are kept.`;
+  const outside = `This will delete ${mediaFiles(files, shorts)} that ${plural(files, 'is', 'are')} outside the rolling window`;
   const gone = `${entries(missing)} whose ${plural(missing, 'file is', 'files are')} already missing`;
   const queue =
-    queued > 0
-      ? ` This will also remove ${countOf(queued, 'video', 'videos')} from the queue.`
-      : '';
+    queued > 0 ? ` This will also remove ${uploads(queued, shorts)} from the queue.` : '';
   return {
     description: `${outside}${missing ? ` and remove ${gone}` : ''}.${queue} ${kept}`,
-    actionLabel: `Delete ${videos(files)} and Save`,
+    actionLabel: `Delete ${shorts ? uploads(files, shorts) : videos(files)} and Save`,
   };
 }
 
 /** What a save reports: files that stayed behind are named, not hidden behind Saved. */
-function savedMessage(result: RetentionResult): string {
+function savedMessage(result: RetentionResult, shorts: boolean): string {
   const queue =
-    result.dequeued > 0
-      ? ` Removed ${countOf(result.dequeued, 'video', 'videos')} from the queue.`
-      : '';
+    result.dequeued > 0 ? ` Removed ${uploads(result.dequeued, shorts)} from the queue.` : '';
   if (result.failed > 0)
     return `${countOf(result.failed, 'file', 'files')} could not be deleted; the filesystem rescan lists them.${queue}`;
-  const deleted = result.deleted > 0 ? ` Deleted ${videoFiles(result.deleted)}.` : '';
+  const deleted = result.deleted > 0 ? ` Deleted ${mediaFiles(result.deleted, shorts)}.` : '';
   return deleted || queue ? `Saved.${deleted}${queue}` : 'Saved';
+}
+
+type RetentionActions = {
+  /** What saving a choice would do (null keeps everything); throws with the server's message. */
+  previewRetention: (keepLatest: number | null, type: RetentionType) => Promise<RetentionPreview>;
+  /** Saves the choice with its own preview's confirmation. */
+  saveRetention: (
+    keepLatest: number | null,
+    confirmation: string | null,
+    type: RetentionType,
+  ) => Promise<RetentionResult>;
+};
+
+function KeepWindow({
+  type,
+  saved,
+  keep,
+  busy,
+  setBusy,
+  off,
+  loading,
+  settingsError,
+  previewRetention,
+  saveRetention,
+}: RetentionActions & {
+  type: RetentionType;
+  saved: number | null;
+  keep?: ChannelProfile['source']['keep'];
+  busy: boolean;
+  setBusy: (busy: boolean) => void;
+  off?: boolean;
+  loading?: boolean;
+  settingsError?: boolean;
+}) {
+  const shorts = type === 'shorts';
+  const name = `channel-keep-${type}`;
+  const keepTitle = shorts ? 'Keep Shorts' : (keep?.title ?? 'Keep Videos');
+  const disabled = Boolean(off || loading);
+  const { confirm, dialog } = useConfirm();
+  const [working, setWorking] = useState('');
+  const [mode, setMode] = useState<KeepMode>(saved === null ? 'everything' : 'latest');
+  const [draft, setDraft] = useState(String(saved ?? DEFAULT_KEEP_LATEST));
+  const [saveMessage, setSaveMessage] = useState('');
+  const [validationError, setValidationError] = useState('');
+  const changed = mode === 'everything' ? saved !== null : draft.trim() !== String(saved ?? '');
+
+  const canSave = !busy && changed && (mode === 'everything' || !disabled);
+  const save = async () => {
+    if (!canSave) return;
+    setValidationError('');
+    setSaveMessage('');
+    let keepLatest: number | null = null;
+    if (mode === 'latest') {
+      const value = draft.trim();
+      keepLatest = Number(value);
+      if (!/^[1-9]\d*$/.test(value) || keepLatest > 2147483647) {
+        setValidationError(
+          `Enter a whole number of ${shorts ? 'Shorts' : 'videos'} to keep, from 1 to 2.147.483.647.`,
+        );
+        return;
+      }
+    }
+    setBusy(true);
+    setWorking(shorts ? 'Counting Shorts…' : 'Counting videos…');
+    try {
+      const preview = await previewRetention(keepLatest, type);
+      if (keepLatest === null && !shorts) {
+        const queued = preview.queue_count ?? 0;
+        if (
+          !(await confirm({
+            title: 'Keep Everything?',
+            description: `This queues ${countOf(queued, 'missing video', 'missing videos')} for download.`,
+            actionLabel: 'Queue and Save',
+            variant: 'default',
+            icon: ListPlus,
+          }))
+        )
+          return;
+      } else if (keepLatest !== null && preview.delete_count > 0) {
+        // A modal only when files are deleted; entries whose files are already gone save directly,
+        // still bound to the preview's confirmation.
+        if (
+          !(await confirm({
+            title: shorts
+              ? 'Delete Shorts Outside the Window?'
+              : 'Delete Videos Outside the Window?',
+            ...deletionRequest(preview, shorts),
+            variant: 'destructive',
+            icon: Trash2,
+          }))
+        )
+          return;
+      }
+      setWorking('Saving…');
+      const result = await saveRetention(keepLatest, preview.confirmation, type);
+      setDraft(String(keepLatest ?? DEFAULT_KEEP_LATEST));
+      setSaveMessage(savedMessage(result, shorts));
+    } catch (caught) {
+      setValidationError(
+        errorMessage(
+          caught,
+          shorts ? 'Could not save the Shorts setting.' : 'Could not save the video setting.',
+        ),
+      );
+    } finally {
+      setWorking('');
+      setBusy(false);
+    }
+  };
+
+  return (
+    <>
+      {dialog}
+      <SettingsGroup
+        title={keepTitle}
+        help={
+          shorts
+            ? 'Keep the newest Shorts from the Shorts tab or keep all downloaded Shorts.'
+            : (keep?.help ??
+              'Choose which regular videos stay in the archive. This setting leaves Shorts and live streams alone.')
+        }
+      >
+        <fieldset className="space-y-2 px-4 py-3" disabled={busy}>
+          <legend className="sr-only">{keepTitle}</legend>
+          <label className="flex items-center gap-2 text-sm">
+            <input
+              type="radio"
+              name={name}
+              value="everything"
+              checked={mode === 'everything'}
+              onChange={() => setMode('everything')}
+            />
+            {shorts ? 'Keep All Downloaded Shorts' : 'Keep Everything'}
+          </label>
+          <div className="flex flex-wrap items-center gap-2 text-sm">
+            <input
+              id={`${name}-latest`}
+              type="radio"
+              name={name}
+              value="latest"
+              disabled={disabled}
+              checked={mode === 'latest'}
+              onChange={() => setMode('latest')}
+            />
+            <label htmlFor={`${name}-latest`}>Keep the latest</label>
+            <Input
+              aria-label={`Number of ${shorts ? 'Shorts' : keep ? 'Episodes' : 'Regular Videos'} to Keep`}
+              className="w-20 text-right tabular-nums"
+              inputMode="numeric"
+              disabled={disabled}
+              value={draft}
+              onChange={event => {
+                setMode('latest');
+                setDraft(event.target.value);
+              }}
+            />
+            <span>{shorts ? 'Shorts' : (keep?.unit ?? 'regular videos')}</span>
+          </div>
+        </fieldset>
+        {off && (
+          <p className="px-4 py-3 text-sm text-muted-foreground">
+            Shorts are off for this channel. Turn on Shorts in Download Settings for This Channel.
+          </p>
+        )}
+        {settingsError && (
+          <p role="alert" className="px-4 py-3 text-sm">
+            Could not load the global Shorts setting.
+          </p>
+        )}
+        <div className="flex flex-wrap items-center gap-3 px-4 py-3">
+          <Button
+            variant="default"
+            aria-label={`Save ${keepTitle}`}
+            disabled={!canSave}
+            onClick={() => void save()}
+          >
+            <Save aria-hidden="true" />
+            Save
+          </Button>
+          {working && (
+            <span role="status" className="text-sm text-muted-foreground">
+              {working}
+            </span>
+          )}
+        </div>
+        {saveMessage && (
+          <p role="status" className="px-4 py-3 text-sm text-muted-foreground">
+            {saveMessage}
+          </p>
+        )}
+        {validationError && (
+          <p role="alert" className="px-4 py-3 text-sm">
+            {validationError}
+          </p>
+        )}
+      </SettingsGroup>
+    </>
+  );
 }
 
 // Values are the channel's overrides; blank ones fall back to the application settings.
 export function ChannelConfiguration({
   profile,
   values,
-  pending: operationPending,
+  pending,
   error,
   overwrite,
   previewRetention,
@@ -91,31 +293,19 @@ export function ChannelConfiguration({
   pending: boolean;
   error: string;
   overwrite: (field: string, value: ConfigValue) => Promise<boolean>;
-  /** What saving a choice would do (null keeps everything); throws with the server's message. */
-  previewRetention: (keepLatest: number | null) => Promise<RetentionPreview>;
-  /** Saves the choice with the preview's confirmation; null when it failed. */
-  saveRetention: (
-    keepLatest: number | null,
-    confirmation: string | null,
-  ) => Promise<RetentionResult | null>;
   /** The channel's check schedule, shown after what is kept. */
   checks?: ReactNode;
   /** Maintenance actions, shown last. */
   actions?: ReactNode;
-}) {
-  const saved = values.rolling_window_size ?? null;
-  const { confirm, dialog } = useConfirm();
-  const [working, setWorking] = useState('');
-  const pending = operationPending || Boolean(working);
-  const [mode, setMode] = useState<KeepMode>(saved === null ? 'everything' : 'latest');
-  const [draft, setDraft] = useState(String(saved ?? DEFAULT_KEEP_LATEST));
-  const [saveMessage, setSaveMessage] = useState('');
-  const [validationError, setValidationError] = useState('');
+} & RetentionActions) {
+  const { settings, error: loadError } = useApplicationSettings();
+  const shortsSize =
+    values.subscriptions_shorts_channel_size ?? settings?.subscriptions.shorts_channel_size;
+  const [busy, setBusy] = useState(false);
+  const retention = { previewRetention, saveRetention, busy: pending || busy, setBusy };
   const source = profile?.source;
   const noun = profile?.noun ?? 'channel';
   const subscribable = profile?.subscribable !== false;
-  const keepTitle = source?.keep?.title ?? 'Keep Videos';
-  const keepUnit = source?.keep?.unit ?? 'regular videos';
   const variants = source?.variants ?? [];
 
   // Download settings save on their own; the page-level alert carries the server's message.
@@ -125,65 +315,8 @@ export function ChannelConfiguration({
   const override = (value: boolean | null | undefined) => (value == null ? '' : String(value));
   const parseOverride = (value: string) => (value === '' ? null : value === 'true');
 
-  const changed = mode === 'everything' ? saved !== null : draft.trim() !== String(saved ?? '');
-
-  const save = async () => {
-    if (pending || !changed) return;
-    setValidationError('');
-    setSaveMessage('');
-    let keepLatest: number | null = null;
-    if (mode === 'latest') {
-      const value = draft.trim();
-      keepLatest = Number(value);
-      if (!/^[1-9]\d*$/.test(value) || keepLatest > 2147483647) {
-        setValidationError('Enter a whole number of videos to keep, from 1 to 2147483647.');
-        return;
-      }
-    }
-    setWorking('Counting videos…');
-    try {
-      const preview = await previewRetention(keepLatest);
-      if (keepLatest === null) {
-        const queued = preview.queue_count ?? 0;
-        if (
-          !(await confirm({
-            title: 'Keep Everything?',
-            description: `This queues ${countOf(queued, 'missing video', 'missing videos')} for download.`,
-            actionLabel: 'Queue and Save',
-            variant: 'default',
-            icon: ListPlus,
-          }))
-        )
-          return;
-      } else if (preview.delete_count > 0) {
-        // A modal only when files are deleted; entries whose files are already gone save directly,
-        // still bound to the preview's confirmation.
-        if (
-          !(await confirm({
-            title: 'Delete Videos Outside the Window?',
-            ...deletionRequest(preview),
-            variant: 'destructive',
-            icon: Trash2,
-          }))
-        )
-          return;
-      }
-      setWorking('Saving…');
-      const result = await saveRetention(keepLatest, preview.confirmation);
-      if (result) {
-        setDraft(String(keepLatest ?? DEFAULT_KEEP_LATEST));
-        setSaveMessage(savedMessage(result));
-      }
-    } catch (caught) {
-      setValidationError(errorMessage(caught, 'Could not count the videos.'));
-    } finally {
-      setWorking('');
-    }
-  };
-
   return (
     <div className="space-y-5">
-      {dialog}
       {/* The order of the global settings: what is kept, when it is checked, how it is
           downloaded, then maintenance. SettingsColumns takes props, and the handler test only
           walks children. */}
@@ -191,64 +324,22 @@ export function ChannelConfiguration({
         <div className="min-w-0 space-y-5">
           {/* A channel that cannot be subscribed is never checked, so nothing is kept or downloaded by rule. */}
           {subscribable && (
-            <SettingsGroup
-              title={keepTitle}
-              help={
-                source?.keep?.help ??
-                'Which regular videos of this channel stay in the archive. Shorts and live streams follow their own settings.'
-              }
-            >
-              <fieldset className="space-y-2 px-4 py-3" disabled={pending}>
-                <legend className="sr-only">{keepTitle}</legend>
-                <label className="flex items-center gap-2 text-sm">
-                  <input
-                    type="radio"
-                    name="channel-keep"
-                    value="everything"
-                    checked={mode === 'everything'}
-                    onChange={() => setMode('everything')}
-                  />
-                  Keep Everything
-                </label>
-                <div className="flex flex-wrap items-center gap-2 text-sm">
-                  <input
-                    id="channel-keep-latest"
-                    type="radio"
-                    name="channel-keep"
-                    value="latest"
-                    checked={mode === 'latest'}
-                    onChange={() => setMode('latest')}
-                  />
-                  <label htmlFor="channel-keep-latest">Keep the latest</label>
-                  <Input
-                    aria-label={`Number of ${source?.keep ? 'Episodes' : 'Regular Videos'} to Keep`}
-                    className="w-20 text-right tabular-nums"
-                    inputMode="numeric"
-                    value={draft}
-                    onChange={event => {
-                      setMode('latest');
-                      setDraft(event.target.value);
-                    }}
-                  />
-                  <span>{keepUnit}</span>
-                </div>
-              </fieldset>
-              <div className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <Button
-                  variant="default"
-                  disabled={pending || !changed}
-                  onClick={() => void save()}
-                >
-                  <Save aria-hidden="true" />
-                  Save
-                </Button>
-                {working && (
-                  <span role="status" className="text-sm text-muted-foreground">
-                    {working}
-                  </span>
-                )}
-              </div>
-            </SettingsGroup>
+            <KeepWindow
+              {...retention}
+              type="videos"
+              saved={values.rolling_window_size ?? null}
+              keep={source?.keep}
+            />
+          )}
+          {subscribable && (!source || source.uploadTypes.includes('shorts')) && (
+            <KeepWindow
+              {...retention}
+              type="shorts"
+              saved={values.rolling_window_shorts_size ?? null}
+              off={shortsSize === 0}
+              loading={shortsSize === undefined}
+              settingsError={shortsSize === undefined && Boolean(loadError)}
+            />
           )}
           {checks}
         </div>
@@ -266,6 +357,7 @@ export function ChannelConfiguration({
                 <ChannelUploadTypes
                   values={values}
                   types={source?.uploadTypes}
+                  settings={settings}
                   save={savedOverride}
                 />
                 {variants.length > 0 && (
@@ -316,16 +408,6 @@ export function ChannelConfiguration({
           {actions}
         </div>
       </div>
-      {saveMessage && (
-        <p role="status" className="px-1 text-sm text-muted-foreground">
-          {saveMessage}
-        </p>
-      )}
-      {validationError && (
-        <p role="alert" className="px-1 text-sm">
-          {validationError}
-        </p>
-      )}
       {error && (
         <p role="alert" className="px-1 text-sm">
           {error}

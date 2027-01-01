@@ -15,6 +15,7 @@ import {
 	youtube,
 } from "../../shared/sources/index.ts";
 import { copyOwner } from "../../shared/sources/youtube/library.ts";
+import type { WindowType } from "../subscriptions/presets.ts";
 import { lockedDownloadIds, releaseFinished, runScope } from "./runs.ts";
 import {
 	type DownloadAggs,
@@ -375,11 +376,12 @@ export async function dequeuePending(
 	tx: Executor,
 	channelId: string,
 	ids: readonly string[],
+	type: WindowType,
 	worker?: RuntimeQueue,
 ): Promise<number> {
 	if (!ids.length) return 0;
 	const removed = await tx.rows(sql`
-		DELETE FROM download WHERE channel_id = ${channelId} AND status = 'pending' AND video_type = 'videos'
+		DELETE FROM download WHERE channel_id = ${channelId} AND status = 'pending' AND video_type = ${type}
 			AND id IN (SELECT jsonb_array_elements_text(${JSON.stringify(ids)}::jsonb)) RETURNING id
 	`);
 	const deleted = sql`SELECT jsonb_array_elements_text(${JSON.stringify(removed.map((row) => row.id))}::jsonb)`;

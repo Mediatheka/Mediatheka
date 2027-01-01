@@ -24,7 +24,7 @@ export function subscribeAllConfirmation(summary: SubscribeAllSummary) {
   if (summary.with_window === 0) parts.push('Videos already in the library stay.');
   else
     parts.push(
-      `Of these, ${channels(summary.with_window)} still ${plural(summary.with_window, 'has', 'have')} Keep Latest set, so checks delete older regular videos there.`,
+      `Of these, ${channels(summary.with_window)} still ${plural(summary.with_window, 'has', 'have')} Keep Latest set, so checks can delete older regular videos or Shorts there, depending on which windows are active.`,
     );
   return {
     title: `Subscribe to ${countOf(summary.count, 'Channel', 'Channels')}?`,

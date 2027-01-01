@@ -490,6 +490,68 @@ describe("reconcileWindows", () => {
 		answers[URL] = { entries: ["new"] };
 	});
 
+	it.each(["videos", "shorts"] as const)(
+		"isolates pending downloads, failed lookups, and invalid sizes on %s",
+		async (type) => {
+			const shorts = "https://www.youtube.com/channel/c/shorts";
+			const other = type === "videos" ? "shorts" : "videos";
+			const url = type === "videos" ? URL : shorts;
+			const overrides = { rolling_window_size: 1, rolling_window_shorts_size: 1 };
+			await database.db.update(channel).set({ overrides });
+			answers[shorts] = { entries: ["s-new"] };
+			await addVideo("s-new", "c", { type: "shorts" });
+			await addVideo("s-old", "c", { type: "shorts" });
+			await addVideo("s-pin", "c", { type: "shorts" });
+			await addPlaylist("custom", { type: "custom", subscribed: false, entries: ["s-pin"] });
+			await addDownload("waiting", { type });
+			await reconcileWindows(deps(), CONFIG);
+			expect(requests).toEqual([URL, shorts].map((url) => ({ url, playlist_items: ":1:1" })));
+			expect(await videoIds()).toEqual(
+				type === "videos" ? ["new", "old", "s-new", "s-pin"] : ["new", "s-new", "s-old", "s-pin"],
+			);
+			expect(
+				await database.rows(
+					sql`SELECT video_type,metadata->>'ignore_reason' AS reason FROM download WHERE status='ignore'`,
+				),
+			).toEqual([{ video_type: other, reason: "rolling_window" }]);
+			await database.rows(sql`DELETE FROM download WHERE id='waiting'`);
+			for (const [i, answer] of [{ error: "unavailable" }, { entries: [] }, { entries: [""] }, null].entries()) {
+				await addVideo(`stale${i}`, "c", { type: other });
+				if (answer) answers[url] = answer;
+				else
+					await database.db.update(channel).set({
+						overrides: {
+							...overrides,
+							[type === "videos" ? "rolling_window_size" : "rolling_window_shorts_size"]: "bad",
+						},
+					});
+				await reconcileWindows(deps(), CONFIG);
+				expect(await videoIds()).not.toContain(`stale${i}`);
+				expect(await videoIds()).toContain(type === "videos" ? "old" : "s-old");
+				expect(await videoIds()).toContain("s-pin");
+			}
+		},
+	);
+
+	it("rechecks the global Shorts switch after its lookup", async () => {
+		await database.db.update(channel).set({ overrides: { rolling_window_shorts_size: 1 } });
+		await addVideo("s-old", "c", { type: "shorts" });
+		answers["https://www.youtube.com/channel/c/shorts"] = { entries: ["s-new"] };
+		await reconcileWindows(
+			deps(),
+			CONFIG,
+			context(async (count) => {
+				if (count === 2)
+					await database.rows(
+						sql`INSERT INTO app_settings(id,sections) VALUES (1,'{"subscriptions":{"shorts_channel_size":0}}') ON CONFLICT(id) DO UPDATE SET sections=excluded.sections`,
+					);
+				return false;
+			}),
+		);
+		expect(await videoIds()).toContain("s-old");
+		await database.rows(sql`DELETE FROM app_settings WHERE id=1`);
+	});
+
 	it("reconciles a subscribed channel with a window", async () => {
 		await reconcileWindows(deps(), CONFIG);
 		expect(await videoIds()).toEqual(["new"]);

@@ -419,6 +419,17 @@ describe("channel answers", () => {
 		await rm(h.mediaDir, { recursive: true, force: true });
 	});
 
+	it("shows the other window even when a stored size is malformed", async () => {
+		await h.database.db
+			.update(channel)
+			.set({ overrides: { rolling_window_size: "bad", rolling_window_shorts_size: 8 } })
+			.where(eq(channel.id, CH_A));
+		expect((await json(await h.as("boss", `/api/channel/${CH_A}/`))).channel_overwrites).toMatchObject({
+			rolling_window_size: null,
+			rolling_window_shorts_size: 8,
+		});
+	});
+
 	it("shows a channel in Django's wire shape", async () => {
 		await h.database.db
 			.update(channel)
@@ -453,6 +464,7 @@ describe("channel answers", () => {
 				channel_overwrites: {
 					auto_ignore_filter: null,
 					rolling_window_size: 5,
+					rolling_window_shorts_size: null,
 					download_format: null,
 					index_playlists: false,
 					integrate_sponsorblock: null,

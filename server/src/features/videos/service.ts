@@ -406,6 +406,7 @@ export async function deleteVideo(
 	mediaDir: string,
 	videoId: string,
 	remove: (path: string) => Promise<void> = removeFile,
+	expected?: { channelId: string; videoType: string },
 ): Promise<boolean> {
 	const record = await findVideoRecord(database.db, videoId);
 	if (!record) return false;
@@ -413,7 +414,7 @@ export async function deleteVideo(
 	const related = await companions(mediaDir, record.row.mediaUrl);
 	await remove(mediaFile(mediaDir, record.row.mediaUrl));
 	for (const file of related) await remove(mediaFile(mediaDir, file));
-	await database.transaction(async ({ db }: Executor) => {
+	const deleted = await database.transaction(async ({ db }: Executor) => {
 		for (const playlistId of record.playlists) {
 			const [list] = await db.select().from(playlist).where(eq(playlist.id, playlistId));
 			if (!list) throw new Error(`playlist ${playlistId} not found`);
@@ -449,8 +450,21 @@ export async function deleteVideo(
 			}
 		}
 		// Watches and subtitle fragments cascade.
-		await db.delete(video).where(eq(video.id, videoId));
+		const id = eq(video.id, videoId);
+		if (!expected) {
+			await db.delete(video).where(id);
+			return true;
+		}
+		// Channel deletion takes videos before the channel. Never wait here while holding the channel.
+		const candidate = db
+			.select({ id: video.id })
+			.from(video)
+			.where(and(id, eq(video.channelId, expected.channelId), eq(video.videoType, expected.videoType)))
+			.for("update", { skipLocked: true });
+		const removed = await db.delete(video).where(inArray(video.id, candidate)).returning({ id: video.id });
+		return removed.length === 1;
 	});
+	if (!deleted) return false;
 	if (remove === removeFile) await removeEmptyFilm(mediaDir, record.row.mediaUrl);
 	if (readable(record.row.mediaUrl)) return true;
 	const subtitles = data.subtitles;

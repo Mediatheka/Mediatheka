@@ -181,13 +181,21 @@ test('an ARD show page has no YouTube tabs or settings, a broadcaster no subscri
     const youtubeSettings = settings(youtube);
     for (const label of ['Shorts', 'Live Streams', 'SponsorBlock', 'Playlist Indexing'])
       assert.match(youtubeSettings, new RegExp(`>${label}<`), label);
-    assert.match(youtubeSettings, /Download Settings for This Channel/);
+    assert.match(
+      youtubeSettings,
+      /Keep Videos[\s\S]*Keep Shorts[\s\S]*Download Settings for This Channel/,
+    );
+    assert.doesNotMatch(
+      settings(channelProfile({ source: 'youtube', kind: 'series' })),
+      /Keep Shorts/,
+    );
     assert.doesNotMatch(youtubeSettings, /Audio Description/);
     const showSettings = settings(show);
     for (const label of ['Shorts', 'Live Streams', 'SponsorBlock', 'Playlist Indexing'])
       assert.doesNotMatch(showSettings, new RegExp(`>${label}<`), label);
     assert.match(showSettings, /Download Settings for This Show/);
     assert.match(showSettings, /Keep Episodes/);
+    assert.doesNotMatch(showSettings, /Keep Shorts/);
     // The variant switches sit with the download settings; only the standard episodes are taken by default.
     const switches = [
       ...showSettings.matchAll(/<label[^>]*>([^<]+)<button[^>]*aria-checked="(true|false)"/g),
@@ -484,6 +492,7 @@ function variantSwitches(sources) {
             effect();
           },
         };
+      if (name === '../lib/useApplicationSettings') return { useApplicationSettings: () => ({}) };
       if (name === '../lib/sources') return sources;
       if (name === '../videoMetadata') return { errorMessage: (_, fallback) => fallback };
       if (name === './useConfirm') return { useConfirm: () => ({ confirm: async () => true }) };

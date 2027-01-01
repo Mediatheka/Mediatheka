@@ -290,6 +290,59 @@ describe("Keep Latest before a download", () => {
 		},
 	);
 
+	it.each(["videos", "shorts", "neither", "off"])(
+		"keeps equal-sized tab caches separate when %s is outside",
+		async (outside) => {
+			const shorts = tab.replace("/videos", "/shorts");
+			await database.rows(sql`UPDATE download SET video_type='shorts' WHERE id=${old}`);
+			await setWindow(database, CH, 1, "shorts");
+			if (outside === "off")
+				await database.rows(sql`UPDATE channel SET overrides=overrides||'{"subscriptions_shorts_channel_size":0}'`);
+			const listing = recordedYtDlp({
+				[shorts]: { entries: [{ id: outside === "shorts" || outside === "off" ? "latest" : old }] },
+				[tab]: { entries: [{ id: outside === "videos" ? "latest" : VIDEO }] },
+			});
+			const attempts: string[] = [];
+			const h = harness({
+				download: (id) => {
+					attempts.push(id);
+					return { ok: false, failure: failure("ERROR: stop here") };
+				},
+			});
+			await createDownloader({ ...h.deps, ytdlp: { ...h.ytdlp, listEntries: listing.listEntries } }, task()).runQueue();
+			expect(listing.calls).toEqual(outside === "off" ? [tab] : [shorts, tab]);
+			const kept = outside === "videos" ? [old] : outside === "shorts" ? [VIDEO] : [old, VIDEO];
+			expect(attempts).toEqual(kept);
+			expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual(kept);
+			expect(await database.rows(sql`SELECT video_id FROM task_run_video ORDER BY video_id`)).toEqual(
+				[...kept].sort().map((video_id) => ({ video_id })),
+			);
+		},
+	);
+
+	it.each(["shorts", "videos"])("a failed %s lookup does not prevent the other type's removal", async (broken) => {
+		await database.rows(sql`UPDATE download SET video_type='shorts' WHERE id=${old}`);
+		await setWindow(database, CH, 1, "shorts");
+		const attempts: string[] = [];
+		const h = harness({
+			download: (id) => {
+				attempts.push(id);
+				return { ok: false, failure: failure("ERROR: stop here") };
+			},
+		});
+		const listing = recordedYtDlp(
+			Object.fromEntries(
+				["videos", "shorts"].map((type) => [
+					tab.replace("/videos", `/${type}`),
+					type === broken ? { error: "unavailable" } : { entries: [{ id: "latest" }] },
+				]),
+			),
+		);
+		await createDownloader({ ...h.deps, ytdlp: { ...h.ytdlp, listEntries: listing.listEntries } }, task()).runQueue();
+		expect(attempts).toEqual([broken === "shorts" ? old : VIDEO]);
+		expect(await runtimeQueue(database, PENDING_QUEUE).getAll()).toEqual(attempts);
+	});
+
 	it("drops an older manual item and uses one bounded listing for both downloads", async () => {
 		const downloads: string[] = [];
 		const h = harness({
@@ -412,7 +465,13 @@ describe("Keep Latest before a download", () => {
 		expect(downloads).toEqual([old, VIDEO]);
 	});
 
-	it.each(["pin", "custom pin", "resize"])("respects a %s during the network lookup", async (change) => {
+	it.each(["pin", "custom pin", "Shorts pin", "resize"])("respects a %s during the network lookup", async (change) => {
+		const shorts = tab.replace("/videos", "/shorts");
+		const listing = recordedYtDlp({ [shorts]: { entries: [{ id: "latest" }] } });
+		if (change === "Shorts pin") {
+			await database.rows(sql`UPDATE download SET video_type='shorts' WHERE id=${old}`);
+			await setWindow(database, CH, 1, "shorts");
+		}
 		const downloads: string[] = [];
 		const h = harness({
 			download: (id) => {
@@ -426,7 +485,7 @@ describe("Keep Latest before a download", () => {
 				...h.ytdlp,
 				listEntries: async (url) => {
 					if (change === "resize") await setWindow(database, CH, 2);
-					else
+					else if (change !== "Shorts pin" || url === shorts)
 						await database.transaction(async ({ db }) =>
 							savePlaylist(db, {
 								id: "PLpin",
@@ -435,20 +494,25 @@ describe("Keep Latest before a download", () => {
 								channelId: CH,
 								channelName: "Example",
 								active: true,
-								subscribed: change === "pin",
+								subscribed: change !== "custom pin",
 								sortOrder: "top",
-								type: change === "pin" ? "regular" : "custom",
+								type: change === "custom pin" ? "custom" : "regular",
 								lastRefresh: 0,
 								entries: [{ youtube_id: old, title: "t", uploader: null, idx: 0, downloaded: false }],
 								extra: {},
 							}),
 						);
+					if (url === shorts) return listing.listEntries(url);
 					return h.ytdlp.listEntries(url);
 				},
 			},
 		};
 		await createDownloader(deps, task()).runQueue();
 		expect(downloads).toEqual([old, VIDEO]);
+		if (change === "Shorts pin") {
+			expect(listing.calls).toEqual([shorts]);
+			expect(await pendingRow(old)).toMatchObject({ status: "pending" });
+		}
 		expect(h.ytdlp.calls.filter((url) => url === tab)).toHaveLength(change === "resize" ? 2 : 1);
 	});
 });

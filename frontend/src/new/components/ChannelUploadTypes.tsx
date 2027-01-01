@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { useApplicationSettings } from '../lib/useApplicationSettings';
+import type { AppSettingsConfigType } from '../../api/loader/loadAppsettingsConfig';
 import { useRowSave } from '../lib/settingsRow';
 import { whole } from '../lib/settingsValues';
 import { NativeSelect } from '../ui/native-select';
@@ -95,14 +95,15 @@ function UploadType({
 export function ChannelUploadTypes({
   values,
   types,
+  settings,
   save,
 }: {
   values: Partial<Record<Key, number | null>>;
   /** The upload types the channel's source has; all of them without it. */
   types?: readonly UploadKind[];
+  settings?: AppSettingsConfigType;
   save: (field: Key, value: number | null) => Promise<unknown>;
 }) {
-  const { settings } = useApplicationSettings();
   return (
     <>
       {TYPES.filter(([, , , kind]) => !types || types.includes(kind)).map(

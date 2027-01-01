@@ -1,6 +1,7 @@
 type ChannelOverwritesType = {
   auto_ignore_filter?: string | null;
   rolling_window_size?: number | null;
+  rolling_window_shorts_size?: number | null;
   download_format: string | null;
   index_playlists: boolean | null;
   integrate_sponsorblock: boolean | null;

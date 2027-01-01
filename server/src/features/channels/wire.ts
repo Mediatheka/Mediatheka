@@ -9,6 +9,7 @@ import {
 	variantsOf,
 	youtube,
 } from "../../shared/sources/index.ts";
+import { validWindowSize } from "../subscriptions/window-policy.ts";
 import type { ChannelOverwrites, ChannelWire } from "./schema.ts";
 
 // A channel row as Django's API shows it: common/src/domain.py channel_data, then
@@ -101,7 +102,11 @@ function overwrites(value: unknown, channelId: string): ChannelOverwrites | null
 	};
 	return {
 		auto_ignore_filter: field("auto_ignore_filter", pyStr),
-		rolling_window_size: field("rolling_window_size", pyInt),
+		// A corrupt size must not make the other window inaccessible.
+		rolling_window_size: validWindowSize(value.rolling_window_size) ? value.rolling_window_size : null,
+		rolling_window_shorts_size: validWindowSize(value.rolling_window_shorts_size)
+			? value.rolling_window_shorts_size
+			: null,
 		download_format: field("download_format", pyStr),
 		index_playlists: field("index_playlists", pyBool),
 		integrate_sponsorblock: field("integrate_sponsorblock", pyBool),

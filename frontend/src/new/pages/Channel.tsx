@@ -522,20 +522,24 @@ export default function Channel({
             pending={pending}
             error={error}
             overwrite={overwrite}
-            previewRetention={async keepLatest => {
-              const r = await previewChannelRetention(channelId, keepLatest);
+            previewRetention={async (keepLatest, type) => {
+              const r = await previewChannelRetention(channelId, keepLatest, type);
               assertResponse(r);
               if (!r.data) throw new Error('Retention preview response missing');
               return r.data;
             }}
-            saveRetention={async (keepLatest, confirmation) => {
-              let saved: Awaited<ReturnType<typeof saveChannelRetention>>['data'];
-              const ok = await mutate(async () => {
-                const r = await saveChannelRetention(channelId, keepLatest, confirmation);
-                saved = r.data;
-                return r;
-              });
-              return ok ? (saved ?? null) : null;
+            saveRetention={async (keepLatest, confirmation, type) => {
+              setPending(true);
+              try {
+                const r = await saveChannelRetention(channelId, keepLatest, confirmation, type);
+                assertResponse(r);
+                if (!r.data) throw new Error('Retention save response missing');
+                setError('');
+                refresh();
+                return r.data;
+              } finally {
+                setPending(false);
+              }
             }}
             checks={
               profile.subscribable && (

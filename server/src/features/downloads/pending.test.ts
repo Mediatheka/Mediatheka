@@ -173,6 +173,64 @@ describe("a window saved during a full channel read", () => {
 		]);
 	});
 
+	it.each([true, false])("tracks each tab independently on all-tabs reads (flat %s)", async (flat) => {
+		const channel = `https://www.youtube.com/channel/${owner}`;
+		const recorded = answers();
+		for (const [tab, ids] of [
+			["shorts", ["shortsvid01", "shortsvid02", "shortsvid03"]],
+			["streams", ["streamvid01"]],
+		] as const) {
+			recorded[`${channel}/${tab}`] = { entries: ids.map((id) => ({ id, title: id })) };
+			for (const id of ids)
+				recorded[`https://www.youtube.com/watch?v=${id}`] = {
+					id,
+					title: id,
+					channel: "Example",
+					channel_id: owner,
+					live_status: tab === "streams" ? "was_live" : "not_live",
+				};
+		}
+		const d = await start(recordedYtDlp(recorded));
+		await setWindow(database, owner, 1);
+		await setWindow(database, owner, 2, "shorts");
+		expect(await createPendingList(d, { flat }).parseUrlList([{ ...entry, vid_type: "unknown" }])).toBe(4);
+		expect(await database.rows(sql`SELECT id,video_type FROM download ORDER BY id`)).toEqual([
+			{ id: newest, video_type: "videos" },
+			{ id: "shortsvid01", video_type: "shorts" },
+			{ id: "shortsvid02", video_type: "shorts" },
+			{ id: "streamvid01", video_type: "streams" },
+		]);
+		expect(d.ytdlp.calls.filter((url) => url.includes("watch?v="))).toHaveLength(flat ? 0 : 4);
+	});
+
+	it.each(["videos", "shorts"] as const)(
+		"rechecks a new %s limit at queue time without losing the other tab",
+		async (type) => {
+			const channel = `https://www.youtube.com/channel/${owner}`;
+			const d = await start(
+				recordedYtDlp({
+					...answers(),
+					[`${channel}/shorts`]: { entries: ["shortsvid01", "shortsvid02"].map((id) => ({ id, title: id })) },
+				}),
+			);
+			const task = {
+				name: "extract_download" as const,
+				taskId: "read",
+				retryCount: 0,
+				checkpoint: async () => false,
+				progress: async (lines: readonly string[]) => {
+					if (lines[0] === bulkAddLines(4)[0]) await setWindow(database, owner, 1, type);
+				},
+			};
+			expect(await createPendingList(d, { flat: true }, task).parseUrlList([{ ...entry, vid_type: "unknown" }])).toBe(
+				3,
+			);
+			expect((await snapshot()).queue).toEqual(
+				type === "videos" ? [newest, "shortsvid01", "shortsvid02"] : [newest, older, "shortsvid01"],
+			);
+		},
+	);
+
 	it("warns once and reads the full channel when the stored window is invalid", async () => {
 		const d = await start();
 		await database.rows(sql`UPDATE channel SET overrides = '{"rolling_window_size":"1"}' WHERE id = ${owner}`);

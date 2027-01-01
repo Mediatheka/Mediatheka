@@ -110,6 +110,7 @@
 					"channel_overwrites": {
 						"auto_ignore_filter": null,
 						"rolling_window_size": null,
+						"rolling_window_shorts_size": null,
 						"download_format": null,
 						"index_playlists": null,
 						"integrate_sponsorblock": null,
@@ -268,6 +269,7 @@
 					"channel_overwrites": {
 						"auto_ignore_filter": null,
 						"rolling_window_size": null,
+						"rolling_window_shorts_size": null,
 						"download_format": null,
 						"index_playlists": null,
 						"integrate_sponsorblock": null,
@@ -425,6 +427,7 @@
 						"channel_overwrites": {
 							"auto_ignore_filter": null,
 							"rolling_window_size": null,
+							"rolling_window_shorts_size": null,
 							"download_format": null,
 							"index_playlists": null,
 							"integrate_sponsorblock": null,
@@ -455,6 +458,7 @@
 						"channel_overwrites": {
 							"auto_ignore_filter": null,
 							"rolling_window_size": 5,
+							"rolling_window_shorts_size": null,
 							"download_format": null,
 							"index_playlists": null,
 							"integrate_sponsorblock": null,
@@ -2482,6 +2486,7 @@
 							"channel_overwrites": {
 								"auto_ignore_filter": null,
 								"rolling_window_size": null,
+								"rolling_window_shorts_size": null,
 								"download_format": null,
 								"index_playlists": null,
 								"integrate_sponsorblock": null,
@@ -2561,6 +2566,7 @@
 							"channel_overwrites": {
 								"auto_ignore_filter": null,
 								"rolling_window_size": null,
+								"rolling_window_shorts_size": null,
 								"download_format": null,
 								"index_playlists": null,
 								"integrate_sponsorblock": null,

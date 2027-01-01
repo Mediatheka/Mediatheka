@@ -31,6 +31,7 @@ export async function deleteAndIgnore(
 		| typeof IGNORE_TITLE_FILTER
 		| typeof IGNORE_GLOBAL_TITLE_FILTER = IGNORE_ROLLING_WINDOW,
 	remove?: (path: string) => Promise<void>,
+	expected?: { channelId: string; videoType: string },
 ): Promise<void> {
 	for (const videoId of videoIds) {
 		const record = await findVideoRecord(database.db, videoId);
@@ -65,6 +66,6 @@ export async function deleteAndIgnore(
 			});
 		}
 		console.log(`${videoId}: delete video`);
-		if (!(await deleteVideo(database, mediaDir, videoId, remove))) throw new VideoNotIndexedError(videoId);
+		if (!(await deleteVideo(database, mediaDir, videoId, remove, expected))) throw new VideoNotIndexedError(videoId);
 	}
 }

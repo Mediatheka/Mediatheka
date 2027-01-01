@@ -157,6 +157,7 @@ const safeFields = new Set([
   'rotate',
   'auto_ignore_filter',
   'rolling_window_size',
+  'rolling_window_shorts_size',
   'keep_latest',
   'confirmation',
   'download_format',
@@ -1496,7 +1497,7 @@ export function createPreviewServer({
             }
             return send(200, { deleted: eligible.length, ...(skipped.length ? { skipped } : {}) });
           }
-          // Keep videos: regular fixture videos beyond the newest N count as deletions, as the
+          // Retention: fixture uploads of the selected type beyond the newest N count as deletions, as the
           // server's rolling-window rule does without playlists; the save checks the confirmed IDs.
           case 'channel-retention': {
             if (!data.channel || match[1] !== data.channel.channel_id)
@@ -1505,37 +1506,41 @@ export function createPreviewServer({
             const keep = raw === null ? null : Number(raw);
             if (keep !== null && !(Number.isSafeInteger(keep) && keep >= 1))
               return send(400, { error: 'keep_latest must be a whole number from 1' });
-            const regular = data.videos
-              .filter(video => video.vid_type === 'videos')
+            const type = (write ? body.type : url.searchParams.get('type')) ?? 'videos';
+            if (!['videos', 'shorts'].includes(type)) return send(400, { error: 'Invalid type' });
+            const key = type === 'shorts' ? 'rolling_window_shorts_size' : 'rolling_window_size';
+            const uploads = data.videos
+              .filter(video => video.vid_type === type)
               .sort((a, b) => String(b.published).localeCompare(String(a.published)));
             const stale =
-              keep === null || !data.channel.channel_subscribed ? [] : regular.slice(keep);
+              keep === null || !data.channel.channel_subscribed ? [] : uploads.slice(keep);
             const confirmation =
               keep === null
                 ? null
-                : JSON.stringify([keep, stale.map(video => video.youtube_id).sort()]);
+                : JSON.stringify([type, keep, stale.map(video => video.youtube_id).sort()]);
             if (!write)
               return send(200, {
                 keep_latest: keep,
                 delete_count: stale.length,
                 missing_count: 0,
                 confirmation,
-                queue_count: keep === null ? 3 : null,
+                queue_count: keep === null ? (type === 'shorts' ? 0 : 3) : null,
+                queued_count: 0,
               });
             if (keep !== null && body.confirmation !== confirmation)
               return send(409, {
-                error:
-                  'The videos outside the window changed since they were counted. Nothing was saved or deleted; save again to see the new count.',
+                error: `The ${type === 'shorts' ? 'Shorts' : 'videos'} outside the window changed since they were counted. Nothing was saved or deleted. Save again to see the new count.`,
               });
             const overrides = { ...(data.channel.channel_overwrites ?? {}) };
-            if (keep === null) delete overrides.rolling_window_size;
-            else overrides.rolling_window_size = keep;
+            if (keep === null) delete overrides[key];
+            else overrides[key] = keep;
             data.channel.channel_overwrites = overrides;
             data.videos = data.videos.filter(video => !stale.includes(video));
             return send(200, {
               keep_latest: keep,
               deleted: stale.length,
               removed: stale.length,
+              dequeued: 0,
               failed: 0,
             });
           }

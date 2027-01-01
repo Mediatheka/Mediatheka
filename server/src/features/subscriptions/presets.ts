@@ -10,6 +10,9 @@ import { playlistId } from "../../shared/sources/youtube/library.ts";
 // rolling_window_size; the shown preset is derived from the stored overrides, so no preset state exists. custom
 // changes nothing.
 
+export const WINDOW_KEYS = { videos: "rolling_window_size", shorts: "rolling_window_shorts_size" } as const;
+export type WindowType = keyof typeof WINDOW_KEYS;
+
 export const ARCHIVE_ALL = "archive_all";
 export const KEEP_LATEST = "keep_latest";
 export const CUSTOM = "custom";
@@ -57,12 +60,16 @@ export function defaultPreset(config: Config): { preset: unknown; size: unknown 
 }
 
 /**
- * derive_preset: any override besides the window is custom, else a window is keep_latest, else archive_all. Which
- * variants a subscription takes is no retention choice, so that override leaves the preset as it is.
+ * The preset describes regular videos. The independent Shorts window and the variants a subscription
+ * takes leave it unchanged.
  */
 export function derivePreset(overrides: Record<string, unknown>): { preset: string; window: unknown } {
 	const window = overrides.rolling_window_size ?? null;
-	if (Object.keys(overrides).some((key) => key !== "rolling_window_size" && key !== VARIANTS_OVERRIDE)) {
+	if (
+		Object.keys(overrides).some(
+			(key) => key !== WINDOW_KEYS.videos && key !== WINDOW_KEYS.shorts && key !== VARIANTS_OVERRIDE,
+		)
+	) {
 		return { preset: CUSTOM, window };
 	}
 	if (window !== null) return { preset: KEEP_LATEST, window };
@@ -70,11 +77,17 @@ export function derivePreset(overrides: Record<string, unknown>): { preset: stri
 }
 
 /** set_window: sets or clears the rolling window of an indexed channel; nothing for one that is not indexed. */
-export async function setWindow(executor: Executor, channelId: string, size: unknown): Promise<void> {
+export async function setWindow(
+	executor: Executor,
+	channelId: string,
+	size: unknown,
+	type: WindowType = "videos",
+): Promise<void> {
+	const key = WINDOW_KEYS[type];
 	const overrides =
 		size === null || size === undefined
-			? sql`${channel.overrides} - 'rolling_window_size'`
-			: sql`${channel.overrides} || jsonb_build_object('rolling_window_size', ${JSON.stringify(size)}::jsonb)`;
+			? sql`${channel.overrides} - ${key}::text`
+			: sql`${channel.overrides} || jsonb_build_object(${key}::text, ${JSON.stringify(size)}::jsonb)`;
 	await executor.db.update(channel).set({ overrides }).where(eq(channel.id, channelId));
 }
 
@@ -127,10 +140,10 @@ export async function applyPreset(
 	}
 }
 
-// A saved sound choice says nothing about whether the show has a retention policy.
+// Sound and Shorts settings are independent of the regular subscription preset.
 export function configured(overrides: unknown): boolean {
 	return isRecord(overrides)
-		? Object.keys(overrides).some((key) => key !== "download_audio_description")
+		? Object.keys(overrides).some((key) => key !== "download_audio_description" && key !== WINDOW_KEYS.shorts)
 		: truthy(overrides);
 }
 

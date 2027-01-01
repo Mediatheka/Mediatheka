@@ -302,6 +302,7 @@ function configurationTree(sources, props) {
           useRef: initial => ({ current: initial }),
           useEffect: () => {},
         };
+      if (name === '../lib/useApplicationSettings') return { useApplicationSettings: () => ({}) };
       if (name === '../lib/sources') return sources;
       if (name === './useConfirm') return { useConfirm: () => ({ confirm: async () => true }) };
       if (name === 'lucide-react') return new Proxy({}, { get: (_, icon) => icon });
@@ -332,6 +333,7 @@ test('a ZDF show has an Audio Description switch, off by default, for its future
     });
     const page = channel => routed(createElement(ChannelConfiguration, props(channel)));
     const show = page(zdfShow());
+    assert.doesNotMatch(show, /Keep Shorts/);
     assert.match(
       show,
       /<label[^>]*for="channel-audio-description"[^>]*>Audio Description<\/label>/,

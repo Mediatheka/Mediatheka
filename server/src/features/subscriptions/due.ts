@@ -10,9 +10,10 @@ import { lockedDownloadIds } from "../downloads/runs.ts";
 import { nextCheck } from "./channel-state.ts";
 import { type CheckRecord, isoSeconds, type Prediction, type Publications, schedule } from "./check-plan.ts";
 import { EFFECTIVE_POLICY } from "./check-policy.ts";
-import { type Config, type Enqueue, subscriptionsOf } from "./presets.ts";
+import { type Config, type Enqueue, subscriptionsOf, type WindowType } from "./presets.ts";
 import { catalogPass, channelUrls, nextPass, type ScanDeps, storedPass } from "./scan.ts";
 import { settingsOf } from "./subscribe.ts";
+import { youtubeChannel } from "./window-policy.ts";
 
 // django:download/src/subscriptions.py due_channels, ChannelSubscription.find_due, _record_check and
 // _observe_auto_check: the scheduled channel pass. The dispatcher (shared/jobs/schedules.ts) files update_subscribed
@@ -30,6 +31,7 @@ export type ChannelObservation = {
 	added: number;
 	entries: Map<string, Record<string, unknown>[]>;
 	failure: { stage: string; reason: string } | null;
+	failedTabs?: ReadonlySet<string>;
 	discovered: Set<string>;
 	/** Where a catalog channel's bounded check ended (ListingCheck.cursor); absent when none ran. */
 	cursor?: ListingCursor | null;
@@ -51,6 +53,7 @@ export type ReconcileWindow = (
 	config: Config,
 	task?: JobContext,
 	variants?: readonly string[] | null,
+	type?: WindowType,
 ) => Promise<void>;
 
 export type DueDeps = ScanDeps &
@@ -281,8 +284,8 @@ async function recordCheck(
 
 /**
  * ChannelSubscription.find_due: checks every due channel once, each against its plan as read just before its check,
- * and returns how many videos it queued. A failed check plans a retry; follow-up work (rolling window, podcasts)
- * runs only after a successful listing.
+ * and returns how many videos it queued. A failed check plans a retry. Each window can still
+ * use a successful listing of its own tab.
  */
 export async function findDue(deps: DueDeps, task?: JobContext): Promise<number> {
 	const now = deps.clock ?? (() => new Date());
@@ -332,10 +335,10 @@ export async function findDue(deps: DueDeps, task?: JobContext): Promise<number>
 				WHERE ${currentPlan(channel)}
 			`);
 		}
-		// A failed check changes no queue rows and starts nothing.
-		if (observed.failure) continue;
-		urgent += await hurry(deps, expiries, planned, Math.trunc(now().getTime() / 1000));
-		await afterCheck(deps, config, channel.id, urls, observed, task);
+		// Keep the retry for a failed check, but reuse complete listings from the other YouTube tabs.
+		if (observed.failure && (!youtubeChannel(channel.id) || !observed.failedTabs?.size)) continue;
+		if (!observed.failure) urgent += await hurry(deps, expiries, planned, Math.trunc(now().getTime() / 1000));
+		await afterCheck(deps, config, channel, urls, observed, task);
 	}
 	// A run the job starts anyway for what this pass queued takes the hurried episodes too; episodes hurried by an
 	// earlier check are in the run that check started.
@@ -372,16 +375,26 @@ async function hurry(deps: DueDeps, expiries: readonly Expiry[], planned: number
 async function afterCheck(
 	deps: DueDeps,
 	config: Config,
-	channelId: string,
+	channel: DueChannel,
 	urls: ScanUrl[],
 	observed: ChannelObservation,
 	task?: JobContext,
 ): Promise<void> {
-	const entries = observed.entries.get("videos");
-	if (entries !== undefined) {
-		const videos = urls.find((url) => url.vid_type === "videos");
-		await deps.reconcileWindow?.(channelId, entries, videos?.limit, config, task, videos?.variants);
+	const channelId = channel.id;
+	for (const type of ["videos", "shorts"] as const) {
+		const entries = observed.entries.get(type);
+		if (!entries || observed.failedTabs?.has(type)) continue;
+		if (type === "shorts" && (!isRecord(channel.overrides) || channel.overrides.rolling_window_shorts_size == null))
+			continue;
+		const url = urls.find((url) => url.vid_type === type);
+		try {
+			await deps.reconcileWindow?.(channelId, entries, url?.limit, config, task, url?.variants, type);
+		} catch (error) {
+			if (!(error instanceof RangeError)) throw error;
+			console.warn(`${channelId}: rolling cleanup refused: ${error.message}`);
+		}
 	}
+	if (observed.failure) return;
 	// refresh_podcasts checks podcast_detection itself, as in Django.
 	await deps.refreshPodcasts?.(channelId, config, task);
 }

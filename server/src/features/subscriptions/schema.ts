@@ -204,6 +204,7 @@ export function sourceOverrideErrors(
 const OVERWRITE_FIELDS: Record<string, Declared> = {
 	auto_ignore_filter: { field: boundedCharField({ allowNull: true, allowBlank: true, trim: false }) },
 	rolling_window_size: { field: { ...rollingWindowSizeField(), allowNull: true } },
+	rolling_window_shorts_size: { field: { ...rollingWindowSizeField(), allowNull: true } },
 	download_format: { field: charField({ allowNull: true }) },
 	index_playlists: { field: booleanField({ allowNull: true }) },
 	integrate_sponsorblock: { field: booleanField({ allowNull: true }) },

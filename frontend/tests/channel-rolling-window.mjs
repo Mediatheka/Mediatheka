@@ -46,17 +46,23 @@ runInNewContext(
   { exports: metadata },
 );
 
-// Run actual parent mutation handler: failures must reach the page alert, not only return false.
+// Exercise the real page callbacks and HTTP request builders. Only the HTTP response is supplied.
 const channelAst = ts.createSourceFile('Channel.tsx', source, ts.ScriptTarget.Latest, true);
-const channel = channelAst.statements.find(
-  node => ts.isFunctionDeclaration(node) && node.name?.text === 'Channel',
-);
-const mutate = channel.body.statements.find(
-  node =>
-    ts.isVariableStatement(node) && node.declarationList.declarations[0].name.text === 'mutate',
-);
-const parentHandler = ts.transpileModule(
-  mutate.getText(channelAst) + '\nexports.mutate = mutate;',
+const handlers = [];
+function visit(node) {
+  if (ts.isJsxAttribute(node) && ['previewRetention', 'saveRetention'].includes(node.name.text)) {
+    handlers.push(
+      `exports.${node.name.text} = ${node.initializer.expression.getText(channelAst)};`,
+    );
+  }
+  ts.forEachChild(node, visit);
+}
+visit(channelAst);
+const parentHandler = ts.transpileModule(handlers.join('\n'), {
+  compilerOptions: { module: ts.ModuleKind.CommonJS },
+}).outputText;
+const apiSource = ts.transpileModule(
+  readFileSync(new URL('../src/api/actions/channelRetention.ts', import.meta.url), 'utf8'),
   {
     compilerOptions: { module: ts.ModuleKind.CommonJS },
   },
@@ -64,7 +70,10 @@ const parentHandler = ts.transpileModule(
 
 const settle = () => new Promise(resolve => setImmediate(resolve));
 
-function mount(saved) {
+function mount(saved, overrides = {}, globalShorts = 50) {
+  let selected = 'videos';
+  const values = { rolling_window_size: saved ?? null, ...overrides };
+  const types = [];
   const state = [];
   const previews = [];
   const saves = [];
@@ -73,21 +82,51 @@ function mount(saved) {
   let preview = { delete_count: 0, missing_count: 0, confirmation: 'c', queue_count: null };
   let response = { status: 200, data: { deleted: 0, removed: 0 } };
   let answer = true;
-  let error = '';
+  const api = {};
+  runInNewContext(apiSource, {
+    exports: api,
+    require: () => ({
+      __esModule: true,
+      default: async (url, options) => {
+        const query = new URL(url, 'https://example.com').searchParams;
+        if (options?.method === 'POST') {
+          const { type, keep_latest, confirmation = null } = options.body;
+          types.push(type);
+          saves.push([keep_latest, confirmation]);
+          const result = await response;
+          if (result instanceof Error) throw result;
+          if (result.status === 200)
+            values[type === 'shorts' ? 'rolling_window_shorts_size' : 'rolling_window_size'] =
+              keep_latest;
+          return result;
+        }
+        types.push(query.get('type'));
+        const keep = query.get('keep_latest');
+        previews.push(keep === '' ? null : Number(keep));
+        const data = await preview;
+        if (data instanceof Error) throw data;
+        return { status: 200, data };
+      },
+    }),
+  });
   const parent = {};
+  let pending = false;
+  let error = '';
   runInNewContext(parentHandler, {
     exports: parent,
-    pending: false,
-    setPending() {},
-    setError: value => {
+    ...api,
+    channelId: 'example',
+    setPending(value) {
+      pending = value;
+    },
+    setError(value) {
       error = value;
     },
     refresh() {},
     assertResponse: metadata.assertResponse,
-    errorMessage: metadata.errorMessage,
   });
   const exports = {};
-  const jsx = (type, props) => ({ type, props });
+  const jsx = (type, props) => (type?.name === 'KeepWindow' ? type(props) : { type, props });
   runInNewContext(outputText, {
     exports,
     require(name) {
@@ -104,6 +143,12 @@ function mount(saved) {
               },
             ];
           },
+        };
+      if (name === '../lib/useApplicationSettings')
+        return {
+          useApplicationSettings: () => ({
+            settings: { subscriptions: { shorts_channel_size: globalShorts } },
+          }),
         };
       if (name === '../videoMetadata') return metadata;
       if (name === '../lib/channelPresets') return presets;
@@ -124,45 +169,51 @@ function mount(saved) {
   function render() {
     cursor = 0;
     return exports.ChannelConfiguration({
-      values: { rolling_window_size: saved ?? null },
-      pending: false,
+      values,
+      pending,
       error,
       overwrite: async () => true,
-      previewRetention: async keepLatest => {
-        previews.push(keepLatest);
-        const result = await preview;
-        if (result instanceof Error) throw result;
-        return { keep_latest: keepLatest, ...result };
-      },
-      saveRetention: async (keepLatest, confirmation) => {
-        let saved = null;
-        const ok = await parent.mutate(async () => {
-          saves.push([keepLatest, confirmation]);
-          const result = await response;
-          if (result instanceof Error) throw result;
-          saved = result.data;
-          return result;
-        });
-        return ok ? saved : null;
-      },
+      ...parent,
     });
   }
   function nodes(node) {
     if (!node || typeof node !== 'object') return [];
     return [node, ...[node.props?.children].flat(Infinity).flatMap(child => nodes(child))];
   }
-  const saveButton = () => nodes(render()).find(node => buttonText(node) === 'Save');
+  const group = () =>
+    nodes(render()).find(
+      node => node.props?.title === (selected === 'videos' ? 'Keep Videos' : 'Keep Shorts'),
+    );
+  const saveButton = () => nodes(group()).find(node => buttonText(node) === 'Save');
   return {
+    types,
+    pageError(value) {
+      if (value !== undefined) error = value;
+      return error;
+    },
+    pending() {
+      return pending;
+    },
+    downloadsDisabled() {
+      return nodes(render()).find(
+        node =>
+          node.type === 'fieldset' &&
+          node.props.children?.props?.title === 'Download Settings for This Channel',
+      ).props.disabled;
+    },
+    switchTo(type) {
+      selected = type;
+    },
     previews,
     saves,
     confirms,
     choose(value) {
-      nodes(render())
+      nodes(group())
         .find(node => node.props?.type === 'radio' && node.props?.value === value)
         .props.onChange();
     },
     input(value) {
-      nodes(render())
+      nodes(group())
         .find(node => node.props?.inputMode === 'numeric')
         .props.onChange({ target: { value } });
     },
@@ -184,20 +235,20 @@ function mount(saved) {
       return saveButton().props.disabled;
     },
     focusable() {
-      return nodes(render()).filter(
+      return nodes(group()).filter(
         node =>
           node.props?.type === 'radio' || node.props?.inputMode === 'numeric' || buttonText(node),
       );
     },
     checked() {
-      return nodes(render()).find(node => node.props?.type === 'radio' && node.props?.checked).props
+      return nodes(group()).find(node => node.props?.type === 'radio' && node.props?.checked).props
         .value;
     },
     value() {
-      return nodes(render()).find(node => node.props?.inputMode === 'numeric').props.value;
+      return nodes(group()).find(node => node.props?.inputMode === 'numeric').props.value;
     },
     status() {
-      return nodes(render())
+      return nodes(group())
         .filter(node => node.props?.role === 'status')
         .map(node => node.props.children)
         .join(' | ');
@@ -209,7 +260,10 @@ function mount(saved) {
         .join(' | ');
     },
     buttons() {
-      return nodes(render()).map(buttonText).filter(Boolean);
+      return nodes(group()).map(buttonText).filter(Boolean);
+    },
+    groupText() {
+      return JSON.stringify(group());
     },
     text() {
       return JSON.stringify(render());
@@ -426,4 +480,122 @@ test('while counting, Save is disabled and another click is ignored', async () =
   await first;
   await settle();
   assert.deepEqual(ui.saves, [[5, 'five']]);
+});
+
+test('only one group counts, confirms or saves and the page is busy during the save', async () => {
+  const ui = mount(8);
+  ui.pageError('Earlier failure');
+  ui.input('5');
+  ui.switchTo('shorts');
+  ui.input('7');
+  const count = Promise.withResolvers();
+  const confirm = Promise.withResolvers();
+  const save = Promise.withResolvers();
+  ui.preview(count.promise);
+  ui.answer(confirm.promise);
+  ui.response(save.promise);
+  await ui.save();
+  ui.switchTo('videos');
+  assert.equal(ui.disabled(), true);
+  await ui.save();
+  count.resolve({ delete_count: 1, missing_count: 0, confirmation: 'short' });
+  await settle();
+  assert.equal(ui.confirms.length, 1);
+  assert.equal(ui.disabled(), true);
+  await ui.save();
+  confirm.resolve(true);
+  await settle();
+  assert.equal(ui.pending(), true);
+  assert.equal(ui.downloadsDisabled(), true);
+  assert.equal(ui.disabled(), true);
+  await ui.save();
+  save.resolve({ status: 200, data: { deleted: 1 } });
+  await settle();
+  assert.deepEqual(ui.types, ['shorts', 'shorts']);
+  assert.equal(ui.pending(), false);
+  assert.equal(ui.downloadsDisabled(), false);
+  assert.equal(ui.pageError(), '');
+  assert.equal(ui.value(), '5');
+  assert.equal(ui.disabled(), false);
+});
+
+test('a failed save stays in its own group and releases the other draft', async () => {
+  const ui = mount(8);
+  ui.switchTo('shorts');
+  ui.input('4');
+  ui.switchTo('videos');
+  ui.input('6');
+  ui.response({ status: 409, error: { error: 'Changed since counting' } });
+  await ui.save();
+  assert.match(ui.groupText(), /Changed since counting/);
+  assert.equal(ui.pageError(), '');
+  assert.equal(ui.pending(), false);
+  ui.switchTo('shorts');
+  assert.doesNotMatch(ui.groupText(), /Changed since counting/);
+  assert.equal(ui.value(), '4');
+  assert.equal(ui.disabled(), false);
+});
+
+test('independent drafts, confirmations and saves for both tabs', async () => {
+  const ui = mount(8);
+  ui.input('6');
+  ui.switchTo('shorts');
+  assert.equal(ui.checked(), 'everything');
+  assert.match(ui.groupText(), /Keep All Downloaded Shorts/);
+  assert.doesNotMatch(ui.groupText(), /video/i);
+  ui.input('0');
+  await ui.save();
+  assert.match(ui.alert(), /whole number of Shorts/);
+  ui.input('4');
+  ui.preview({ delete_count: 2, missing_count: 1, queued_count: 3, confirmation: 'short' });
+  ui.response({ status: 200, data: { deleted: 2, dequeued: 3 } });
+  await ui.save();
+  assert.match(ui.confirms[0].description, /remove 3 Shorts/);
+  assert.doesNotMatch(JSON.stringify(ui.confirms[0]), /video/i);
+  assert.match(ui.status(), /Deleted 2 Shorts. Removed 3 Shorts/);
+  ui.input('5');
+  ui.switchTo('videos');
+  assert.equal(ui.value(), '6');
+  assert.equal(ui.status(), '');
+  ui.preview({ delete_count: 0, confirmation: 'regular' });
+  await ui.save();
+  ui.switchTo('shorts');
+  assert.equal(ui.value(), '5');
+  assert.deepEqual(ui.types, ['shorts', 'shorts', 'videos', 'videos']);
+  assert.deepEqual(ui.saves, [
+    [4, 'short'],
+    [6, 'regular'],
+  ]);
+});
+
+test('Shorts off locally or globally keeps the number visible and allows clearing without confirmation', async () => {
+  for (const [own, global] of [
+    [0, 5],
+    [null, 0],
+  ]) {
+    const ui = mount(
+      8,
+      { rolling_window_shorts_size: 4, subscriptions_shorts_channel_size: own },
+      global,
+    );
+    ui.switchTo('shorts');
+    assert.equal(ui.value(), '4');
+    assert.match(ui.groupText(), /Shorts are off for this channel/);
+    assert.ok(
+      ui
+        .focusable()
+        .filter(node => node.props.inputMode || node.props.value === 'latest')
+        .every(node => node.props.disabled),
+    );
+    ui.choose('everything');
+    ui.preview({ delete_count: 0, queue_count: 0, confirmation: null });
+    await ui.save();
+    assert.deepEqual(ui.confirms, []);
+    assert.deepEqual(ui.saves, [[null, null]]);
+  }
+  const enabled = mount(8, { subscriptions_shorts_channel_size: 3 }, 0);
+  enabled.switchTo('shorts');
+  assert.doesNotMatch(enabled.groupText(), /Shorts are off/);
+  enabled.choose('latest');
+  assert.equal(enabled.disabled(), false);
 });

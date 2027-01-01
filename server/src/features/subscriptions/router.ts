@@ -63,6 +63,7 @@ import {
 	variantErrors,
 } from "./schema.ts";
 import { settingsOf } from "./subscribe.ts";
+import { youtubeChannel } from "./window-policy.ts";
 
 // The writing channel routes of django:channel/views.py: subscribing with presets (POST /api/channel/ and
 // /api/channel/{id}/), subscribe-all and channel requests. features/channels serves the reads and follows.
@@ -106,11 +107,13 @@ const keepLatestQuery = z
 	.regex(/^(?:[1-9][0-9]*)?$/)
 	.transform((value) => (value === "" ? null : Number(value)))
 	.pipe(windowSizeSchema.nullable());
-/** A window needs the confirmation its preview returned; Keep everything deletes nothing. */
+const retentionType = z.enum(["videos", "shorts"]).default("videos");
+/** A window needs the confirmation its preview returned; clearing one deletes nothing. */
 const retentionSave = z
 	.object(
 		{
 			keep_latest: windowSizeSchema.nullable(),
+			type: retentionType,
 			confirmation: z.string({ error: "confirmation must be the string the preview returned." }).max(128).optional(),
 		},
 		{ error: "Expected an object with keep_latest and confirmation." },
@@ -119,7 +122,11 @@ const retentionSave = z
 	.refine((value) => value.keep_latest === null || value.confirmation !== undefined, {
 		error: "confirmation is required with a window: send the one the preview returned.",
 	})
-	.transform((value) => ({ keep_latest: value.keep_latest, confirmation: value.confirmation ?? null }));
+	.transform((value) => ({
+		type: value.type,
+		keep_latest: value.keep_latest,
+		confirmation: value.confirmation ?? null,
+	}));
 
 /** DRF's AdminWriteOnly after requireAuth: reads for every account, writes for administrators. */
 const adminWriteOnly = createMiddleware<AuthEnv>(async (c, next) =>
@@ -174,7 +181,9 @@ export function subscriptionsRouter({
 	/** Unsubscribed channels not marked gone that their source lets be subscribed, by name. */
 	async function subscribableChannels(kinds?: string[]): Promise<{ id: string; with_window: boolean }[]> {
 		const rows = await database.rows(sql`
-			SELECT id, overrides ? 'rolling_window_size' AS with_window FROM channel WHERE NOT subscribed AND active
+			SELECT id, (overrides ->> 'rolling_window_size' IS NOT NULL
+				OR overrides ->> 'rolling_window_shorts_size' IS NOT NULL) AS with_window
+			FROM channel WHERE NOT subscribed AND active
 			${kinds === undefined ? sql`` : sql`AND kind IN ${kinds}`}
 			ORDER BY name, id
 		`);
@@ -302,6 +311,10 @@ export function subscriptionsRouter({
 				const parsed = await parseChannelUpdate(body.data, isHtmlInput(c.req.header("Content-Type")));
 				if (!parsed.ok) return c.json(parsed.errors, 400);
 				const update = parsed.value;
+				const { rolling_window_shorts_size: shorts, ...otherSettings } = update.channel_overwrites ?? {};
+				const hasShorts = youtubeChannel(channelId);
+				if (shorts != null && !hasShorts)
+					return c.json({ channel_overwrites: { rolling_window_shorts_size: ["This source has no Shorts."] } }, 400);
 				const variants = variantErrors(variantsOf(channelId), update.channel_overwrites?.[VARIANTS_OVERRIDE]);
 				if (variants) return c.json(variants, 400);
 				const own = sourceOverrideErrors(channelOverridesOf(channelId), update.channel_overwrites);
@@ -330,7 +343,7 @@ export function subscriptionsRouter({
 					if (update.preset) await applyPreset(context, channelId, update.preset, update.keep_latest ?? null);
 					else await applyDefault(context, channelId);
 				}
-				const overwrites = update.channel_overwrites;
+				const overwrites = hasShorts ? update.channel_overwrites : otherSettings;
 				if (overwrites && Object.keys(overwrites).length) {
 					await setOverwrites(subscribeDeps, channelId, overwrites);
 					if (overwrites.index_playlists) await enqueue("index_playlists", { channel_id: channelId });
@@ -368,9 +381,14 @@ export function subscriptionsRouter({
 			.all(`/api/channel/${SLUG}/schedule/`, auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))
 			// Keep videos: what saving a choice does, then the save that deletes exactly the confirmed count.
 			.get(`/api/channel/${SLUG}/retention/`, auth, requireAdmin, async (c) => {
+				const type = retentionType.safeParse(c.req.query("type"));
+				if (!type.success || (c.req.queries("type")?.length ?? 0) > 1)
+					return c.json({ error: "type must be videos or shorts." }, 400);
 				const parsed = keepLatestQuery.safeParse(c.req.query("keep_latest") ?? "");
 				if (!parsed.success) return c.json({ error: KEEP_LATEST_MESSAGE } satisfies ErrorBody, 400);
-				return retentionAnswer(c, () => previewRetention(retentionDeps(), c.req.param("channel_id"), parsed.data));
+				return retentionAnswer(c, () =>
+					previewRetention(retentionDeps(), c.req.param("channel_id"), parsed.data, type.data),
+				);
 			})
 			.post(`/api/channel/${SLUG}/retention/`, auth, requireAdmin, async (c) => {
 				const body = await requestData(c);
@@ -378,9 +396,9 @@ export function subscriptionsRouter({
 				const parsed = retentionSave.safeParse(body.data);
 				if (!parsed.success)
 					return c.json({ error: parsed.error.issues[0]?.message ?? "invalid" } satisfies ErrorBody, 400);
-				const { keep_latest, confirmation } = parsed.data;
+				const { keep_latest, confirmation, type } = parsed.data;
 				return retentionAnswer(c, () =>
-					applyRetention(retentionDeps(), c.req.param("channel_id"), keep_latest, confirmation),
+					applyRetention(retentionDeps(), c.req.param("channel_id"), keep_latest, confirmation, type),
 				);
 			})
 			.all(`/api/channel/${SLUG}/retention/`, auth, requireAdmin, methodNotAllowed("GET, POST, HEAD, OPTIONS"))

@@ -22,7 +22,8 @@ import { copyOwner, filmsId, nativeVideo, playlistId } from "../../shared/source
 import { diagnosticReason, type YtDlp, YtDlpAbortError } from "../../shared/ytdlp/index.ts";
 import type { ChannelData } from "../channels/index-channel.ts";
 import { ChannelListingError, lastChannelVideos, type SubscriptionSizes } from "../channels/remote.ts";
-import { currentWindow, validEntries, youtubeChannel } from "../subscriptions/window-policy.ts";
+import type { WindowType } from "../subscriptions/presets.ts";
+import { currentWindow, validEntry, youtubeChannel } from "../subscriptions/window-policy.ts";
 import { ignoreMembersVideo } from "./members.ts";
 import { IGNORE_MEMBERS_ONLY, IGNORE_ROLLING_WINDOW, KNOWN_VIDEO_TYPES } from "./schema.ts";
 import {
@@ -106,6 +107,8 @@ export type ChannelObservation = {
 	/** The listed entries per video type, in listing order. */
 	entries: Map<string, Record<string, unknown>[]>;
 	failure: ChannelFailure | null;
+	/** Absent if any failure affects the whole channel, even when another failure wins the diagnostic. */
+	failedTabs?: ReadonlySet<string>;
 	/** Listed IDs not already archived, queued, ignored or remembered by the series. */
 	discovered: Set<string>;
 	/** A catalog's bounded check: where its next one goes on (ListingCheck.cursor). */
@@ -226,7 +229,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	let allChannels = new Set<string>();
 	let missing: ToAdd[] = [];
 	// A playlist or direct URL can add the same ID independently of a channel read.
-	const positions = new WeakMap<ToAdd, { channelId: string; position: number }>();
+	const positions = new WeakMap<ToAdd, { channelId: string; type: WindowType; position: number }>();
 	const warned = new Set<string>();
 	let sleepInterval: number | null = null;
 	let sizes: SubscriptionSizes = { channel_size: 50, live_channel_size: 50, shorts_channel_size: 50 };
@@ -234,6 +237,8 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 	const channelEntries = new Map<string, Record<string, unknown>[]>();
 	const channelDiscovered = new Set<string>();
 	let channelFailure: ChannelFailure | null = null;
+	let failedTabs: Set<string> | undefined = new Set();
+	let currentTab: QueueEntry["vid_type"] | undefined;
 	/** Where a catalog's bounded check goes on next time; undefined while none ran. */
 	let checkCursor: ListingCursor | null | undefined;
 	const catalogFor = deps.catalog ?? catalogOf;
@@ -244,6 +249,8 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 
 	/** _record_channel_failure: one failure per check, a rate limit replacing an earlier one. */
 	function recordChannelFailure(stage: ChannelFailure["stage"], reason: string): void {
+		if (!currentTab || currentTab === "unknown" || stage === "channel_details") failedTabs = undefined;
+		else failedTabs?.add(currentTab);
 		if (channelFailure === null || reason === "rate_limit") channelFailure = { stage, reason };
 	}
 
@@ -611,14 +618,16 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 		const extracted = new Map<string, z.infer<typeof episodeDetails>>();
 		const candidates: ToAdd[] = limit ? [] : missing;
 		const total = videos.length;
-		const windowed = targetStatus === "pending" && youtubeChannel(entry.url) && validEntries(videos);
-		let position = 0;
-		let pastWindow = false;
+		const windowed = targetStatus === "pending" && youtubeChannel(entry.url);
+		const counts = { videos: 0, shorts: 0 };
+		const pastWindow = new Set<WindowType>();
+		const invalid = new Set(videos.filter((video) => !validEntry(video)).map((video) => video.vid_type));
 		try {
 			for (const [index, video] of videos.entries()) {
 				const id = String(video.id);
-				const regular = windowed && video.vid_type === "videos";
-				if (regular) position += 1;
+				const tab = video.vid_type;
+				const type = windowed && (tab === "videos" || tab === "shorts") && !invalid.has(tab) ? tab : null;
+				const position = type ? ++counts[type] : 0;
 				const cached = numbering?.details.get(id);
 				if (cached) {
 					channelDiscovered.delete(id);
@@ -642,20 +651,20 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 					});
 					continue;
 				}
-				if (regular) {
-					// An all-tabs URL still has Shorts and streams to read after the Videos tab.
-					if (pastWindow) continue;
-					const size = await currentWindow(deps.database, entry.url, sizes, warned);
+				if (type) {
+					// An all-tabs read can still have other tabs to extract.
+					if (pastWindow.has(type)) continue;
+					const size = await currentWindow(deps.database, entry.url, sizes, warned, type);
 					if (size !== null && position > size) {
-						if (entry.vid_type === "videos") break;
-						pastWindow = true;
+						if (entry.vid_type === type) break;
+						pastWindow.add(type);
 						continue;
 					}
 				}
-				const toAdd = await parseChannelVideo(video, entry.vid_type, channel);
+				const toAdd = await parseChannelVideo(video, type ?? entry.vid_type, channel);
 				if (await stopped()) break;
 				if (!toAdd) continue;
-				if (regular && toAdd.vid_type === "videos") positions.set(toAdd, { channelId: entry.url, position });
+				if (type) positions.set(toAdd, { channelId: entry.url, type, position });
 				if (numbering) {
 					const details = episodeDetails.parse(toAdd);
 					if (fresh) numbering.details.set(id, details);
@@ -755,7 +764,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 			const saved = await deps.database.transaction(async (tx) => {
 				const listed = positions.get(entry);
 				if (listed) {
-					const size = await currentWindow(tx, listed.channelId, sizes, warned, true);
+					const size = await currentWindow(tx, listed.channelId, sizes, warned, listed.type, true);
 					if (size !== null && listed.position > size) return false;
 				}
 				if (membersRechecks.get(videoId) === IGNORE_MEMBERS_ONLY) {
@@ -806,12 +815,15 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 					if (toAdd) await notifyAdd("video", toAdd.title, idx, total);
 				} else if (entry.type === "channel") {
 					const catalog = catalogFor(entry.url);
+					currentTab = entry.vid_type;
 					try {
 						if (catalog) await parseCatalogChannel(catalog, entry);
 						else await parseChannel(entry);
 					} catch (error) {
 						if (error instanceof ChannelVideoConnectionError) break;
 						throw error;
+					} finally {
+						currentTab = undefined;
 					}
 				} else if (entry.type === "playlist") {
 					await parsePlaylist(entry.url, entry.limit);
@@ -835,6 +847,7 @@ export function createPendingList(deps: PendingDeps, options: PendingOptions = {
 				added,
 				entries: channelEntries,
 				failure: channelFailure,
+				...(failedTabs && { failedTabs }),
 				discovered: channelDiscovered,
 				...(checkCursor === undefined ? {} : { cursor: checkCursor }),
 			};
